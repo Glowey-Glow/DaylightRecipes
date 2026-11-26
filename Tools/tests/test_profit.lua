@@ -22,7 +22,7 @@ end
 local DAY = 86400
 local clock = 100 * DAY + 3600
 function time() return clock end
-local AHP, AGE, QTY, VENDOR = {}, {}, {}, {}
+local AHP, AGE, QTY, VENDOR, LOWS = {}, {}, {}, {}, {}
 local KNOWN = { [100] = true, [101] = true, [103] = true }
 local RECIPES = {
 	[100] = { 197, nil, { 1000, 2 }, { 2000, 1 } },             -- a bolt: 2 cloth
@@ -88,6 +88,7 @@ local R = {
 	Color = function() return 1, 1, 1 end,
 	PricesNote = function() end,
 	Print = function() end,
+	DaylightLows = function(id) return LOWS[id] end,
 }
 DaylightRecipes = { API = R }
 DaylightRecipesProfitDB = nil
@@ -169,6 +170,24 @@ T.case("the tab: registered with Glowey's Recipes, history swept after prices ch
 	T.eq(tabs.profit.label, "Profit", "its words")
 	T.eq(#heard, 1, "it listens for price changes")
 	T.eq(ns.Page._MarketText({ days = 1 }), "price history: 1 day of 3", "a day's history says so")
+end)
+
+T.case("Daylight UI's daily lows fill the days we lack: a usual price from the first day", function()
+	Prices()
+	local today = math.floor(clock / DAY)
+	-- Its last five days, the newest today (900): ours has only today, at 1000.
+	LOWS[3000] = { today - 4, 1000, today - 3, 1000, today - 2, 1100, today - 1, 1000, today, 900 }
+	Market.Record(3000, Market.Book())
+	version = version + 1
+	local s = Market.Signal(3000)
+	T.eq(s.days, 5, "five days from the first")
+	T.eq(s.usual, 1000, "the median of its lows and our day")
+	T.ok(s.trend and s.trend == 0, "today is ours (1000, not its 900), on its usual price")
+	T.eq(s.sold, nil, "no sales: its days don't say how many were listed")
+	T.eq(s.listed, nil, "nor how many are listed")
+	T.eq(#db().market.R[3000], 3, "and nothing of its is saved: ours stays our own")
+	LOWS = {}
+	version = version + 1
 end)
 
 T.case("the history: one sighting a day, filed under the day it was seen", function()

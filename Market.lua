@@ -16,6 +16,10 @@
 -- read here, so a two-day-old scan never passes for today's. Recorded by Profit.lua's search for
 -- every item it prices, and after prices change (R.OnPrices -> Market.Soon: the items already
 -- tracked, a few hundred a frame, at most once an hour).
+-- Days missing from that history are filled from Daylight UI's Auction House when it's in use
+-- (R.DaylightLows: the lowest price of each of its last 14 days, without how many were listed),
+-- so the usual price and the trend are there from the first day rather than after three days of
+-- scans; "selling" and the daily sales still need our own days, which know how many were listed.
 -- Nothing runs while nothing asks.
 local _, ns = ...
 if not ns.ok then return end
@@ -85,6 +89,33 @@ function Market.Record(itemID, book)
 	end
 end
 
+-- An item's days as Signal reads them: ours, with the days we lack from Daylight UI's daily lows
+-- (listed: -1, not told), oldest first, the last DAYS days.
+local function Series(itemID, book)
+	local h = book and book[itemID]
+	local lows = R.DaylightLows and R.DaylightLows(itemID)
+	if type(lows) ~= "table" or #lows < 2 then return h end
+	local byDay, days = {}, {}
+	for i = 1, #lows - 1, 2 do
+		local day = lows[i]
+		if not byDay[day] then days[#days + 1] = day end
+		byDay[day] = { lows[i + 1], -1 }
+	end
+	for i = 1, #(h or {}) - 2, 3 do
+		local day = h[i]
+		if not byDay[day] then days[#days + 1] = day end
+		byDay[day] = { h[i + 1], h[i + 2] }
+	end
+	table.sort(days)
+	local out, n = {}, 0
+	for i = math.max(1, #days - DAYS + 1), #days do
+		local d = days[i]
+		out[n + 1], out[n + 2], out[n + 3] = d, byDay[d][1], byDay[d][2]
+		n = n + 3
+	end
+	return out
+end
+
 local function Median(list)
 	local n = #list
 	if n == 0 then return nil end
@@ -104,8 +135,7 @@ function Market.Signal(itemID)
 	end
 	local kept = signals[itemID]
 	if kept ~= nil then return kept or nil end
-	local book = Book()
-	local h = book and book[itemID]
+	local h = Series(itemID, Book())
 	local n = type(h) == "table" and floor(#h / 3) or 0
 	if n == 0 then
 		signals[itemID] = false
