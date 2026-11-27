@@ -32,6 +32,7 @@ local RECIPES = {
 	[200] = { 164, nil, { 1000, 1 }, { 4000, 1 } },             -- another profession's
 }
 local version = 1
+local LEARNAT, SKILL = {}, 200   -- what a recipe asks to learn (false: not known), your skill
 local queue, tabs, heard = {}, {}, {}
 
 local function Unit(id)
@@ -65,11 +66,11 @@ local R = {
 	Cooldown = function() return false end,
 	Known = function() return KNOWN end,
 	Automatic = function() return false end,
-	LearnAt = function() return 0 end,
+	LearnAt = function(spell) local v = LEARNAT[spell] if v == false then return nil end return v or 0 end,
 	TrainerCost = function(spell) return spell == 102 and 5000 or nil end,
 	Faction = function() return "A" end,
 	VariantFaction = function() return nil end,
-	Profession = function() return { line = 197, skill = 200, max = 225, linked = false } end,
+	Profession = function() return { line = 197, skill = SKILL, max = 225, linked = false } end,
 	Version = function() return version end,
 	HouseKey = function() return "R" end,
 	Queue = function(spell, count)
@@ -238,7 +239,7 @@ T.case("what the history says: usual price, trend, sales and pace", function()
 	version = version + 1
 	T.eq(Market.Signal(3001).pace, "slow", "a growing pile at a falling price")
 	T.eq(Market.Signal(3001).sold, 0, "and none seen to sell")
-	T.eq(Market.Takes(3001), 5, "then a quarter of what's listed")
+	T.eq(Market.Takes(3001), 2, "then a tenth of what's listed (20)")
 	clock = start
 end)
 
@@ -249,6 +250,44 @@ T.case("fewer than three days: nothing said, the price now used", function()
 	T.eq(s.days, 1, "one day")
 	T.eq(s.usual, nil, "no usual price yet")
 	T.eq(Market.SellPrice(3000), 1000, "the price now")
+end)
+
+T.case("Learnable Too: only the recipes your skill can learn now", function()
+	Prices()
+	LEARNAT[102] = 210
+	T.eq(Row(Profit._Search(197, "all"), 102), nil, "asks 210 of a 200 skill: not listed")
+	SKILL = 210
+	T.ok(Row(Profit._Search(197, "all"), 102), "at 210 it is")
+	LEARNAT[102] = false
+	T.eq(Row(Profit._Search(197, "all"), 102), nil, "what it asks isn't known: not listed")
+	LEARNAT[102], SKILL = nil, 200
+	T.ok(Row(Profit._Search(197, "known"), 101), "what you know is listed whatever it asks")
+end)
+
+T.case("no sales known yet: a small guess, never hundreds", function()
+	Prices()
+	QTY[3000] = 3000
+	T.eq(Market.Takes(3000), 10, "a pile of 3000 listed: ten at most")
+	QTY[3000] = 40
+	T.eq(Market.Takes(3000), 4, "40 listed: a tenth")
+	QTY[3000] = 3
+	T.eq(Market.Takes(3000), 1, "at least one")
+end)
+
+T.case("the plan leaves out a thin margin", function()
+	Prices()
+	AHP[2000] = 210   -- a bolt: 200 of cloth, sold at 210 less the cut (about 0% return)
+	AHP[3000] = nil   -- (no shirt price: the bolt alone)
+	local found = Profit._Search(197, "known")
+	local bolt = Row(found, 100)
+	T.eq(bolt, nil, "199.5 for 200: not even listed")
+	AHP[2000] = 215   -- 204.25 for 200: 2% return
+	version = version + 1
+	found = Profit._Search(197, "known")
+	bolt = Row(found, 100)
+	T.ok(bolt and bolt.margin < 0.1, "listed, at about 2%")
+	local plan = Profit.Plan(found, 0)
+	for _, pk in ipairs(plan.picks) do T.ok(pk.row.spell ~= 100, "but not planned") end
 end)
 
 return T.done()

@@ -1,6 +1,9 @@
 # Glowey's Recipes: Profit
 
 ## 1.0.0 (in testing)
+- Beta 4: Learnable Too lists only the recipes you could learn now, your profession skill at or past what each asks (not ones whose requirement isn't known).
+- Beta 4: until three days of your own scans say how many sell a day, the plan makes at most 10 of an item, or a tenth of what's listed if that's fewer (it was a quarter of what's listed, which planned hundreds of crafts).
+- Beta 4: the plan leaves out recipes returning under 10% on their materials: a price's daily wobble or one undercut takes that. They still show in the list.
 - A Profit tab in Glowey's Recipes' profession window: every recipe of the open profession that sells on the Auction House for more than its materials cost, best profit first.
 - Its sale price is the lower of the price now and the item's usual price (the median of the last week's prices), less the 5% cut, so one undercut or one dear listing doesn't make a recipe look better than it is.
 - Materials are costed the cheaper way: bought, or made with a recipe you know (bolts from cloth, bars from ore). Bought in bulk, they're costed from the Auction House's real listings when those are fresh, across the whole plan.

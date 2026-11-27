@@ -204,14 +204,17 @@ function Market.SellPrice(itemID)
 	return now, s
 end
 
--- How many crafts' worth the market takes without the price giving way: about what sells in a day
--- when that's known, else a quarter of what's listed, else `fallback`. At least 1.
+-- How many the market takes without the price giving way: about what sells in a day when that's
+-- known (three days of our own scans, which know how many are listed), else a guess kept small:
+-- a tenth of what's listed, GUESS_MAX at most (a big pile says more about supply than sales, and
+-- a plan built on a guess shouldn't buy hundreds), else `fallback`. At least 1.
+local GUESS_SHARE, GUESS_MAX = 0.1, 10
 function Market.Takes(itemID, fallback)
 	local s = Market.Signal(itemID)
 	if s and s.sold and s.sold > 0 then return max(1, floor(s.sold + 0.5)) end
 	local q = s and s.listed
 	if not q then q = R.Listed(itemID) end
-	if type(q) == "number" and q > 0 then return max(1, floor(q / 4)) end
+	if type(q) == "number" and q > 0 then return max(1, min(GUESS_MAX, floor(q * GUESS_SHARE))) end
 	return fallback or 5
 end
 

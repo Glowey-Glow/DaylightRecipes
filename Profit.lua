@@ -11,7 +11,7 @@
 --              and making it with a recipe of this profession you know (a bolt from cloth, a bar
 --              from ore), two levels down. What you own isn't free here: it could be sold instead.
 --   Market     Market.Signal's trend and pace for what it makes, and how many the market takes
---              (Market.Takes: about what sells a day, else a quarter of what's listed).
+--              (Market.Takes: about what sells a day, else a small guess from what's listed).
 --   Plan       Profit.Plan: the best return on the gold first (profit over cost), each as many
 --              crafts as the market takes and the budget allows. Bought in bulk, a material costs
 --              what its price steps say (R.BuyCost, when they're fresh: the dearer listings
@@ -21,8 +21,10 @@
 --              strips at vendors and the Auction House then list what's left to buy.
 -- Left out of the plan, shown with a warning: a price over six times its materials (a bad price
 -- more often than a bargain, as Glowey's Recipes' Plan.lua has it), what's bound when made, and a recipe on a
--- cooldown (one craft). Recipes you don't know yet are searched with "Learnable Too", never
--- planned.
+-- cooldown (one craft), and a margin under MIN_MARGIN (a price's day-to-day wobble or one undercut
+-- takes it). Recipes you don't know yet are searched with "Learnable Too", never planned: only the
+-- ones you could learn now, your skill at or past what they ask (R.LearnAt; not one whose
+-- requirement isn't known, or that asks a character level).
 -- Worked out a slice at a time (SLICE_MS a frame) when the Profit tab asks and the answer is
 -- out of date (prices, recipes known, the profession, the scope), then kept: nothing runs while
 -- nobody looks. Glowey's Recipes is read through its API only (R, Core.lua).
@@ -40,6 +42,7 @@ local WILD = 6              -- a sale over this many times its materials: a bad 
 local DEPTH = 2             -- materials made from materials, this many levels down
 local SLICE_MS = 4
 local TAKES = 5             -- crafts' worth when nothing says how many sell
+local MIN_MARGIN = 0.10     -- the plan's least return on the gold (profit over cost)
 
 -- ---------------------------------------------------------------------------------------------
 -- Settings (per account)
@@ -137,6 +140,9 @@ local function Search(line, scope)
 		return m
 	end
 	local makers = MakersOf(line)
+	-- (Your skill in this profession: a recipe you don't know is listed once you could learn it.)
+	local prof = R.Profession()
+	local skill = prof and prof.line == line and tonumber(prof.skill) or nil
 	local book = ns.Market and ns.Market.Book()
 	local recorded = {}
 	local function Record(itemID)
@@ -183,7 +189,10 @@ local function Search(line, scope)
 			local variant = R.VariantFaction(spell)
 			local isKnown = (known[spell] or auto[spell]) and true or false
 			local learn, learnHow
-			if not isKnown and scope == "all" then learn, learnHow = Learn(spell, data) end
+			if not isKnown and scope == "all" then
+				local at = R.LearnAt(spell)
+				if skill and type(at) == "number" and at <= skill then learn, learnHow = Learn(spell, data) end
+			end
 			local itemID, each = R.Output(spell)
 			if itemID and (not variant or variant == mine) and (isKnown or learnHow) then
 				stats.checked = stats.checked + 1
@@ -273,7 +282,7 @@ function Profit.Plan(found, budget)
 	local order = {}
 	for _, r in ipairs(found.rows) do
 		local _, _, _, _, _, bind = R.ItemInfo(r.itemID)
-		if r.known and not r.suspect and bind ~= 1 then order[#order + 1] = r end
+		if r.known and not r.suspect and bind ~= 1 and r.margin >= MIN_MARGIN then order[#order + 1] = r end
 	end
 	table.sort(order, function(a, b)
 		if a.margin ~= b.margin then return a.margin > b.margin end
@@ -326,7 +335,10 @@ local driver
 local function Key(line, scope)
 	local known = 0
 	for _ in pairs(R.Known()) do known = known + 1 end
-	return table.concat({ tostring(line), scope, tostring(R.Version()), known }, ":")
+	-- (A skill-up opens recipes to learn: with Learnable Too, the search is done again.)
+	local prof = R.Profession()
+	local skill = scope == "all" and prof and prof.skill or 0
+	return table.concat({ tostring(line), scope, tostring(R.Version()), known, tostring(skill) }, ":")
 end
 
 local function Start(line, scope, key)
