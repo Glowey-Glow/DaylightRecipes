@@ -87,10 +87,10 @@ local function RowTip(r)
 	end
 end
 
--- The plan, kept for one search, budget and set of prices.
+-- The plan, kept for one search, budget (what may be spent: nil, no limit) and set of prices.
 local planOf, planFor
 local function PlanFor(found, budget)
-	local key = tostring(found) .. ":" .. budget .. ":" .. R.Version()
+	local key = tostring(found) .. ":" .. tostring(budget) .. ":" .. R.Version()
 	if planFor ~= key then
 		planOf, planFor = Profit.Plan(found, budget), key
 	end
@@ -100,25 +100,29 @@ end
 local function Pickers(d)
 	local scopes = { known = L["Known"], all = L["Learnable Too"] }
 	local budgets, keys = {}, {}
-	for _, g in ipairs(Profit.BUDGETS) do
-		local k = tostring(g)
+	for _, share in ipairs(Profit.SHARES) do
+		local k = tostring(share)
 		keys[#keys + 1] = k
-		budgets[k] = g > 0 and L["%dg"]:format(g) or L["No Limit"]
+		budgets[k] = L["%d%%"]:format(share)
 	end
 	d:Pickers({
 		{ label = L["Recipes"], keys = { "known", "all" }, values = scopes, current = Profit.Scope(),
 		  onPick = function(k) Profit.SetScope(k) end },
-		{ label = L["Budget"], keys = keys, values = budgets, current = tostring(Profit.Budget()),
-		  onPick = function(k) Profit.SetBudget(tonumber(k)) end },
+		{ label = L["Budget"], keys = keys, values = budgets, current = tostring(Profit.Share()),
+		  onPick = function(k) Profit.SetShare(tonumber(k)) end },
 	})
 end
 
 local function PlanPart(d, ctx, found)
-	local budget = Profit.Budget()
+	local budget, have = Profit.Spendable()
 	local plan = PlanFor(found, budget)
 	d:Heading(L["Plan"])
+	-- (What it may spend: the share of your gold picked.)
+	if budget then
+		d:Line(L["Up to %s: %d%% of your %s."]:format(Money(math.floor(budget * 10000)), Profit.Share(), Money(math.floor(have * 10000))), "small", "LABEL")
+	end
 	if #plan.picks == 0 then
-		d:Line(budget > 0 and L["Nothing you know pays for itself within this budget right now."]
+		d:Line(budget and L["Nothing you know pays for itself within this budget right now."]
 			or L["Nothing you know pays for itself right now."], "small", "OFF")
 		return
 	end

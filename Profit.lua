@@ -57,15 +57,50 @@ function Profit.SetScope(v)
 	R.Redraw()
 end
 
--- The plan's budget in gold, 0 for no limit (then the market alone decides how many).
-Profit.BUDGETS = { 25, 50, 100, 250, 500, 1000, 0 }
-function Profit.Budget()
-	local v = tonumber(Saved().budget)
-	return v and v >= 0 and v or 100
+-- The plan's budget: a share of the gold you carry (percent), so it grows and shrinks with you.
+-- (It was a fixed amount of gold, saved as "budget": that one is no longer read.)
+Profit.SHARES = { 10, 25, 50, 75, 100 }
+local SHARE = 50
+function Profit.Share()
+	local v = tonumber(Saved().share)
+	for _, s in ipairs(Profit.SHARES) do if v == s then return v end end
+	return SHARE
 end
-function Profit.SetBudget(v)
-	Saved().budget = tonumber(v) or 100
+function Profit.SetShare(v)
+	Saved().share = tonumber(v) or SHARE
 	R.Redraw()
+end
+
+-- Your gold on hand (in gold), or nil where the game doesn't say.
+function Profit.Gold()
+	local f = _G.GetMoney
+	local c = f and f()
+	return type(c) == "number" and c / 10000 or nil
+end
+
+-- The gold the plan may spend (the share of your gold), and your gold; nil, nil where the game
+-- doesn't say how much you have (then no limit).
+function Profit.Spendable()
+	local have = Profit.Gold()
+	if not have then return nil, nil end
+	return have * Profit.Share() / 100, have
+end
+
+-- Your gold changed: the plan is drawn again (once, a moment after a run of purchases).
+do
+	local due = false
+	local watch = CreateFrame("Frame")
+	watch:RegisterEvent("PLAYER_MONEY")
+	watch:SetScript("OnEvent", function()
+		if due then return end
+		due = true
+		local after = _G.C_Timer and _G.C_Timer.After
+		local function Go()
+			due = false
+			R.Redraw()
+		end
+		if after then after(0.5, Go) else Go() end
+	end)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -272,13 +307,13 @@ local function BuyCost(buy, bought)
 	return total
 end
 
--- The plan for this budget (gold; 0: none) from a search: { picks = { { row, n, cost, profit,
+-- The plan for this budget (gold; nil: no limit, 0: nothing to spend) from a search: { picks = { { row, n, cost, profit,
 -- make } }, cost, profit, left (gold not spent, nil without a budget), held (rows left out and
 -- why: "suspect", "bound", "unknown") }.
 function Profit.Plan(found, budget)
 	local out = { picks = {}, cost = 0, profit = 0 }
 	if not found then return out end
-	local left = budget and budget > 0 and budget * 10000 or nil
+	local left = budget and max(0, floor(budget * 10000)) or nil
 	local order = {}
 	for _, r in ipairs(found.rows) do
 		local _, _, _, _, _, bind = R.ItemInfo(r.itemID)
