@@ -11,7 +11,20 @@
 local _, ns = ...
 
 local R = _G.DaylightRecipes and _G.DaylightRecipes.API
-if type(R) ~= "table" or R.major ~= 1 then return end
+if type(R) ~= "table" or R.major ~= 1 then
+	-- A Glowey's Recipes from before its API (3.3.0): say so once at login rather than show nothing.
+	-- (English: the words are Glowey's Recipes', and this one has none for us.)
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("PLAYER_LOGIN")
+	f:SetScript("OnEvent", function(self)
+		self:UnregisterAllEvents()
+		local chat = _G.DEFAULT_CHAT_FRAME
+		if chat then
+			chat:AddMessage("|cff61a8ffGlowey's Recipes: Profit|r needs Glowey's Recipes 3.3.0 or newer: update Glowey's Recipes to see the Profit tab.")
+		end
+	end)
+	return
+end
 ns.R = R
 ns.ok = true
 
