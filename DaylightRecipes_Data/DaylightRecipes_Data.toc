@@ -2,10 +2,10 @@
 ## Title: Glowey's |cffa335eeRecipes|r: Data
 ## IconTexture: Interface\AddOns\DaylightRecipes\Media\icon.png
 ## Group: DaylightRecipes
-## Notes: The recipe, source, NPC, camping and disenchant data Glowey's Recipes reads: which recipes there are, what they take and make, and where each is taught, sold, dropped or given. Data only, no code of Glowey's Recipes. Without it Glowey's Recipes still crafts, but has no Missing recipes, Leveling Guide or sources.
+## Notes: The recipe, source, NPC, camping, gathering and disenchant data Glowey's Recipes reads: which recipes there are, what they take and make, where each is taught, sold, dropped or given, and where materials are gathered. Data only, no code of Glowey's Recipes. Without it Glowey's Recipes still crafts, but has no Missing recipes, Leveling Guide or sources.
 ## Author: Glowey
 ## X-License: GPL-3.0-only
-## X-Credits: Recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB. Data from ForeverDB.net (https://foreverdb.net). Recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0). Source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers).
+## X-Credits: Recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB. Data from ForeverDB.net (https://foreverdb.net). Recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0). Source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers). Gathering, spawn, fishing, cloth and disenchant data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, derived from CMaNGOS classic-db (GPL-3.0), with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead); GUIDZ by Martin Pipal (MIT).
 ## Version: @project-version@
 
 Data\Recipes.lua
@@ -15,4 +15,6 @@ Data\Npcs.lua
 Data\Polestar.lua
 Data\Corrections.lua
 Data\Disenchant.lua
+Data\Gather.lua
+Data\Facts.lua
 Export.lua

@@ -17,10 +17,11 @@ is missing or turned off".
 | `Data/Client.lua` | the game client's tables (through wago.tools) and ForeverDB.app | `Tools/client.py` |
 | `Data/Polestar.lua` | Polestar's `Polestar_Codex` (GPL-3.0-only) | `Tools/polestar.py` |
 | `Data/Corrections.lua` | QuestieDB's baked Forever store (the Questie team's GPLv3 terms) | `Tools/questie.py` |
+| `Data/Gather.lua`, `Data/Facts.lua` | Professionally Lost's GPL-3.0 data files (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
 | `Export.lua` | | hands the tables to Glowey's Recipes |
 
 The scripts run from this folder (`python Tools/client.py ...`, then `Tools/polestar.py`, then
-`Tools/questie.py`; each header says what it needs). `Tools/` stays in the repository and is left out
+`Tools/questie.py`; each header says what it needs; `Tools/proflost.py` stands alone). `Tools/` stays in the repository and is left out
 of the download. Never hand-edit a generated file: run its script again.
 
 ## The format Glowey's Recipes reads
@@ -76,3 +77,66 @@ own are shown where it has them).
 - `CorrectionSources`: recipe item -> `{ remove = { v = { [npc] = true } }, add = { sources as in PolestarSources } }`.
 - `CorrectionNpcs`: npc -> a record in `Npcs`' form, in place of ForeverRecipes' and Polestar's.
 - `CorrectionNames`: `{ quest = { ... }, object = { ... }, item = { ... } }`, as `PolestarNames`.
+
+### `Data/Gather.lua` (from Professionally Lost's `Data/Gather.lua`)
+
+Where materials are gathered. Ids are the game's; positions are on the zone's own map.
+
+- `GatherLoot`: loot key -> `{ item, chance %, average count, item, ... }` (flat, three numbers an item).
+- `GatherMobs`: creature -> `{ min level, max level, skill line, loot key, ... }`: what it gives by skill line
+  (393 Skinning, 182 Herbalism, 186 Mining for a creature you gather from; 185 Cooking: the meat a kill drops).
+- `GatherNodes`: node (game object) -> `{ skill, loot key, skill line, English name }`. `skill` is false for a
+  fishing pool (skill line 356). The English name is only matched against the tooltip of an English client,
+  never shown.
+- `GatherZones`: uiMapID -> `{ map = continent, w, h = size in yards, lo, hi = its levels, inst, from, mobs, nodes,
+  fish, cloth }`, an instance under 100000 + its map id (with `inst`, no game map).
+  - `mobs`, `nodes`: entry -> `{ spawns, points }`. `spawns`: how many spawn there (a point several kinds
+    of node share counts by this kind's share). `points`: 5 characters a point, base-92 digits (ASCII 33-126
+    without `"` and `\`): x (2 digits) and y (2 digits) out of 92*92-1 on the zone map, then the spawn count.
+  - `fish`: `{ zone fishing level, loot key }`.
+  - `cloth`: item -> `{ { need, lo, hi, kills, per kill, points, creature type, faction? }, ... }`: the
+    zone's cloth droppers in bands of 5 levels (need: the band's highest minimum level; kills: spawns;
+    points: up to 3, as above; faction "A" or "H" when only that faction may kill them).
+  - `from = "GatherLite"`: the zone's herb and ore points are GatherLite's (from Wowhead), as below.
+
+What is left out, and why (Tools/proflost.py's header has the whole list): the "i<entry>" skinning rows
+Professionally Lost has from ItemTree (no license stated: treated as All Rights Reserved; 34 rows, and the 35
+creatures that have nothing else, with their 394 spawn points), a creature and five quest objects that give
+nothing, open-water fishing points, trainers, and every English creature name.
+
+**The GatherLite positions** (Forever's new zones: Mount Hyjal 2482, Zephras Isle 2521, Riverglades 2548,
+Shen'dralas 2652) were checked before they were taken in (2026-11-27):
+
+1. Against GatherLite itself (commit 4ace5b6, `plugins/database/data/forever.lua`; `--gatherlite` runs it):
+   every point Professionally Lost has there lies within 25 yards of one of GatherLite's for the same node,
+   and every one of GatherLite's within 25 yards of one of its (1,705 points; GatherLite's 2,343 are merged
+   into those where they sit together). So the points are GatherLite's, unchanged.
+2. Against a source of its own: QuestieDB's Forever player traces (aggregated sightings of objects by Questie
+   players in WoW Forever: `src/corrections/Forever/traces/foreverObjectTraces.lua`; read for this check
+   only, nothing of it is used). The only gathering nodes they place in those zones are Mount Hyjal's
+   Heavy Thorium Vein, Demonsage and Hyjal Silphium: all 132 of GatherLite's points for those three lie
+   within 25 yards of a traced one. No source of ours has the other nodes of these zones, so those points
+   can't be confirmed one by one; they come from the same GatherLite file whose points could be checked.
+3. Sense: every node in these zones asks for a skill that fits the zone's levels (Zephras Isle 1-60: skill
+   1-50 herbs and Copper; Riverglades 39-52: 65-230; Shen'dralas 37-38: 100-175; Mount Hyjal 1-60: 270-300).
+
+For comparison, in the old zones, where three sources have the same nodes (CMaNGOS spawns, GatherLite's
+Wowhead points and QuestieDB's converted spawns), 54-57% of one source's points lie within 15 yards of
+another's of the same profession: herbs and ores spawn at a pool's points by turns, and each source holds
+a different share of those. GatherLite's points agree with the others no worse than CMaNGOS' do. So the
+four zones are taken in, marked `from = "GatherLite"`.
+
+### `Data/Facts.lua` (from Professionally Lost's `Data/Guides/*.lua` and `Data/Disenchant.lua`)
+
+Only the guides' fields no ItemTree recording went into (trainers, learn levels, fees, vendors, sellers and
+prices did, in rows that are not marked: all left out).
+
+- `GuideSpecs`: recipe -> the specialization spell it needs.
+- `GuideTools`: tool item -> `{ item, ... }`: the other items that serve for it.
+- `GuidePrep`: material -> the recipe that makes it (made on demand).
+- `GuideRare`: material -> true: a rare byproduct (counted on stock only). `GuideCooldown`: material -> true:
+  made on a cooldown.
+- `DisenchantGroups`: group -> `{ item, chance %, average count, item, ... }`.
+- `DisenchantBands`: item quality -> `{ armor = { { max item level, group }, ... }, weapon = { ... } }`, for
+  items the database lacks (ForeverRecipes' `DisenchantItems` has the others).
+

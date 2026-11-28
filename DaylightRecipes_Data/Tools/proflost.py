@@ -1,0 +1,467 @@
+"""Builds Data/Gather.lua and Data/Facts.lua from Professionally Lost's GPL-3.0 data files, re-encoded
+into this addon's own schema (README.md, "Data/Gather.lua" and "Data/Facts.lua"). Run from the
+DaylightRecipes_Data folder with Professionally Lost's folder (its addon, as installed):
+
+	python -I Tools/proflost.py "D:/World of Warcraft/_forever_/Interface/AddOns/ProfessionallyLost" [--gatherlite FILE] [--report FILE]
+
+Professionally Lost (by PinnoWasHere) is All Rights Reserved, except for its generated data files,
+which its LICENSE.txt puts under the GNU GPL version 3 (they are derived from CMaNGOS classic-db,
+GPL-3.0): Data/Gather.lua, Data/Disenchant.lua and Data/Guides/*.lua. Only those three are read,
+and only as text: they are parsed here as Lua table literals, never run. Nothing of Professionally
+Lost's code, art or other files is read or used. Its Data/Lanes.lua and Data/SiteZones.lua are its
+own (All Rights Reserved) and are never read.
+
+What is taken, and what is left out (the owner's rules: nothing with no stated license; see
+LICENSE.md):
+- Data/Gather.lua: gathering nodes, skinnable creatures and what each gives (CMaNGOS classic-db),
+  every zone's spawn points for them, its fishing and its cloth droppers. Left out:
+  * the rows it marks "i<entry>" (skinning loot ItemTree's players recorded: ItemTree states no
+    license, so it counts as All Rights Reserved), and every creature left with no loot without
+    them (and its spawn points);
+  * "x393", a creature with no loot in any input;
+  * "water" (open-water fishing points Professionally Lost itself says it doesn't read), the
+    trainers and rank NPCs (Recipes' own Ranks.lua has them), and the English names of creatures and
+    of the creatures leading a cloth spot (the game's own are shown).
+  Points in Forever's new zones (GATHERLITE_ZONES) come from GatherLite (MIT), which takes them from
+  Wowhead: kept, marked from = "GatherLite" in the zone's row, after the check --gatherlite runs
+  (see the report; method and results in README.md).
+- Data/Guides/*.lua: only fields no ItemTree recording went into (its LICENSE.txt: ItemTree gave
+  "which trainers teach a recipe, a recipe's learn level [...], materials sold without limit with
+  their price, and the sellers of a material", in rows it does not mark). So trainers, learn levels,
+  fees, vendors, sellers, "sold without limit", limited stock, its "how" texts, its steps (worked out
+  from those learn levels), its rank stops and its NPC table are all left out. Kept: specializations,
+  tools that serve for another tool, materials made on demand, and which materials are rare
+  byproducts or come from a cooldown.
+- Data/Disenchant.lua (CMaNGOS classic-db): its groups and the bands for items the database lacks.
+  Its item -> group table is left out: ForeverRecipes' DisenchantItems (Data/Disenchant.lua here)
+  already says what each item disenchants into, and it would cost 300 KB of memory more.
+
+Every header line of the files read is carried into the files written (the ForeverDB.net line among
+them, as its GPL-3.0 section 7(b) term asks).
+"""
+import glob, os, re, sys
+
+sys.dont_write_bytecode = True
+
+ARGS = sys.argv[1:]
+
+
+def opt(name):
+	return ARGS[ARGS.index(name) + 1] if name in ARGS else None
+
+
+GATHERLITE = opt('--gatherlite')
+REPORT = opt('--report')
+SKIP = {GATHERLITE, REPORT}
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PL = next((a for a in ARGS if not a.startswith('--') and a not in SKIP),
+	r'D:\World of Warcraft\_forever_\Interface\AddOns\ProfessionallyLost')
+DATA = os.path.join(PL, 'Data')
+
+# Forever's new zones, whose herb and ore points Professionally Lost took from GatherLite (its
+# Gather.lua header names Zephras Isle, Riverglades and Shen'dralas; Mount Hyjal's points match
+# GatherLite's one for one too: --gatherlite shows it).
+GATHERLITE_ZONES = {2482: 'Mount Hyjal', 2521: 'Zephras Isle', 2548: 'Riverglades', 2652: "Shen'dralas"}
+GATHER_LINES = (182, 186, 393, 185)      # Herbalism, Mining, Skinning, Cooking (a creature's meat)
+
+# --------------------------------------------------------------------------------------------
+# Reading Lua table literals (never run)
+# --------------------------------------------------------------------------------------------
+
+TOK = re.compile(r'\s*(?:(--\[\[.*?\]\])|(--[^\n]*)|("(?:[^"\\\n]|\\.)*")|(\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)|(true|false|nil)|([A-Za-z_]\w*)|(\.\.\.|==|~=|.))', re.S)
+
+
+def unescape(s):
+	return re.sub(r'\\(.)', lambda m: {'n': '\n', 't': '\t'}.get(m.group(1), m.group(1)), s)
+
+
+def tokens(s):
+	pos, out, n = 0, [], len(s)
+	while pos < n:
+		m = TOK.match(s, pos)
+		if not m or m.end() == pos:
+			break
+		pos = m.end()
+		if m.group(1) is not None or m.group(2) is not None:
+			continue
+		if m.group(3) is not None:
+			out.append(('s', unescape(m.group(3)[1:-1])))
+		elif m.group(4) is not None:
+			v = m.group(4)
+			out.append(('n', float(v) if any(c in v for c in '.eE') else int(v)))
+		elif m.group(5) is not None:
+			out.append(('k', {'true': True, 'false': False, 'nil': None}[m.group(5)]))
+		elif m.group(6) is not None:
+			out.append(('i', m.group(6)))
+		elif m.group(7).strip():
+			out.append(('p', m.group(7)))
+	return out
+
+
+class Parser:
+	def __init__(self, toks, i=0):
+		self.t, self.i = toks, i
+
+	def peek(self, k=0):
+		return self.t[self.i + k] if self.i + k < len(self.t) else ('e', None)
+
+	def take(self):
+		self.i += 1
+		return self.t[self.i - 1]
+
+	def expect(self, v):
+		t = self.take()
+		if t != ('p', v):
+			raise ValueError('expected %r at token %d, got %r' % (v, self.i, t))
+
+	def value(self):
+		t = self.take()
+		if t[0] in ('s', 'n', 'k'):
+			return t[1]
+		if t == ('p', '-') and self.peek()[0] == 'n':
+			return -self.take()[1]
+		if t == ('p', '{'):
+			return self.table()
+		raise ValueError('unexpected %r at token %d' % (t, self.i))
+
+	def table(self):
+		arr, hsh = [], {}
+		while True:
+			t = self.peek()
+			if t == ('p', '}'):
+				self.take()
+				break
+			if t == ('p', '['):
+				self.take()
+				k = self.value()
+				self.expect(']')
+				self.expect('=')
+				hsh[k] = self.value()
+			elif t[0] == 'i' and self.peek(1) == ('p', '='):
+				self.take()
+				self.take()
+				hsh[t[1]] = self.value()
+			else:
+				arr.append(self.value())
+			if self.peek() in (('p', ','), ('p', ';')):
+				self.take()
+		if hsh:
+			for i, v in enumerate(arr):
+				hsh[i + 1] = v
+			return hsh
+		return arr
+
+
+def tables(src):
+	"""Every `name = { ... }` / `name[key] = { ... }` in a file: [(name, key or None, table)]."""
+	toks = tokens(src)
+	out, i = [], 0
+	while i < len(toks):
+		if toks[i] == ('p', '=') and i + 1 < len(toks) and toks[i + 1] == ('p', '{'):
+			key = None
+			j = i - 1
+			if toks[j] == ('p', ']'):
+				key = toks[j - 1][1]
+				j -= 3
+			name = toks[j][1] if toks[j][0] == 'i' else None
+			p = Parser(toks, i + 2)
+			out.append((name, key, p.table()))
+			i = p.i
+		else:
+			i += 1
+	return out
+
+
+def read(path):
+	with open(path, encoding='utf-8') as fh:
+		return fh.read()
+
+
+def header(src):
+	"""The file's comment lines up to its first table (its notices), as they are."""
+	out = []
+	for line in src.splitlines():
+		if line.startswith('--'):
+			out.append(line.rstrip())
+		elif '= {' in line:
+			break
+	return out
+
+# --------------------------------------------------------------------------------------------
+# Spawn points: 5 characters each, base-92 digits (ASCII 33-126 without the double quote and the
+# backslash): x (2 digits), y (2 digits) out of 92*92-1, then the spawn count.
+# --------------------------------------------------------------------------------------------
+
+DIGITS = [c for c in map(chr, range(33, 127)) if c not in (chr(34), chr(92))]
+DIGIT = {c: i for i, c in enumerate(DIGITS)}
+
+
+def clusters(s):
+	return [s[i:i + 5] for i in range(0, len(s), 5)]
+
+
+def decode(c):
+	return ((DIGIT[c[0]] * 92 + DIGIT[c[1]]) / 8463, (DIGIT[c[2]] * 92 + DIGIT[c[3]]) / 8463, DIGIT[c[4]])
+
+# --------------------------------------------------------------------------------------------
+# Writing Lua
+# --------------------------------------------------------------------------------------------
+
+
+def lua(v):
+	if v is None:
+		return 'nil'
+	if v is True:
+		return 'true'
+	if v is False:
+		return 'false'
+	if isinstance(v, int):
+		return str(v)
+	if isinstance(v, float):
+		if v == int(v):
+			return str(int(v))
+		return ('%.3f' % v).rstrip('0').rstrip('.')
+	if isinstance(v, str):
+		return '"' + v.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+	if isinstance(v, (list, tuple)):
+		return '{ ' + ', '.join(lua(x) for x in v) + ' }' if v else '{}'
+	if isinstance(v, dict):
+		parts = []
+		for k in sorted(v, key=lambda k: (isinstance(k, str), k)):
+			if isinstance(k, str) and re.match(r'^[A-Za-z_]\w*$', k):
+				parts.append('%s = %s' % (k, lua(v[k])))
+			else:
+				parts.append('[%s] = %s' % (lua(k), lua(v[k])))
+		return '{ ' + ', '.join(parts) + ' }' if parts else '{}'
+	raise TypeError(type(v))
+
+
+def block(name, rows, comment=None):
+	out = []
+	if comment:
+		out += ['-- ' + c for c in comment]
+	out.append('ns.%s = {' % name)
+	for k in sorted(rows, key=lambda k: (isinstance(k, str), k)):
+		out.append('\t[%s] = %s,' % (lua(k), lua(rows[k])))
+	out.append('}')
+	return out
+
+# --------------------------------------------------------------------------------------------
+# Gather.lua
+# --------------------------------------------------------------------------------------------
+
+report = []
+
+
+def say(line):
+	report.append(line)
+	print(line)
+
+
+def gather():
+	src = read(os.path.join(DATA, 'Gather.lua'))
+	notices = header(src)
+	G = next(t for name, _, t in tables(src) if name == 'GatherData')
+	loot, mobs, nodes, zones = G['loot'], G['mobs'], G['nodes'], G['zones']
+	itemtree = {k for k in loot if k.startswith('i')}
+	empty = {k for k, v in loot.items() if not v}
+	say('Gather.lua: %d loot rows, %d creatures, %d nodes, %d zones' % (len(loot), len(mobs), len(nodes), len(zones)))
+	say('  left out: %d ItemTree loot rows (i<entry>), %d rows with no loot (%s)' % (len(itemtree), len(empty), ', '.join(sorted(empty))))
+	out_mobs, dropped_mobs = {}, set()
+	for entry, (name, lo, hi, keys) in mobs.items():
+		row = [lo, hi]
+		for line in sorted(keys):
+			key = keys[line]
+			if line in GATHER_LINES and key not in itemtree and key not in empty:
+				row += [line, key]
+		if len(row) > 2:
+			out_mobs[entry] = row
+		else:
+			dropped_mobs.add(entry)
+	say('  creatures left out (no loot once those go): %d' % len(dropped_mobs))
+	out_nodes = {}
+	for entry, rec in nodes.items():
+		name, skill, key, line = rec[0], rec[1], rec[2], rec[3]
+		# (A node that gives nothing is a quest object, not a gathering node: left out.)
+		if key not in empty:
+			out_nodes[entry] = [skill if skill is not None else False, key, line, name]
+	say('  nodes left out (they give nothing: quest objects): %d' % (len(nodes) - len(out_nodes)))
+	out_zones, points_dropped = {}, 0
+	used = set()
+	for zid, z in zones.items():
+		row = {'map': z['map'], 'w': z['w'], 'h': z['h'], 'lo': z['lvl'][0], 'hi': z['lvl'][1]}
+		if 'inst' in z:
+			row['inst'] = z['inst']
+		if zid in GATHERLITE_ZONES:
+			row['from'] = 'GatherLite'
+		# A kind's spawns: every point's count, a point several kinds share by this kind's share.
+		share = {}
+		for m in z.get('mix', []):
+			for c in clusters(m[0]):
+				for entry, pct in m[1].items():
+					share[(entry, c)] = pct / 100
+		mrows = {}
+		for entry, s in z.get('mobs', {}).items():
+			if entry in out_mobs:
+				mrows[entry] = [sum(decode(c)[2] for c in clusters(s)), s]
+				for i in range(3, len(out_mobs[entry]), 2):
+					used.add(out_mobs[entry][i])
+			else:
+				points_dropped += len(clusters(s))
+		if mrows:
+			row['mobs'] = mrows
+		nrows = {}
+		for entry, s in z.get('nodes', {}).items():
+			if entry not in out_nodes:
+				points_dropped += len(clusters(s))
+				continue
+			n = sum(decode(c)[2] * share.get((entry, c), 1) for c in clusters(s))
+			nrows[entry] = [round(n, 1), s]
+			used.add(out_nodes[entry][1])
+		if nrows:
+			row['nodes'] = nrows
+		if 'fish' in z:
+			row['fish'] = [z['fish']['base'], z['fish']['loot']]
+			used.add(z['fish']['loot'])
+		if 'cloth' in z:
+			cloth = {}
+			for item, bands in z['cloth'].items():
+				# { need, lo, hi, kills, perKill, spots, about, type, who? }: "about" (English names) left out.
+				cloth[item] = [[b[0], b[1], b[2], b[3], b[4], b[5], b[7]] + ([b[8]] if len(b) > 8 else []) for b in bands]
+			row['cloth'] = cloth
+		out_zones[zid] = row
+	say('  spawn points left out with those creatures and nodes: %d' % points_dropped)
+	out_loot = {}
+	for key, rows in loot.items():
+		if key in used:
+			flat = []
+			for item, chance, count in rows:
+				flat += [item, chance, count]
+			out_loot[key] = flat
+	say('  written: %d loot rows, %d creatures, %d nodes, %d zones' % (len(out_loot), len(out_mobs), len(out_nodes), len(out_zones)))
+	return notices, out_loot, out_mobs, out_nodes, out_zones, G
+
+
+def check_gatherlite(G):
+	"""PL's points in GATHERLITE_ZONES against GatherLite's own file: each within 25 yards of one of
+	GatherLite's points of the same node, and the other way."""
+	if not GATHERLITE:
+		say('GatherLite check: not run (pass --gatherlite <GatherLite>/plugins/database/data/forever.lua)')
+		return
+	GL = next(t for name, _, t in tables(read(GATHERLITE)) if name == 'predefined')
+	for zid, zname in sorted(GATHERLITE_ZONES.items()):
+		z = G['zones'][zid]
+		w, h = z['w'], z['h']
+		a_hit = a_all = b_hit = b_all = 0
+		for entry, s in z.get('nodes', {}).items():
+			pts = [decode(c)[:2] for c in clusters(s)]
+			raw = GL.get(entry, {}).get(zid) or []
+			gl = [(raw[i], raw[i + 1]) for i in range(0, len(raw), 2)]
+
+			def near(p, others):
+				return any(((p[0] - o[0]) * w) ** 2 + ((p[1] - o[1]) * h) ** 2 <= 625 for o in others)
+			a_all += len(pts)
+			a_hit += sum(1 for p in pts if near(p, gl))
+			b_all += len(gl)
+			b_hit += sum(1 for p in gl if near(p, pts))
+		say('GatherLite check, %s (%d): %d of %d points within 25 yd of GatherLite\'s, %d of %d of GatherLite\'s within 25 yd of one'
+			% (zname, zid, a_hit, a_all, b_hit, b_all))
+
+# --------------------------------------------------------------------------------------------
+# Facts.lua: Guides/*.lua (the clean fields) and Disenchant.lua
+# --------------------------------------------------------------------------------------------
+
+
+def facts():
+	notices = {}
+	specs, tools, prep, rare, cool = {}, {}, {}, {}, {}
+	for path in sorted(glob.glob(os.path.join(DATA, 'Guides', '*.lua'))):
+		src = read(path)
+		notices['Data/Guides/' + os.path.basename(path)] = header(src)
+		for name, line, t in tables(src):
+			if name != 'Guides' or not isinstance(t, dict) or 'recipes' not in t:
+				continue
+			for spell, r in t['recipes'].items():
+				if r.get('spec'):
+					specs[spell] = r['spec']
+			for tool, also in (t.get('toolsAlso') or {}).items():
+				tools[tool] = sorted(set(tools.get(tool, [])) | set(also))
+			for item, spell in (t.get('prep') or {}).items():
+				prep[item] = spell
+			for item, row in (t.get('items') or {}).items():
+				if isinstance(row, dict):
+					if row.get(5) is True:
+						rare[item] = True
+					if row.get('cooldown') is True:
+						cool[item] = True
+	src = read(os.path.join(DATA, 'Disenchant.lua'))
+	notices['Data/Disenchant.lua'] = header(src)
+	D = next(t for name, _, t in tables(src) if name == 'DisenchantData')
+	groups = {g: [x for row in rows for x in row] for g, rows in D['groups'].items()}
+	say('Guides: %d specializations, %d tools with stand-ins, %d made-on-demand materials, %d rare byproducts, %d cooldown materials'
+		% (len(specs), len(tools), len(prep), len(rare), len(cool)))
+	say('Disenchant.lua: %d groups and %d bands written; its %d items left out (ForeverRecipes" DisenchantItems has them)'.replace('"', "'") % (len(groups), len(D['bands']), len(D['items'])))
+	return notices, specs, tools, prep, rare, cool, groups, D['items'], D['bands']
+
+# --------------------------------------------------------------------------------------------
+
+
+GPL_HEAD = [
+	'-- Glowey\'s Recipes: Data (GPL-3.0-only, LICENSE.md). Generated by Tools/proflost.py; do not edit by hand.',
+	'-- Re-encoded from Professionally Lost\'s generated data (by PinnoWasHere; those files are GPL-3.0',
+	'-- under its LICENSE.txt, derived from CMaNGOS classic-db, https://github.com/cmangos/classic-db, GPL-3.0).',
+	'-- Only the parts with a stated license are here: see the script\'s header and README.md.',
+]
+
+
+def write(path, lines):
+	with open(path, 'w', encoding='utf-8', newline='\n') as fh:
+		fh.write('\n'.join(lines) + '\n')
+	say('wrote %s (%d KB)' % (os.path.relpath(path, ROOT), os.path.getsize(path) // 1024))
+
+
+def main():
+	notices, loot, mobs, nodes, zones, G = gather()
+	check_gatherlite(G)
+	out = list(GPL_HEAD) + [
+		'-- Professionally Lost\'s Data/Gather.lua says, of itself (its notices, kept as they are):',
+	] + ['--  ' + n[2:] for n in notices if not n.startswith('-- Data: ForeverDB.net')] + [
+		'-- Its "-- Data: ForeverDB.net" line, as it is (GPL-3.0 section 7(b): keep it):',
+	] + [n for n in notices if n.startswith('-- Data: ForeverDB.net')] + [
+		'-- The format of the tables below is in README.md ("Data/Gather.lua").',
+		'local _, ns = ...',
+		'',
+	]
+	out += block('GatherLoot', loot, ['loot key -> { item, chance %, average count, item, ... }'])
+	out += block('GatherMobs', mobs, ['creature -> { min level, max level, skill line, loot key, skill line, loot key, ... }'])
+	out += block('GatherNodes', nodes, ['node -> { skill (false: a fishing pool), loot key, skill line, English name (matched, never shown) }'])
+	out += block('GatherZones', zones, ['uiMapID (100000 + map id: an instance) -> { map, w, h, lo, hi, inst, from, mobs, nodes, fish, cloth }'])
+	write(os.path.join(ROOT, 'Data', 'Gather.lua'), out)
+
+	fnotes, specs, tools, prep, rare, cool, groups, items, bands = facts()
+	out = list(GPL_HEAD) + ['-- The notices of the files read, kept as they are:']
+	for name in sorted(fnotes):
+		out.append('-- Professionally Lost\'s %s:' % name)
+		out += ['--  ' + n[2:] for n in fnotes[name] if not n.startswith('-- Data: ForeverDB.net')]
+		out += [n for n in fnotes[name] if n.startswith('-- Data: ForeverDB.net')]
+	out += [
+		'-- (Of the guides, no learn level is here: GUIDZ\'s learn levels went in with ItemTree\'s, which has no license.)',
+		'-- The format of the tables below is in README.md ("Data/Facts.lua").',
+		'local _, ns = ...',
+		'',
+	]
+	out += block('GuideSpecs', specs, ['recipe -> the specialization spell it needs'])
+	out += block('GuideTools', tools, ['tool item -> { the other items that serve for it, ... }'])
+	out += block('GuidePrep', prep, ['material -> the recipe that makes it (made on demand)'])
+	out += block('GuideRare', rare, ['material -> true: a rare byproduct (count on stock only)'])
+	out += block('GuideCooldown', cool, ['material -> true: made on a cooldown'])
+	out += block('DisenchantGroups', groups, ['group -> { item, chance %, average count, item, ... }'])
+	out += block('DisenchantBands', bands, ['quality -> { armor = { { max item level, group }, ... }, weapon = { ... } }, for items the database lacks'])
+	write(os.path.join(ROOT, 'Data', 'Facts.lua'), out)
+	if REPORT:
+		with open(REPORT, 'w', encoding='utf-8') as fh:
+			fh.write('\n'.join(report) + '\n')
+
+
+if __name__ == '__main__':
+	main()

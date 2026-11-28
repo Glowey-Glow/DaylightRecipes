@@ -139,6 +139,8 @@ local READ = {
 	"CorrectionSources", "CorrectionNpcs", "CorrectionNames",
 	-- Data/Disenchant.lua
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems",
+	-- Data/Gather.lua
+	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones",
 }
 -- (Written empty by their generators today: nothing of the kind is in the sources.)
 local MAY_BE_EMPTY = { AutomaticQuests = true, OtherDrops = true }

@@ -36,10 +36,100 @@ What is in it, and whose it is:
   as 'all rights reserved'"; the Questie team "is alright with others forking the repository or
   copying code from it under the GPLv3 terms, but we can not promise all contributors are." The
   Questie name and logo are not used.
-- Export.lua, README.md and Tools/ (client.py, polestar.py, questie.py; kept in the repository, not
-  in the download): by Glowey, under the same GPL-3.0-only terms.
+- Data/Gather.lua and Data/Facts.lua: facts (gathering nodes, skinnable creatures and what they
+  give, every zone's spawn points, fishing and cloth droppers; specializations, tool stand-ins,
+  materials made on demand, disenchant groups and bands) re-encoded by Tools/proflost.py from the
+  generated data files of Professionally Lost by PinnoWasHere (its Data/Gather.lua,
+  Data/Disenchant.lua and Data/Guides/*.lua), which its LICENSE.txt licenses under the GNU GPL
+  version 3. Professionally Lost's own code and art are All Rights Reserved and none of it is here.
+  Those files are derived from, and so this data comes from:
+  * CMaNGOS classic-db (https://github.com/cmangos/classic-db), commit c33f90b, GPL-3.0: creature
+    and object spawns and loot tables. World of Warcraft content is the property of Blizzard
+    Entertainment.
+  * ForeverDB.net (https://foreverdb.net): gathering points players saw in WoW Forever, in zones
+    the other sources leave empty (Data/Gather.lua). Data from ForeverDB.net
+    (https://foreverdb.net). Copyright (C) 2026 ForeverDB.net, GPL-3.0 with the additional
+    attribution term below (section 7(b)); the files that hold its data keep its
+    "-- Data: ForeverDB.net (https://foreverdb.net)" line.
+  * GatherLite by Wuild (https://github.com/wuild/gatherlite), commit 4ace5b6, MIT License (below):
+    herb and ore positions in Forever's new zones (Mount Hyjal, Zephras Isle, Riverglades,
+    Shen'dralas), which GatherLite takes from Wowhead (https://www.wowhead.com/forever). Checked
+    before use (README.md, "Data/Gather.lua").
+  * GUIDZ by Martin Pipal (https://www.curseforge.com/wow/addons/guidz), MIT License (below): named
+    in the guide files' headers for their learn levels, which are not included here.
+  Left out, as having no stated license (treated as All Rights Reserved): everything Professionally
+  Lost has from ItemTree (its "i<entry>" skinning rows, and its guides' trainers, learn levels,
+  vendors, sellers and prices, which share rows with ItemTree's), and its Data/Lanes.lua and
+  Data/SiteZones.lua (its own, All Rights Reserved).
+- Export.lua, README.md and Tools/ (client.py, polestar.py, questie.py, proflost.py; kept in the
+  repository, not in the download): by Glowey, under the same GPL-3.0-only terms.
 
 Game data and assets retain their respective rights.
+
+Additional term (GPL-3.0 section 7(b)): attribution, for ForeverDB.net's material, quoted unchanged
+from ForeverDB's LICENSE.txt as Professionally Lost's LICENSE.txt quotes it:
+
+    This term applies to ForeverDB.net's own material in this addon: its code, and
+    the data ForeverDB.net built and ForeverDB players recorded in WoW Forever (see
+    NOTICE.txt for which data that is). If you copy, modify or convey this addon, any
+    of its files, or data taken from them, in any form (another addon, a website, an
+    app, a bot, a spreadsheet), you must:
+
+      1. keep the line that starts "-- Data: ForeverDB.net (https://foreverdb.net)"
+         and the other copyright and licence notices in every file you take, and
+      2. show this attribution, with the link, in the Appropriate Legal Notices of
+         the work that contains it (its credits, its about text, or wherever it
+         lists its licences and sources):
+
+             Data from ForeverDB.net (https://foreverdb.net)
+
+----------------------------------------------------------------------------------------------------
+
+GatherLite: MIT License
+
+Copyright (c) 2019 Wuild
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------------------------------------
+
+GUIDZ: MIT License
+
+Copyright (c) 2026 Martin Pipal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 

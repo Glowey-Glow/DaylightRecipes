@@ -1,4 +1,4 @@
--- DataLink.lua: the recipe, source, NPC, camping and disenchant tables, from Glowey's Recipes: Data
+-- DataLink.lua: the recipe, source, NPC, camping, gathering and disenchant tables, from Glowey's Recipes: Data
 -- (the DaylightRecipes_Data addon: its own folder, its own GPL-3.0-only license and LICENSE.md, and
 -- listed in our .toc's OptionalDeps so it loads first). Its Export.lua sets the global
 -- DaylightRecipesData = { format = 1, tables = { name = table } } (its README.md has the format);
@@ -31,6 +31,8 @@ ns.DATA_TABLES = {
 	"CampTrainers", "Camping", "CampReagents",
 	-- QuestieDB's (Data/Corrections.lua)
 	"CorrectionSources", "CorrectionNpcs", "CorrectionNames",
+	-- Gathering, from Professionally Lost's GPL data files (Data/Gather.lua; read by Gathering.lua)
+	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones",
 }
 
 -- Puts the data addon's tables into ns; true when it was there in a format we read.
