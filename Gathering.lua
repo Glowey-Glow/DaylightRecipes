@@ -1,10 +1,15 @@
 -- Gathering: what creatures and nodes give your gathering professions, and where to farm a raw
--- material. Reads the gathering tables of Glowey's Recipes: Data (GatherLoot, GatherMobs,
--- GatherNodes, GatherZones, through DataLink.lua; their format is in that addon's README.md). This
--- file is Glowey's Recipes' own code: it holds no data, only the way of reading it, and stays quiet
--- (every answer nil or empty) without that addon.
+-- material. Reads the gathering tables of Glowey's Recipes: Gathering Data (GatherLoot, GatherMobs,
+-- GatherNodes, GatherZones, through DataLink.lua; their format is in Glowey's Recipes: Data's
+-- README.md). This file is Glowey's Recipes' own code: it holds no data, only the way of reading it,
+-- and stays quiet (every answer nil or empty) without that addon.
+-- The gathering tables are an addon of their own that loads on demand: the first G.Has() loads them
+-- (DataLink.lua's ns.NeedGather; in a fight, once it ends). Every caller asks G.Has() before it reads
+-- them, and asks only when it needs them: a tooltip of a creature or node only with a gathering
+-- profession (GatherTips.lua), an item's Farm In only for an item GatherItems names (G.Farm).
 --
---   G.Has()                        the gathering data is there
+--   G.Has()                        the gathering data is there (loaded now if it wasn't yet)
+--   G.Available()                  it is there or can be loaded, without loading it
 --   G.Skills()                     your gathering skills: { [line] = rank } (Herbalism 182, Mining
 --                                  186, Skinning 393, Fishing 356), kept until your skills change
 --   G.SkinNeed(level)              the Skinning a creature of that level asks for
@@ -79,7 +84,21 @@ local function plain(v)
 end
 
 function G.Has()
-	return type(ns.GatherZones) == "table" and type(ns.GatherLoot) == "table"
+	if type(ns.GatherZones) == "table" and type(ns.GatherLoot) == "table" then return true end
+	return ns.NeedGather ~= nil and ns.NeedGather() or false
+end
+
+-- The gathering data is there, or can be loaded (installed and on), without loading it.
+function G.Available()
+	if type(ns.GatherZones) == "table" and type(ns.GatherLoot) == "table" then return true end
+	return ns.GatherState ~= nil and ns.GatherState() ~= "missing"
+end
+
+-- Whether an item may have a place to farm it, without loading the gathering tables: the small
+-- GatherItems table of Glowey's Recipes: Data names every item they have (without it, any may).
+local function MayFarm(item)
+	local set = rawget(ns, "GatherItems")
+	return type(set) ~= "table" or set[item] == true
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -265,10 +284,18 @@ end
 -- Where an item comes from
 -- ---------------------------------------------------------------------------------------------
 
+-- The index: item -> { source, ... }, every source one number (kept for the session, so kept small:
+-- a table a source made it 2 MB). A source is (id * 4096 + sub) * 4 + kind: kind 0 a node (id its
+-- entry, sub its row in the node's loot), 1 a creature (id its entry, sub its skill line's pair * 64
+-- + the row), 2 open water (id the zone, sub the row), 3 cloth (id the zone, sub its band of the
+-- zone's cloth for the item). Chance, count, levels and the rest are read from the tables when a
+-- source is read back (Source).
 local index
 -- (Which zones each node and creature spawns in, so an item's zones are found from its sources,
 -- not by going through every zone for each of them.)
 local spawnsIn
+local NODE, MOB, WATER, CLOTH = 0, 1, 2, 3
+local function Pack(kind, id, sub) return (id * 4096 + sub) * 4 + kind end
 local function Add(item, src)
 	local list = index[item]
 	if not list then
@@ -277,10 +304,34 @@ local function Add(item, src)
 	end
 	list[#list + 1] = src
 end
+-- A source of an item read back: { kind, entry or zone, line, chance, count, ... } as G.Sources gives it.
+local function Source(item, v)
+	local kind = v % 4
+	local rest = (v - kind) / 4
+	local sub = rest % 4096
+	local id = (rest - sub) / 4096
+	if kind == NODE then
+		local node = ns.GatherNodes[id]
+		local rows, i = ns.GatherLoot[node[2]], sub * 3 + 1
+		return { kind = "node", entry = id, line = node[3], skill = node[1] or nil, chance = rows[i + 1], count = rows[i + 2] }
+	elseif kind == MOB then
+		local mob = ns.GatherMobs[id]
+		local j, i = 3 + math.floor(sub / 64) * 2, (sub % 64) * 3 + 1
+		local rows = ns.GatherLoot[mob[j + 1]]
+		return { kind = "mob", entry = id, line = mob[j], lo = mob[1], hi = mob[2], chance = rows[i + 1], count = rows[i + 2] }
+	elseif kind == WATER then
+		local z = ns.GatherZones[id]
+		local rows, i = ns.GatherLoot[z.fish[2]], sub * 3 + 1
+		return { kind = "fish", zone = id, base = z.fish[1], line = FISH, chance = rows[i + 1], count = rows[i + 2] }
+	end
+	local b = ns.GatherZones[id].cloth[item][sub]
+	return { kind = "cloth", zone = id, need = b[1], lo = b[2], hi = b[3], kills = b[4], perKill = b[5], points = b[6], who = b[8] }
+end
 local function Index()
 	if index then return index end
+	-- (Not kept while the tables aren't here: they may load later. DataLink.lua's ns.OnGather.)
+	if not G.Has() then return {} end
 	index, spawnsIn = {}, { node = {}, mob = {} }
-	if not G.Has() then return index end
 	for zone, z in pairs(ns.GatherZones) do
 		for kind, rows in pairs({ node = z.nodes, mob = z.mobs }) do
 			local by = spawnsIn[kind]
@@ -293,41 +344,40 @@ local function Index()
 	local loot = ns.GatherLoot
 	for entry, node in pairs(ns.GatherNodes or {}) do
 		local rows = loot[node[2]]
-		for i = 1, #(rows or {}), 3 do
-			Add(rows[i], { kind = "node", entry = entry, line = node[3], skill = node[1] or nil,
-				chance = rows[i + 1], count = rows[i + 2] })
-		end
+		for i = 1, #(rows or {}), 3 do Add(rows[i], Pack(NODE, entry, (i - 1) / 3)) end
 	end
 	for entry, mob in pairs(ns.GatherMobs or {}) do
 		for j = 3, #mob, 2 do
 			local rows = loot[mob[j + 1]]
-			for i = 1, #(rows or {}), 3 do
-				Add(rows[i], { kind = "mob", entry = entry, line = mob[j], lo = mob[1], hi = mob[2],
-					chance = rows[i + 1], count = rows[i + 2] })
-			end
+			for i = 1, #(rows or {}), 3 do Add(rows[i], Pack(MOB, entry, (j - 3) / 2 * 64 + (i - 1) / 3)) end
 		end
 	end
 	-- (Open water and cloth are a zone's own: found zone by zone in G.Farm, and named here once.)
 	for zone, z in pairs(ns.GatherZones) do
 		if z.fish then
 			local rows = loot[z.fish[2]]
-			for i = 1, #(rows or {}), 3 do
-				Add(rows[i], { kind = "fish", zone = zone, base = z.fish[1], line = FISH,
-					chance = rows[i + 1], count = rows[i + 2] })
-			end
+			for i = 1, #(rows or {}), 3 do Add(rows[i], Pack(WATER, zone, (i - 1) / 3)) end
 		end
 		for item, bands in pairs(z.cloth or {}) do
-			for _, b in ipairs(bands) do
-				Add(item, { kind = "cloth", zone = zone, need = b[1], lo = b[2], hi = b[3], kills = b[4],
-					perKill = b[5], points = b[6], who = b[8] })
-			end
+			for k = 1, #bands do Add(item, Pack(CLOTH, zone, k)) end
 		end
 	end
 	return index
 end
-function G.Sources(item) return Index()[item] end
+-- An item's sources, read back (a new list each call: kept by no one).
+local function Sources(item)
+	local packed = Index()[item]
+	if not packed then return nil end
+	local out = {}
+	for i, v in ipairs(packed) do out[i] = Source(item, v) end
+	return out
+end
+function G.Sources(item)
+	if not MayFarm(item) then return nil end
+	return Sources(item)
+end
 -- Whether an item is a raw material we know a farming zone for.
-function G.Farmable(item) return item ~= nil and Index()[item] ~= nil end
+function G.Farmable(item) return item ~= nil and MayFarm(item) and Index()[item] ~= nil end
 
 -- A source's skill line and the skill it asks for (nil: none). A creature's Skinning is its highest
 -- level's, as the tooltips and the leveling zones have it (G.UnitLoot, Worthwhile): every one of
@@ -385,11 +435,11 @@ end
 -- The zones to farm an item, best first (at most TOP): { { zone = uiMapID, score, can (you can take it
 -- there now), best = the source giving the most there, need = { line, skill } the best one asks for }, ... }.
 function G.Farm(item, who)
-	if type(item) ~= "number" or not G.Has() then return nil end
+	if type(item) ~= "number" or not MayFarm(item) or not G.Has() then return nil end
 	local mine = who == nil
 	if mine and farmed[item] ~= nil then return farmed[item] or nil end
 	who = who or You()
-	local sources = Index()[item]
+	local sources = Sources(item)
 	if not sources then
 		if mine then farmed[item] = false end
 		return nil
@@ -476,8 +526,8 @@ end
 -- kept running.
 local RADIUS = 120
 function G.Spot(zone, item, who)
-	local z = G.Has() and ns.GatherZones[zone]
-	local sources = z and Index()[item]
+	local z = MayFarm(item) and G.Has() and ns.GatherZones[zone]
+	local sources = z and Sources(item)
 	if not sources then return nil end
 	who = who or You()
 	local function Gather(onlyCan)
@@ -561,6 +611,17 @@ function G.Moved()
 	if G.OnZone then G.OnZone() end
 end
 if ns.Zone then ns.Zone.On(G.Moved) end
+
+-- The gathering tables arrived (DataLink.lua: loaded on the first G.Has, or after a fight): what was
+-- worked out without them goes, and a page showing gathering is drawn again.
+if ns.OnGather then
+	ns.OnGather(function()
+		index, spawnsIn = nil, nil
+		stale = true
+		Forget()
+		G.Moved()
+	end)
+end
 
 -- The zone you're in, as the data has it: the map the game puts you on, or the zone around it (a
 -- city, a cave or a building has its own map inside its zone's), from Zone.lua's map. Read when
@@ -918,7 +979,7 @@ function G.Self(item, who, depth)
 	who = who or You()
 	local have = who.skills or {}
 	local can = false
-	for _, src in ipairs(Index()[item] or {}) do
+	for _, src in ipairs(Sources(item) or {}) do
 		local line, need = G.Need(src)
 		-- (Fishing: only where at least half the casts catch, as the leveling zones count a place
 		-- to fish: G.CatchRate.)

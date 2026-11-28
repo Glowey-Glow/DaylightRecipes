@@ -1028,3 +1028,6 @@ L["No missing recipe is sold in %s."] = "%s에서 파는 누락 제조법이 없
 L["No missing recipe is sold in this zone."] = "이 지역에서 파는 누락 제조법이 없습니다."
 L["Sold by vendors in %s."] = "%s의 상인이 판매합니다."
 L["Sold by vendors in the zone you're in."] = "지금 있는 지역의 상인이 판매합니다."
+
+-- 2026-11-27 additions (the gathering data, loaded on demand: GatherPage.lua)
+L["%s loads when the fight ends."] = "%s은(는) 전투가 끝나면 불러옵니다."

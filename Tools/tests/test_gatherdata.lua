@@ -1,29 +1,34 @@
--- The gathering data Tools/proflost.py writes (DaylightRecipes_Data/Data/Gather.lua),
--- read the way the data addon loads it: every table in the shape its README.md gives, every key a
--- row names there, nothing of ItemTree's (no "i<entry>" rows), Forever's new zones marked as
--- GatherLite's, and the notices the licenses ask for kept in each file's header.
+-- The gathering data Tools/proflost.py writes: Glowey's Recipes: Gathering Data (an addon of its
+-- own, DaylightRecipes_Data/DaylightRecipes_GatherData: Gather.lua) and Glowey's Recipes: Data's
+-- Data/GatherItems.lua, read the way the addons load them: every table in the shape the README.md
+-- gives, every key a row names there, nothing of ItemTree's (no "i<entry>" rows), Forever's new zones
+-- marked as GatherLite's, the notices the licenses ask for kept in each file's header, and the
+-- gathering addon loaded on demand only.
 -- luacheck: globals ADDON_ROOT
 -- luacheck: read globals T
+local GATHER = "DaylightRecipes_Data/DaylightRecipes_GatherData/"
 local ROOT
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
-	local f = io.open(root .. "/DaylightRecipes_Data/Data/Gather.lua", "r")
+	local f = io.open(root .. "/" .. GATHER .. "Gather.lua", "r")
 	if f then
 		f:close()
 		ROOT = root
 		break
 	end
 end
-assert(ROOT, "DaylightRecipes_Data/Data/Gather.lua not found")
+assert(ROOT, GATHER .. "Gather.lua not found")
 
 local function read(file)
-	local f = assert(io.open(ROOT .. "/DaylightRecipes_Data/" .. file, "rb"))
+	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
 	local src = f:read("*a")
 	f:close()
 	return src
 end
 local ns = {}
-local gather = read("Data/Gather.lua")
-assert(loadstring(gather, "@Data/Gather.lua"))("DaylightRecipes_Data", ns)
+local gather = read(GATHER .. "Gather.lua")
+assert(loadstring(gather, "@Gather.lua"))("DaylightRecipes_GatherData", ns)
+local itemsSrc = read("DaylightRecipes_Data/Data/GatherItems.lua")
+assert(loadstring(itemsSrc, "@Data/GatherItems.lua"))("DaylightRecipes_Data", ns)
 
 local function num(v) return type(v) == "number" and v == v end
 local function int(v) return num(v) and v == math.floor(v) end
@@ -36,33 +41,69 @@ local function points(s)
 	end
 	return true
 end
-
-T.case("the file is in the data addon's .toc, before Export.lua; Facts.lua is gone", function()
-	local toc = read("DaylightRecipes_Data.toc"):gsub("\r", "")
-	local at = {}
-	local n = 0
-	for line in toc:gmatch("[^\n]+") do
+local function tocLines(file)
+	local at, n = {}, 0
+	for line in read(file):gsub("\r", ""):gmatch("[^\n]+") do
 		if not line:find("^#") then
 			n = n + 1
 			at[line:gsub("\\", "/")] = n
 		end
 	end
-	T.ok(at["Data/Gather.lua"] ~= nil, "listed")
-	T.ok(at["Data/Gather.lua"] < at["Export.lua"], "before Export.lua")
+	return at
+end
+local function tocField(file, field)
+	return read(file):match("## " .. field:gsub("%-", "%%-") .. ":%s*([^\r\n]*)")
+end
+
+T.case("the gathering addon: Gather.lua then Export.lua, load on demand; GatherItems in the data addon", function()
+	local at = tocLines(GATHER .. "DaylightRecipes_GatherData.toc")
+	T.eq(at["Gather.lua"], 1, "Gather.lua first")
+	T.eq(at["Export.lua"], 2, "Export.lua last")
+	T.eq(tocField(GATHER .. "DaylightRecipes_GatherData.toc", "LoadOnDemand"), "1", "loaded on demand")
+	T.eq(tocField(GATHER .. "DaylightRecipes_GatherData.toc", "X-License"), "GPL-3.0-only", "GPL-3.0-only")
+	T.ok(read(GATHER .. "Export.lua"):find("_G.DaylightRecipesGatherData = { format = 1, tables = ns }", 1, true) ~= nil,
+		"Export.lua sets DaylightRecipesGatherData")
+	local data = tocLines("DaylightRecipes_Data/DaylightRecipes_Data.toc")
+	T.ok(data["Data/GatherItems.lua"] ~= nil and data["Data/GatherItems.lua"] < data["Export.lua"], "GatherItems.lua before the data addon's Export.lua")
+	T.eq(data["Data/Gather.lua"], nil, "the gathering tables are not in the data addon")
+	T.eq(io.open(ROOT .. "/DaylightRecipes_Data/Data/Gather.lua", "r"), nil, "nor in its Data folder")
 	-- (Its guide and disenchant tables were never read by Glowey's Recipes: no longer made.)
-	T.eq(at["Data/Facts.lua"], nil, "no Facts.lua in the .toc")
+	T.eq(data["Data/Facts.lua"], nil, "no Facts.lua in the .toc")
 	T.eq(io.open(ROOT .. "/DaylightRecipes_Data/Data/Facts.lua", "r"), nil, "nor in the folder")
 end)
 
 T.case("the notices: CMaNGOS, GatherLite, ForeverDB.net's 7(b) line", function()
-	local head = gather:sub(1, 6000)
-	T.ok(head:find("\n%-%- Data: ForeverDB%.net %(https://foreverdb%.net%)") ~= nil, "Gather.lua keeps the ForeverDB.net line as it is")
-	T.ok(head:find("GatherLite (MIT, Copyright (c) 2019 Wuild)", 1, true) ~= nil, "and GatherLite's notice")
-	T.ok(head:find("CMaNGOS", 1, true) ~= nil or head:find("cMaNGOS", 1, true) ~= nil, "and CMaNGOS'")
-	T.ok(head:find("GPL-3.0-only", 1, true) ~= nil, "and our own license")
-	local lic = read("LICENSE.md")
-	T.ok(lic:find("Data from ForeverDB.net (https://foreverdb.net)", 1, true) ~= nil, "LICENSE.md shows ForeverDB.net's attribution")
-	T.ok(lic:find("Copyright (c) 2019 Wuild", 1, true) ~= nil, "and GatherLite's MIT notice")
+	for _, f in ipairs({ { "Gather.lua", gather }, { "GatherItems.lua", itemsSrc } }) do
+		local h = f[2]:sub(1, 6000)
+		T.ok(h:find("\n%-%- Data: ForeverDB%.net %(https://foreverdb%.net%)") ~= nil, f[1] .. " keeps the ForeverDB.net line as it is")
+		T.ok(h:find("CMaNGOS", 1, true) ~= nil or h:find("cMaNGOS", 1, true) ~= nil, f[1] .. ": and CMaNGOS'")
+		T.ok(h:find("GPL-3.0-only", 1, true) ~= nil, f[1] .. ": and our own license")
+	end
+	T.ok(gather:sub(1, 6000):find("GatherLite (MIT, Copyright (c) 2019 Wuild)", 1, true) ~= nil, "Gather.lua: GatherLite's notice")
+	for _, file in ipairs({ "DaylightRecipes_Data/LICENSE.md", GATHER .. "LICENSE.md" }) do
+		local lic = read(file)
+		T.ok(lic:find("Data from ForeverDB.net (https://foreverdb.net)", 1, true) ~= nil, file .. " shows ForeverDB.net's attribution")
+		T.ok(lic:find("Copyright (c) 2019 Wuild", 1, true) ~= nil, file .. ": and GatherLite's MIT notice")
+		T.ok(lic:find("GNU GENERAL PUBLIC LICENSE", 1, true) ~= nil and lic:find("Version 3, 29 June 2007", 1, true) ~= nil,
+			file .. ": and the GPL's full text")
+	end
+end)
+
+T.case("GatherItems: every item the gathering tables give, and no other", function()
+	local want = {}
+	for _, row in pairs(ns.GatherLoot) do
+		for i = 1, #row, 3 do want[row[i]] = true end
+	end
+	for _, z in pairs(ns.GatherZones) do
+		for item in pairs(z.cloth or {}) do want[item] = true end
+	end
+	local n = 0
+	for item in pairs(want) do
+		n = n + 1
+		T.eq(ns.GatherItems[item], true, "named: " .. item)
+	end
+	for item, v in pairs(ns.GatherItems) do T.ok(want[item] and v == true, "a gathered item: " .. item) end
+	T.ok(n > 150, "about 200 items: " .. n)
 end)
 
 T.case("GatherLoot: flat triples of item, chance and count; nothing of ItemTree's", function()

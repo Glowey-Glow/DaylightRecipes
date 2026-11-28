@@ -7,8 +7,9 @@ Foundation, version 3 of the License only (GPL-3.0-only: Data/Polestar.lua is Po
 is licensed under the GPL version 3 only). The full license follows below.
 
 It holds data and the scripts that generate it, no code of Glowey's Recipes. Glowey's Recipes
-(the DaylightRecipes folder) reads it from the global DaylightRecipesData that Export.lua sets
-(the format is in README.md); Glowey's Recipes is a separate work under its own license.
+(the DaylightRecipes folder) loads it (load on demand) and reads it from the globals
+DaylightRecipesData and DaylightRecipesGatherData that the Export.lua files set (the format is in
+README.md); Glowey's Recipes is a separate work under its own license.
 
 What is in it, and whose it is:
 
@@ -36,30 +37,35 @@ What is in it, and whose it is:
   as 'all rights reserved'"; the Questie team "is alright with others forking the repository or
   copying code from it under the GPLv3 terms, but we can not promise all contributors are." The
   Questie name and logo are not used.
-- Data/Gather.lua: facts (gathering nodes, skinnable creatures and what they give, every zone's
-  spawn points, fishing and cloth droppers) re-encoded by Tools/proflost.py from a generated data
-  file of Professionally Lost by PinnoWasHere (its Data/Gather.lua), which its LICENSE.txt licenses
-  under the GNU GPL version 3 (with its Data/Disenchant.lua and Data/Guides/*.lua, which are not
-  read). Professionally Lost's own code and art are All Rights Reserved and none of it is here.
+- Data/GatherItems.lua, here, and the DaylightRecipes_GatherData folder ("Glowey's Recipes:
+  Gathering Data", an addon of its own in the same download and the same repository, folder
+  DaylightRecipes_Data/DaylightRecipes_GatherData, under these same GPL-3.0-only terms, with its own
+  copy of this license): facts (gathering nodes, skinnable creatures and what they give, every
+  zone's spawn points, fishing and cloth droppers; here, only which items those give) re-encoded
+  by Tools/proflost.py from a generated data file of Professionally Lost by PinnoWasHere (its
+  Data/Gather.lua), which its LICENSE.txt licenses under the GNU GPL version 3 (with its
+  Data/Disenchant.lua and Data/Guides/*.lua, which are not read). Professionally Lost's own code and
+  art are All Rights Reserved and none of it is here.
   That file is derived from, and so this data comes from:
   * CMaNGOS classic-db (https://github.com/cmangos/classic-db), commit c33f90b, GPL-3.0: creature
     and object spawns and loot tables. World of Warcraft content is the property of Blizzard
     Entertainment.
   * ForeverDB.net (https://foreverdb.net): gathering points players saw in WoW Forever, in zones
-    the other sources leave empty (Data/Gather.lua). Data from ForeverDB.net
+    the other sources leave empty (DaylightRecipes_GatherData/Gather.lua). Data from ForeverDB.net
     (https://foreverdb.net). Copyright (C) 2026 ForeverDB.net, GPL-3.0 with the additional
     attribution term below (section 7(b)); the files that hold its data keep its
     "-- Data: ForeverDB.net (https://foreverdb.net)" line.
   * GatherLite by Wuild (https://github.com/wuild/gatherlite), commit 4ace5b6, MIT License (below):
     herb and ore positions in Forever's new zones (Mount Hyjal, Zephras Isle, Riverglades,
     Shen'dralas), which GatherLite takes from Wowhead (https://www.wowhead.com/forever). Checked
-    before use (README.md, "Data/Gather.lua").
+    before use (README.md, "Gathering data").
   Left out, as having no stated license (treated as All Rights Reserved): everything Professionally
   Lost has from ItemTree (its "i<entry>" skinning rows), and its Data/Lanes.lua and
   Data/SiteZones.lua (its own, All Rights Reserved: their facts are used by Glowey's Recipes itself,
   with its author's permission, in Recipes' own GatherLanes.lua, never in this folder).
-- Export.lua, README.md and Tools/ (client.py, polestar.py, questie.py, proflost.py; kept in the
-  repository, not in the download): by Glowey, under the same GPL-3.0-only terms.
+- Export.lua (here and in DaylightRecipes_GatherData), README.md and Tools/ (client.py, polestar.py,
+  questie.py, proflost.py; kept in the repository, not in the download): by Glowey, under the same
+  GPL-3.0-only terms.
 
 Game data and assets retain their respective rights.
 

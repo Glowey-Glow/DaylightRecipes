@@ -1,5 +1,5 @@
 -- Farm in Zone: Gathering.lua's scorer (G.Farm) and busiest spot (G.Spot), on a small world made
--- for the rules and on the real data (DaylightRecipes_Data/Data/Gather.lua); and the Materials
+-- for the rules and on the real data (DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua); and the Materials
 -- tab's Farm in line, its zones and its waypoint (Pages.FarmLine / FarmZones / FarmWaypoint) on a
 -- doc that keeps what was drawn.
 -- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo
@@ -170,7 +170,7 @@ end)
 -- ---- the real data ----------------------------------------------------------------------------------
 T.case("on the real data: herbs, ore, leather and cloth go to zones that make sense", function()
 	local data = {}
-	load("DaylightRecipes_Data/Data/Gather.lua", data)
+	load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", data)
 	data.ok = nil
 	local _, G = Fresh(data)
 	local function zones(list)

@@ -486,11 +486,12 @@ function GP.Mine()
 	return out
 end
 
--- Whether the Gathering page has something to show: the gathering data, and a gathering
--- profession of yours.
+-- Whether the Gathering page has something to show: a gathering profession of yours, and the
+-- gathering data (there, or installed and on: it loads when the page first draws, G.Has, so building
+-- the professions menu never loads it).
 function GP.Has()
 	local G = ns.Gathering
-	return G ~= nil and G.Has() and #GP.Mine() > 0
+	return G ~= nil and #GP.Mine() > 0 and G.Available()
 end
 -- Its icon: your first gathering profession's.
 function GP.Icon()
@@ -520,7 +521,14 @@ function GP.PartPage(d)
 	local G = ns.Gathering
 	local mine = GP.Mine()
 	if not (G and G.Has()) then
-		d:Line(L["%s is missing or turned off."]:format(ns.DATA_TITLE or "Glowey's Recipes: Data"), "body", "WARN")
+		-- (The gathering tables are their own addon, loaded on the first need, never in a fight:
+		-- DataLink.lua. Asked in one, they load as it ends and this page is drawn again.)
+		local title = ns.GATHER_TITLE or "Glowey's Recipes: Gathering Data"
+		if ns.GatherState and ns.GatherState() == "wait" then
+			d:Line(L["%s loads when the fight ends."]:format(title), "body", "OFF")
+		else
+			d:Line(L["%s is missing or turned off."]:format(title), "body", "WARN")
+		end
 		return
 	end
 	if #mine == 0 then

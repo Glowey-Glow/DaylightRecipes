@@ -1028,3 +1028,6 @@ L["No missing recipe is sold in %s."] = "%s没有出售你缺少的配方。"
 L["No missing recipe is sold in this zone."] = "本区域没有出售你缺少的配方。"
 L["Sold by vendors in %s."] = "由%s的商人出售。"
 L["Sold by vendors in the zone you're in."] = "由你所在区域的商人出售。"
+
+-- 2026-11-27 additions (the gathering data, loaded on demand: GatherPage.lua)
+L["%s loads when the fight ends."] = "%s将在战斗结束后加载。"

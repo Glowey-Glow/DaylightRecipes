@@ -3,7 +3,16 @@
 The data Glowey's Recipes reads, as an addon of its own (folder `DaylightRecipes_Data`), under the
 GNU General Public License version 3 only ([LICENSE.md](LICENSE.md), which also names whose each
 file is). It ships inside the Glowey's Recipes download, as a second folder beside
-`DaylightRecipes`. It holds data and the scripts that generate it, and no code of Glowey's Recipes.
+`DaylightRecipes`, with a third: **Glowey's Recipes: Gathering Data** (`DaylightRecipes_GatherData`,
+kept in this repository as the subfolder of that name, same license, its own `LICENSE.md`), the
+gathering tables. It holds data and the scripts that generate it, and no code of Glowey's Recipes.
+
+Both are load-on-demand addons (`## LoadOnDemand: 1`): nothing loads them at login but Glowey's
+Recipes itself (its `DataLink.lua`). It loads this one as it loads (nearly every feature reads it,
+from the first tooltip on), and the gathering one only the first time a gathering feature needs it
+(a gathering page, a creature or node tooltip with a gathering profession, Farm In on one of the
+items `GatherItems` names, Gather It Yourself), never in a fight. Neither is in Glowey's Recipes'
+`## OptionalDeps`: that only orders addons that load anyway, it doesn't load one on demand.
 
 Glowey's Recipes runs without it: crafting through the game's own profession window keeps working,
 and the pages that need the data (Missing, Leveling Guide, Materials) say "Glowey's Recipes: Data
@@ -17,8 +26,8 @@ is missing or turned off".
 | `Data/Client.lua` | the game client's tables (through wago.tools) and ForeverDB.app | `Tools/client.py` |
 | `Data/Polestar.lua` | Polestar's `Polestar_Codex` (GPL-3.0-only) | `Tools/polestar.py` |
 | `Data/Corrections.lua` | QuestieDB's baked Forever store (the Questie team's GPLv3 terms) | `Tools/questie.py` |
-| `Data/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
-| `Export.lua` | | hands the tables to Glowey's Recipes |
+| `Data/GatherItems.lua`, `DaylightRecipes_GatherData/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
+| `Export.lua`, `DaylightRecipes_GatherData/Export.lua` | | hand the tables to Glowey's Recipes |
 
 The scripts run from this folder (`python Tools/client.py ...`, then `Tools/polestar.py`, then
 `Tools/questie.py`; each header says what it needs; `Tools/proflost.py` stands alone). `Tools/` stays in the repository and is left out
@@ -38,8 +47,9 @@ DaylightRecipesData = {
 }
 ```
 
-Glowey's Recipes is listed after it (its `.toc`: `## OptionalDeps: DaylightRecipes_Data`), reads the
-global once while it loads (its `DataLink.lua`), and treats the data as read-only. A missing global,
+The gathering addon's `Export.lua` sets `DaylightRecipesGatherData` the same way, with the four
+gathering tables (below). Glowey's Recipes loads the addons itself (`C_AddOns.LoadAddOn`), reads each
+global once it is there (its `DataLink.lua`), and treats the data as read-only. A missing global,
 or a `format` it doesn't know, is the same as no data. Ids are the game's: spell ids for recipes,
 item ids, NPC ids, quest ids, skill line ids, faction ids, uiMapIDs. Names are English (the game's
 own are shown where it has them).
@@ -78,9 +88,13 @@ own are shown where it has them).
 - `CorrectionNpcs`: npc -> a record in `Npcs`' form, in place of ForeverRecipes' and Polestar's.
 - `CorrectionNames`: `{ quest = { ... }, object = { ... }, item = { ... } }`, as `PolestarNames`.
 
-### `Data/Gather.lua` (from Professionally Lost's `Data/Gather.lua`)
+### Gathering data (`DaylightRecipes_GatherData/Gather.lua` and `Data/GatherItems.lua`, from Professionally Lost's `Data/Gather.lua`)
 
-Where materials are gathered. Ids are the game's; positions are on the zone's own map.
+Where materials are gathered. Ids are the game's; positions are on the zone's own map. The four tables
+are the gathering addon's (`DaylightRecipesGatherData`); `GatherItems` is this addon's:
+
+- `GatherItems`: item -> true: an item the four tables have a place for (in a loot row, or a zone's cloth).
+  Small, so a tooltip can tell whether to load the gathering addon at all.
 
 - `GatherLoot`: loot key -> `{ item, chance %, average count, item, ... }` (flat, three numbers an item).
 - `GatherMobs`: creature -> `{ min level, max level, skill line, loot key, ... }`: what it gives by skill line

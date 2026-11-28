@@ -1,5 +1,5 @@
 -- Gathering.lua's reads of the gathering data and GatherTips.lua's tooltip lines, on the real data
--- files (DaylightRecipes_Data/Data/Gather.lua): the skill a creature asks for, the game's colors,
+-- files (DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua): the skill a creature asks for, the game's colors,
 -- what a creature and a node give your own gathering professions only, the GUIDs and names that
 -- find them, and the words a line says (the game's item names, never the data's English).
 -- luacheck: globals ADDON_ROOT C_Item TooltipDataProcessor Enum UnitGUID GetProfessions GetProfessionInfo UnitLevel TradeSkillTypeColor issecretvalue
@@ -14,7 +14,7 @@ end
 
 local ns = { ok = true }
 LoadGloweyLib(ns)
-load("DaylightRecipes_Data/Data/Gather.lua", ns)
+load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", ns)
 -- (The game's own item names, as C_Item would give them in a German client.)
 local GAME_NAMES = { [2318] = "Leichtes Leder", [2934] = "Ruinierte Lederfetzen", [2447] = "Friedensblume",
 	[765] = "Silberblatt", [785] = "Maguskönigskraut" }
@@ -243,6 +243,61 @@ T.case("with Professionally Lost's own creature and item tooltips on: ours step 
 	ns.ProfLost = nil
 	GetProfessions, GetProfessionInfo, UnitGUID = nil, nil, nil
 	G.Forget()
+end)
+
+-- ---- loaded on demand ----------------------------------------------------------------------------------
+-- The gathering tables are their own addon (DataLink.lua's ns.NeedGather loads it on the first
+-- G.Has): asked for only when a gathering feature needs them, and what was worked out without them
+-- forgotten when they come.
+T.case("the gathering tables: asked for only when needed, then everything worked out again", function()
+	local data, items = {}, {}
+	load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", data)
+	load("DaylightRecipes_Data/Data/GatherItems.lua", items)
+	local TABLES = { "GatherLoot", "GatherMobs", "GatherNodes", "GatherZones" }
+	-- A copy of Glowey's Recipes whose gathering tables come when asked (in a fight: not yet).
+	local function Lazy()
+		local n = { ok = true, GatherItems = items.GatherItems, asked = 0, fighting = false, arrived = {} }
+		LoadGloweyLib(n)
+		function n.NeedGather()
+			n.asked = n.asked + 1
+			if n.fighting then return false end
+			for _, name in ipairs(TABLES) do n[name] = data[name] end
+			for _, fn in ipairs(n.arrived) do fn() end
+			return true
+		end
+		function n.OnGather(fn) n.arrived[#n.arrived + 1] = fn end
+		n.Get = function() return true end
+		n.Faction = function() return "A" end
+		n.ItemNames, n.L, n.API = ns.ItemNames, ns.L, ns.API
+		n.me = { On = function() end }
+		load("Zone.lua", n)
+		load("Gathering.lua", n)
+		load("GatherTips.lua", n)
+		return n
+	end
+	local a = Lazy()
+	GetProfessions = function() return nil end
+	UnitGUID = function() return "Creature-0-5250-0-36-113-0000ABCDEF" end
+	T.eq(a.GatherTips.ForUnit("mouseover"), nil, "no gathering profession: a creature's tooltip has no line")
+	T.eq(a.GatherTips.ForNode(1618), nil, "nor a node's")
+	T.eq(a.Gathering.Farm(6948), nil, "an item no table gives (a Hearthstone): no Farm In")
+	T.eq(a.Gathering.Farmable(6948), false, "not farmable")
+	T.eq(a.asked, 0, "and the tables were never asked for")
+	T.eq(items.GatherItems[2589], true, "(Linen Cloth is one GatherItems names)")
+	T.ok(a.Gathering.Farm(2589) ~= nil, "Linen Cloth's Farm In: the tables asked for, and its zones")
+	T.eq(a.asked, 1, "asked once")
+	local b = Lazy()
+	b.fighting = true
+	T.eq(b.Gathering.Farm(2589), nil, "in a fight: no Farm In yet")
+	T.eq(b.Gathering.Farmable(2589), false, "nor farmable yet")
+	T.eq(b.Gathering.Sources(2589), nil, "no sources yet")
+	T.ok(b.asked >= 1, "asked for (DataLink.lua loads them when the fight ends)")
+	b.fighting = false
+	b.NeedGather()
+	T.ok(b.Gathering.Farmable(2589), "the fight over and the tables here: farmable (nothing kept from before)")
+	T.ok(#b.Gathering.Farm(2589) > 0, "and Linen Cloth has zones to farm it")
+	T.eq(#b.Gathering.Sources(2589), #a.Gathering.Sources(2589), "the same sources as the copy that had them at once")
+	GetProfessions, UnitGUID = nil, nil
 end)
 
 return T.done()

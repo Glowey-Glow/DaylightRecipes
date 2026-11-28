@@ -7,12 +7,16 @@ externals:
     url: https://github.com/Glowey-Glow/GloweyLib.git
     tag: v1.0.0
 
-# The download holds two addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved) and
-# DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md), kept in this
-# repo as a subfolder and moved out to its own folder beside DaylightRecipes, so the zip has no
-# copy of it left inside DaylightRecipes. (The source path starts with the package name: the
-# packager wiki, "Preparing the PackageMeta File", move-folders.)
+# The download holds three addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved),
+# DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md) and
+# DaylightRecipes_GatherData (Glowey's Recipes: Gathering Data, the same, its own LICENSE.md). The
+# data addon is kept in this repo as a subfolder, and the gathering one as a subfolder of that; each
+# is moved out to its own folder beside DaylightRecipes, so the zip has no copy of either left
+# inside another. (The source path starts with the package name: the packager wiki, "Preparing the
+# PackageMeta File", move-folders. The packager moves them in the order listed: the gathering one
+# first, while the data folder is still where it was.)
 move-folders:
+  DaylightRecipes/DaylightRecipes_Data/DaylightRecipes_GatherData: DaylightRecipes_GatherData
   DaylightRecipes/DaylightRecipes_Data: DaylightRecipes_Data
 
 # Kept in the repo, left out of the zip players download. LICENSE.md and AGENTS.md ship with it,

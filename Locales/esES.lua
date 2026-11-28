@@ -1028,3 +1028,6 @@ L["No missing recipe is sold in %s."] = "Ninguna receta que te falta se vende en
 L["No missing recipe is sold in this zone."] = "Ninguna receta que te falta se vende en esta zona."
 L["Sold by vendors in %s."] = "Las venden vendedores de %s."
 L["Sold by vendors in the zone you're in."] = "Las venden vendedores de la zona en la que estás."
+
+-- 2026-11-27 additions (the gathering data, loaded on demand: GatherPage.lua)
+L["%s loads when the fight ends."] = "%s se cargará cuando termine el combate."

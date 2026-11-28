@@ -219,7 +219,7 @@ end)
 -- ---- the real data -----------------------------------------------------------------------------------
 T.case("on the real data: starting zones first, the guides' picks for their bands, your faction's", function()
 	local data = {}
-	load("DaylightRecipes_Data/Data/Gather.lua", data)
+	load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", data)
 	data.ok = true
 	load("GatherLanes.lua", data)
 	data.ok = nil
@@ -434,6 +434,35 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	ns.Changed, ns.Shown = changedWas, shownWas
 	ns.Get, TomTom, C_SuperTrack = getWas, nil, nil
 	UnitLevel, GetProfessions, GetProfessionInfo, C_Map, UiMapPoint = nil, nil, nil, nil, nil
+end)
+
+T.case("without the gathering tables: the Gathering page says why (in a fight: loading after it)", function()
+	local ns, G = Fresh({})
+	local state, asked = "wait", 0
+	ns.NeedGather = function() asked = asked + 1 return false end
+	ns.GatherState = function() return state end
+	ns.GATHER_TITLE = "Glowey's Recipes: Gathering Data"
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	local Stub
+	Stub = setmetatable({}, { __index = function() return Stub end, __call = function() return Stub end })
+	-- (Every other name a stand-in; the gathering tables stay missing.)
+	setmetatable(ns, { __index = function(_, k)
+		if type(k) == "string" and k:find("^Gather") then return nil end
+		return Stub
+	end })
+	load("GatherPage.lua", ns)
+	local function Draw()
+		local d = { lines = {} }
+		function d:Line(t) self.lines[#self.lines + 1] = t end
+		function d.Heading() error("drew a heading without the data") end
+		ns.GatherPage.PartPage(d)
+		return d.lines
+	end
+	T.eq(G.Has(), false, "G.Has: not here")
+	T.ok(asked >= 1, "and it asked DataLink.lua to load them")
+	T.eq(Draw()[1], "Glowey's Recipes: Gathering Data loads when the fight ends.", "in a fight: loading after it")
+	state = "missing"
+	T.eq(Draw()[1], "Glowey's Recipes: Gathering Data is missing or turned off.", "not installed or off: missing")
 end)
 
 return T.done()

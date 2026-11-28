@@ -1,4 +1,4 @@
--- Each spawn in the zone it belongs to, on the real data (DaylightRecipes_Data/Data/Gather.lua, made by
+-- Each spawn in the zone it belongs to, on the real data (DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua, made by
 -- Tools/proflost.py's assign_zones from the client's UiMapAssignment): a zone no longer lists the
 -- spawns of a neighbor whose map rectangle overlaps its own (the review of 2026-11-27: Black Lotus in
 -- Elwynn Forest, Mulgore first for Medium Leather, the Barrens' creatures in Mulgore; 21% of creature
@@ -13,7 +13,7 @@ local function load(file, ns)
 	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
 end
 local ns = { ok = true }
-load("DaylightRecipes_Data/Data/Gather.lua", ns)
+load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", ns)
 load("GatherLanes.lua", ns)
 ns.Faction = function() return "H" end
 load("Zone.lua", ns)

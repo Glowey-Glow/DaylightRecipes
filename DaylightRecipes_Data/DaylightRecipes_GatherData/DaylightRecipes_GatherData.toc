@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Glowey's |cffa335eeRecipes|r: Gathering Data
+## IconTexture: Interface\AddOns\DaylightRecipes\Media\icon.png
+## Group: DaylightRecipes
+## Notes: The gathering data Glowey's Recipes reads: what creatures, herbs, ore veins and fishing pools give, and where they spawn. Loaded by Glowey's Recipes the first time a gathering page or tooltip needs it, never at login. Data only, no code of Glowey's Recipes.
+## Author: Glowey
+## X-License: GPL-3.0-only
+## X-Credits: Gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, derived from CMaNGOS classic-db (GPL-3.0). Data from ForeverDB.net (https://foreverdb.net). Herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead).
+## Version: @project-version@
+## LoadOnDemand: 1
+
+Gather.lua
+Export.lua

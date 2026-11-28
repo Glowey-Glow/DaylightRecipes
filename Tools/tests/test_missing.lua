@@ -61,6 +61,19 @@ for _, name in ipairs(dataFiles) do
 end
 T.ok(hasClient, "Data\\Client.lua is in the data addon's .toc")
 T.ok(#dataFiles >= 7, "with the other six data files")
+-- And the gathering addon's (DaylightRecipes_GatherData, inside the data addon's folder), as its .toc
+-- loads them.
+local gatherFiles = {}
+local gtoc = assert(io.open(ROOT .. "/DaylightRecipes_Data/DaylightRecipes_GatherData/DaylightRecipes_GatherData.toc", "r"))
+for line in gtoc:lines() do
+	local name = line:gsub("\r", ""):match("^([%w_]+%.lua)$")
+	if name and name ~= "Export.lua" then
+		gatherFiles[#gatherFiles + 1] = name
+		load("DaylightRecipes_Data/DaylightRecipes_GatherData/" .. name)
+	end
+end
+gtoc:close()
+T.ok(#gatherFiles >= 1, "the gathering addon's data file")
 
 ns.Get = function(key)
 	if key == "useAH" or key == "talents" then return true end
@@ -141,7 +154,9 @@ local READ = {
 	"CorrectionSources", "CorrectionNpcs", "CorrectionNames",
 	-- Data/Disenchant.lua
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
-	-- Data/Gather.lua
+	-- Data/GatherItems.lua
+	"GatherItems",
+	-- DaylightRecipes_GatherData/Gather.lua
 	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones",
 }
 -- (Written empty by their generators today: nothing of the kind is in the sources.)
@@ -158,11 +173,14 @@ T.case("the generated data carries every table the plugin reads", function()
 	end
 	-- The tables the data files write, and which of them the plugin's own files read.
 	local written = {}
-	for _, name in ipairs(dataFiles) do
-		local f = assert(io.open(ROOT .. "/DaylightRecipes_Data/Data/" .. name, "rb"))
+	local paths = {}
+	for _, name in ipairs(dataFiles) do paths[#paths + 1] = { "DaylightRecipes_Data/Data/", name } end
+	for _, name in ipairs(gatherFiles) do paths[#paths + 1] = { "DaylightRecipes_Data/DaylightRecipes_GatherData/", name } end
+	for _, p in ipairs(paths) do
+		local f = assert(io.open(ROOT .. "/" .. p[1] .. p[2], "rb"))
 		for line in f:lines() do
 			local t = line:match("^ns%.([%w_]+)%s*=")
-			if t then written[t] = name end
+			if t then written[t] = p[2] end
 		end
 		f:close()
 	end

@@ -773,7 +773,7 @@ do
 	local pins = {}
 	SETTINGS.farmTips = true
 	ns.GatherTips = { FarmText = function(id) if id == 2321 then return "Littlewood", true end end }
-	ns.Gathering = { Has = function() return false end, ZoneName = function(z) return z == 100 and "Littlewood" or nil end,
+	ns.Gathering = { Has = function() return false end, Available = function() return false end, ZoneName = function(z) return z == 100 and "Littlewood" or nil end,
 		Farm = function(id) if id == 2321 then return { { zone = 100, score = 5, can = true, need = { 182, 50 } } } end end,
 		Spot = function() return 0.5, 0.25 end }
 	ns.Tips = ns.Tips or { LineName = function() return "Herbalism" end }

@@ -86,10 +86,14 @@ local function Write(lines, list)
 	end
 end
 
+-- (Only with a gathering profession of yours: without one, no line to write, and the gathering
+-- tables, which G.Has loads the first time, aren't loaded for nothing.)
+local function Gatherer() return next(G.Skills()) ~= nil end
+
 -- What a unit gives (its GUID read only when the game lets us: never a secret one). Nothing while
 -- Professionally Lost's own creature tooltip shows its loot block (ProfLost.lua: Handed "gather").
 function GT.ForUnit(unit)
-	if not (ns.Get("gatherTips") and G.Has()) then return nil end
+	if not (ns.Get("gatherTips") and Gatherer() and G.Has()) then return nil end
 	if ns.ProfLost and ns.ProfLost.Handed("gather", "unit") then return nil end
 	unit = plain(unit)
 	if type(unit) ~= "string" or type(UnitGUID) ~= "function" then return nil end
@@ -102,7 +106,7 @@ end
 
 -- What a node gives, by its entry (from the game's GUID) or else by the name its tooltip shows.
 function GT.ForNode(entry, name)
-	if not (ns.Get("gatherTips") and G.Has()) then return nil end
+	if not (ns.Get("gatherTips") and Gatherer() and G.Has()) then return nil end
 	entry = entry or G.NodeByName(name)
 	return entry and G.NodeLoot(entry) or nil
 end
