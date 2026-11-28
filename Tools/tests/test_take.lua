@@ -1,7 +1,7 @@
 -- The game's profession window taken into ours (Take.lua) in a fight: it holds nothing secure, so it
 -- is moved aside then too and our window shows at once. Before, the game's window showed for the
 -- whole fight and ours only after it (2026-11-28). A protected one still waits for the fight's end.
--- luacheck: globals InCombatLockdown ProfessionsFrame C_TradeSkillUI hooksecurefunc
+-- luacheck: globals InCombatLockdown ProfessionsFrame C_TradeSkillUI hooksecurefunc C_AddOns
 -- luacheck: read globals T CreateFrame UIParent Fire C_Timer
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local FIGHT = false
@@ -73,6 +73,48 @@ T.case("Forever's window (protected by its book's spell buttons): put out of sig
 	protected = false
 end)
 
+-- The game's window loaded ahead of the first fight: at login, when our window is picked, and as a
+-- fight ends when the login or reload came in one (LoadAddOn is not asked in a fight).
+local loads = 0
+C_AddOns = C_AddOns or {}
+local realLoad = C_AddOns.LoadAddOn
+C_AddOns.LoadAddOn = function(name)
+	if FIGHT then error("loaded in a fight") end
+	if name == "Blizzard_Professions" then
+		loads = loads + 1
+		ProfessionsFrame = frame
+	end
+	return true
+end
+
+T.case("reloaded in a fight: the game's window loaded as the fight ends", function()
+	ProfessionsFrame = nil
+	loads = 0
+	FIGHT = true
+	Fire("PLAYER_ENTERING_WORLD")
+	T.eq(loads, 0, "never loaded in the fight")
+	FIGHT = false
+	Fire("PLAYER_REGEN_ENABLED")
+	T.eq(loads, 1, "loaded once the fight is over")
+	T.eq(ProfessionsFrame, frame, "so it exists as the next fight starts")
+	frame.parent, frame.shown = UIParent, false
+	Fire("PLAYER_REGEN_DISABLED")
+	FIGHT = true
+	T.ok(frame.parent ~= UIParent, "and goes out of sight as it starts")
+	FIGHT = false
+	Fire("PLAYER_REGEN_ENABLED")
+end)
+
+T.case("our window picked with no profession opened yet: the game's window loaded then", function()
+	ProfessionsFrame = nil
+	loads = 0
+	ns.Take.Recheck()
+	T.eq(loads, 1, "loaded when the choice changes to ours")
+	ns.Take.Recheck()
+	T.eq(loads, 1, "only once")
+end)
+
+C_AddOns.LoadAddOn = realLoad
 InCombatLockdown = realLock
 ProfessionsFrame = nil
 return T.done()

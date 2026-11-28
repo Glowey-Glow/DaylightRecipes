@@ -263,6 +263,19 @@ ShownInFight = function()
 	end)
 end
 
+-- Our window in use and the game's not loaded yet: loaded now, out of a fight. Loaded only when
+-- first opened, it didn't exist yet as a fight started, so it couldn't be put out of sight then,
+-- and a profession first opened in the fight showed it beside ours. Asked at login, when our
+-- window is picked (the swap button, the options), and as a fight ends (a login or reload in a
+-- fight couldn't load it then).
+local function Preload()
+	if Game() or not Take.Wanted() or InCombatLockdown() then return end
+	local load = C_AddOns and C_AddOns.LoadAddOn or rawget(_G, "LoadAddOn")
+	if type(load) == "function" then pcall(load, "Blizzard_Professions") end
+	if Game() then HookWatch() end
+end
+Take.Preload = Preload
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -278,14 +291,7 @@ events:SetScript("OnEvent", function(_, event, name)
 		if event == "PLAYER_ENTERING_WORLD" or name == "Blizzard_Professions" then
 			if Game() then HookWatch() end
 		end
-		-- (Our window in use and the game's not loaded yet: loaded now, out of a fight. Loaded only
-		-- when first opened, it didn't exist yet as a fight started, so it couldn't be put out of
-		-- sight then, and a profession first opened in the fight showed it beside ours.)
-		if event == "PLAYER_ENTERING_WORLD" and not Game() and Take.Wanted() and not InCombatLockdown() then
-			local load = C_AddOns and C_AddOns.LoadAddOn or rawget(_G, "LoadAddOn")
-			if type(load) == "function" then pcall(load, "Blizzard_Professions") end
-			if Game() then HookWatch() end
-		end
+		if event == "PLAYER_ENTERING_WORLD" then Preload() end
 		return
 	end
 	if event == "TRADE_SKILL_SHOW" then
@@ -312,6 +318,8 @@ events:SetScript("OnEvent", function(_, event, name)
 		if open and ours and Hold() and ns.Window then ns.Window.SessionStarted() end
 		-- (Held through the fight with no profession open now: the game's again, as between sessions.)
 		if not open and holding then Release(false, ns.Get("window") == "game") end
+		-- (Logged in or reloaded in a fight: the game's window loaded now, before the next one.)
+		Preload()
 	end
 end)
 
@@ -329,5 +337,8 @@ function Take.Recheck()
 		if was and ns.Window then ns.Window.SessionEnded() end
 		return
 	end
+	-- (Ours picked now, with no profession opened yet this session: the game's window loaded, so
+	-- it exists to be put out of sight as the next fight starts.)
+	Preload()
 	if open then Start() end
 end

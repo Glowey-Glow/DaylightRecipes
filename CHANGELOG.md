@@ -1,7 +1,7 @@
 # Glowey's Recipes
 
 ## 4.0.0
-- A profession opened during a fight shows only in the Recipes window. Before, the game's own window showed beside it until the fight ended (on Forever that window holds the professions book's secure spell buttons, so it can't be moved once a fight is on: it's now put out of sight as the fight starts). The professions book opened from the micro menu in a fight opens the Recipes window.
+- A profession opened during a fight shows only in the Recipes window. Before, the game's own window showed beside it until the fight ended (on Forever that window holds the professions book's secure spell buttons, so it can't be moved once a fight is on: it's now put out of sight as the fight starts). The professions book opened from the micro menu in a fight opens the Recipes window. This now also holds for the first fight after you switch to the Recipes window, and after logging in or reloading during a fight.
 - The Professions key closes the Recipes window again when you've switched to another profession. With Daylight UI's own profession window also on, the key was Daylight UI's, and it jumped back to the top profession instead.
 - Fixed: under the game's secret-value rules, a crafting cast whose spell is hidden from addons no longer errors (it's not counted toward a run or the queue), a vendor whose name is hidden still has its prices remembered (the name just shows as Vendor), and an item tooltip with a hidden item ID no longer errors.
 - /recipes opens on the page you last had open again, kept for each character: it could fall back to Cooking or Fishing (the last page was kept for the whole account, so an alt without that profession got the first one listed). A gathering page you left open comes back too.
