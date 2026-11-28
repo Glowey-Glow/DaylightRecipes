@@ -1512,6 +1512,24 @@ end
 
 local closing = 0       -- counts closings: one put off a frame is dropped if a session started
 
+-- The page /recipes opens on next: this character's own (an account-wide one sent each alt to a
+-- profession it doesn't have, and the window fell back to Cooking or Fishing). line: the data's
+-- skill line of the crafting profession last open; gather: the game's line of a gathering page.
+local function Last()
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	if not c then return nil end
+	if c.last == nil then
+		c.last = {}
+		-- (Once: the account-wide one, if this character has it.)
+		local old = DaylightRecipesDB and DaylightRecipesDB.lastLine
+		for _, p in ipairs(old and W.MyProfessions() or {}) do
+			if p.line == old then c.last.line = old end
+		end
+	end
+	return c.last
+end
+Window.Last = Last
+
 -- A trade skill opened that belongs in our window (Take.lua). The window opens by itself, in the
 -- state it was left: compact, expanded or rolled up, on the tab last open.
 function Window.SessionStarted()
@@ -1527,7 +1545,10 @@ function Window.SessionStarted()
 	if ns.Where then ns.Where.ForgetKnown() end
 	ns.ReadProfession()
 	-- (The one /recipes opens next time, away from a crafting station.)
-	if S.line and not Linked() then DaylightRecipesDB.lastLine = S.line end
+	if S.line and not Linked() then
+		local last = Last()
+		if last then last.line, last.gather = S.line, nil end
+	end
 	-- (Nothing picked: another profession, or the first open since logging in. The recipe last
 	-- picked in it comes back.)
 	if not S.recipe and S.line and not Linked() then
@@ -1640,6 +1661,8 @@ end
 function Window.ShowGather(game)
 	if not game then return end
 	W.alt, W.gather = nil, game
+	local last = Last()
+	if last then last.gather = game end
 	Ensure()
 	if altDoc then altDoc:Top() end
 	State.SetRolled(DB(), false)
@@ -1661,13 +1684,31 @@ function Window.Toggle(noGame)
 		Hw.Open()
 		return
 	end
-	local last = DaylightRecipesDB and DaylightRecipesDB.lastLine
-	local game = last
-	for _, p in ipairs(W.MyProfessions()) do
-		-- (The game's own line for the one last open, else your first with recipes.)
-		if (last and p.line == last) or (not last and p.crafts) then
-			game = p.game
-			break
+	local saved = Last() or {}
+	local mine = W.MyProfessions()
+	-- (A gathering page last: it again, if you still have that profession.)
+	if saved.gather then
+		for _, p in ipairs(mine) do
+			if p.game == saved.gather and not p.crafts then
+				Window.ShowGather(p.game)
+				return
+			end
+		end
+	end
+	-- (The game's own line for the one last open; else your first primary with recipes, then any
+	-- with recipes: never a secondary one first just by its name.)
+	local game
+	for _, p in ipairs(mine) do
+		if saved.line and p.line == saved.line then game = p.game break end
+	end
+	if not game then
+		for _, p in ipairs(mine) do
+			if p.crafts and p.primary then game = p.game break end
+		end
+	end
+	if not game then
+		for _, p in ipairs(mine) do
+			if p.crafts then game = p.game break end
 		end
 	end
 	if game and not noGame then

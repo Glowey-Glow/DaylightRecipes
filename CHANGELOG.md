@@ -1,6 +1,7 @@
 # Glowey's Recipes
 
 ## 4.0.0
+- /recipes opens on the page you last had open again, kept for each character: it could fall back to Cooking or Fishing (the last page was kept for the whole account, so an alt without that profession got the first one listed). A gathering page you left open comes back too.
 - Cooldowns: the list shows only recipes with a cooldown of their own again (Mooncloth, transmutes and the like). Right after a craft, every recipe you knew could be added to it; that list is cleared once, keeping any cooldown still running.
 - Mastercraft is no longer supported (it was deemed predatory); if it's installed you'll be told once per login to remove it.
 - Tooltips in the Recipes window and its docked pane (recipe rows, Missing rows, reagents, menus and buttons) open beside the window, never over it: to its right, else its left, below or above, wherever they fit on your screen at any UI scale, lined up with the row you point at. With Glowey's Gear, room is kept beside them for its comparison, which goes on the side away from the window and, with Daylight UI, now has Daylight UI's tooltip look.

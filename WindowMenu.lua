@@ -162,7 +162,9 @@ local function Forgotten(p)
 		S.recipe = nil
 		if ns.Where then ns.Where.ForgetKnown() end
 	end
-	if DaylightRecipesDB and DaylightRecipesDB.lastLine == p.line then DaylightRecipesDB.lastLine = nil end
+	local last = ns.Window and ns.Window.Last and ns.Window.Last()
+	if last and last.line == p.line then last.line = nil end
+	if last and last.gather == p.game then last.gather = nil end
 	if ns.Shop then ns.Shop.Refresh() end
 	ns.Changed()
 end

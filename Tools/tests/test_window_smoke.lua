@@ -2884,6 +2884,48 @@ Case("a plugin's tab: after ours, its page drawn on our doc, the column within 5
 	Flush()
 end)
 
+-- /recipes opened on Cooking or Fishing instead of the page last open (2026-11-28): the last page
+-- was kept for the whole account, so an alt without that profession fell to the first in the list,
+-- and a gathering page was never kept at all. Now each character keeps its own.
+Case("4.0.0: /recipes opens on this character's last page", function()
+	local asked = {}
+	C_TradeSkillUI.OpenTradeSkill = function(line) asked[#asked + 1] = line return true end
+	GetProfessions = function() return 1, 2, nil, 3, 5 end
+	GetProfessionInfo = function(i)
+		if i == 3 then return "Fishing", 8, 40, 75, 0, 30, 356 end
+		if i == 5 then return "Cooking", 10, 153, 225, 0, 40, 185 end
+		return realProfessionInfo(i)
+	end
+	ns.LINES[185] = true
+	local realOurs = ns.Take.OursNow
+	ns.Take.OursNow = function() return false end   -- (no trade skill open: away from a station)
+	local function Closed() if Window.Shown() then Window.Toggle() end end
+	local mine = W.MyProfessions()
+	local primary
+	for _, p in ipairs(mine) do if p.primary and p.crafts then primary = p break end end
+	ok(primary, "a primary crafting profession to pick")
+	local last = Window.Last()
+	ok(last, "this character keeps its last page")
+	-- an account-wide one from another character: not this one's
+	last.line, last.gather = 999, nil
+	Closed(); wipe(asked); Window.Toggle()
+	eq(asked[1], primary.game, "a profession this character lacks: its first primary opens, not Cooking")
+	-- the one it had open
+	last.line = 185
+	Closed(); wipe(asked); Window.Toggle()
+	eq(asked[1], 185, "Cooking, when that was the last open")
+	-- a gathering page last: that page, with nothing asked of the game
+	last.line, last.gather = primary.line, 356
+	Closed(); wipe(asked); Window.Toggle()
+	eq(#asked, 0, "no trade skill asked for")
+	eq(W.gather, 356, "Fishing's page shows again")
+	Closed()
+	last.gather = nil
+	GetProfessions, GetProfessionInfo = realProfessions, realProfessionInfo
+	ns.Take.OursNow = realOurs
+	C_TradeSkillUI.OpenTradeSkill = realOpen
+end)
+
 if #FAILED > 0 then error(#FAILED .. " case(s) failed: " .. table.concat(FAILED, " || ")) end
 if #ERRORS > 0 then error("an error reached the error handler: " .. ERRORS[1]) end
 return ("ok, %d checks"):format(checks)
