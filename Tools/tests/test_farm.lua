@@ -85,6 +85,22 @@ T.case("creatures: the skill their level asks for, and not far over your level",
 	T.eq(list[1].can, false, "Skinning 140 at level 30: not yet anywhere")
 end)
 
+T.case("the other faction's home zones count for a third, as for leveling", function()
+	local data = {}
+	for k, v in pairs(WORLD) do data[k] = v end
+	-- (Zone 100: the Horde's home, on its lanes only; zone 200 on both.)
+	data.GatherLanes = { A = { { 1, 20, { 200 } } }, H = { { 1, 20, { 100, 200 } } } }
+	local _, G = Fresh(data)
+	local horde = G.Farm(1, you(20, { [182] = 60 }, "H"))
+	local ally = G.Farm(1, you(20, { [182] = 60 }, "A"))
+	T.eq(horde[1].zone, 100, "the Horde: its own zone 100 first")
+	T.eq(ally[1].zone, 200, "the Alliance: zone 100 is the Horde's home, so zone 200 first")
+	local h100, a100
+	for _, e in ipairs(horde) do if e.zone == 100 then h100 = e.score end end
+	for _, e in ipairs(ally) do if e.zone == 100 then a100 = e.score end end
+	T.ok(math.abs(a100 - h100 * G.FOE_SHARE) < 1e-9, "by a third")
+end)
+
 T.case("cloth: only droppers your faction may fight", function()
 	local _, G = Fresh(WORLD)
 	local list = G.Farm(3, you(12, {}, "A"))

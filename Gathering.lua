@@ -42,7 +42,8 @@
 -- zone's droppers' kills x cloth a kill; open water, a fixed share for the catch chance (FISH_KM2).
 -- Only sources you can gather now count (your profession and skill; a creature at most a few
 -- levels over yours; cloth droppers your faction may fight), and a zone well over your level counts
--- for less. With none you can gather anywhere, every source counts, so the tooltip still says where
+-- for less, and the other faction's home zones (its lanes up to level 30, GatherLanes.lua) count for a
+-- third, as for leveling. With none you can gather anywhere, every source counts, so the tooltip still says where
 -- it comes from. Instances and the capital cities are left out (a run is not farming the zone,
 -- and a city's map holds only a few of the zone around it's points).
 -- How a zone is scored for raising a skill (G.LevelZones): the spawns there that give a point at
@@ -391,6 +392,8 @@ function G.Farm(item, who)
 		if mine then farmed[item] = false end
 		return nil
 	end
+	-- (The other faction's home zones count for a third, as for leveling: G.LevelZones' FOE_SHARE.)
+	local foe = G.FoeZones(who.faction == "H" and "H" or "A")
 	local function Score(allowAll)
 		local byZone, order = {}, {}
 		for _, src in ipairs(sources) do
@@ -402,6 +405,7 @@ function G.Farm(item, who)
 					if amount > 0 and (can or allowAll) then
 						-- (A zone well over your level counts for less.)
 						if (z.lo or 1) > who.level + 5 then amount = amount * 0.5 end
+						if foe[zone] then amount = amount * G.FOE_SHARE end
 						local e = byZone[zone]
 						if not e then
 							e = { zone = zone, score = 0, can = false, bestAmount = 0 }
@@ -547,7 +551,7 @@ local WEIGHT = { [1] = 1, [2] = 0.75, [3] = 0.25 }   -- a point's share by color
 local BAND_BOOST, LANE_BOOST, FOE_SHARE, OVER_SHARE = 2, 1.5, 1 / 3, 0.25
 local FOE_TO = 30           -- the other faction's lanes up to this level are its home zones
 local LANE_SLACK = 2        -- a lane counts this many levels either side of its own
-G.BAND_BOOST, G.LANE_BOOST = BAND_BOOST, LANE_BOOST
+G.BAND_BOOST, G.LANE_BOOST, G.FOE_SHARE = BAND_BOOST, LANE_BOOST, FOE_SHARE
 
 local function Side(who) return who and who.faction == "H" and "H" or "A" end
 
