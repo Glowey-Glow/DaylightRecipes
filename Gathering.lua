@@ -24,7 +24,7 @@
 --   G.Sources(item)                where an item comes from: { { kind, entry, line, chance, count }, ... }
 --   G.Farm(item, who)              the zones to farm it, best first (below); who: { level, faction,
 --                                  skills } (yours when left out)
---   G.Spot(zone, item)             the busiest spot of that item's sources in a zone: x, y (0-1)
+--   G.Spot(zone, item, who)        the busiest spot of that item's sources in a zone: x, y (0-1)
 --   G.ZoneName(uiMapID)            the zone's name from the game (C_Map.GetMapInfo), or nil
 --   G.Here()                       the zone you're in (a uiMapID the data has), or nil
 --   G.LevelZones(line, rank, who)  where to gather at that skill to raise it, best first (below)
@@ -466,34 +466,72 @@ function G.Points(s)
 	return out
 end
 
--- Where in a zone the item's sources stand thickest: the point with the most spawns of them within
--- RADIUS yards. Worked out on a click (a few hundred points at most), never kept running.
+-- Where in a zone the item's sources stand thickest: the point with the most of the item within
+-- RADIUS yards, each spawn weighed by what it gives of the item (its chance x its count; cloth, a
+-- kill's share), counting only the sources you can take now (Worth's rule) when there are any.
+-- Worked out on a click: the points go into a grid of RADIUS-sized cells, so each point is weighed
+-- against the cells around it only (a zone of thousands of points takes a few milliseconds), never
+-- kept running.
 local RADIUS = 120
-function G.Spot(zone, item)
+function G.Spot(zone, item, who)
 	local z = G.Has() and ns.GatherZones[zone]
 	local sources = z and Index()[item]
 	if not sources then return nil end
-	local pts = {}
-	for _, src in ipairs(sources) do
-		local s
-		if src.kind == "node" then s = z.nodes and z.nodes[src.entry] and z.nodes[src.entry][2]
-		elseif src.kind == "mob" then s = z.mobs and z.mobs[src.entry] and z.mobs[src.entry][2]
-		elseif src.kind == "cloth" and src.zone == zone then s = src.points end
-		if s then
-			for _, p in ipairs(G.Points(s)) do pts[#pts + 1] = p end
+	who = who or You()
+	local function Gather(onlyCan)
+		local pts = {}
+		for _, src in ipairs(sources) do
+			local s, each
+			if src.kind == "node" then
+				s = z.nodes and z.nodes[src.entry] and z.nodes[src.entry][2]
+				each = (src.chance or 100) / 100 * (src.count or 1)
+			elseif src.kind == "mob" then
+				s = z.mobs and z.mobs[src.entry] and z.mobs[src.entry][2]
+				each = (src.chance or 100) / 100 * (src.count or 1)
+			elseif src.kind == "cloth" and src.zone == zone then
+				s = src.points
+				each = src.perKill or 1
+			end
+			if s and onlyCan then
+				local _, can = Worth(src, z, zone, who)
+				if not can then s = nil end
+			end
+			if s then
+				for _, p in ipairs(G.Points(s)) do pts[#pts + 1] = { p[1], p[2], p[3] * each } end
+			end
 		end
+		return pts
 	end
+	local pts = Gather(true)
+	if #pts == 0 then pts = Gather(false) end
 	if #pts == 0 then return nil end
 	local w, h = z.w or 1000, z.h or 1000
+	local grid = {}
+	local function Key(cx, cy) return cx * 4096 + cy end
+	for _, p in ipairs(pts) do
+		p.cx, p.cy = math.floor(p[1] * w / RADIUS), math.floor(p[2] * h / RADIUS)
+		local k = Key(p.cx, p.cy)
+		local cell = grid[k]
+		if not cell then
+			cell = {}
+			grid[k] = cell
+		end
+		cell[#cell + 1] = p
+	end
 	local r2 = RADIUS * RADIUS
 	local bestX, bestY, most = nil, nil, -1
-	for i = 1, #pts do
-		local p = pts[i]
+	for _, p in ipairs(pts) do
 		local sum = 0
-		for j = 1, #pts do
-			local q = pts[j]
-			local dx, dy = (p[1] - q[1]) * w, (p[2] - q[2]) * h
-			if dx * dx + dy * dy <= r2 then sum = sum + q[3] end
+		for dx = -1, 1 do
+			for dy = -1, 1 do
+				local cell = grid[Key(p.cx + dx, p.cy + dy)]
+				if cell then
+					for _, q in ipairs(cell) do
+						local ex, ey = (p[1] - q[1]) * w, (p[2] - q[2]) * h
+						if ex * ex + ey * ey <= r2 then sum = sum + q[3] end
+					end
+				end
+			end
 		end
 		if sum > most then bestX, bestY, most = p[1], p[2], sum end
 	end

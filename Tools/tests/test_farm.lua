@@ -120,6 +120,27 @@ T.case("the busiest spot", function()
 	T.ok(math.abs(pts[1][1] - 0.25) < 0.001 and math.abs(pts[1][2] - 0.75) < 0.001 and pts[1][3] == 3, "a point read back")
 end)
 
+T.case("the busiest spot: weighed by what each spawn gives, only what you can take", function()
+	-- Item 5 in zone 500 (2 km): five spawns of a node that gives it one time in ten at one end, two
+	-- of a node that always gives it at the other, and ten of a node at skill 300 in the middle.
+	local world = {
+		GatherLoot = { a = { 5, 10, 1 }, b = { 5, 100, 1 }, c = { 5, 100, 1 } },
+		GatherNodes = { [30] = { 1, "a", 182, "A" }, [31] = { 1, "b", 182, "B" }, [32] = { 300, "c", 182, "C" } },
+		GatherMobs = {},
+		GatherZones = { [500] = { map = 0, w = 2000, h = 1000, lo = 10, hi = 20, nodes = {
+			[30] = { 5, P(0.1, 0.1) .. P(0.1, 0.11) .. P(0.11, 0.1) .. P(0.11, 0.11) .. P(0.1, 0.12) },
+			[31] = { 2, P(0.9, 0.9) .. P(0.9, 0.91) },
+			[32] = { 10, P(0.5, 0.5, 10) } } } },
+	}
+	local _, G = Fresh(world)
+	local x = G.Spot(500, 5, you(20, { [182] = 50 }))
+	T.ok(x and x > 0.85, "two sure spawns beat five that give it one time in ten; the skill 300 ones can't be taken")
+	x = G.Spot(500, 5, you(20, { [182] = 300 }))
+	T.ok(x and math.abs(x - 0.5) < 0.01, "at 300: the ten in the middle")
+	x = G.Spot(500, 5, you(20, {}))
+	T.ok(x and math.abs(x - 0.5) < 0.01, "none you can take: every source counts")
+end)
+
 T.case("kept until your level or skills change", function()
 	local ns, G = Fresh(WORLD)
 	UnitLevel = function() return 20 end
