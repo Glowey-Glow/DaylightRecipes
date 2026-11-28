@@ -1,0 +1,5 @@
+<Bindings>
+	<!-- Enchant Next (Craft.lua): the Leveling Guide's current enchant on the item in the enchant slot. -->
+	<Binding name="CLICK DaylightRecipesEnchantNext:LeftButton" header="DAYLIGHTRECIPES" category="ADDONS">
+	</Binding>
+</Bindings>

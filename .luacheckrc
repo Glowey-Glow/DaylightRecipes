@@ -17,7 +17,7 @@ globals = {
 
 -- The WoW client's API, frames and constants this addon reads.
 read_globals = {
-	"GetBindingKey", "ClearOverrideBindings", "SetOverrideBindingClick",
+	"GetBindingKey", "ClearOverrideBindings", "SetOverrideBindingClick", "GetBindingText", "ItemLocation",
 	"C_ClassColor", "GetMerchantItemLink",
 	"debugstack",
 	"GetLocale",

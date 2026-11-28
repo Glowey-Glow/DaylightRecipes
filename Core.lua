@@ -132,6 +132,19 @@ function ns.ReskinWindows()
 	for frame, extra in pairs(skinned) do ns.SkinWindow(frame, extra or nil) end
 end
 
+-- The game's Key Bindings, at Glowey's Recipes' own keys (Enchant Next: Bindings.xml, Craft.lua).
+-- (Settings.OpenToCategory with the keybindings category and a header to scroll to, as the game's
+-- own code opens it: Blizzard_SettingsDefinitions_Frame/PingSystem.lua:83.)
+function ns.OpenKeyBindings()
+	local Set = rawget(_G, "Settings")
+	if InCombatLockdown() or type(Set) ~= "table" or type(Set.OpenToCategory) ~= "function" or not Set.KEYBINDINGS_CATEGORY_ID then
+		ns.Print(L["Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."])
+		return false
+	end
+	pcall(Set.OpenToCategory, Set.KEYBINDINGS_CATEGORY_ID, rawget(_G, "BINDING_HEADER_DAYLIGHTRECIPES"))
+	return true
+end
+
 function ns.Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffGlowey's Recipes|r: " .. msg)
 end
@@ -591,6 +604,9 @@ local pages = {
 		{ label = L["Enchanting"], items = {
 			{ type = "toggle", key = "deskillStep", label = L["Disenchant Step"],
 			  desc = L["Enchanting's Leveling Guide starts with disenchanting the gear in your bags while that still gives points (up to skill 60), with a Disenchant button."] },
+			{ type = "button", label = L["Enchant Next Key"], text = L["Key Bindings"],
+			  desc = L["A key that puts the Leveling Guide's current enchant (or the enchant picked) on the item in the enchant slot, one cast a press, and goes on with a run waiting on Next. Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."],
+			  func = function() ns.OpenKeyBindings() end },
 		} },
 		{ label = L["Help Around the Game"], items = {
 			{ type = "toggle", key = "tooltips", label = L["Item Tooltips"],

@@ -20,6 +20,9 @@ local Craft = {}
 ns.Craft = Craft
 
 local making      -- { spell, count, done, castStart, castEnd } while casts are under way
+-- Items (by GUID) whose enchant one of our runs put there, this session: a worn item's enchant is
+-- only answered "yes, replace" for by Auto-replace once it's one of ours.
+local ours = {}
 
 local function TS(name, ...)
 	local fn = C_TradeSkillUI and C_TradeSkillUI[name]
@@ -43,21 +46,76 @@ function Craft.Count(spell)
 	return type(n) == "number" and n or 0
 end
 
--- Items an enchant can go on: { { guid, location, name, icon, link }, ... }.
+-- The gear you wear an enchant can go on, by the enchant's own name in the data (English, as
+-- ns.RecipeNames has it: "Enchant Bracer - Minor Health"): the equipment slots it fits, and the
+-- item's equip location there where the slot alone doesn't say (a shield, a weapon). The game's
+-- GetEnchantItems is asked first; these are added for the worn gear it leaves out.
+-- (Equipment slots: INVSLOT_NECK 2, CHEST 5, FEET 8, WRIST 9, HAND 10, BACK 15, MAINHAND 16,
+-- OFFHAND 17.)
+local WEAPON = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_2HWEAPON = true }
+local WORN = {
+	{ "^Enchant 2H Weapon", { 16 }, { INVTYPE_2HWEAPON = true } },
+	{ "^Enchant Weapon", { 16, 17 }, WEAPON },
+	{ "^Enchant Shield", { 17 }, { INVTYPE_SHIELD = true } },
+	{ "^Enchant Bracer", { 9 } }, { "^Enchant Boots", { 8 } }, { "^Enchant Chest", { 5 } },
+	{ "^Enchant Cloak", { 15 } }, { "^Enchant Gloves", { 10 } }, { "^Enchant Necklace", { 2 } },
+}
+local function WornSlots(spell)
+	local name = ns.RecipeNames and ns.RecipeNames[spell]
+	if type(name) ~= "string" then return nil end
+	for _, w in ipairs(WORN) do
+		if name:find(w[1]) then return w[2], w[3] end
+	end
+	return nil
+end
+
+local function Entry(guid, loc, equipped)
+	local name = C_Item.GetItemName and C_Item.GetItemName(loc)
+	return { guid = guid, location = loc, name = name or "?", equipped = equipped or nil,
+		icon = C_Item.GetItemIcon and C_Item.GetItemIcon(loc),
+		link = C_Item.GetItemLink and C_Item.GetItemLink(loc) }
+end
+
+-- Items an enchant can go on: { { guid, location, name, icon, link, equipped }, ... }: what you
+-- carry (the game's GetEnchantItems), and the gear you wear that it fits, whether the game listed it
+-- or not (WornSlots). A worn one is marked equipped.
 function Craft.Targets(spell)
-	local out = {}
+	local out, seen = {}, {}
+	if not C_Item or not C_Item.GetItemLocation then return out end
 	local guids = TS("GetEnchantItems", spell)
-	if type(guids) ~= "table" or not C_Item or not C_Item.GetItemLocation then return out end
-	for _, guid in ipairs(guids) do
+	for _, guid in ipairs(type(guids) == "table" and guids or {}) do
 		local ok, loc = pcall(C_Item.GetItemLocation, guid)
 		if ok and loc then
-			local name = C_Item.GetItemName and C_Item.GetItemName(loc)
-			out[#out + 1] = { guid = guid, location = loc, name = name or "?",
-				icon = C_Item.GetItemIcon and C_Item.GetItemIcon(loc),
-				link = C_Item.GetItemLink and C_Item.GetItemLink(loc) }
+			local worn = loc.IsEquipmentSlot and loc:IsEquipmentSlot() or false
+			out[#out + 1] = Entry(guid, loc, worn)
+			seen[guid] = true
 		end
 	end
-	table.sort(out, function(a, b) return ns.NameLess(a.name, b.name) end)
+	local slots, kinds = WornSlots(spell)
+	local make = ItemLocation and ItemLocation.CreateFromEquipmentSlot
+	if slots and make and C_Item.GetItemGUID and C_Item.DoesItemExist then
+		for _, slot in ipairs(slots) do
+			local okLoc, loc = pcall(make, ItemLocation, slot)
+			if okLoc and loc and C_Item.DoesItemExist(loc) then
+				local okGuid, guid = pcall(C_Item.GetItemGUID, loc)
+				local fits = true
+				if kinds then
+					local id = C_Item.GetItemID and C_Item.GetItemID(loc)
+					local equip = id and select(9, (C_Item.GetItemInfo or GetItemInfo)(id))
+					fits = kinds[equip or ""] == true
+				end
+				if okGuid and type(guid) == "string" and fits and not seen[guid] then
+					out[#out + 1] = Entry(guid, loc, true)
+					seen[guid] = true
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		-- (What you carry first: an item kept for leveling is a bag item; then the worn gear.)
+		if (a.equipped or false) ~= (b.equipped or false) then return not a.equipped end
+		return ns.NameLess(a.name, b.name)
+	end)
 	return out
 end
 
@@ -180,7 +238,8 @@ function Craft.Make(spell, count, target)
 	if not fn then return false end
 	if not target and Craft.IsEnchant(spell) then target = Craft.EnchantTarget(spell) end
 	if target and target.location then
-		making = { spell = spell, count = count, done = 0, target = target.guid, location = target.location }
+		making = { spell = spell, count = count, done = 0, target = target.guid, location = target.location,
+			equipped = target.equipped }
 		Step(making)
 		return making ~= nil
 	end
@@ -220,6 +279,88 @@ function Craft.Cancel()
 	end
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Enchant Next (a key binding: Bindings.xml)
+-- ---------------------------------------------------------------------------------------------
+-- One press: the next enchant of the Leveling Guide's current step (else the enchant picked in the
+-- window) on the item in the enchant slot (Craft.EnchantTarget: one you carry or wear), or the next
+-- cast of a run that waits on Next. The game's own Create calls C_TradeSkillUI.CraftEnchant from a
+-- plain button (Blizzard_ProfessionsTransaction.lua:358-359; the call is not protected: its
+-- documentation, TradeSkillUIDocumentation.lua, marks only its secret arguments), so the key clicks
+-- a plain button of ours (a CLICK binding, as Glowey's Essentials binds its buttons), and the press
+-- is the hardware event the game wants for each cast and for answering its "replace the enchant?".
+-- Returns what it did: "next", "make", or nil and why it did nothing (said in chat).
+
+-- The enchant to put on: the guide's step's, else the picked recipe; with how many the step asks.
+local function NextEnchant()
+	local S = ns.state
+	local spell = ns.Plan and ns.Plan.CurrentSpell and ns.Plan.CurrentSpell() or nil
+	local count = 1
+	if spell and Craft.IsEnchant(spell) then
+		local ok, plan = pcall(ns.Plan.Peek)
+		for _, st in ipairs(ok and type(plan) == "table" and plan.route and plan.route.steps or {}) do
+			if (st.kind == "craft" or st.kind == "tool") and st.spell == spell then
+				count = st.count or 1
+				break
+			end
+		end
+		return spell, count
+	end
+	spell = S.recipe
+	if spell and Craft.IsEnchant(spell) then return spell, 1 end
+	return nil
+end
+
+function Craft.EnchantNext()
+	local L = ns.L
+	if making then
+		if making.paused and making.location then
+			Craft.Continue()
+			return "next"
+		end
+		return nil, "busy"
+	end
+	local S = ns.state
+	if S.line ~= 333 or S.linked then
+		ns.Print(L["Enchant Next: open Enchanting first."])
+		return nil, "closed"
+	end
+	local spell, count = NextEnchant()
+	if not spell then
+		ns.Print(L["Enchant Next: pick an enchant, or follow an enchant step of the Leveling Guide."])
+		return nil, "none"
+	end
+	local target = Craft.EnchantTarget(spell)
+	if not target then
+		ns.Print(L["Enchant Next: put the item to enchant in the enchant slot first (drag it there, or click the slot to pick one)."])
+		return nil, "target"
+	end
+	local can = Craft.Count(spell)
+	if can < 1 then
+		ns.Print(L["Enchant Next: you're short of materials for %s."]:format(ns.SpellName and ns.SpellName(spell) or tostring(spell)))
+		return nil, "short"
+	end
+	if not Craft.Make(spell, math.min(count, can), target) then return nil, "refused" end
+	return "make"
+end
+
+-- The key binding's button and its words in the game's Key Bindings (AddOns > Glowey's Recipes).
+local nextButton = CreateFrame("Button", "DaylightRecipesEnchantNext", UIParent)
+nextButton:Hide()
+nextButton:RegisterForClicks("AnyDown")
+nextButton:SetScript("OnClick", function() Craft.EnchantNext() end)
+_G.BINDING_HEADER_DAYLIGHTRECIPES = "Glowey's Recipes"
+_G["BINDING_NAME_CLICK DaylightRecipesEnchantNext:LeftButton"] = ns.L["Enchant Next"]
+
+-- The key it's bound to, as the game writes it (nil: none).
+function Craft.EnchantNextKey()
+	if type(GetBindingKey) ~= "function" then return nil end
+	local key = GetBindingKey("CLICK DaylightRecipesEnchantNext:LeftButton")
+	if type(key) ~= "string" or key == "" then return nil end
+	local text = type(GetBindingText) == "function" and GetBindingText(key) or key
+	return text
+end
+
 local function Stopped()
 	if not making then return end
 	making = nil
@@ -243,6 +384,9 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 		-- (The question waits for the player: the run isn't given up while it's up.)
 		making.started = true
 		if not (making.target and Craft.AutoReplace()) then return end
+		-- (Gear you wear: the enchant it has is yours, so the first time it's the game's question to
+		-- answer. Once one of our enchants is on it, Auto-replace answers as for a bag item.)
+		if making.equipped and not ours[making.target] then return end
 		local yes = event == "REPLACE_TRADESKILL_ENCHANT" and "ReplaceTradeskillEnchant" or "ReplaceEnchant"
 		if C_Item and type(C_Item[yes]) == "function" then pcall(C_Item[yes]) end
 		local function hide() if StaticPopup_Hide then StaticPopup_Hide(event) end end
@@ -268,6 +412,7 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 		local run = making
 		run.started = true
 		run.done = run.done + 1
+		if run.target then ours[run.target] = true end
 		run.castStart, run.castEnd = nil, nil
 		if run.done >= run.count then
 			Stopped()

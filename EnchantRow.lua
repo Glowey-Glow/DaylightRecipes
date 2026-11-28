@@ -1,5 +1,6 @@
 -- The item an enchant goes on, as a row: a slot the item goes in (dragged there, or picked from a
--- menu of what you carry that it can go on; right-click, or a controller's Y, empties it), its name,
+-- menu of what you carry or wear that it can go on, Craft.Targets; right-click, or a controller's
+-- Y, empties it), its name,
 -- and the Auto-replace switch (the game's "replace the enchant?" answered yes during a run on this
 -- item). Used by Glowey's Recipes' window (its craft bar, Window.lua) and by the docked pane
 -- (Pane.lua); what it keeps and makes is Craft.lua's.
@@ -31,14 +32,14 @@ local function PickTarget(row, owner)
 	if not spell then return end
 	local list = Craft.Targets(spell)
 	if #list == 0 then
-		ns.Print(L["Nothing you carry can take this enchant."])
+		ns.Print(L["Nothing you carry or wear can take this enchant."])
 		return
 	end
 	local keys, values, byKey = {}, {}, {}
 	for i, t in ipairs(list) do
 		local key = tostring(i)
 		keys[#keys + 1] = key
-		values[key] = t.name
+		values[key] = t.equipped and L["%s (Equipped)"]:format(t.name) or t.name
 		byKey[key] = t
 	end
 	API.Menu(owner, keys, values, nil, function(key)
@@ -69,9 +70,12 @@ local function Update(row, spell, width)
 	local t = spell and Craft.EnchantTarget(spell) or nil
 	row.icon:SetTexture(t and t.icon or EMPTY_SLOT)
 	row.icon:SetDesaturated(t == nil)
-	row.name:SetText(t and t.name or L["Drag an item here"])
+	row.name:SetText(t and (t.equipped and L["%s (Equipped)"]:format(t.name) or t.name) or L["Drag an item here"])
 	row.name:SetTextColor(Color(t and "VALUE" or "LABEL"))
-	row.hint:SetText(t and L["Every enchant here goes on it"] or L["or click to pick one from your bags"])
+	-- (Gear you wear: its own enchant is asked about by the game before the first one replaces it.)
+	local hint = t and (t.equipped and L["Worn: the game asks before the first enchant replaces yours"] or L["Every enchant here goes on it"])
+		or L["or click to pick one from your bags or the gear you wear"]
+	row.hint:SetText(hint)
 	row.hint:SetTextColor(Color("OFF"))
 	row.auto.SetOn(Craft.AutoReplace())
 	row.target = t
