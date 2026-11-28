@@ -97,4 +97,27 @@ T.case("Learn Pattern: the step's recipe item in your bags, used from there", fu
 	T.eq(Pages.TeachInBags(KNOWN), nil, "a recipe with no recipe item: none")
 end)
 
+T.case("Shared With: a material your other professions' guides need too", function()
+	S.line = 333
+	local CHAR = { prof = { [333] = {}, [197] = {}, [165] = {} }, plans = {
+		[333] = { need = { [2589] = 10 } },
+		[197] = { need = { [2589] = 24, [2996] = 3 } },
+		[165] = { need = { [2589] = 6 } },
+		[171] = { need = { [2589] = 99 } },   -- (a profession no longer yours)
+	} }
+	local was = ns.Store
+	ns.Store = { Char = function() return CHAR end }
+	local names = { [197] = "Tailoring", [165] = "Leatherworking" }
+	ns.Tips = { LineName = function(line) return names[line] or tostring(line) end }
+	T.eq(Pages.SharedWith(2589), "Shared With: Tailoring (24), Leatherworking (6)", "the others' needs, most first, not this one's")
+	T.eq(Pages.SharedWith(4306), nil, "nobody else needs it: nothing")
+	-- On the Materials tab: under the row.
+	local d = NewDoc()
+	local have = { mine = 0, bags = 0, bank = 0, mail = 0, altTotal = 0, alts = {} }
+	Pages.Shopping(d, { shopping = { rows = { { itemID = 2589, need = 10, short = 10, buy = 10, cost = 500, have = have } },
+		buyTotal = 500, complete = true } })
+	T.ok(Has(d.lines, "Shared With: Tailoring (24), Leatherworking (6)"), "said on the Materials tab")
+	ns.Store = was
+end)
+
 return T.done()

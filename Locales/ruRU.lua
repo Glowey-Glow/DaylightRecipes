@@ -1048,3 +1048,7 @@ L["Learn Pattern"] = "Изучить рецепт"
 L["Its recipe is in your bags: learn it from there."] = "Рецепт у вас в сумках: изучите его оттуда."
 L["Uses it from your bags to learn the recipe."] = "Использует его из сумок, чтобы изучить рецепт."
 L["You can't learn a recipe in a fight."] = "В бою нельзя изучить рецепт."
+
+-- 2026-11-27 additions (Shared With on the Materials tab: Pages.lua)
+L["%s (%d)"] = "%s (%d)"
+L["Shared With: %s"] = "Нужно также для: %s"

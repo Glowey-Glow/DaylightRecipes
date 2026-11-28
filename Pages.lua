@@ -533,6 +533,31 @@ function Pages.Route(d, ctx, plan)
 	end
 end
 
+-- "Shared With: Tailoring (12), Leatherworking (4)": a material the Leveling Guides of your other
+-- professions need too (their plans, saved with the character as each was last worked out:
+-- Plan.Get's c.plans), with how many each, or nil. Only the professions you still have.
+function Pages.SharedWith(itemID)
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	local plans = c and type(c.plans) == "table" and c.plans or nil
+	if not plans then return nil end
+	local parts, lines = {}, {}
+	for line, p in pairs(plans) do
+		local n = line ~= S.line and type(p) == "table" and type(p.need) == "table" and p.need[itemID]
+		local have = type(c.prof) ~= "table" or c.prof[line] ~= nil
+		if type(n) == "number" and n > 0 and have then lines[#lines + 1] = { line = line, n = n } end
+	end
+	if #lines == 0 then return nil end
+	table.sort(lines, function(a, b)
+		if a.n ~= b.n then return a.n > b.n end
+		return a.line < b.line
+	end)
+	for _, e in ipairs(lines) do
+		local name = ns.Tips and ns.Tips.LineName and ns.Tips.LineName(e.line) or tostring(e.line)
+		parts[#parts + 1] = L["%s (%d)"]:format(name, e.n)
+	end
+	return L["Shared With: %s"]:format(table.concat(parts, ", "))
+end
+
 function Pages.Shopping(d, plan, ctx)
 	local shop = plan.shopping
 	if #shop.rows == 0 then
@@ -560,6 +585,9 @@ function Pages.Shopping(d, plan, ctx)
 		elseif r.buy > 0 and r.vendor then
 			more[#more + 1] = L["sold by %s"]:format(r.vendor)
 		end
+		-- (Your other professions' guides need it too: said, with how many.)
+		local shared = Pages.SharedWith(r.itemID)
+		if shared then more[#more + 1] = shared end
 		local right, rightInk
 		if r.buy > 0 then
 			right = L["buy %d"]:format(r.buy) .. (r.cost and ("  " .. Calc.Money(r.cost)) or "  ?")
