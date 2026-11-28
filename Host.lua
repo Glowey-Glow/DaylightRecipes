@@ -32,7 +32,8 @@
 -- MINOR 11, a look change and the settings page drawn again at most once a frame (I.StyleSoon,
 -- I.RepaintSoon); MINOR 12, its dropdown takes no click outside itself (a press elsewhere closes
 -- it and still reaches what was pressed); MINOR 13, OpenOptions opens the plugin's place under the
--- "Glowey's" entry first (Hub.lua). With Daylight UI they use its public API first,
+-- "Glowey's" entry first (Hub.lua); MINOR 14, Grip: a window's own thin thumb can be dragged and
+-- its track clicked, in either look (I.Grip). With Daylight UI they use its public API first,
 -- and a few of its inside parts (Motion, Sound, Pad, Win.Feel / Win.Room) only after a type check,
 -- a version check (I.DuiAtLeast) and a pcall, with a fallback of the game's own.
 -- What only Daylight UI has (its own frames, tooltips, bags, profession window, test mode, fade,
@@ -49,9 +50,10 @@
 -- luacheck: read globals CreateFrame UIParent geterrorhandler SOUNDKIT PlaySound GetCursorPosition
 -- luacheck: read globals UISpecialFrames HideUIPanel C_AddOns time YES NO InCombatLockdown ReloadUI
 -- luacheck: read globals StaticPopup_Show DEFAULT_CHAT_FRAME GameTooltip PlaySoundFile GetLocale C_Timer
+-- luacheck: read globals IsMouseButtonDown
 
 local ADDON, ns = ...
-local MINOR = 13
+local MINOR = 14
 
 local lib = _G.GloweyHost
 if type(lib) ~= "table" then
@@ -1507,6 +1509,85 @@ lib.impl = (function()
 		return on
 	end
 
+	-- A thumb to drag (MINOR 14, both looks): the thin thumb a window draws and moves itself (a
+	-- texture or a frame on `along`'s right edge, as above) gets a strip over its track that takes
+	-- the mouse, as Daylight UI's own scroll pill does (DaylightUI/Options/Widgets.lua W.Scroll):
+	-- press on the thumb and drag it, or press on the track and the thumb's middle jumps there and
+	-- follows. The wheel still reaches the list (the strip takes no wheel). The strip takes the
+	-- mouse only while the thumb is on show and the game's own bar (Blizzard Style, RealScrollBar)
+	-- isn't standing in for it, so it never covers a row of a list that doesn't scroll. It follows
+	-- the cursor only while the button is held (a burst, never a standing OnUpdate). ctl as for
+	-- RealScrollBar (none for a ScrollFrame); x: the thumb's right edge from `along`'s, as placed
+	-- (-3 for a thumb 3 px in from the edge; positive outside it).
+	local GRIP_PAD = 4
+	local function GripStop(g)
+		g.__grab = nil
+		g:SetScript("OnUpdate", nil)
+		local t = g.__thumb
+		if t and g.__baseW and not g:IsMouseOver() then t:SetWidth(g.__baseW) end
+	end
+	local function GripDrag(g)
+		if not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then GripStop(g) return end
+		local t, c = g.__thumb, g.__ctl
+		local range = c and c.range() or 0
+		local top, h = g:GetTop(), g:GetHeight()
+		local th = t:GetHeight()
+		if range <= 0 or type(top) ~= "number" or type(h) ~= "number" or type(th) ~= "number" or h <= th then return end
+		local _, cy = GetCursorPosition()
+		cy = cy / g:GetEffectiveScale()
+		local off = math.max(0, math.min(h - th, top - cy - g.__grab))
+		local to = off / (h - th) * range
+		if math.abs(to - c.at()) >= 0.5 then c.set(to) end
+	end
+	function I.Grip(thumb, along, ctl, x)
+		if type(thumb) ~= "table" or type(along) ~= "table" then return nil end
+		local g = thumb.__grip
+		if not g then
+			g = CreateFrame("Frame", nil, along)
+			g.__thumb = thumb
+			g.__baseW = thumb:GetWidth()
+			g:SetFrameLevel((along:GetFrameLevel() or 0) + 12)
+			g:EnableMouse(false)
+			g:SetScript("OnMouseDown", function(self, button)
+				if button ~= "LeftButton" or not self.__ctl then return end
+				local _, cy = GetCursorPosition()
+				cy = cy / self:GetEffectiveScale()
+				local t = self.__thumb
+				local top, h = t:GetTop(), t:GetHeight()
+				if type(top) == "number" and type(h) == "number" and cy <= top and cy >= top - h then
+					self.__grab = top - cy
+				else
+					self.__grab = (h or 0) / 2   -- the track: the thumb's middle goes there
+				end
+				self:SetScript("OnUpdate", GripDrag)
+				GripDrag(self)
+			end)
+			g:SetScript("OnMouseUp", GripStop)
+			g:SetScript("OnHide", GripStop)
+			g:SetScript("OnEnter", function(self) if self.__baseW then self.__thumb:SetWidth(self.__baseW + 2) end end)
+			g:SetScript("OnLeave", function(self) if not self.__grab and self.__baseW then self.__thumb:SetWidth(self.__baseW) end end)
+			-- (Not a stop for a controller's cursor: its stick and D-pad scroll the list already.)
+			local mark = rawget(_G, "SmartNavigation_MarkFrameIgnored")
+			if type(mark) == "function" then pcall(mark, g) end
+			thumb.__grip = g
+		end
+		g.__ctl = ctl or g.__ctl or ScrollCtl(along)
+		x = x or 0
+		if g.__x ~= x then
+			g.__x = x
+			local w = (g.__baseW or 3) + GRIP_PAD * 2
+			g:ClearAllPoints()
+			g:SetPoint("TOPRIGHT", along, "TOPRIGHT", x + GRIP_PAD, 0)
+			g:SetPoint("BOTTOMRIGHT", along, "BOTTOMRIGHT", x + GRIP_PAD, 0)
+			g:SetWidth(w)
+		end
+		local real = thumb.__bzBar
+		local on = thumb:IsShown() and not (real and real:IsShown()) and g.__ctl ~= nil and g.__ctl.range() > 0
+		g:EnableMouse(on and true or false)
+		g:SetShown(on and true or false)
+		return g
+	end
+
 	-- Every named part drawn again (the look changed).
 	function I.RepaintBlizzard()
 		for b in pairs(S.closers) do Safe(I.PaintClose, b) end
@@ -2567,6 +2648,7 @@ lib.impl = (function()
 		if full <= view + 1 then
 			w.thumb:Hide()
 			I.ScrollArt(w.thumb, w.scroll, -8.5)
+			I.Grip(w.thumb, w.scroll, nil, 10)
 			return
 		end
 		local h = math.max(24, view * view / full)
@@ -2577,6 +2659,8 @@ lib.impl = (function()
 		w.thumb:Show()
 		-- (Blizzard Style: MinimalScrollBar's track and thumb round it, its own color hidden.)
 		w.thumb:SetAlpha(I.ScrollArt(w.thumb, w.scroll, -8.5) and 0 or 1)
+		-- (Dragged with the mouse, or its track clicked, in either look.)
+		I.Grip(w.thumb, w.scroll, nil, 10)
 	end
 
 	-- entries: the rail's (Entries()), when the caller has them already.
@@ -3432,6 +3516,7 @@ lib.impl = (function()
 	--   Host.Tab(button, selected, hide)      a top tab's art; true while drawn
 	--   Host.Inset(parent, ground)            an inset frame (the caller places it), or nil
 	--   Host.ScrollArt(thumb, along, x)       the minimal scroll bar round a window's own thumb
+	--   Host.Grip(thumb, along, ctl, x)       that thumb dragged and its track clicked (both looks)
 	--   Host.Atlas(texture, atlas, useSize)   an atlas the client has, put on a texture
 	--   Host.Looked(owner, fn)                fn() again whenever the look changes
 	--   Host.Outset(frame)                    left, right, top, bottom: how far a titled window's
@@ -3469,6 +3554,12 @@ lib.impl = (function()
 	function H.ScrollArt(host, thumb, along, x, ctl)
 		if not host.standalone or type(thumb) ~= "table" then return false end
 		return I.ScrollArt(thumb, along, x, ctl)
+	end
+	-- A thumb to drag, in either look and with or without Daylight UI (MINOR 14, I.Grip): call it
+	-- after each placing of the thumb (and after ScrollArt). The strip over its track, or nil.
+	function H.Grip(_, thumb, along, ctl, x)
+		if type(thumb) ~= "table" then return nil end
+		return I.Grip(thumb, along, ctl, x)
 	end
 	function H.Atlas(host, tex, atlas, useSize)
 		if not host.standalone or type(tex) ~= "table" then return false end

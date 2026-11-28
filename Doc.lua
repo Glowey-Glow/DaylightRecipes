@@ -254,6 +254,8 @@ local function FitThumb(d)
 	local H = ns.Host
 	local function Art()
 		if H and H.ScrollArt then thumb:SetAlpha(H.ScrollArt(thumb, scroll, 5) and 0 or 1) end
+		-- (Either look: the thumb dragged, its track clicked. Host.Grip.)
+		if H and H.Grip then H.Grip(thumb, scroll, nil, -3) end
 	end
 	if d.still then
 		thumb:Hide()
@@ -360,6 +362,7 @@ function D:Finish()
 	if self.still then
 		scroll:SetVerticalScroll(0)
 		self.thumb:Hide()
+		FitThumb(self)
 		return
 	end
 	local range = scroll:GetVerticalScrollRange() or 0

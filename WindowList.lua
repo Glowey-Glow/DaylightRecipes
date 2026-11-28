@@ -247,11 +247,18 @@ local scrollCtl = {
 	step = ROW,
 }
 
+-- (Either look: the thumb dragged with the mouse, or its track clicked. Host.Grip.)
+local function Grip()
+	local H = ns.Host
+	if H and H.Grip then H.Grip(listThumb, listFrame, scrollCtl, -2) end
+end
+
 local function PaintThumb()
 	local n, shown = #entries, VisibleRows()
 	if n <= shown then
 		listThumb:Hide()
 		if W.Blz then W.Blz.Thumb(listThumb, listFrame, scrollCtl) end
+		Grip()
 		return
 	end
 	local h = listFrame:GetHeight()
@@ -264,6 +271,7 @@ local function PaintThumb()
 	listThumb:Show()
 	-- (Blizzard Style without Daylight UI: the game's own scroll bar in its place, WindowBlizzard.lua.)
 	if W.Blz then W.Blz.Thumb(listThumb, listFrame, scrollCtl) end
+	Grip()
 end
 
 local function MakeListRow()

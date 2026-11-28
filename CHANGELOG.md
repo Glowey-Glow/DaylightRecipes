@@ -1,5 +1,9 @@
 # Glowey's Recipes
 
+## 3.4.1
+- Scroll bars can be dragged: grab the thumb of the Missing tab, the recipe list, the detail column, the pane, the shopping panels or the alts menu and drag it, or click its track to jump there. The mouse wheel still scrolls as before. In Blizzard Style the game's own scroll bar was already draggable and stays as it was.
+- The Glowey's plugins settings window (without Daylight UI): its scroll bar can be dragged too.
+
 ## 3.4.0
 - Tracking spells (Find Herbs, Find Minerals) can be dragged to your action bars: from the Tracking icons behind the three dots, and from the Tracking page in Blizzard Layout. A click still turns them on or off.
 

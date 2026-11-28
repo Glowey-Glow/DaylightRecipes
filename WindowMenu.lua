@@ -58,6 +58,19 @@ local menuPad                   -- its stand-in scroll frame for a controller's 
 local stickMoving = false
 local Paint, PaintTrack, PaintCooldowns, PlaceFoot
 
+-- The list as the thumb's grip sees it (Host.Grip): dragged or its track clicked, it scrolls the
+-- rows as the wheel does.
+local gripCtl = {
+	range = function() return math.max(0, tall - (list and list:GetHeight() or 0) + 8) end,
+	at = function() return scroll end,
+	set = function(v)
+		v = math.max(0, math.floor(v + 0.5))
+		if v == scroll then return end
+		scroll = v
+		Paint()
+	end,
+}
+
 -- (Your professions as entries, the menu's parts and the tracking list are each asked several
 -- times a draw (the chips, the side tabs, the window's size, the menu), and each asks the game
 -- again. Kept for one frame, and thrown away as a draw of the window or the menu starts
@@ -1096,6 +1109,9 @@ Paint = function()
 	else
 		thumb:Hide()
 	end
+	-- (Dragged with the mouse, or its track clicked.)
+	local H = ns.Host
+	if H and H.Grip then H.Grip(thumb, list, gripCtl, -2) end
 	if menuPad and not stickMoving then menuPad.Sync() end
 end
 Menu.Paint = function() Paint() end
@@ -1181,10 +1197,11 @@ local function Build()
 	cool = CreateFrame("Frame", nil, body)
 	cool:Hide()
 	-- The list's thumb: a frame of its own above the rows (they are frames, and would cover a
-	-- texture of the list's), taking no clicks.
+	-- texture of the list's), taking no clicks itself (Host.Grip's strip over it does).
 	thumb = CreateFrame("Frame", nil, body)
 	thumb:SetFrameLevel(list:GetFrameLevel() + 10)
 	thumb:EnableMouse(false)
+	thumb:SetWidth(3)
 	thumb.bar = thumb:CreateTexture(nil, "OVERLAY")
 	thumb.bar:SetAllPoints(thumb)
 	thumb:Hide()
