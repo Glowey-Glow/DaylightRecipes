@@ -510,6 +510,8 @@ L["Elsewhere"] = "다른 곳"
 L["Enchanting Runs Tour"] = "둘러보기: 연속 마법부여"
 L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] = "Glowey's Recipes가 제조법 목록에서 Professionally Lost 안내의 현재 제조법을 밝혀 줍니다."
 L["Guide Line in Item Tooltips"] = "아이템 툴팁의 안내 줄"
+L["Gathering Loot and Farm In"] = "채집 전리품 및 파밍 지역"
+L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] = "Professionally Lost의 자체 생물 및 아이템 툴팁이 켜져 있는 동안에는 그곳에 무두질 전리품과 파밍 지역 줄이 표시되고, Glowey's Recipes는 자신의 줄을 빼둡니다(약초, 광맥, 물고기 떼에는 Glowey's Recipes의 줄이 그대로 남습니다)."
 L["Hide"] = "숨기기"
 L["How a run of enchants goes, one click at a time."] = "연속 마법부여가 한 번에 한 클릭씩 어떻게 진행되는지 보여 줍니다."
 L["Learn All Recommended"] = "추천 모두 배우기"
@@ -925,7 +927,7 @@ L["Glowey's Recipes now does gathering itself, with or without Professionally Lo
 L["What Stays with Professionally Lost"] = "Professionally Lost에 남는 것"
 L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "그 애드온의 창은 그대로 남습니다: 안내서, 채집 창, 경로. Glowey's Recipes는 그 애드온이 검색한 경매장 가격을 읽지 않습니다. 가격은 사용하는 경매장 애드온이나 Glowey's Recipes의 자체 검색에서 가져옵니다."
 L["Where the Switches Are"] = "스위치 위치"
-L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "레벨업 안내, 구매 목록, 상급자 띠, 툴팁의 안내 줄과 그 단계를 어느 애드온이 맡을지는 %s 항목(%s)에서 정합니다. %s와 %s는 %s에 있습니다. %s는 모든 것을 Glowey's Recipes에 돌려줍니다."
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line, gathering loot and Farm In on tooltips, and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "레벨업 안내, 구매 목록, 상급자 띠, 툴팁의 안내 줄, 툴팁의 채집 전리품과 파밍 지역, 그 단계를 어느 애드온이 맡을지는 %s 항목(%s)에서 정합니다. %s와 %s는 %s에 있습니다. %s는 모든 것을 Glowey's Recipes에 돌려줍니다."
 
 -- 2026-11-27 additions (gathering profession pages: Leveling, In This Zone, Plan Another Zone; GatherPage.lua)
 L["%d creature"] = "생물 %d마리"

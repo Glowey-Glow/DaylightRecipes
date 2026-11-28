@@ -55,7 +55,7 @@ Drag a cheap item into the slot and level on it: enchant after enchant, with the
 - **Docked Pane:** prefer Daylight UI's or Mogul's own profession window? The same recipe, guide and Missing pages sit in a pane beside it, with the enchanting slot too. Beside Daylight UI 2.1.2's window, which shows cost and profit itself, the pane leaves those to it.
 
 ## Professionally Lost
-With Professionally Lost installed, a window asks once which of the two addons does each job: Leveling Guide, Buy Lists, Trainer Panel, the guide line in item tooltips, and lighting its step in your recipe list. Glowey's Recipes never reads Professionally Lost's scanned prices. Nothing changes until you press Apply, nothing of Professionally Lost's is ever changed, and **Put Everything Back** in the settings undoes it at once. Glowey's Recipes works fully without it.
+With Professionally Lost installed, a window asks once which of the two addons does each job: Leveling Guide, Buy Lists, Trainer Panel, the guide line in item tooltips, gathering loot and Farm In on tooltips, and lighting its step in your recipe list. Glowey's Recipes never reads Professionally Lost's scanned prices. Nothing changes until you press Apply, nothing of Professionally Lost's is ever changed, and **Put Everything Back** in the settings undoes it at once. Glowey's Recipes works fully without it.
 
 ---
 

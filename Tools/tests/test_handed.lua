@@ -1,7 +1,7 @@
 -- What ns.ProfLost.Handed answers for each switch and profession, the first-load window's
 -- suggestions (with and without a controller), Apply and Put Everything Back, and that the buy
 -- list follows the hand-off. Professionally Lost's own tables are never written to.
--- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLost_Open ProfLost_Panel DaylightRecipesDB NS
+-- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLostDB ProfLost_Open ProfLost_Panel DaylightRecipesDB NS
 -- luacheck: read globals T Fire NewObj InstallProfLost
 local ns = NS
 local PL = ns.ProfLost
@@ -147,7 +147,21 @@ T.eq(s.tooltip, true, "the tooltip line is still suggested")
 T.eq(s.prices, nil, "no prices row any more")
 T.eq(s.step, true, "and its step (dimmed while the guide is ours)")
 
--- The window itself: Apply sets our five settings through Daylight UI and nothing else.
+-- Gathering loot and Farm In: ours step aside only while its own creature (unitTooltip) or item
+-- (itemTooltip) tooltip is on, read from its saved ProfLostDB, else its Daylight UI module.
+GAME.settings.plGather = true
+local savedDB = rawget(_G, "ProfLostDB")
+ProfLostDB = nil
+T.eq(PL.Handed("gather", "unit"), true, "its switches unknown: on, its default")
+ProfLostDB = { unitTooltip = false, itemTooltip = true }
+T.eq(PL.Handed("gather", "unit"), false, "its creature tooltip off: our loot lines")
+T.eq(PL.Handed("gather", "item"), true, "its item tooltip on: its Farm in line")
+T.eq(PL.Handed("gather", "node"), false, "anything else is ours")
+GAME.settings.plGather = false
+T.eq(PL.Handed("gather", "item"), false, "our switch off: ours, doubled or not")
+ProfLostDB = savedDB
+T.untouched("the gathering hand-off")
+-- The window itself: Apply sets our six settings through Daylight UI and nothing else.
 local writes = {}
 DaylightUI = { Set = function(_, scope, key, value)
 	writes[#writes + 1] = scope .. "." .. key
@@ -179,7 +193,7 @@ dialog.rows.guide.switch:Click()
 T.eq(dialog.rows.trainer.switch:IsEnabled(), false, "switching row 1 off dims rows 2, 3 and 5")
 dialog.apply:Click()
 T.eq(PL.Asked(), true, "Apply answers it")
-T.eq(#writes, 5, "five settings are set")
+T.eq(#writes, 6, "six settings are set")
 for _, w in ipairs(writes) do T.ok(w:match("^DaylightRecipes%.pl"), "only our own settings are written (" .. w .. ")") end
 T.eq(GAME.settings.plGuide, false, "row 1 as picked")
 T.eq(GAME.settings.plShop, false, "a dimmed row is saved off")

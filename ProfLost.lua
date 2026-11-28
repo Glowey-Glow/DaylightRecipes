@@ -7,12 +7,17 @@
 --
 -- What other files use (the interface; the window's files code against these names):
 --   ns.ProfLost.Loaded()             -> bool    Professionally Lost is loaded and its handle is there.
---   ns.ProfLost.Handed(key, line)    -> bool    key: "guide", "buy", "trainer", "tooltip", "step".
+--   ns.ProfLost.Handed(key, line)    -> bool    key: "guide", "buy", "trainer", "tooltip", "step",
+--                                               "gather" (line: "unit" or "item", see below).
 --                                               line: a profession's skill line, or nil for
 --                                               "any profession". True when that job is handed off
 --                                               (and, for a line, Professionally Lost has a guide for
 --                                               it). "buy", "trainer" and "step" follow "guide": they
 --                                               are false while the Leveling Guide is not handed off.
+--                                               "gather": our gathering loot lines on creatures
+--                                               (line "unit") or Farm In on items ("item") step
+--                                               aside: its own creature tooltip (unitTooltip) or
+--                                               item tooltip (itemTooltip) is on and shows them.
 --   ns.ProfLost.Covers(line)         -> bool    It has a crafting guide for that profession.
 --   ns.ProfLost.Due()                -> bool    its first-load window is still to come at this login
 --   ns.ProfLost.PlanQuiet(line)      -> bool    Nothing of ours reads that profession's own plan any
@@ -60,6 +65,12 @@
 --                                                 BOTTOMLEFT, +4, -4 (made the first time it shows)
 --   its tooltip switch  PL:UI/ItemTooltip.lua:65  its item block shows only with itemTooltip on;
 --                       PL:UI/Plugin.lua:15       its Daylight UI module is named "ProfLost"
+--   its gathering lines PL 1.6.0: UI/UnitTooltip.lua:136 its creature loot block only with
+--                       unitTooltip on; UI/ItemTooltip.lua:73 its item block (its "Farm in" line
+--                       among it) only with itemTooltip on; both read from CP.db, which is its
+--                       saved ProfLostDB (Core/Init.lua:366-373), set from its Daylight UI
+--                       module's settings at load (UI/Plugin.lua:121-122). Both default on
+--                       (Core/Init.lua:27-28). It has no herb, ore or fishing pool tooltip.
 
 local ADDON, ns = ...
 
@@ -70,9 +81,10 @@ local FOLDER = "ProfessionallyLost"     -- its addon folder (its .toc's name)
 local HANDLE = "ProfLost"               -- its global handle, and its Daylight UI module's name
 
 -- Our five switches, by the job's key. All false until the player answers the first-load dialog.
-local SETTING = { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips", step = "plStep" }
+local SETTING = { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips", step = "plStep",
+	gather = "plGather" }
 PL.SETTING = SETTING
-PL.ORDER = { "guide", "buy", "trainer", "tooltip", "step" }
+PL.ORDER = { "guide", "buy", "trainer", "tooltip", "gather", "step" }
 -- These three mean nothing without the guide handed off (the dialog dims them).
 local FOLLOWS_GUIDE = { buy = true, trainer = true, step = true }
 PL.FOLLOWS_GUIDE = FOLLOWS_GUIDE
@@ -146,12 +158,34 @@ local function ItsTooltipOn()
 	return true
 end
 
+-- One of its own switches as it runs with it: its saved ProfLostDB (its CP.db) first, else its
+-- Daylight UI module's setting; unknown counts as on, its default. Read only.
+local function ItsSwitchOn(name)
+	local db = rawget(_G, "ProfLostDB")
+	if type(db) == "table" then
+		local ok, value = pcall(function() return db[name] end)
+		if ok and type(value) == "boolean" then return value end
+	end
+	local API = ns.API
+	if API and type(API.GetSetting) == "function" then
+		local ok, value = pcall(API.GetSetting, HANDLE, name)
+		if ok and value == false then return false end
+	end
+	return true
+end
+local GATHER_SWITCH = { unit = "unitTooltip", item = "itemTooltip" }
+
 function PL.Handed(key, line)
 	local setting = SETTING[key]
 	if not setting or not PL.Loaded() then return false end
 	if not On(setting) then return false end
 	if FOLLOWS_GUIDE[key] and not On(SETTING.guide) then return false end
 	if key == "tooltip" and not ItsTooltipOn() then return false end
+	if key == "gather" then
+		local switch = GATHER_SWITCH[line]
+		if line == nil then return ItsSwitchOn("unitTooltip") or ItsSwitchOn("itemTooltip") end
+		return switch ~= nil and ItsSwitchOn(switch)
+	end
 	if line == nil then return CoversAny() end
 	return PL.Covers(line)
 end
@@ -381,6 +415,8 @@ local ROWS = {
 	  desc = L["Professionally Lost's guide names the recipes to train, and Glowey's Recipes' trainer strip shows only your next rank."] },
 	{ key = "tooltip", label = L["Guide Line in Item Tooltips"],
 	  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
+	{ key = "gather", label = L["Gathering Loot and Farm In"],
+	  desc = L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] },
 	{ key = "step", label = L["Light Up Its Step"],
 	  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
 }

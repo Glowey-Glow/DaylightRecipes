@@ -516,6 +516,8 @@ L["Elsewhere"] = "В другом месте"
 L["Enchanting Runs Tour"] = "Тур: серии зачарования"
 L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] = "Glowey's Recipes подсвечивает в вашем списке рецепт, на котором сейчас руководство Professionally Lost."
 L["Guide Line in Item Tooltips"] = "Строка руководства в подсказках"
+L["Gathering Loot and Farm In"] = "Добыча сбора и «Фарм в»"
+L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] = "Пока собственные подсказки Professionally Lost к существам и предметам включены, в них видны его добыча свежевания и строка «Фарм в», а Glowey's Recipes свои не показывает (у трав, рудных жил и косяков рыбы остаются строки Glowey's Recipes)."
 L["Hide"] = "Скрыть"
 L["How a run of enchants goes, one click at a time."] = "Как проходит серия зачарований, по одному щелчку."
 L["Learn All Recommended"] = "Изучить рекомендуемые"
@@ -936,7 +938,7 @@ L["Glowey's Recipes now does gathering itself, with or without Professionally Lo
 L["What Stays with Professionally Lost"] = "Что остаётся за Professionally Lost"
 L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "Его собственные окна остаются его: руководства, панель сбора и маршруты. Glowey's Recipes никогда не читает его отсканированные цены аукциона: цены берутся из вашего аддона аукциона или из собственного сканирования Glowey's Recipes."
 L["Where the Switches Are"] = "Где переключатели"
-L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "Какой аддон отвечает за руководство, списки покупок, полосу учителя, строку руководства в подсказке и его шаг, задаётся в разделе %s в %s. %s и %s — в разделе %s. %s возвращает всё Glowey's Recipes."
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line, gathering loot and Farm In on tooltips, and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "Какой аддон отвечает за руководство, списки покупок, полосу учителя, строку руководства в подсказке, добычу сбора и «Фарм в» в подсказках и его шаг, задаётся в разделе %s в %s. %s и %s — в разделе %s. %s возвращает всё Glowey's Recipes."
 
 -- 2026-11-27 additions (gathering profession pages: Leveling, In This Zone, Plan Another Zone; GatherPage.lua)
 L["%d creature"] = "%d существо"

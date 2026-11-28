@@ -74,6 +74,10 @@ local DEFAULTS = {
 	plTrainer = false,
 	plTips = false,
 	plStep = false,
+	-- Our gathering loot lines on creatures and Farm In on items step aside while Professionally
+	-- Lost's own creature and item tooltips are on (they'd show twice). On from the start: those
+	-- lines are new in 4.0.0, so no one who has Professionally Lost loses anything of ours they had.
+	plGather = true,
 	-- (plPrices, "Scanned Prices" before 4.0.0, may still be saved in a profile: nothing reads it.
 	-- Professionally Lost's scanned prices are never used now: Prices.lua.)
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
@@ -660,6 +664,8 @@ local pages = {
 			  desc = L["Professionally Lost's guide names the recipes to train, and Glowey's Recipes' trainer strip shows only your next rank."] },
 			{ type = "toggle", key = "plTips", label = L["Guide Line in Item Tooltips"], hidden = NoProfLost,
 			  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
+			{ type = "toggle", key = "plGather", label = L["Gathering Loot and Farm In"], hidden = NoProfLost,
+			  desc = L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] },
 			{ type = "toggle", key = "plStep", label = L["Light Up Its Step"], hidden = NoProfLost, disabled = NoGuideHandOff,
 			  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
 			{ type = "button", label = L["Open Professionally Lost"], text = L["Open"],
@@ -746,7 +752,7 @@ pcall(function()
 	end
 end)
 
-local PL_KEYS = { plGuide = true, plShop = true, plTrainer = true, plTips = true, plStep = true }
+local PL_KEYS = { plGuide = true, plShop = true, plTrainer = true, plTips = true, plStep = true, plGather = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the guide's too.

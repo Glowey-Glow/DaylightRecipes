@@ -510,6 +510,8 @@ L["Elsewhere"] = "别处"
 L["Enchanting Runs Tour"] = "导览：连续附魔"
 L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] = "Glowey's Recipes会在你的配方列表中点亮Professionally Lost指南当前所在的配方。"
 L["Guide Line in Item Tooltips"] = "物品提示中的指南行"
+L["Gathering Loot and Farm In"] = "采集战利品与刷取地点"
+L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] = "当Professionally Lost自己的生物和物品提示开启时，提示中显示它的剥皮战利品和刷取地点行，Glowey's Recipes则不显示自己的（草药、矿脉和鱼群仍保留Glowey's Recipes的行）。"
 L["Hide"] = "隐藏"
 L["How a run of enchants goes, one click at a time."] = "连续附魔如何进行，一次点击一步。"
 L["Learn All Recommended"] = "学习全部推荐"
@@ -925,7 +927,7 @@ L["Glowey's Recipes now does gathering itself, with or without Professionally Lo
 L["What Stays with Professionally Lost"] = "仍由 Professionally Lost 负责的部分"
 L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "它自己的窗口仍归它所有：指南、采集面板和路线。Glowey's Recipes 从不读取它扫描的拍卖行价格：价格来自你使用的拍卖行插件，或 Glowey's Recipes 自己的扫描。"
 L["Where the Switches Are"] = "开关在哪里"
-L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "升级指南、购物清单、训练师条栏、提示中的指南行及其步骤由哪个插件负责，在%s（%s）下设置。%s和%s在%s下。%s会把一切交还给 Glowey's Recipes。"
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line, gathering loot and Farm In on tooltips, and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "升级指南、购物清单、训练师条栏、提示中的指南行、提示中的采集战利品与刷取地点及其步骤由哪个插件负责，在%s（%s）下设置。%s和%s在%s下。%s会把一切交还给 Glowey's Recipes。"
 
 -- 2026-11-27 additions (gathering profession pages: Leveling, In This Zone, Plan Another Zone; GatherPage.lua)
 L["%d creature"] = "%d只生物"

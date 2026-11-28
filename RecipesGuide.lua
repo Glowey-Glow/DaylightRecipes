@@ -350,7 +350,7 @@ Guide.AddTour("proflost", { steps = {
 	  text = L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] },
 	{ title = L["Where the Switches Are"],
 	  text = function()
-		return string.format(L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."],
+		return string.format(L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line, gathering loot and Farm In on tooltips, and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."],
 			Pop(L["Professionally Lost"]), SettingsPlace(), Pop(L["Gathering Loot in Tooltips"]), Pop(L["Farm in Zone"]), Pop(L["Help Around the Game"]), Pop(L["Put Everything Back"]))
 	  end },
 } })

@@ -510,6 +510,8 @@ L["Elsewhere"] = "Ailleurs"
 L["Enchanting Runs Tour"] = "Visite : séries d'enchantement"
 L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] = "Glowey's Recipes éclaire dans votre liste la recette où en est le guide de Professionally Lost."
 L["Guide Line in Item Tooltips"] = "Ligne du guide dans les infobulles"
+L["Gathering Loot and Farm In"] = "Butin de récolte et Farmer à"
+L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] = "Tant que les infobulles de créatures et d'objets de Professionally Lost sont activées, elles affichent son butin de dépeçage et sa ligne Farmer à, et Glowey's Recipes omet les siennes (les herbes, les filons et les bancs de poissons gardent les lignes de Glowey's Recipes)."
 L["Hide"] = "Masquer"
 L["How a run of enchants goes, one click at a time."] = "Comment se déroule une série d'enchantements, un clic à la fois."
 L["Learn All Recommended"] = "Apprendre les recommandées"
@@ -925,7 +927,7 @@ L["Glowey's Recipes now does gathering itself, with or without Professionally Lo
 L["What Stays with Professionally Lost"] = "Ce qui reste à Professionally Lost"
 L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "Ses propres fenêtres restent les siennes : ses guides, son panneau de collecte et ses itinéraires. Glowey's Recipes ne lit jamais ses prix scannés de l'hôtel des ventes : les prix viennent de votre addon d'hôtel des ventes, ou du propre scan de Glowey's Recipes."
 L["Where the Switches Are"] = "Où sont les interrupteurs"
-L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "L'addon qui gère le guide, les listes d'achats, le bandeau du maître, la ligne de guide de l'infobulle et son étape se règle sous %s dans %s. %s et %s sont sous %s. %s rend tout à Glowey's Recipes."
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line, gathering loot and Farm In on tooltips, and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "L'addon qui gère le guide, les listes d'achats, le bandeau du maître, la ligne de guide de l'infobulle, le butin de récolte et Farmer à dans les infobulles, et son étape se règle sous %s dans %s. %s et %s sont sous %s. %s rend tout à Glowey's Recipes."
 
 -- 2026-11-27 additions (gathering profession pages: Leveling, In This Zone, Plan Another Zone; GatherPage.lua)
 L["%d creature"] = "%d créature"

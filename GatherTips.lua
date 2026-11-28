@@ -86,9 +86,11 @@ local function Write(lines, list)
 	end
 end
 
--- What a unit gives (its GUID read only when the game lets us: never a secret one).
+-- What a unit gives (its GUID read only when the game lets us: never a secret one). Nothing while
+-- Professionally Lost's own creature tooltip shows its loot block (ProfLost.lua: Handed "gather").
 function GT.ForUnit(unit)
 	if not (ns.Get("gatherTips") and G.Has()) then return nil end
+	if ns.ProfLost and ns.ProfLost.Handed("gather", "unit") then return nil end
 	unit = plain(unit)
 	if type(unit) ~= "string" or type(UnitGUID) ~= "function" then return nil end
 	local ok, guid = pcall(UnitGUID, unit)
@@ -211,6 +213,8 @@ end
 
 function GT.FarmLine(lines, data)
 	if not ns.Get("farmTips") then return end
+	-- (Professionally Lost's own item tooltip says where to farm it: ProfLost.lua, Handed "gather".)
+	if ns.ProfLost and ns.ProfLost.Handed("gather", "item") then return end
 	local itemID = type(data) == "table" and data.itemID
 	if type(itemID) ~= "number" then return end
 	local text, can = GT.FarmText(itemID)

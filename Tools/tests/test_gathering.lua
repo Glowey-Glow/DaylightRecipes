@@ -149,4 +149,29 @@ T.case("through Daylight UI's unit and world lines, with the switch", function()
 	G.Forget()
 end)
 
+T.case("with Professionally Lost's own creature and item tooltips on: ours step aside", function()
+	GetProfessions = function() return 1, 2 end
+	GetProfessionInfo = function(i) if i == 1 then return "Skinning", nil, 30, 300, 0, 0, 393 end return "Herbalism", nil, 1, 75, 0, 0, 182 end
+	G.Forget()
+	UnitGUID = function(u) return u == "mouseover" and "Creature-0-1-0-1-113-0000000001" or nil end
+	local handed = {}
+	ns.ProfLost = { Handed = function(key, part) return key == "gather" and handed[part] == true end }
+	T.ok(GT.ForUnit("mouseover") ~= nil, "its creature tooltip off: our loot lines")
+	handed.unit = true
+	T.eq(GT.ForUnit("mouseover"), nil, "its creature tooltip on: none of ours (it shows its own)")
+	T.ok(GT.ForNode(nil, "Friedensblume") ~= nil, "a herb keeps ours (it has no node tooltip)")
+	local said = {}
+	local lines = { Line = function(l, v) said[#said + 1] = { l, v } end }
+	GT.FarmText = function() return "Elwynn", true end
+	GT.FarmLine(lines, { itemID = 2318 })
+	T.eq(#said, 1, "its item tooltip off: our Farm In")
+	handed.item = true
+	said = {}
+	GT.FarmLine(lines, { itemID = 2318 })
+	T.eq(#said, 0, "its item tooltip on: its own Farm in, not ours")
+	ns.ProfLost = nil
+	GetProfessions, GetProfessionInfo, UnitGUID = nil, nil, nil
+	G.Forget()
+end)
+
 return T.done()
