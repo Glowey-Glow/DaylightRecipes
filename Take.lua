@@ -353,6 +353,14 @@ events:SetScript("OnEvent", function(_, event, name)
 		if event == "PLAYER_ENTERING_WORLD" or name == "Blizzard_Professions" then
 			if Game() then HookWatch() end
 		end
+		-- (Our window in use and the game's not loaded yet: loaded now, out of a fight. Loaded only
+		-- when first opened, it didn't exist yet as a fight started, so it couldn't be put out of
+		-- sight then, and a profession first opened in the fight showed it beside ours.)
+		if event == "PLAYER_ENTERING_WORLD" and not Game() and Take.Wanted() and not InCombatLockdown() then
+			local load = C_AddOns and C_AddOns.LoadAddOn or rawget(_G, "LoadAddOn")
+			if type(load) == "function" then pcall(load, "Blizzard_Professions") end
+			if Game() then HookWatch() end
+		end
 		return
 	end
 	if event == "TRADE_SKILL_SHOW" then
