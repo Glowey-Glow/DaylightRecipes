@@ -15,6 +15,7 @@
 ## LoadSavedVariablesFirst: 1
 
 ErrorTag.lua
+DataLink.lua
 DaylightRecipes_Data\Data\Recipes.lua
 DaylightRecipes_Data\Data\Sources.lua
 DaylightRecipes_Data\Data\Client.lua

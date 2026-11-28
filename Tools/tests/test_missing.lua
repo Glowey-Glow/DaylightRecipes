@@ -42,6 +42,8 @@ local function load(file)
 	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
 end
 load("Locales/Locales.lua")
+-- (DataLink.lua: no data addon's global here, so it links nothing; the data files load below.)
+load("DataLink.lua")
 -- The data files in the order the data addon's .toc (DaylightRecipes_Data) loads them (run.py has checked the files under test against it; these
 -- are read from the .toc here, so a data file added to it is loaded, and one dropped from it is not).
 local toc = assert(io.open(ROOT .. "/DaylightRecipes_Data/DaylightRecipes_Data.toc", "r"))
@@ -182,6 +184,13 @@ T.case("the generated data carries every table the plugin reads", function()
 	for _, name in ipairs(READ) do
 		T.ok(written[name] ~= nil, "ns." .. name .. " is written by a data file in the .toc")
 	end
+	-- And DataLink.lua takes every one of them from the data addon, and no other.
+	local linked = {}
+	for _, name in ipairs(ns.DATA_TABLES) do
+		linked[name] = true
+		T.ok(listed[name], "DataLink.lua's " .. name .. " is one the code reads (in READ)")
+	end
+	for _, name in ipairs(READ) do T.ok(linked[name], "DataLink.lua takes ns." .. name) end
 	-- The shapes the Camping page and the menu read (Camp.lua, WindowMenu.lua).
 	T.ok(#ns.Camping >= 30, "camping items for every profession: " .. #ns.Camping)
 	local lines = {}

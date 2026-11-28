@@ -117,7 +117,7 @@ function Where.Required(spell)
 end
 
 function Required(spell)
-	local data = ns.Recipes[spell]
+	local data = ns.Recipes and ns.Recipes[spell]
 	if not data then return nil end
 	local trainers = ns.Trainers and ns.Trainers[spell]
 	local best
@@ -727,7 +727,7 @@ function Where.ItemSources(item)
 end
 
 local function BuildSources(spell)
-	local data = ns.Recipes[spell]
+	local data = ns.Recipes and ns.Recipes[spell]
 	local groups = {}
 	if not data then return groups end
 	local group = Grouper(groups)
