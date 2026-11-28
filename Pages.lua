@@ -679,7 +679,8 @@ function Pages.FarmZones(d, itemID, indent)
 					tip:SetText(name)
 					tip:AddLine(sub, 1, 1, 1)
 					tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
-					tip:AddLine(L["Right-click: Pin to Minimap"], Color("LABEL"))
+					-- (Only while a left click goes to TomTom: otherwise both set the game's own pin.)
+					if Where.TomTomOn() then tip:AddLine(L["Right-click: Pin to Minimap"], Color("LABEL")) end
 				end,
 				-- (A right-click, or a controller's Y: the game's own pin, shown on the minimap.)
 				rightClick = true,

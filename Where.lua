@@ -997,13 +997,21 @@ local function GamePin(name, place, said)
 	return ok
 end
 
+-- Whether a waypoint goes to TomTom: Waypoints with TomTom on and TomTom there. Without it a left
+-- click already sets the game's own pin, so Pin to Minimap is no other choice (its hints say so only
+-- while this is true).
+function Where.TomTomOn()
+	local tomtom = rawget(_G, "TomTom")
+	return ns.Get("tomtom") == true and type(tomtom) == "table" and type(tomtom.AddWaypoint) == "function"
+end
+
 -- A waypoint to a place: TomTom's with Waypoints with TomTom on (and TomTom there), else the game's
 -- own map pin.
 function Where.Go(name, place)
 	if not place or not place.mapID or type(place.x) ~= "number" then return false end
 	local x, y = place.x / 100, place.y / 100
 	local tomtom = _G.TomTom
-	if ns.Get("tomtom") and type(tomtom) == "table" and type(tomtom.AddWaypoint) == "function" then
+	if Where.TomTomOn() then
 		pcall(tomtom.AddWaypoint, tomtom, place.mapID, x, y, { title = name, from = "Glowey's Recipes" })
 		ns.Print(L["Waypoint: %s, %s (%d, %d)."]:format(name, place.zone, place.x + 0.5, place.y + 0.5))
 		return true

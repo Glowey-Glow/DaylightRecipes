@@ -355,6 +355,19 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	T.eq(C_SuperTrack.tracked, true, "tracked, so the minimap and the navigation marker show it")
 	T.eq(tomtomPins, 1, "and no TomTom waypoint")
 	T.ok(herb.rightClick == true, "a material's row pins too")
+	-- Its tooltip names the right-click only while a left click goes to TomTom (else both set the
+	-- game's own pin).
+	local function Hints(r)
+		local lines = {}
+		local tip = { SetText = function() end, AddLine = function(_, t) lines[#lines + 1] = t end, AddDoubleLine = function() end }
+		if type(r.tip) == "function" then r.tip(tip) end
+		for _, t in ipairs(lines) do if t == "Right-click: Pin to Minimap" then return true end end
+		return false
+	end
+	T.eq(Hints(lw), true, "with TomTom: the right-click's hint")
+	ns.Get = function() return false end
+	T.eq(Hints(lw), false, "Waypoints with TomTom off: no hint (a click is the game's pin already)")
+	ns.Get = function(k) return k == "tomtom" end
 	-- Clear Pin, under the zones while the game holds a pin.
 	C_Map.HasUserWaypoint = function() return C_Map.pin ~= nil end
 	C_Map.ClearUserWaypoint = function() C_Map.pin = nil end

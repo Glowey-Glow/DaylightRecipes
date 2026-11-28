@@ -167,7 +167,10 @@ end
 local function Press(zone, item)
 	return function(button) GP.Waypoint(zone, item, button == "RightButton") end
 end
-local function PinHint(tip) tip:AddLine(L["Right-click: Pin to Minimap"], Color("LABEL")) end
+-- (Only while a left click goes to TomTom: otherwise both set the game's own pin. Where.TomTomOn)
+local function PinHint(tip)
+	if ns.Where and ns.Where.TomTomOn and ns.Where.TomTomOn() then tip:AddLine(L["Right-click: Pin to Minimap"], Color("LABEL")) end
+end
 GP.Press, GP.PinHint = Press, PinHint
 
 -- Why a zone is picked to level in, in a few words: what gives the points there and the skill it
