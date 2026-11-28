@@ -1,4 +1,4 @@
--- The gathering data Tools/proflost.py writes (DaylightRecipes_Data/Data/Gather.lua and Facts.lua),
+-- The gathering data Tools/proflost.py writes (DaylightRecipes_Data/Data/Gather.lua),
 -- read the way the data addon loads it: every table in the shape its README.md gives, every key a
 -- row names there, nothing of ItemTree's (no "i<entry>" rows), Forever's new zones marked as
 -- GatherLite's, and the notices the licenses ask for kept in each file's header.
@@ -22,9 +22,8 @@ local function read(file)
 	return src
 end
 local ns = {}
-local gather, facts = read("Data/Gather.lua"), read("Data/Facts.lua")
+local gather = read("Data/Gather.lua")
 assert(loadstring(gather, "@Data/Gather.lua"))("DaylightRecipes_Data", ns)
-assert(loadstring(facts, "@Data/Facts.lua"))("DaylightRecipes_Data", ns)
 
 local function num(v) return type(v) == "number" and v == v end
 local function int(v) return num(v) and v == math.floor(v) end
@@ -38,7 +37,7 @@ local function points(s)
 	return true
 end
 
-T.case("the files are in the data addon's .toc, before Export.lua", function()
+T.case("the file is in the data addon's .toc, before Export.lua; Facts.lua is gone", function()
 	local toc = read("DaylightRecipes_Data.toc"):gsub("\r", "")
 	local at = {}
 	local n = 0
@@ -48,23 +47,22 @@ T.case("the files are in the data addon's .toc, before Export.lua", function()
 			at[line:gsub("\\", "/")] = n
 		end
 	end
-	T.ok(at["Data/Gather.lua"] ~= nil and at["Data/Facts.lua"] ~= nil, "both listed")
-	T.ok(at["Data/Gather.lua"] < at["Export.lua"] and at["Data/Facts.lua"] < at["Export.lua"], "before Export.lua")
+	T.ok(at["Data/Gather.lua"] ~= nil, "listed")
+	T.ok(at["Data/Gather.lua"] < at["Export.lua"], "before Export.lua")
+	-- (Its guide and disenchant tables were never read by Glowey's Recipes: no longer made.)
+	T.eq(at["Data/Facts.lua"], nil, "no Facts.lua in the .toc")
+	T.eq(io.open(ROOT .. "/DaylightRecipes_Data/Data/Facts.lua", "r"), nil, "nor in the folder")
 end)
 
-T.case("the notices: CMaNGOS, GatherLite, ForeverDB.net's 7(b) line, GUIDZ", function()
+T.case("the notices: CMaNGOS, GatherLite, ForeverDB.net's 7(b) line", function()
 	local head = gather:sub(1, 6000)
 	T.ok(head:find("\n%-%- Data: ForeverDB%.net %(https://foreverdb%.net%)") ~= nil, "Gather.lua keeps the ForeverDB.net line as it is")
 	T.ok(head:find("GatherLite (MIT, Copyright (c) 2019 Wuild)", 1, true) ~= nil, "and GatherLite's notice")
 	T.ok(head:find("CMaNGOS", 1, true) ~= nil or head:find("cMaNGOS", 1, true) ~= nil, "and CMaNGOS'")
 	T.ok(head:find("GPL-3.0-only", 1, true) ~= nil, "and our own license")
-	local fhead = facts:sub(1, 6000)
-	T.ok(fhead:find("\n%-%- Data: ForeverDB%.net %(https://foreverdb%.net%)") ~= nil, "Facts.lua keeps the guides' ForeverDB.net line")
-	T.ok(fhead:find("GUIDZ, MIT License, Copyright (c) 2026 Martin Pipal", 1, true) ~= nil, "and GUIDZ's notice")
 	local lic = read("LICENSE.md")
 	T.ok(lic:find("Data from ForeverDB.net (https://foreverdb.net)", 1, true) ~= nil, "LICENSE.md shows ForeverDB.net's attribution")
-	T.ok(lic:find("Copyright (c) 2019 Wuild", 1, true) ~= nil and lic:find("Copyright (c) 2026 Martin Pipal", 1, true) ~= nil,
-		"and both MIT notices")
+	T.ok(lic:find("Copyright (c) 2019 Wuild", 1, true) ~= nil, "and GatherLite's MIT notice")
 end)
 
 T.case("GatherLoot: flat triples of item, chance and count; nothing of ItemTree's", function()
@@ -147,26 +145,6 @@ T.case("nothing of ItemTree's, nor of the creature with no loot", function()
 	T.ok(not gather:find('"i%d+"'), "no i<entry> key anywhere in the file")
 	T.eq(ns.GatherMobs[69], nil, "Timber Wolf (only ItemTree's skins) is left out")
 	T.eq(ns.GatherMobs[256492], nil, "Fernfeather (no loot) is left out")
-end)
-
-T.case("Facts.lua: the clean guide facts and disenchant tables", function()
-	for spell, spec in pairs(ns.GuideSpecs) do T.ok(int(spell) and int(spec), "a recipe and its specialization") end
-	for tool, also in pairs(ns.GuideTools) do
-		T.ok(int(tool) and type(also) == "table" and #also > 0, tool .. ": the items that serve for it")
-	end
-	for item, spell in pairs(ns.GuidePrep) do T.ok(int(item) and int(spell), "a material and the recipe that makes it") end
-	for _, name in ipairs({ "GuideRare", "GuideCooldown" }) do
-		for item, yes in pairs(ns[name]) do T.ok(int(item) and yes == true, name .. ": an item marked") end
-	end
-	for g, row in pairs(ns.DisenchantGroups) do T.ok(int(g) and #row % 3 == 0 and #row > 0, "group " .. g) end
-	for q, band in pairs(ns.DisenchantBands) do
-		T.ok(type(band.armor) == "table" and type(band.weapon) == "table", "quality " .. q .. ": armor and weapon bands")
-		for _, b in ipairs(band.armor) do T.ok(ns.DisenchantGroups[b[2]] ~= nil, "a band's group is known") end
-	end
-	-- (Nothing that went in with ItemTree's rows: no learn levels, trainers, fees, vendors or prices.)
-	for _, bad in ipairs({ "learn", "npcs", "fee", "vendors", "seller", "limited" }) do
-		T.ok(not facts:find("%f[%w]" .. bad .. "%s*="), "no " .. bad .. " field")
-	end
 end)
 
 return T.done()

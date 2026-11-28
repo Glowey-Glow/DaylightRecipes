@@ -716,7 +716,7 @@ if pages[1] then
 			-- (ForeverDB.net's attribution, its license's section 7(b) term: word for word, in English,
 			-- whatever the language.)
 			.. " Data from ForeverDB.net (https://foreverdb.net)."
-		text = text .. " " .. L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead). Its guide files credit GUIDZ by Martin Pipal (MIT)."]
+		text = text .. " " .. L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead)."]
 		text = text .. " " .. L["The gathering pages' leveling paths and gathering guides' zone bands are facts from Professionally Lost by PinnoWasHere, used with its author's permission (not GPL)."]
 		if not ns.HasData() then text = text .. " " .. L["%s is missing or turned off."]:format(ns.DATA_TITLE) end
 		return text

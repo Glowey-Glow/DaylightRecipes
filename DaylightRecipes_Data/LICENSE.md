@@ -36,13 +36,12 @@ What is in it, and whose it is:
   as 'all rights reserved'"; the Questie team "is alright with others forking the repository or
   copying code from it under the GPLv3 terms, but we can not promise all contributors are." The
   Questie name and logo are not used.
-- Data/Gather.lua and Data/Facts.lua: facts (gathering nodes, skinnable creatures and what they
-  give, every zone's spawn points, fishing and cloth droppers; specializations, tool stand-ins,
-  materials made on demand, disenchant groups and bands) re-encoded by Tools/proflost.py from the
-  generated data files of Professionally Lost by PinnoWasHere (its Data/Gather.lua,
-  Data/Disenchant.lua and Data/Guides/*.lua), which its LICENSE.txt licenses under the GNU GPL
-  version 3. Professionally Lost's own code and art are All Rights Reserved and none of it is here.
-  Those files are derived from, and so this data comes from:
+- Data/Gather.lua: facts (gathering nodes, skinnable creatures and what they give, every zone's
+  spawn points, fishing and cloth droppers) re-encoded by Tools/proflost.py from a generated data
+  file of Professionally Lost by PinnoWasHere (its Data/Gather.lua), which its LICENSE.txt licenses
+  under the GNU GPL version 3 (with its Data/Disenchant.lua and Data/Guides/*.lua, which are not
+  read). Professionally Lost's own code and art are All Rights Reserved and none of it is here.
+  That file is derived from, and so this data comes from:
   * CMaNGOS classic-db (https://github.com/cmangos/classic-db), commit c33f90b, GPL-3.0: creature
     and object spawns and loot tables. World of Warcraft content is the property of Blizzard
     Entertainment.
@@ -55,11 +54,8 @@ What is in it, and whose it is:
     herb and ore positions in Forever's new zones (Mount Hyjal, Zephras Isle, Riverglades,
     Shen'dralas), which GatherLite takes from Wowhead (https://www.wowhead.com/forever). Checked
     before use (README.md, "Data/Gather.lua").
-  * GUIDZ by Martin Pipal (https://www.curseforge.com/wow/addons/guidz), MIT License (below): named
-    in the guide files' headers for their learn levels, which are not included here.
   Left out, as having no stated license (treated as All Rights Reserved): everything Professionally
-  Lost has from ItemTree (its "i<entry>" skinning rows, and its guides' trainers, learn levels,
-  vendors, sellers and prices, which share rows with ItemTree's), and its Data/Lanes.lua and
+  Lost has from ItemTree (its "i<entry>" skinning rows), and its Data/Lanes.lua and
   Data/SiteZones.lua (its own, All Rights Reserved: their facts are used by Glowey's Recipes itself,
   with its author's permission, in Recipes' own GatherLanes.lua, never in this folder).
 - Export.lua, README.md and Tools/ (client.py, polestar.py, questie.py, proflost.py; kept in the
@@ -89,30 +85,6 @@ from ForeverDB's LICENSE.txt as Professionally Lost's LICENSE.txt quotes it:
 GatherLite: MIT License
 
 Copyright (c) 2019 Wuild
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-----------------------------------------------------------------------------------------------------
-
-GUIDZ: MIT License
-
-Copyright (c) 2026 Martin Pipal
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

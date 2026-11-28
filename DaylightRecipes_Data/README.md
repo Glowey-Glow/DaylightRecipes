@@ -17,7 +17,7 @@ is missing or turned off".
 | `Data/Client.lua` | the game client's tables (through wago.tools) and ForeverDB.app | `Tools/client.py` |
 | `Data/Polestar.lua` | Polestar's `Polestar_Codex` (GPL-3.0-only) | `Tools/polestar.py` |
 | `Data/Corrections.lua` | QuestieDB's baked Forever store (the Questie team's GPLv3 terms) | `Tools/questie.py` |
-| `Data/Gather.lua`, `Data/Facts.lua` | Professionally Lost's GPL-3.0 data files (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
+| `Data/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
 | `Export.lua` | | hands the tables to Glowey's Recipes |
 
 The scripts run from this folder (`python Tools/client.py ...`, then `Tools/polestar.py`, then
@@ -135,18 +135,3 @@ Wowhead points and QuestieDB's converted spawns), 54-57% of one source's points 
 another's of the same profession: herbs and ores spawn at a pool's points by turns, and each source holds
 a different share of those. GatherLite's points agree with the others no worse than CMaNGOS' do. So the
 four zones are taken in, marked `from = "GatherLite"`.
-
-### `Data/Facts.lua` (from Professionally Lost's `Data/Guides/*.lua` and `Data/Disenchant.lua`)
-
-Only the guides' fields no ItemTree recording went into (trainers, learn levels, fees, vendors, sellers and
-prices did, in rows that are not marked: all left out).
-
-- `GuideSpecs`: recipe -> the specialization spell it needs.
-- `GuideTools`: tool item -> `{ item, ... }`: the other items that serve for it.
-- `GuidePrep`: material -> the recipe that makes it (made on demand).
-- `GuideRare`: material -> true: a rare byproduct (counted on stock only). `GuideCooldown`: material -> true:
-  made on a cooldown.
-- `DisenchantGroups`: group -> `{ item, chance %, average count, item, ... }`.
-- `DisenchantBands`: item quality -> `{ armor = { { max item level, group }, ... }, weapon = { ... } }`, for
-  items the database lacks (ForeverRecipes' `DisenchantItems` has the others).
-

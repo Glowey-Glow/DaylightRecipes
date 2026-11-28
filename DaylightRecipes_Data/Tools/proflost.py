@@ -1,13 +1,13 @@
-"""Builds Data/Gather.lua and Data/Facts.lua from Professionally Lost's GPL-3.0 data files, re-encoded
-into this addon's own schema (README.md, "Data/Gather.lua" and "Data/Facts.lua"). Run from the
+"""Builds Data/Gather.lua from Professionally Lost's GPL-3.0 data files, re-encoded into this addon's
+own schema (README.md, "Data/Gather.lua"). Run from the
 DaylightRecipes_Data folder with Professionally Lost's folder (its addon, as installed):
 
 	python -I Tools/proflost.py "D:/World of Warcraft/_forever_/Interface/AddOns/ProfessionallyLost" [--uimap FILE] [--gatherlite FILE] [--report FILE]
 
 Professionally Lost (by PinnoWasHere) is All Rights Reserved, except for its generated data files,
 which its LICENSE.txt puts under the GNU GPL version 3 (they are derived from CMaNGOS classic-db,
-GPL-3.0): Data/Gather.lua, Data/Disenchant.lua and Data/Guides/*.lua. Only those three are read,
-and only as text: they are parsed here as Lua table literals, never run. Nothing of Professionally
+GPL-3.0): Data/Gather.lua, Data/Disenchant.lua and Data/Guides/*.lua. Only its Data/Gather.lua is
+read, and only as text: it is parsed here as Lua table literals, never run. Nothing of Professionally
 Lost's code, art or other files is read or used. Its Data/Lanes.lua and Data/SiteZones.lua are its
 own (All Rights Reserved) and are never read.
 
@@ -25,18 +25,11 @@ LICENSE.md):
   Points in Forever's new zones (GATHERLITE_ZONES) come from GatherLite (MIT), which takes them from
   Wowhead: kept, marked from = "GatherLite" in the zone's row, after the check --gatherlite runs
   (see the report; method and results in README.md).
-- Data/Guides/*.lua: only fields no ItemTree recording went into (its LICENSE.txt: ItemTree gave
-  "which trainers teach a recipe, a recipe's learn level [...], materials sold without limit with
-  their price, and the sellers of a material", in rows it does not mark). So trainers, learn levels,
-  fees, vendors, sellers, "sold without limit", limited stock, its "how" texts, its steps (worked out
-  from those learn levels), its rank stops and its NPC table are all left out. Kept: specializations,
-  tools that serve for another tool, materials made on demand, and which materials are rare
-  byproducts or come from a cooldown.
-- Data/Disenchant.lua (CMaNGOS classic-db): its groups and the bands for items the database lacks.
-  Its item -> group table is left out: ForeverRecipes' DisenchantItems (Data/Disenchant.lua here)
-  already says what each item disenchants into, and it would cost 300 KB of memory more.
+- Data/Guides/*.lua and Data/Disenchant.lua are no longer read: Glowey's Recipes used none of what
+  was taken from them (specializations, tool stand-ins, made-on-demand and rare materials, disenchant
+  groups and bands; ForeverRecipes' Data/Disenchant.lua here says what each item disenchants into).
 
-Every header line of the files read is carried into the files written (the ForeverDB.net line among
+Every header line of the file read is carried into the file written (the ForeverDB.net line among
 them, as its GPL-3.0 section 7(b) term asks).
 
 Each spawn point in the zone it belongs to (assign_zones): Professionally Lost's file puts a spawn in
@@ -52,7 +45,7 @@ row a zone map, the whole map (UiMin 0,0 to UiMax 1,1, with the zone's own AreaI
 the rectangles, so a spawn that only one zone lists stays where it is. Without --uimap FILE (the
 table's CSV, https://wago.tools/db2/UiMapAssignment/csv?build=BUILD) it is downloaded.
 """
-import csv, glob, io, os, re, sys, urllib.request
+import csv, io, os, re, sys, urllib.request
 
 sys.dont_write_bytecode = True
 
@@ -480,42 +473,6 @@ def check_gatherlite(G):
 			% (zname, zid, a_hit, a_all, b_hit, b_all))
 
 # --------------------------------------------------------------------------------------------
-# Facts.lua: Guides/*.lua (the clean fields) and Disenchant.lua
-# --------------------------------------------------------------------------------------------
-
-
-def facts():
-	notices = {}
-	specs, tools, prep, rare, cool = {}, {}, {}, {}, {}
-	for path in sorted(glob.glob(os.path.join(DATA, 'Guides', '*.lua'))):
-		src = read(path)
-		notices['Data/Guides/' + os.path.basename(path)] = header(src)
-		for name, line, t in tables(src):
-			if name != 'Guides' or not isinstance(t, dict) or 'recipes' not in t:
-				continue
-			for spell, r in t['recipes'].items():
-				if r.get('spec'):
-					specs[spell] = r['spec']
-			for tool, also in (t.get('toolsAlso') or {}).items():
-				tools[tool] = sorted(set(tools.get(tool, [])) | set(also))
-			for item, spell in (t.get('prep') or {}).items():
-				prep[item] = spell
-			for item, row in (t.get('items') or {}).items():
-				if isinstance(row, dict):
-					if row.get(5) is True:
-						rare[item] = True
-					if row.get('cooldown') is True:
-						cool[item] = True
-	src = read(os.path.join(DATA, 'Disenchant.lua'))
-	notices['Data/Disenchant.lua'] = header(src)
-	D = next(t for name, _, t in tables(src) if name == 'DisenchantData')
-	groups = {g: [x for row in rows for x in row] for g, rows in D['groups'].items()}
-	say('Guides: %d specializations, %d tools with stand-ins, %d made-on-demand materials, %d rare byproducts, %d cooldown materials'
-		% (len(specs), len(tools), len(prep), len(rare), len(cool)))
-	say('Disenchant.lua: %d groups and %d bands written; its %d items left out (ForeverRecipes" DisenchantItems has them)'.replace('"', "'") % (len(groups), len(D['bands']), len(D['items'])))
-	return notices, specs, tools, prep, rare, cool, groups, D['items'], D['bands']
-
-# --------------------------------------------------------------------------------------------
 
 
 GPL_HEAD = [
@@ -550,26 +507,6 @@ def main():
 	out += block('GatherZones', zones, ['uiMapID (100000 + map id: an instance) -> { map, w, h, lo, hi, inst, from, mobs, nodes, fish, cloth }'])
 	write(os.path.join(ROOT, 'Data', 'Gather.lua'), out)
 
-	fnotes, specs, tools, prep, rare, cool, groups, items, bands = facts()
-	out = list(GPL_HEAD) + ['-- The notices of the files read, kept as they are:']
-	for name in sorted(fnotes):
-		out.append('-- Professionally Lost\'s %s:' % name)
-		out += ['--  ' + n[2:] for n in fnotes[name] if not n.startswith('-- Data: ForeverDB.net')]
-		out += [n for n in fnotes[name] if n.startswith('-- Data: ForeverDB.net')]
-	out += [
-		'-- (Of the guides, no learn level is here: GUIDZ\'s learn levels went in with ItemTree\'s, which has no license.)',
-		'-- The format of the tables below is in README.md ("Data/Facts.lua").',
-		'local _, ns = ...',
-		'',
-	]
-	out += block('GuideSpecs', specs, ['recipe -> the specialization spell it needs'])
-	out += block('GuideTools', tools, ['tool item -> { the other items that serve for it, ... }'])
-	out += block('GuidePrep', prep, ['material -> the recipe that makes it (made on demand)'])
-	out += block('GuideRare', rare, ['material -> true: a rare byproduct (count on stock only)'])
-	out += block('GuideCooldown', cool, ['material -> true: made on a cooldown'])
-	out += block('DisenchantGroups', groups, ['group -> { item, chance %, average count, item, ... }'])
-	out += block('DisenchantBands', bands, ['quality -> { armor = { { max item level, group }, ... }, weapon = { ... } }, for items the database lacks'])
-	write(os.path.join(ROOT, 'Data', 'Facts.lua'), out)
 	if REPORT:
 		with open(REPORT, 'w', encoding='utf-8') as fh:
 			fh.write('\n'.join(report) + '\n')

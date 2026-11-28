@@ -21,10 +21,9 @@ Exceptions, under their own licenses:
   (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under the
   GPLv3 terms the Questie team offers); the gathering, spawn, fishing and cloth data from
   Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0)
-  and ForeverDB.net, with herb and ore positions from GatherLite by Wuild (MIT) and GUIDZ by Martin
-  Pipal (MIT) credited; data from ForeverDB.net (https://foreverdb.net); and the scripts that
-  generate it. It is under the GNU General Public License, version 3 only: see its own
-  DaylightRecipes_Data/LICENSE.md, which names whose each file is. Glowey's Recipes holds none of
+  and ForeverDB.net, with herb and ore positions from GatherLite by Wuild (MIT); data from
+  ForeverDB.net (https://foreverdb.net); and the scripts that generate it. It is under the GNU
+  General Public License, version 3 only: see its own DaylightRecipes_Data/LICENSE.md, which names whose each file is. Glowey's Recipes holds none of
   that data; it reads it from that addon while the game runs (DataLink.lua).
 - GatherLanes.lua: facts (zone ids, level and skill bands, faction) from Professionally Lost by
   PinnoWasHere (its Data/Lanes.lua and Data/SiteZones.lua, All Rights Reserved), used with its
