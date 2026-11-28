@@ -12,15 +12,18 @@ not include copies of Glowey's Recipes' code or art, and needs Glowey's Recipes 
 
 Earlier versions: Glowey's Recipes was released under the GNU General Public License, version 3 or
 later, up to and including version 3.4.0. Those releases, as published, stay under that license.
-This license covers every version after 3.4.0, from 3.4.1 on.
+This license covers every version after 3.4.0, from 4.0.0 on.
 
 Exceptions, under their own licenses:
 
 - The DaylightRecipes_Data folder, "Glowey's Recipes: Data" (an addon of its own that ships in the
   same download): the recipe, source, NPC, camping and disenchant data from ForeverRecipes by Ismail
   (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under the
-  GPLv3 terms the Questie team offers), data from ForeverDB.net (https://foreverdb.net), and the
-  scripts that generate it. It is under the GNU General Public License, version 3 only: see its own
+  GPLv3 terms the Questie team offers); the gathering, spawn, fishing and cloth data from
+  Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0)
+  and ForeverDB.net, with herb and ore positions from GatherLite by Wuild (MIT) and GUIDZ by Martin
+  Pipal (MIT) credited; data from ForeverDB.net (https://foreverdb.net); and the scripts that
+  generate it. It is under the GNU General Public License, version 3 only: see its own
   DaylightRecipes_Data/LICENSE.md, which names whose each file is. Glowey's Recipes holds none of
   that data; it reads it from that addon while the game runs (DataLink.lua).
 - GatherLanes.lua: facts (zone ids, level and skill bands, faction) from Professionally Lost by

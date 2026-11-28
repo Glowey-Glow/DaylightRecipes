@@ -1,5 +1,5 @@
 -- Professionally Lost's scan tells its listeners of every step and of the Auction House opening
--- and closing. Since 3.4.1 its scanned prices are never used (Prices.lua), so its scan is not
+-- and closing. Since 4.0.0 its scanned prices are never used (Prices.lua), so its scan is not
 -- listened to at all: whatever it does, and whatever an old profile's "Scanned Prices" switch says,
 -- our prices are never thrown away for it and the window is never drawn again for it. Its guide's
 -- step is still heard.

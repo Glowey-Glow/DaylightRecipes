@@ -35,7 +35,7 @@
 --   ns.ProfLost.OnChange(fn)         fn(what) runs when a hand-off changed: what is "settings" (a
 --                                               switch) or "step" (its guide moved on).
 --
--- Its scanned Auction House prices are never read (since 3.4.1): prices come from the price addon
+-- Its scanned Auction House prices are never read (since 4.0.0): prices come from the price addon
 -- the player uses, or from Glowey's Recipes' own browsing and scan (Prices.lua, PriceSources.lua).
 -- The old "Scanned Prices" switch (plPrices) may still be in a saved profile: nothing reads it.
 --

@@ -6,8 +6,19 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 3.4.0
-- **Tracking to your action bars:** drag Find Herbs or Find Minerals from the Tracking icons (behind the three dots) or the Tracking page in Blizzard Layout onto an action bar. A click still turns them on or off.
+## New in 4.0.0
+- **Gathering pages:** Herbalism, Mining, Skinning and Fishing each get a page with where to level now (zones picked by the spawns that still give you points, for your level and faction), **In This Zone** (what your gathering professions find where you are, and what your guides still need from it), **Plan Another Zone**, and a gathering **Leveling Guide** band by band. A **Gathering** chip puts all of them on one page.
+- **Pin to Minimap:** right-click a zone or material for the game's own map pin on its busiest spot; **Clear Pin** takes it away.
+- **Gathering loot in tooltips:** creatures you can skin, herbs, ore veins and fishing pools say what your professions get from them, in the color of your skill. Raw materials get a **Farm In** line with their best zone, also on the Materials tab.
+- **Gather It Yourself** (an option): the Leveling Guide prefers recipes whose materials you can gather yourself.
+- **Disenchanting:** a Disenchant step on Enchanting's Leveling Guide while it still gives points, and a **Disenchant page** listing every piece of gear in your bags with what it's worth disenchanted, at a vendor and on the Auction House. One item a press, never in a fight, never gear in an equipment set.
+- **Enchant Next**, a key binding that puts the guide's current enchant on the item in the slot; the slot's picker now lists the gear you wear too.
+- **Learn Pattern:** a recipe item already in your bags is learned from there, right on the guide's step.
+- **Shared With** on the Materials tab, and **Sold in This Zone** on the Missing tab.
+- **Professionally Lost:** a short tour of what Glowey's Recipes now does itself; Professionally Lost's scanned prices are no longer read. Prices come from your Auction House addon or Glowey's Recipes' own browsing and scan.
+- Scroll bars can be dragged.
+- The data is now its own addon, **Glowey's Recipes: Data**, in the same download: keep both folders ticked.
+- **License:** from 4.0.0 Glowey's Recipes is All Rights Reserved (free to download and play; your addons may still use its API). Versions up to 3.4.0 were GPL-3.0 and stay so; the data addon stays GPL-3.0.
 
 ---
 
@@ -44,7 +55,7 @@ Drag a cheap item into the slot and level on it: enchant after enchant, with the
 - **Docked Pane:** prefer Daylight UI's or Mogul's own profession window? The same recipe, guide and Missing pages sit in a pane beside it, with the enchanting slot too. Beside Daylight UI 2.1.2's window, which shows cost and profit itself, the pane leaves those to it.
 
 ## Professionally Lost
-With Professionally Lost installed, a window asks once which of the two addons does each job: Leveling Guide, Buy Lists, Trainer Panel, the guide line in item tooltips, scanned prices, and lighting its step in your recipe list. Nothing changes until you press Apply, nothing of Professionally Lost's is ever changed, and **Put Everything Back** in the settings undoes it at once. Glowey's Recipes works fully without it.
+With Professionally Lost installed, a window asks once which of the two addons does each job: Leveling Guide, Buy Lists, Trainer Panel, the guide line in item tooltips, and lighting its step in your recipe list. Glowey's Recipes never reads Professionally Lost's scanned prices. Nothing changes until you press Apply, nothing of Professionally Lost's is ever changed, and **Put Everything Back** in the settings undoes it at once. Glowey's Recipes works fully without it.
 
 ---
 
@@ -58,4 +69,4 @@ Daylight UI options > **Plugins > Recipes**. Help there has the tours, What's Ne
 
 ---
 
-*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms). Keep both folders, DaylightRecipes and DaylightRecipes_Data.*
+*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms); gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead) and GUIDZ by Martin Pipal (MIT) credited; the gathering pages' leveling paths and zone bands are facts from Professionally Lost, used with its author's permission. Keep both folders, DaylightRecipes and DaylightRecipes_Data.*

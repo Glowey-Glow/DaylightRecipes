@@ -74,7 +74,7 @@ local DEFAULTS = {
 	plTrainer = false,
 	plTips = false,
 	plStep = false,
-	-- (plPrices, "Scanned Prices" before 3.4.1, may still be saved in a profile: nothing reads it.
+	-- (plPrices, "Scanned Prices" before 4.0.0, may still be saved in a profile: nothing reads it.
 	-- Professionally Lost's scanned prices are never used now: Prices.lua.)
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},

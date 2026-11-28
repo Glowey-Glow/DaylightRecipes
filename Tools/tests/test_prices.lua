@@ -1,6 +1,6 @@
 -- Prices.Get: only our own prices (what was browsed or scanned), never older than two weeks.
 -- Without Professionally Lost, and with it loaded, its scan full of prices and the old "Scanned
--- Prices" switch (plPrices, before 3.4.1) still on in a profile: nothing of its is ever read.
+-- Prices" switch (plPrices, before 4.0.0) still on in a profile: nothing of its is ever read.
 -- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLost_Open ProfLost_Panel DaylightRecipesDB
 -- luacheck: read globals NS T Fire NewObj InstallProfLost
 local ns = NS
@@ -50,7 +50,7 @@ end
 T.snapshot()
 book.items[2319] = { p = 70, t = now - 1 * DAY }
 for _, on in ipairs({ false, true }) do
-	-- (true: an old profile's "Scanned Prices", saved before 3.4.1.)
+	-- (true: an old profile's "Scanned Prices", saved before 4.0.0.)
 	GAME.settings.plPrices = on
 	local what = on and "old switch on" or "old switch off"
 	T.eq(Prices.Get(2589), 100, what .. ": ours, though its was seen later")

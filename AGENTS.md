@@ -1,6 +1,6 @@
 # Notes for AI coding assistants
 
-Glowey's Recipes is All Rights Reserved (`LICENSE.md`) from version 3.4.1 on; its releases up to and
+Glowey's Recipes is All Rights Reserved (`LICENSE.md`) from version 4.0.0 on; its releases up to and
 including 3.4.0 were GPL-3.0-or-later and stay so. Its author is Glowey. Plugins may use its public
 API (`DaylightRecipes.API`, `API.lua`).
 
