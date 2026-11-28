@@ -32,6 +32,7 @@
 - Money shows in Daylight UI's own coins (its colorblind setting followed), or without Daylight UI the game's money text, the same in every Glowey's plugin.
 - Learn levels and trainer costs corrected for WoW Forever: 114 recipes now show the skill Forever's trainers teach them at (most 25 to 45 points earlier than before, the same at every trainer), and 80 trainer costs are corrected. Costs are now the full price, before any reputation discount (some showed a price that was already 10% off). At the trainer, the game's own price, with your discount, is used as before.
 - Recipe item tooltips name your characters in full, first and last name ("Aria Brightwater", not "Aria"), in Known By and Can Learn, so characters who share a first name are told apart; a character's full name is saved the next time it logs in. When no one on your account knows the recipe, Known By now says Unlearned on Account.
+- AddOns list: Glowey's Recipes and its two data addons sit under one "Glowey's Addons" heading with the rest of Glowey's addons.
 
 ## 3.4.0
 - Tracking spells (Find Herbs, Find Minerals) can be dragged to your action bars: from the Tracking icons behind the three dots, and from the Tracking page in Blizzard Layout. A click still turns them on or off.
