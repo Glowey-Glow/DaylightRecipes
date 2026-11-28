@@ -156,6 +156,9 @@ T.case("Gather It Yourself: what you can gather now, and bars you can smelt from
 	world.GatherZones = {}
 	for k, v in pairs(WORLD.GatherZones) do world.GatherZones[k] = v end
 	world.GatherZones[600] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, cloth = { [8] = { { 5, 1, 10, 30, 0.5, P(0.5, 0.5), 7 } } } }
+	-- (Item 9: fished only in open water in zone 700, fishing level 50.)
+	world.GatherZones[700] = { map = 0, w = 2000, h = 1000, lo = 30, hi = 40, fish = { 50, "f9" } }
+	world.GatherLoot = setmetatable({ f9 = { 9, 100, 1 } }, { __index = WORLD.GatherLoot })
 	world.GatherNodes = { [10] = WORLD.GatherNodes[10], [11] = { 100, "g2", 186, "Testvein" }, [12] = WORLD.GatherNodes[12] }
 	world.Recipes = { [900] = { 186, { 75, 100, 125, 150 }, { 2, 2 }, { 50, 1 }, false, 75 } }
 	local _, G = Fresh(world)
@@ -168,6 +171,9 @@ T.case("Gather It Yourself: what you can gather now, and bars you can smelt from
 	T.eq(G.Self(3, who({ [393] = 50 }, 10)), true, "at level 10: yes")
 	T.eq(G.Self(5, who({ [356] = 1 })), true, "a fish from a pool")
 	T.eq(G.Self(8, who({ [182] = 300, [186] = 300, [393] = 300, [356] = 300 })), false, "cloth: never (any kill drops it)")
+	T.eq(G.Self(9, who({ [356] = 1 })), false, "open water at Fishing 1, fishing level 50: one cast in a hundred catches, no")
+	T.eq(G.Self(9, who({ [356] = 94 })), false, "at 94: still under half")
+	T.eq(G.Self(9, who({ [356] = 95 })), true, "at 95: half the casts catch, yes")
 	T.eq(G.Self(50, who({ [186] = 100 })), true, "a bar you can smelt from ore you mine")
 	T.eq(G.Self(50, who({ [186] = 60 })), false, "Mining 60: neither the ore nor the smelting")
 	T.eq(G.Self(999, who({ [182] = 300 })), false, "something nothing gives")

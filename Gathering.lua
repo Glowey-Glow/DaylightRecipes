@@ -919,8 +919,11 @@ function G.Self(item, who, depth)
 	local can = false
 	for _, src in ipairs(Index()[item] or {}) do
 		local line, need = G.Need(src)
+		-- (Fishing: only where at least half the casts catch, as the leveling zones count a place
+		-- to fish: G.CatchRate.)
 		if src.kind ~= "cloth" and line and GATHER[line] and have[line] and (not need or have[line] >= need)
-			and (src.kind ~= "mob" or (src.lo or 0) <= (who.level or 60) + OVER_LEVEL) then
+			and (src.kind ~= "mob" or (src.lo or 0) <= (who.level or 60) + OVER_LEVEL)
+			and (src.kind ~= "fish" or G.CatchRate(have[FISH], src.base) >= 0.5) then
 			can = true
 			break
 		end
