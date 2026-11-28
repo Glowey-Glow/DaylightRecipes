@@ -1393,10 +1393,11 @@ local function MakeHead(child)
 	f.name:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 12, -4)
 	f:SetScript("OnEnter", function(self)
 		if not self.tip then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetOwner(self, "ANCHOR_NONE")
 		pcall(self.tip, GameTooltip)
 		GameTooltip:Show()
-		if ns.Tips and ns.Tips.GearCompare then ns.Tips.GearCompare(GameTooltip) end
+		-- (Beside the window, Gear's comparison on the far side: Tips.PlaceItem.)
+		if ns.Tips and ns.Tips.PlaceItem then ns.Tips.PlaceItem(GameTooltip, self) end
 	end)
 	f:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
 	f:SetScript("OnClick", function(self)
@@ -1427,10 +1428,10 @@ local function MakeSlot(child)
 	f.sub:SetWordWrap(true)
 	f:SetScript("OnEnter", function(self)
 		if not self.itemID then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetOwner(self, "ANCHOR_NONE")
 		pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)
 		GameTooltip:Show()
-		if ns.Tips and ns.Tips.GearCompare then ns.Tips.GearCompare(GameTooltip) end
+		if ns.Tips and ns.Tips.PlaceItem then ns.Tips.PlaceItem(GameTooltip, self) end
 	end)
 	f:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
 	f:SetScript("OnClick", function(self)

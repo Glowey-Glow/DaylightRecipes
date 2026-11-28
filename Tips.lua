@@ -319,6 +319,36 @@ function Tips.GearCompare(tip)
 	pcall(api.Compare, tip, link)
 end
 
+-- A row's tooltip, owned with ANCHOR_NONE, filled and shown: placed beside the window the row is
+-- in, never over it (Host.PlaceTip: right of it, else left, below, above; lined up with the row),
+-- else beside the row. opts as Host.PlaceTip's (prefer, extra, row, frame).
+function Tips.Place(tip, owner, opts)
+	local H = ns.Host
+	local place = type(H) == "table" and H.PlaceTip or nil
+	if type(place) == "function" and place(tip, owner, opts) then return end
+	if type(place) ~= "function" then
+		tip:ClearAllPoints()
+		tip:SetPoint("TOPLEFT", owner, "TOPRIGHT", 0, 0)
+	end
+end
+
+-- The width kept free beside an item's tooltip for Glowey's Gear's comparison (Daylight UI's Rich
+-- card is about this wide).
+Tips.COMPARE_ROOM = 290
+
+-- An item row's tooltip, shown: placed with room kept for Gear's comparison (when Gear is there),
+-- then that comparison, on the side away from the window (Tips.GearCompare).
+function Tips.PlaceItem(tip, owner, opts)
+	opts = opts or {}
+	local api = rawget(_G, "GloweyGearAPI")
+	if type(api) == "table" and type(api.Compare) == "function" and type(tip.GetItem) == "function" then
+		local ok, _, link = pcall(tip.GetItem, tip)
+		if ok and type(link) == "string" then opts.extra = Tips.COMPARE_ROOM end
+	end
+	Tips.Place(tip, owner, opts)
+	Tips.GearCompare(tip)
+end
+
 -- Gear's answers changed (gear put on, a level, item data arriving): fn runs. False without Gear.
 function Tips.GearWatch(fn)
 	local api = rawget(_G, "GloweyGearAPI")

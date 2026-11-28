@@ -459,9 +459,11 @@ local function Row()
 			IntoView(self)
 			PlaceCaster(self)
 			if self.tip then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetOwner(self, "ANCHOR_NONE")
 				pcall(self.tip, GameTooltip)
 				GameTooltip:Show()
+				-- (Beside the menu, never over it: Tips.Place.)
+				if ns.Tips and ns.Tips.Place then ns.Tips.Place(GameTooltip, self) end
 			end
 		end)
 		r:SetScript("OnLeave", function(self)
@@ -669,13 +671,14 @@ local function TrackTile(i)
 	b = Tile(track)
 	b:SetScript("OnEnter", function(self)
 		self.wash:Show()
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetOwner(self, "ANCHOR_NONE")
 		if not (self.spell and pcall(GameTooltip.SetSpellByID, GameTooltip, self.spell)) then
 			GameTooltip:SetText(self.name or "")
 		end
 		GameTooltip:AddLine(self.on and L["Click: turn off"] or L["Click: turn on"], Color("LABEL"))
 		GameTooltip:AddLine(L["Drag: to an action bar"], Color("LABEL"))
 		GameTooltip:Show()
+		if ns.Tips and ns.Tips.Place then ns.Tips.Place(GameTooltip, self) end
 	end)
 	b:SetScript("OnLeave", function(self)
 		self.wash:Hide()

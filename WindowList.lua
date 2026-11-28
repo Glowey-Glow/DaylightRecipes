@@ -318,11 +318,12 @@ local function MakeListRow()
 		Pad.Into(self, listPad)
 		local e = self.entry
 		if e and e.spell then
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetOwner(self, "ANCHOR_NONE")
 			local ok = pcall(GameTooltip.SetRecipeResultItem, GameTooltip, e.spell)
 			if not ok or GameTooltip:NumLines() == 0 then GameTooltip:SetSpellByID(e.spell) end
 			GameTooltip:Show()
-			if ns.Tips and ns.Tips.GearCompare then ns.Tips.GearCompare(GameTooltip) end
+			-- (Beside the window, Gear's comparison on the far side: Tips.PlaceItem.)
+			if ns.Tips and ns.Tips.PlaceItem then ns.Tips.PlaceItem(GameTooltip, self) end
 		end
 	end)
 	r:SetScript("OnLeave", function(self)

@@ -81,9 +81,11 @@ local function Covered(b, on)
 	local fn = b:GetScript(on and "OnEnter" or "OnLeave")
 	if fn then pcall(fn, b) end
 	if on and b.secureTip then
-		GameTooltip:SetOwner(over, "ANCHOR_TOP")
+		GameTooltip:SetOwner(over, "ANCHOR_NONE")
 		pcall(b.secureTip, GameTooltip)
 		GameTooltip:Show()
+		-- (Beside the covered button's window, never over it: Tips.Place, lined up with that button.)
+		if ns.Tips and ns.Tips.Place then ns.Tips.Place(GameTooltip, over, { row = b }) end
 	elseif not on and GameTooltip:IsOwned(over) then
 		GameTooltip:Hide()
 	end

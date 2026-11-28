@@ -129,7 +129,7 @@ function EnchantRow.New(parent, opts)
 		end
 	end
 	slot:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetOwner(self, "ANCHOR_NONE")
 		local t = row.target
 		if t and t.link then
 			GameTooltip:SetHyperlink(t.link)
@@ -139,6 +139,8 @@ function EnchantRow.New(parent, opts)
 		end
 		GameTooltip:AddLine(L["Drag an item here, or click to pick one. Right-click empties it."], Color("LABEL"))
 		GameTooltip:Show()
+		-- (Beside the window, never over it: Tips.Place.)
+		if ns.Tips and ns.Tips.Place then ns.Tips.Place(GameTooltip, self) end
 	end)
 	slot:SetScript("OnLeave", function(self)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end

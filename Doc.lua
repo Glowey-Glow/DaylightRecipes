@@ -130,12 +130,13 @@ local function RowTip(r)
 		if GameTooltip:IsOwned(r) then GameTooltip:Hide() end
 		return
 	end
-	GameTooltip:SetOwner(r, "ANCHOR_LEFT")
+	GameTooltip:SetOwner(r, "ANCHOR_NONE")
 	if r.tip then pcall(r.tip, GameTooltip) end
 	if held and r.shift.tip then GameTooltip:AddLine(r.shift.tip, Color("WARN")) end
 	GameTooltip:Show()
-	-- (An item's: Glowey's Gear's comparison beside it, Tips.GearCompare.)
-	if ns.Tips and ns.Tips.GearCompare then ns.Tips.GearCompare(GameTooltip) end
+	-- (Beside the window, never over it; an item's with Glowey's Gear's comparison on the far side:
+	-- Tips.PlaceItem.)
+	if ns.Tips and ns.Tips.PlaceItem then ns.Tips.PlaceItem(GameTooltip, r) end
 end
 
 -- The row's right text as it reads now: the Shift action's word while Shift is held over it

@@ -1449,9 +1449,11 @@ local function NewStrip(name, key)
 	for _, b in ipairs({ s.main, s.second }) do
 		b:HookScript("OnEnter", function(self)
 			if type(self.tipFn) ~= "function" then return end
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetOwner(self, "ANCHOR_NONE")
 			pcall(self.tipFn, GameTooltip)
 			GameTooltip:Show()
+			-- (Beside the window, never over it: Tips.Place.)
+			if ns.Tips and ns.Tips.Place then ns.Tips.Place(GameTooltip, self) end
 		end)
 		b:HookScript("OnLeave", function(self)
 			if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
