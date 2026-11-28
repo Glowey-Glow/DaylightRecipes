@@ -894,3 +894,6 @@ L["Up to %s: %d%% of your %s."] = "最多%s：你的金币的%d%%（%s）。"
 L["%s is missing or turned off."] = "%s缺失或已禁用。"
 L["%s is missing or turned off: the Missing tab, the Leveling Guide and where recipes come from need it. Turn it on in the AddOns list, or install Glowey's Recipes again."] = "%s缺失或已禁用：“缺少”标签页、升级指南和配方来源都需要它。请在插件列表中启用它，或重新安装Glowey's Recipes。"
 L["The recipes you know still craft. The Missing tab, the Leveling Guide and where recipes come from need it: turn it on in the AddOns list, or install Glowey's Recipes again."] = "你已学会的配方仍可制作。“缺少”标签页、升级指南和配方来源都需要它：请在插件列表中启用它，或重新安装Glowey's Recipes。"
+-- 2026-11-27 additions (Help > Credits and Licenses: Core.lua)
+L["Credits and Licenses"] = "致谢与许可"
+L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under their GPLv3 terms). Data from ForeverDB.net (https://foreverdb.net)."] = "Glowey's Recipes由Glowey制作，保留所有权利（3.4.0及之前的版本为GPL-3.0）。其配方、来源、NPC、露营和分解数据是同一下载中的独立插件%s（GPL-3.0），由Ismail的ForeverRecipes（GPL-3.0）、Polestar作者的Polestar（GPL-3.0）和Questie团队的QuestieDB（依其GPLv3条款）制作而成。数据来自ForeverDB.net（https://foreverdb.net）。"

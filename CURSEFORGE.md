@@ -58,4 +58,4 @@ Daylight UI options > **Plugins > Recipes**. Help there has the tours, What's Ne
 
 ---
 
-*Glowey's Recipes is free software under the GNU General Public License v3. Recipe and source data from ForeverRecipes (GPL-3.0); more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms).*
+*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms). Keep both folders, DaylightRecipes and DaylightRecipes_Data.*

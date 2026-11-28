@@ -4,9 +4,9 @@
 ## Group: DaylightRecipes
 ## Notes: Works on its own, and integrates with Daylight UI when it's installed (its options window, look and profiles). A compact profession window with your recipes, their material costs, skill-up chance and sale value, a Leveling Guide, a crafting queue and every recipe you don't know yet with where to get it, and a thin strip at vendors, trainers and the Auction House with what to buy or learn. Uses DaylightMogul's prices when it's loaded.
 ## Author: Glowey
-## X-License: GPL-3.0-or-later
+## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1801403
-## X-Credits: Recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB. Recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0). Source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers).
+## X-Credits: Its data comes in Glowey's Recipes: Data (DaylightRecipes_Data, GPL-3.0, in the same download): recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB; data from ForeverDB.net (https://foreverdb.net); recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0); source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers). Versions up to 3.4.0 were GPL-3.0-or-later.
 ## Version: @project-version@
 ## OptionalDeps: DaylightRecipes_Data, DaylightUI, DaylightMogul, TomTom
 ## SavedVariables: DaylightRecipesDB, DaylightRecipesSettings

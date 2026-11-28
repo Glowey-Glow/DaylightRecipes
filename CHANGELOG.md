@@ -3,6 +3,10 @@
 ## 3.4.1
 - Scroll bars can be dragged: grab the thumb of the Missing tab, the recipe list, the detail column, the pane, the shopping panels or the alts menu and drag it, or click its track to jump there. The mouse wheel still scrolls as before. In Blizzard Style the game's own scroll bar was already draggable and stays as it was.
 - The Glowey's plugins settings window (without Daylight UI): its scroll bar can be dragged too.
+- The recipe, source, NPC, camping and disenchant data is now its own addon, **Glowey's Recipes: Data**, in the same download: the zip has two folders, DaylightRecipes and DaylightRecipes_Data. Keep both ticked in the AddOns list. Nothing changes in game.
+- License change: from this version Glowey's Recipes is All Rights Reserved (free to download and play; your own addons may still use its API). Versions up to and including 3.4.0 were released under the GPL 3.0 and stay so. The data addon stays free software under the GPL 3.0, with its sources' notices.
+- New in Help: Credits and Licenses, naming the data addon and where its data comes from: ForeverRecipes by Ismail, Polestar, QuestieDB and ForeverDB.net (https://foreverdb.net).
+- Without the data addon (not installed or turned off), Glowey's Recipes still opens and crafts your recipes; one chat line at login, and the Missing, Leveling Guide and Materials tabs, say "Glowey's Recipes: Data is missing or turned off".
 
 ## 3.4.0
 - Tracking spells (Find Herbs, Find Minerals) can be dragged to your action bars: from the Tracking icons behind the three dots, and from the Tracking page in Blizzard Layout. A click still turns them on or off.

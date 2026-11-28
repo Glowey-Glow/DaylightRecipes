@@ -1,6 +1,8 @@
 -- Glowey's Recipes' public API, for plugins of its own (Glowey's Recipes: Profit): the global
 -- DaylightRecipes.API. Read-only on everything of ours but the crafting queue, and a plugin's own
 -- tab in the profession window. Nothing here runs until a plugin calls it.
+-- Glowey's Recipes is All Rights Reserved, but addons of your own may call this API (LICENSE.md).
+-- Recipes() and the other data calls hand out Glowey's Recipes: Data's tables (GPL-3.0-only).
 --   major                     1 (a change that breaks a call raises it)
 --   Price(itemID)             the Auction House price in use (the picked addon's, DaylightMogul's,
 --                             Daylight UI's or our own), copper or nil

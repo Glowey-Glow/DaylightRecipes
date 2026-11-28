@@ -10,8 +10,8 @@
 -- and the two still share their saved keys, the _G.DaylightGuides flag and the shapes below, but
 -- they are no longer the same file: here a tour never starts by itself (Guide.Offer), and
 -- Guide.Busy / Guide.Hold are new; Fishing's copy still starts its tours itself. Port a change
--- from one to the other by hand, never by copying the file over (and never this GPL file into
--- Fishing, which is All Rights Reserved: AGENTS.md). Each plugin describes itself once with
+-- from one to the other by hand, never by copying the file over (both are the author's own, All
+-- Rights Reserved: AGENTS.md). Each plugin describes itself once with
 -- ns.Guide.Setup(spec) and adds its tours with ns.Guide.AddTour(id, def).
 --
 -- spec: name (shown in titles), db() (the plugin's saved variables), existing() (true for a

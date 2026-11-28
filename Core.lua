@@ -9,10 +9,10 @@
 --            what it disenchants into, and the profit each way.
 --   Missing: every recipe of the open profession you don't know yet, with where it's taught,
 --            sold, dropped or given, and a waypoint to it.
--- The recipe, source and disenchant tables in Data/ are ForeverRecipes' (GPL-3.0, by Ismail),
--- built from ForeverDB.app and CMaNGOS Classic DB, unchanged; Data/Polestar.lua is generated from
--- Polestar's data (GPL-3.0) by Tools/polestar.py. This plugin is GPL-3.0 too
--- (LICENSE.md). Built on DaylightUI.API, or without Daylight UI on Host.lua's stand-in for it.
+-- All Rights Reserved (LICENSE.md; up to 3.4.0 it was GPL-3.0). The recipe, source, NPC and
+-- disenchant tables are not in this addon: they are Glowey's Recipes: Data's (DaylightRecipes_Data,
+-- GPL-3.0-only, its own LICENSE.md: ForeverRecipes', Polestar's and QuestieDB's), read through
+-- DataLink.lua. Built on DaylightUI.API, or without Daylight UI on Host.lua's stand-in for it.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -653,6 +653,24 @@ end
 if ns.UpdateGroup and pages[1] then table.insert(pages[1].groups, ns.UpdateGroup()) end
 -- Help: Retake Tour, What's new, Revert to the profession window you had (Guide.lua, RecipesGuide.lua).
 if ns.Guide and ns.Guide.HelpGroup and pages[1] then table.insert(pages[1].groups, ns.Guide.HelpGroup()) end
+-- Credits and Licenses, last in Help: this addon's license, and whose the data is (Glowey's Recipes:
+-- Data, read through DataLink.lua), with a word when that addon is missing or turned off.
+if pages[1] then
+	local help
+	for _, group in ipairs(pages[1].groups) do
+		if group.label == L["Help"] then help = group end
+	end
+	if not help then
+		help = { label = L["Help"], items = {} }
+		table.insert(pages[1].groups, help)
+	end
+	help.items[#help.items + 1] = { type = "text", label = function()
+		local text = L["Credits and Licenses"] .. ": "
+			.. L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under their GPLv3 terms). Data from ForeverDB.net (https://foreverdb.net)."]:format(ns.DATA_TITLE)
+		if not ns.HasData() then text = text .. " " .. L["%s is missing or turned off."]:format(ns.DATA_TITLE) end
+		return text
+	end }
+end
 
 pcall(function()
 	-- (With Daylight UI and another of Glowey's plugins on, its pages go under one "Glowey's" entry
