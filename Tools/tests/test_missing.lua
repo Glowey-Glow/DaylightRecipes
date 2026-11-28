@@ -138,7 +138,7 @@ local READ = {
 	-- Data/Corrections.lua
 	"CorrectionSources", "CorrectionNpcs", "CorrectionNames",
 	-- Data/Disenchant.lua
-	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems",
+	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- Data/Gather.lua
 	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones",
 }

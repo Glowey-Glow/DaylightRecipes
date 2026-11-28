@@ -46,9 +46,11 @@ NodeTips.lua
 Gathering.lua
 GatherTips.lua
 Learn.lua
+SecureOver.lua
 Doc.lua
 Pages.lua
 GatherPage.lua
+Disenchant.lua
 Camp.lua
 Craft.lua
 EnchantRow.lua

@@ -1007,6 +1007,11 @@ function Pages.Guide(d, ctx)
 
 	RankEarly(d, route)
 
+	-- Enchanting: while disenchanting still gives points and your bags hold gear to disenchant, that
+	-- first (Disenchant.lua's step: how many, about how many points, a Disenchant button).
+	local DE = ns.Disenchant
+	if DE then DE.StepCard(d, {}) end
+
 	-- Now: the first step, as a card. Then the rest, numbered.
 	local n, current = 0, nil
 	for _, s in ipairs(route.steps) do

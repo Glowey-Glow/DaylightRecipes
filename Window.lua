@@ -768,16 +768,30 @@ local function BuildPad()
 		-- A on Stop: the secure Stop's own action, through DaylightUI's secure key (the Stop drawn
 		-- here only shows it). A on a profession's row in the menu: that profession's spell, the
 		-- same way (Menu.PadCast; the hint stays "Select", Daylight UI's own word for A).
-		{ key = "A", label = function(at) if Menu.Shown() or Menu.PadCast(at) then return nil end return L["Stop"] end,
+		{ key = "A", label = function(at)
+				if Menu.Shown() or Menu.PadCast(at) then return nil end
+				-- (A page's secure stand-in, SecureOver.lua: Disenchant, Learn Pattern. Its own words.)
+				if type(at) == "table" and type(at.padSecure) == "function" and at.text then return at.text:GetText() end
+				return L["Stop"]
+			end,
 			secure = function(at)
 				-- (A profession's chip in the title bar, or its row in the menu.)
 				local cast = Menu.PadCast(at)
 				if cast or Menu.Shown() then return cast end
+				-- (A page's button that stands in for a secure action: what it carries now.)
+				if type(at) == "table" and type(at.padSecure) == "function" and not InCombatLockdown() then
+					local ok, attrs = pcall(at.padSecure)
+					if ok and type(attrs) == "table" then return attrs end
+				end
 				local cb = W.craftBar
 				if cb and at == cb.stop and cb.stop:IsVisible() and not cb.stop.off then
 					return { type = "macro", macrotext = "/stopcasting" }
 				end
 				return nil
+			end,
+			-- (Right after the secure action: the page's own follow-up, as the mouse's click has.)
+			after = function(at)
+				if type(at) == "table" and type(at.secureAfter) == "function" then pcall(at.secureAfter) end
 			end },
 		{ key = "X", label = function() local b = Make() return b and b.text:GetText() or L["Create"] end,
 			when = function() return not Menu.Shown() and Make() ~= nil end,

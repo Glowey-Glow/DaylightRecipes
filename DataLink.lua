@@ -23,7 +23,7 @@ ns.DATA_TABLES = {
 	"Trainers", "AutomaticRecipes", "AutomaticQuests", "Sellers", "Drops", "OtherDrops", "QuestRewards",
 	"VendorSellers", "RecipeVendorCosts",
 	"Npcs", "Quests", "QuestMeta",
-	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems",
+	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- From the game client (Data/Client.lua)
 	"ClientRanges",
 	-- Polestar's (Data/Polestar.lua)

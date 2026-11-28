@@ -46,6 +46,8 @@ local DEFAULTS = {
 	talents = true,
 	-- The Leveling Guide prefers recipes whose materials you can gather yourself (Plan.lua).
 	gatherSelf = false,
+	-- Enchanting's Leveling Guide shows a Disenchant step while disenchanting gives points (Disenchant.lua).
+	deskillStep = true,
 	learnableOnly = false,
 	tomtom = true,
 	tooltips = true,
@@ -586,6 +588,10 @@ local pages = {
 			{ type = "toggle", key = "gatherSelf", label = L["Gather It Yourself"],
 			  desc = L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] },
 		} },
+		{ label = L["Enchanting"], items = {
+			{ type = "toggle", key = "deskillStep", label = L["Disenchant Step"],
+			  desc = L["Enchanting's Leveling Guide starts with disenchanting the gear in your bags while that still gives points (up to skill 60), with a Disenchant button."] },
+		} },
 		{ label = L["Help Around the Game"], items = {
 			{ type = "toggle", key = "tooltips", label = L["Item Tooltips"],
 			  desc = L["What uses a material, what your plans need of it, and who knows or can learn a recipe item."] },
@@ -734,7 +740,7 @@ me.On("SettingChanged", function(scope, path)
 	end
 	-- (Tooltips read it as they fill; the Materials tab's Farm in lines are drawn again.)
 	if path == "gatherTips" then return end
-	if path == "farmTips" then
+	if path == "farmTips" or path == "deskillStep" then
 		ns.Changed()
 		return
 	end

@@ -542,14 +542,64 @@ Calc.ItemInfo = ItemInfo
 -- Disenchanting
 -- ---------------------------------------------------------------------------------------------
 
+-- Gear the data names no item for: ForeverRecipes' rules (ns.DisenchantRules, rows of { item class
+-- (2 weapon, 4 armor), subclass (-1: any), quality, from item level, to item level, profile }) by
+-- the item's own class, quality and item level, as the game has them (GetItemInfo). Its rules are
+-- for the item levels it has seen; the game gives the same loot over a band of item levels (the
+-- client's ItemDisenchantLoot table, build 1.60.1.71037: 5-15, 16-20, then every five to 60, then
+-- 61 and up, each band one loot table for its class and quality), so an item level it has no rule
+-- for takes the nearest rule in its band. A shirt or a tabard is never disenchanted.
+-- Indexed once: class -> quality -> { { item level, profile }, ... }.
+local DE_BANDS = { { 1, 15 }, { 16, 20 }, { 21, 25 }, { 26, 30 }, { 31, 35 }, { 36, 40 }, { 41, 45 }, { 46, 50 },
+	{ 51, 55 }, { 56, 60 }, { 61, 999 } }
+local ruleIndex
+local NO_DISENCHANT = { INVTYPE_BODY = true, INVTYPE_TABARD = true, [""] = true }
+local function RuleProfile(itemID)
+	local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+	if not (get and ns.DisenchantRules) then return nil end
+	local _, _, quality, level, _, _, _, _, equip, _, _, class = get(itemID)
+	if type(quality) ~= "number" or quality < 2 or quality > 4 or type(level) ~= "number" then return nil end
+	if (class ~= 2 and class ~= 4) or NO_DISENCHANT[equip or ""] then return nil end
+	if not ruleIndex then
+		ruleIndex = {}
+		for _, r in pairs(ns.DisenchantRules) do
+			if type(r) == "table" and r[6] and (r[2] == -1 or r[2] == nil) and type(r[4]) == "number" then
+				local byQ = ruleIndex[r[1]] or {}
+				ruleIndex[r[1]] = byQ
+				local list = byQ[r[3]] or {}
+				byQ[r[3]] = list
+				for l = r[4], math.min(r[5] or r[4], r[4] + 200) do list[#list + 1] = { l, r[6] } end
+			end
+		end
+	end
+	local byQ = ruleIndex[class]
+	local list = byQ and byQ[quality]
+	if not list then return nil end
+	local lo, hi
+	for _, b in ipairs(DE_BANDS) do
+		if level >= b[1] and level <= b[2] then lo, hi = b[1], b[2] break end
+	end
+	if not lo then return nil end
+	local best, bestGap
+	for _, rule in ipairs(list) do
+		local l = rule[1]
+		if l >= lo and l <= hi then
+			local gap = math.abs(l - level)
+			if not bestGap or gap < bestGap or (gap == bestGap and rule[2] < best) then best, bestGap = rule[2], gap end
+		end
+	end
+	return best
+end
+
 -- { mats = { { itemID, chance, lo, hi, each (expected count), price, value } }, value, complete }
 -- or nil and why: "excluded", "none" (not gear the data knows), "unsupported".
 -- The yields are the data's Classic baseline, not yet checked on Forever.
 function Calc.Disenchant(itemID)
 	if ns.DisenchantExcluded and ns.DisenchantExcluded[itemID] then return nil, "excluded" end
 	local known = ns.DisenchantItems and ns.DisenchantItems[itemID]
-	if not known then return nil, "none" end
-	local profile = known[1] and ns.DisenchantProfiles and ns.DisenchantProfiles[known[1]]
+	local id = known and known[1] or RuleProfile(itemID)
+	if not id then return nil, "none" end
+	local profile = ns.DisenchantProfiles and ns.DisenchantProfiles[id]
 	if not profile then return nil, "unsupported" end
 	return Kept("de:" .. itemID, function()
 		local out = { mats = {}, value = 0, complete = true }

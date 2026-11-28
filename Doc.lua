@@ -551,7 +551,8 @@ function D:Row(o)
 end
 
 -- A line of DaylightUI buttons, left to right: { { text, onClick, off, width, active (lit), min
--- (the least width of one sized to its words: 64) }, ... }. One past the page's edge goes on a new line.
+-- (the least width of one sized to its words: 64), secure, after, tip (a secure action's stand-in:
+-- SecureOver.Arm) }, ... }. One past the page's edge goes on a new line.
 -- opts (for a line of small chips: the strips' list pair and profession tags, Shop.lua):
 -- height (24), gap (6: between two buttons, and under the line), pad (a button sized to its words
 -- is that much wider than them; without it, DaylightUI's own fit: 32).
@@ -595,6 +596,10 @@ function D:Buttons(list, indent, opts)
 		b:SetScript("OnClick", function() if spec.onClick then spec.onClick() end end)
 		b.SetOff(spec.off == true)
 		if b.SetActive then b.SetActive(spec.active == true) end
+		-- (A secure action's stand-in, SecureOver.lua: spec.secure() gives its attributes, spec.after
+		-- runs once it's done, spec.tip(tooltip) is its tooltip. Pooled buttons drop it when drawn
+		-- for anything else.)
+		if ns.SecureOver then ns.SecureOver.Arm(b, (not spec.off) and spec.secure or nil, spec.after, spec.tip) end
 		x = x + b:GetWidth() + gap
 	end
 	self.y = self.y + tall + gap
