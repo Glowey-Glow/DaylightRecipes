@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: Glowey's |cffa335eeRecipes|r: Gathering Data
+## Category: Glowey's Addons
 ## IconTexture: Interface\AddOns\DaylightRecipes\Media\icon.png
 ## Group: DaylightRecipes
 ## Notes: The gathering data Glowey's Recipes reads: what creatures, herbs, ore veins and fishing pools give, and where they spawn. Loaded by Glowey's Recipes the first time a gathering page or tooltip needs it, never at login. Data only, no code of Glowey's Recipes.

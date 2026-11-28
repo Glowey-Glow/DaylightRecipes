@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: Glowey's |cffa335eeRecipes|r: Data
+## Category: Glowey's Addons
 ## IconTexture: Interface\AddOns\DaylightRecipes\Media\icon.png
 ## Group: DaylightRecipes
 ## Notes: The recipe, source, NPC, camping and disenchant data Glowey's Recipes reads: which recipes there are, what they take and make, where each is taught, sold, dropped or given. Loaded by Glowey's Recipes itself as it loads. Data only, no code of Glowey's Recipes. Without it Glowey's Recipes still crafts, but has no Missing recipes, Leveling Guide or sources.
