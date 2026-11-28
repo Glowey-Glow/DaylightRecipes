@@ -233,9 +233,42 @@ local function Snap(label)
 		label, tostring(InCombatLockdown()), f and "yes" or "no", p, e, f and NameOf(f:GetParent()) or "-",
 		tostring(shown), tostring(holding), tostring(ours))
 end
+-- The frames inside the game's window that are protected in their own right (what makes the
+-- whole window protected), with the addon that made each when the game says.
+local function Culprits()
+	local out, seen = {}, 0
+	local function walk(fr, path, depth)
+		if depth > 12 or seen > 4000 or #out >= 8 then return end
+		local okK, kids = pcall(function() return { fr:GetChildren() } end)
+		if not okK then return end
+		for _, k in ipairs(kids) do
+			seen = seen + 1
+			local name = NameOf(k)
+			local okP, _, explicit = pcall(k.IsProtected, k)
+			if okP and explicit == true then
+				local src = ""
+				if k.GetSourceLocation then
+					local okS, loc = pcall(k.GetSourceLocation, k)
+					if okS and loc then src = " made at " .. tostring(loc) end
+				end
+				local okT, kind = pcall(k.GetObjectType, k)
+				out[#out + 1] = ("protected: %s (%s) in %s%s"):format(name, okT and kind or "?", path, src)
+			end
+			walk(k, path .. " > " .. name, depth + 1)
+		end
+	end
+	local f = Game()
+	if f then walk(f, NameOf(f), 1) end
+	if #out == 0 then out[1] = "protected: none found inside the window" end
+	return out
+end
+
 function Take.Why()
 	if #last == 0 then return { "No profession opened since the last /reload." } end
-	return last
+	local lines = {}
+	for i = 1, #last do lines[i] = last[i] end
+	for _, l in ipairs(Culprits()) do lines[#lines + 1] = l end
+	return lines
 end
 
 local events = CreateFrame("Frame")
