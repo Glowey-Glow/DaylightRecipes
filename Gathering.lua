@@ -15,7 +15,12 @@
 --                                  { { line, need, difficulty, loot = flat { item, chance, count } }, ... }
 --   G.NodeLoot(entry, skills)      the same for a node (one entry, its own line)
 --   G.NodeByName(name)             a node's entry from the name a tooltip shows (English, or a herb's
---                                  own name in the client's language), or nil
+--                                  own name in the client's language), or nil. A node's GUID is the
+--                                  surer way (G.ObjectOf): the tooltips use it whenever the game's
+--                                  tooltip data has one. The limit: an ore vein's name is not an
+--                                  item's ("Copper Vein" gives Copper Ore) and the game has no call
+--                                  for a world object's name by its entry, so on a client in another
+--                                  language a vein is found by its GUID only.
 --   G.Sources(item)                where an item comes from: { { kind, entry, line, chance, count }, ... }
 --   G.Farm(item, who)              the zones to farm it, best first (below); who: { level, faction,
 --                                  skills } (yours when left out)
@@ -114,7 +119,13 @@ if type(CreateFrame) == "function" then
 	f:RegisterEvent("PLAYER_LEVEL_UP")
 	f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 	f:RegisterEvent("PLAYER_ENTERING_WORLD")
-	f:SetScript("OnEvent", function(_, event)
+	-- (A herb's name the game didn't have yet has come: NodeByName's names are made again.)
+	f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+	f:SetScript("OnEvent", function(_, event, itemID)
+		if event == "GET_ITEM_INFO_RECEIVED" then
+			G.NameArrived(itemID)
+			return
+		end
 		if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
 			G.Moved()
 			return
@@ -187,14 +198,41 @@ function G.ObjectOf(guid)
 end
 
 -- Node names: the English ones (an English client's tooltip), and for a herb named like the herb
--- it gives (Peacebloom gives Peacebloom), that item's name in the client's language. Made once,
--- and again while an item's name is still on its way from the server (at most a few times).
-local byName, namesFull, nameTries = nil, false, 0
+-- it gives (Peacebloom gives Peacebloom), that item's name in the client's language: only a name
+-- the game itself has (C_Item.IsItemDataCachedByID, then C_Item.GetItemNameByID: never the data's
+-- English stand-in, so a German client is never left with English names only). A herb's item the
+-- game doesn't have yet is asked for (C_Item.RequestLoadItemDataByID), and the names are made again
+-- when it comes (GET_ITEM_INFO_RECEIVED: an event, never a timer).
+-- (C_Item's three calls: Blizzard_APIDocumentationGenerated/ItemDocumentation.lua.)
+local byName, stale = nil, true
+local awaited = {}      -- itemID -> true: a herb's name the game hasn't sent yet
+local function GameName(item)
+	local C = rawget(_G, "C_Item")
+	if type(C) ~= "table" then return nil end
+	local name
+	local cached = true
+	if type(C.IsItemDataCachedByID) == "function" then
+		local ok, yes = pcall(C.IsItemDataCachedByID, item)
+		if ok and yes == false then cached = false end
+	end
+	if cached and type(C.GetItemNameByID) == "function" then
+		local ok, n = pcall(C.GetItemNameByID, item)
+		if ok then name = plain(n) end
+	end
+	if type(name) == "string" and name ~= "" then
+		awaited[item] = nil
+		return name
+	end
+	if not awaited[item] then
+		awaited[item] = true
+		if type(C.RequestLoadItemDataByID) == "function" then pcall(C.RequestLoadItemDataByID, item) end
+	end
+	return nil
+end
 local function Names()
-	if byName and (namesFull or nameTries >= 5) then return byName end
-	nameTries = nameTries + 1
+	if byName and not stale then return byName end
+	stale = false
 	byName = byName or {}
-	local full = true
 	for entry, node in pairs(ns.GatherNodes or {}) do
 		local english = node[4]
 		if type(english) == "string" then
@@ -202,17 +240,19 @@ local function Names()
 			local loot = ns.GatherLoot and ns.GatherLoot[node[2]]
 			local item = loot and loot[1]
 			if node[3] == HERB and item and ns.ItemNames and ns.ItemNames[item] == english then
-				local name = ns.ItemNameOf and ns.ItemNameOf(item)
-				if name and name ~= english then
-					byName[name] = byName[name] or entry
-				elseif not name then
-					full = false
-				end
+				local name = GameName(item)
+				if name and name ~= english then byName[name] = byName[name] or entry end
 			end
 		end
 	end
-	namesFull = full
 	return byName
+end
+-- An item's info came from the server: the names are made again if it's a herb's we waited for.
+function G.NameArrived(itemID)
+	if itemID and awaited[itemID] then
+		awaited[itemID] = nil
+		stale = true
+	end
 end
 function G.NodeByName(name)
 	name = plain(name)

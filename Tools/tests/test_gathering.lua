@@ -2,8 +2,8 @@
 -- files (DaylightRecipes_Data/Data/Gather.lua): the skill a creature asks for, the game's colors,
 -- what a creature and a node give your own gathering professions only, the GUIDs and names that
 -- find them, and the words a line says (the game's item names, never the data's English).
--- luacheck: globals ADDON_ROOT C_Item UnitGUID GetProfessions GetProfessionInfo UnitLevel TradeSkillTypeColor issecretvalue
--- luacheck: read globals T
+-- luacheck: globals ADDON_ROOT C_Item TooltipDataProcessor Enum UnitGUID GetProfessions GetProfessionInfo UnitLevel TradeSkillTypeColor issecretvalue
+-- luacheck: read globals T GameTooltip
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
@@ -18,6 +18,13 @@ load("DaylightRecipes_Data/Data/Gather.lua", ns)
 local GAME_NAMES = { [2318] = "Leichtes Leder", [2934] = "Ruinierte Lederfetzen", [2447] = "Friedensblume",
 	[765] = "Silberblatt", [785] = "Maguskönigskraut" }
 ns.ItemNameOf = function(id) return GAME_NAMES[id] end
+-- (The game's item cache: a name only once its item is cached; a request asks the server.)
+local uncached, requested = {}, {}
+C_Item = {
+	IsItemDataCachedByID = function(id) return not uncached[id] end,
+	GetItemNameByID = function(id) if not uncached[id] then return GAME_NAMES[id] end end,
+	RequestLoadItemDataByID = function(id) requested[id] = (requested[id] or 0) + 1 end,
+}
 -- (Data/Recipes.lua's English names: what a herb node is matched by.)
 ns.ItemNames = { [2447] = "Peacebloom", [765] = "Silverleaf", [785] = "Mageroyal" }
 ns.Faction = function() return "A" end
@@ -120,6 +127,57 @@ T.case("the line: profession and skill, the game's item names with chances, the 
 	T.ok(v:find("10%", 1, true) ~= nil, "10% as a whole number")
 	-- No name known yet: no line (the tooltip fills again).
 	T.eq(GT.Line({ line = 393, need = 1, difficulty = 1, loot = { 4304, 50, 1 } }), nil, "no item name yet: no line")
+end)
+
+T.case("a German client: the herb names the game has, never locked to English (the review's probe)", function()
+	-- A fresh read of the names, early in the session: Friedensblume's item not cached yet.
+	local ns3 = { ok = true, GatherNodes = ns.GatherNodes, GatherLoot = ns.GatherLoot, GatherMobs = ns.GatherMobs,
+		GatherZones = ns.GatherZones, ItemNames = ns.ItemNames, Faction = ns.Faction,
+		-- (Core.lua's ItemNameOf gives the data's English while the game has nothing: never used here.)
+		ItemNameOf = function(id) return ns.ItemNames[id] end }
+	load("Gathering.lua", ns3)
+	local G3 = ns3.Gathering
+	uncached[2447] = true
+	requested = {}
+	T.eq(G3.NodeByName("Kupferader"), nil, "the first node tooltip (a copper vein): no match")
+	T.eq(requested[2447], 1, "the herb's item asked for")
+	T.eq(G3.NodeByName("Friedensblume"), nil, "its name not come yet: no match")
+	T.eq(requested[2447], 1, "asked once, not on every tooltip")
+	uncached[2447] = nil
+	G3.NameArrived(2447)
+	T.eq(G3.NodeByName("Friedensblume"), 1618, "once the game has it: matched by its German name")
+	T.eq(G3.NodeByName("Peacebloom"), 1618, "the English name still finds it (an English client)")
+	G3.NameArrived(765)
+	T.eq(G3.NodeByName("Friedensblume"), 1618, "another item's info: nothing lost")
+end)
+
+T.case("a node's GUID before its name, through Daylight UI's world lines", function()
+	registered.Login()
+	GetProfessions = function() return 1 end
+	GetProfessionInfo = function() return "Mining", nil, 1, 75, 0, 0, 186 end
+	G.Forget()
+	-- (Copper Vein's loot, by the game's names.)
+	for i = 1, #ns.GatherLoot[ns.GatherNodes[1731][2]], 3 do
+		local item = ns.GatherLoot[ns.GatherNodes[1731][2]][i]
+		GAME_NAMES[item] = GAME_NAMES[item] or ("Erz " .. item)
+	end
+	local pre
+	TooltipDataProcessor = { AddTooltipPostCall = function() end,
+		AddTooltipPreCall = function(kind, fn) if kind == "Object" then pre = fn end end }
+	Enum = { TooltipDataType = { Unit = 2, Object = "Object", Corpse = "Corpse" } }
+	registered.Login()
+	T.ok(type(pre) == "function", "a pre-call on world objects")
+	local rows = {}
+	local lines = { Row = function(l, v, c) rows[#rows + 1] = { l, v, c } end }
+	pre(GameTooltip, { guid = "GameObject-0-1-0-1-1731-0000000001" })
+	registered.world(lines, { name = "Kupferader" })
+	T.eq(#rows, 1, "a copper vein on a German client: found by its GUID")
+	rows = {}
+	registered.world(lines, { name = "Kupferader" })
+	T.eq(#rows, 0, "the next tooltip without its own GUID: not the last one's")
+	TooltipDataProcessor, Enum = nil, nil
+	GetProfessions, GetProfessionInfo = nil, nil
+	G.Forget()
 end)
 
 T.case("through Daylight UI's unit and world lines, with the switch", function()

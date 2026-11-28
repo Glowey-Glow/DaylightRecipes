@@ -110,8 +110,16 @@ end
 local function UnitLines(lines, data)
 	Write(lines, GT.ForUnit(type(data) == "table" and data.unit))
 end
+-- (Daylight UI's world lines are told the name only: the node's entry from its GUID comes from our
+-- pre-call on the same tooltip data (Hook, below), which runs before every post-call.)
+local seenEntry
 local function WorldLines(lines, data)
-	Write(lines, GT.ForNode(nil, type(data) == "table" and data.name))
+	local entry = seenEntry
+	seenEntry = nil
+	Write(lines, GT.ForNode(entry, type(data) == "table" and data.name))
+end
+local function NoteObject(_, data)
+	seenEntry = type(data) == "table" and G.ObjectOf(data.guid) or nil
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -184,6 +192,14 @@ local function Hook()
 	end
 	if kinds.Unit then TDP.AddTooltipPostCall(kinds.Unit, Safe(OnUnit)) end
 	if kinds.Object then TDP.AddTooltipPostCall(kinds.Object, Safe(OnObject)) end
+	-- (Before anyone's post-call, Daylight UI's world lines among them: the node's GUID, when the
+	-- tooltip data has one. A corpse's tooltip is a world one too: no node.
+	-- TooltipDataProcessor.AddTooltipPreCall: Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua.)
+	if type(TDP.AddTooltipPreCall) == "function" then
+		for _, kind in ipairs({ "Object", "Corpse" }) do
+			if kinds[kind] then TDP.AddTooltipPreCall(kinds[kind], Safe(NoteObject)) end
+		end
+	end
 end
 
 me.On("Login", function()
