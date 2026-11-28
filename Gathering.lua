@@ -114,6 +114,7 @@ local function Forget()
 	for k in pairs(selfs) do selfs[k] = nil end
 end
 G.Forget = Forget
+local keptFor            -- your gathering skills and level the kept answers were made for
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("SKILL_LINES_CHANGED")
@@ -130,6 +131,14 @@ if type(CreateFrame) == "function" then
 		if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
 			G.Moved()
 			return
+		end
+		-- (The game says so for any skill line, a weapon's in a fight among them: only a change of
+		-- your gathering skills or your level sends the answers kept here away.)
+		if event == "SKILL_LINES_CHANGED" then
+			skills = nil
+			local key = G.SkillKey() .. "@" .. tostring(type(UnitLevel) == "function" and plain(UnitLevel("player")) or "")
+			if key == keptFor then return end
+			keptFor = key
 		end
 		Forget()
 	end)

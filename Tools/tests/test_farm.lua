@@ -3,7 +3,7 @@
 -- tab's Farm in line, its zones and its waypoint (Pages.FarmLine / FarmZones / FarmWaypoint) on a
 -- doc that keeps what was drawn.
 -- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo
--- luacheck: read globals T
+-- luacheck: read globals T Fire
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
@@ -150,6 +150,16 @@ T.case("kept until your level or skills change", function()
 	T.ok(a ~= nil and a[1].can, "yours: Herbalism 60 at level 20")
 	ns.GatherZones[200].nodes[10][1] = 400
 	T.ok(G.Farm(1) == a, "asked again: the same answer, not worked out again")
+	Fire("SKILL_LINES_CHANGED")
+	a = G.Farm(1)   -- (the first skill change it hears: worked out again, and kept from then on)
+	Fire("SKILL_LINES_CHANGED")
+	T.ok(G.Farm(1) == a, "another skill line changed (a weapon's): still the same answer")
+	GetProfessionInfo = function() return "Herbalism", nil, 61, 75, 0, 0, 182 end
+	Fire("SKILL_LINES_CHANGED")
+	T.ok(G.Farm(1) ~= a, "Herbalism 61: worked out again")
+	GetProfessionInfo = function() return "Herbalism", nil, 60, 75, 0, 0, 182 end
+	Fire("SKILL_LINES_CHANGED")
+	ns.GatherZones[200].nodes[10][1] = 400
 	G.Forget()
 	T.eq(G.Farm(1)[1].zone, 200, "after a skill or level change: worked out again")
 	ns.GatherZones[200].nodes[10][1] = 20
