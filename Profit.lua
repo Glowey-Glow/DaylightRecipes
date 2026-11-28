@@ -1,8 +1,9 @@
 -- Profit: which of the open profession's recipes sell on the Auction House for more than their
 -- materials cost, and a plan of what to craft and how many for the gold you put in.
 -- (The idea, a whole profession searched for profit and the picks turned into a shopping list,
--- is OneForAll's Profit page, by Smoergi, GPL-3.0: SkillUp.lua's SU.Profit and SU.ProfitBuyList.
--- Worked out here in our own way, on our own prices and data.)
+-- is OneForAll's Profit page, by Smoergi (GPL-3.0). Only the idea: none of its code is used, and
+-- this addon is All Rights Reserved (LICENSE.md). Worked out here in our own way, on our own prices
+-- and Glowey's Recipes' API.)
 --   Sells for  Market.SellPrice: the lower of the price now and the usual one (the week's median),
 --              so one undercut or one dear listing doesn't make a recipe look better than it is;
 --              times what a craft makes, less the Auction House's 5% cut. (The deposit isn't taken

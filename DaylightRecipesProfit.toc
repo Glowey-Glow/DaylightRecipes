@@ -4,8 +4,8 @@
 ## Group: DaylightRecipes
 ## Notes: A Profit tab for Glowey's Recipes: every recipe of the open profession that sells on the Auction House for more than its materials cost, what the market says of it (its usual price, whether it's selling), and a plan of what to craft for the gold you put in, straight into the crafting queue.
 ## Author: Glowey
-## X-License: GPL-3.0-or-later
-## X-Credits: The idea of a whole-profession profit search with a shopping list is OneForAll's Profit page, by Smoergi (GPL-3.0).
+## X-License: All Rights Reserved
+## X-Credits: The idea of a whole-profession profit search with a shopping list is OneForAll's Profit page, by Smoergi (GPL-3.0); only the idea, none of its code. The 1.0.0 beta zips were GPL-3.0-or-later.
 ## Version: @project-version@
 ## Dependencies: DaylightRecipes
 ## SavedVariables: DaylightRecipesProfitDB
