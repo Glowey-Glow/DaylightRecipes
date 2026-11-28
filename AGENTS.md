@@ -65,5 +65,10 @@ The rules:
   DaylightUI and DaylightMogul have their own licenses (All Rights Reserved): read them to
   understand how they work, but never copy their code, art or text into this plugin, and never
   edit them. DaylightMogul is used through `DaylightMogul.API` only, read-only.
+- The files in `Libs/GloweyLib` are GloweyLib, the author's shared library for Glowey's plugins
+  (All Rights Reserved, its own `LICENSE`): the same rules apply to them. The author edits that
+  code in GloweyLib's own repository, never inside this addon. Recipes' `Guide.lua` is not
+  GloweyLib's: it is Recipes' own fork (Offer / Busy / Hold) and stays here; the two share only the
+  `_G.DaylightGuides` busy flag.
 - Credits: the Help group of the options (Core.lua, "Credits and Licenses") names the data addon
   and its sources; keep it, the `.toc`'s X-Credits, `LICENSE.md` and `README.md` in step.

@@ -3,3 +3,5 @@
 *.zip
 __pycache__/
 *.pkl
+# GloweyLib: the packager fills it (.pkgmeta externals); for local work a junction to E:\daylight\GloweyLib
+Libs/GloweyLib

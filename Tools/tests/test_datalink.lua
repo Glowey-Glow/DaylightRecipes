@@ -41,7 +41,7 @@ end
 -- ---- the two .toc files ------------------------------------------------------------------------------
 T.case("two addons: Recipes' .toc lists no data file, the data addon's no Recipes code", function()
 	local own = tocFiles("DaylightRecipes.toc")
-	T.eq(own[1], "ErrorTag.lua", "ErrorTag.lua first")
+	T.eq(own[1], "Libs/GloweyLib/ErrorTag.lua", "GloweyLib's ErrorTag.lua first")
 	T.eq(own[2], "DataLink.lua", "DataLink.lua right after it")
 	for _, f in ipairs(own) do
 		T.ok(not f:find("Data/", 1, true) and not f:find("DaylightRecipes_Data", 1, true), "not a data file: " .. f)

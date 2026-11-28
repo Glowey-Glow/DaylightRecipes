@@ -4,7 +4,7 @@ A plugin for Daylight UI on WoW: Forever. It gives you a compact profession wind
 
 ## Requirements
 
-- Nothing. Daylight UI is optional: without it Host.lua stands in for it, and the settings are in /glowey.
+- Nothing. Daylight UI is optional: without it Host.lua (GloweyLib) stands in for it, and the settings are in /glowey.
 - Optional: DaylightMogul, for its Auction House prices. Without it, Glowey's Recipes keeps its own from what you browse or scan, and uses vendor prices where it has none.
 - Optional: Professionally Lost. With it installed, a window asks once which of the two addons does each job (see below).
 
@@ -36,6 +36,10 @@ Open the Daylight UI options and go to **Plugins → Recipes**.
 ## Updates
 
 What's new in each version is in [CHANGELOG.md](CHANGELOG.md).
+
+## Development
+
+The shared code (Host.lua, Hub.lua, Update.lua, ErrorTag.lua, TipFallback.lua) is GloweyLib, in its own repository (`E:\daylight\GloweyLib`). The packager puts it in the zip at `Libs/GloweyLib` (`.pkgmeta` externals, a pinned tag); for local work `Libs\GloweyLib` is a junction to that folder (`New-Item -ItemType Junction -Path Libs\GloweyLib -Target E:\daylight\GloweyLib`). Edit it there, never here, and follow its MINOR rule (its README). `Guide.lua` stays Recipes' own.
 
 ## License
 

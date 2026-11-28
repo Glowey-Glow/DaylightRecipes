@@ -1,5 +1,12 @@
 package-as: DaylightRecipes
 
+# The shared code (Host, Hub, Update, ErrorTag, TipFallback), from its own repository, put at
+# Libs/GloweyLib inside the DaylightRecipes folder. (Guide.lua stays Recipes' own fork.)
+externals:
+  Libs/GloweyLib:
+    url: https://github.com/Glowey-Glow/GloweyLib.git
+    tag: v1.0.0
+
 # The download holds two addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved) and
 # DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md), kept in this
 # repo as a subfolder and moved out to its own folder beside DaylightRecipes, so the zip has no
