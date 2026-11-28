@@ -29,6 +29,7 @@ local open = false    -- a trade skill is open (TRADE_SKILL_SHOW until TRADE_SKI
 local ours = false    -- this session shows in our window
 local fightStart = false   -- in the moment a fight starts (PLAYER_REGEN_DISABLED, one frame)
 local ParkForFight, ShownInFight   -- (below: the game's window under our holder for a fight)
+local fightLog = {}   -- what /recipes why says of the last fight's start
 
 local function Game()
 	local f = _G.ProfessionsFrame
@@ -281,7 +282,8 @@ end
 function Take.Why()
 	if #last == 0 then return { "No profession opened since the last /reload." } end
 	local lines = {}
-	for i = 1, #last do lines[i] = last[i] end
+	for _, l in ipairs(fightLog) do lines[#lines + 1] = l end
+	for i = 1, #last do lines[#lines + 1] = last[i] end
 	for _, l in ipairs(Culprits()) do lines[#lines + 1] = l end
 	return lines
 end
@@ -303,13 +305,28 @@ ParkForFight = function(f)
 		holding = true
 	end
 end
-function Take.FightStarts()
+local function FightNote(label)
 	local f = Game()
+	fightLog[#fightLog + 1] = ("fight start, %s: window %s, parent %s, shown %s, lockdown %s"):format(label,
+		f and "yes" or "not loaded", f and NameOf(f:GetParent()) or "-", f and tostring(f:IsShown()) or "-",
+		tostring(InCombatLockdown()))
+end
+function Take.FightStarts()
+	for i = #fightLog, 1, -1 do fightLog[i] = nil end
+	local f = Game()
+	FightNote("before")
 	if not f then return end
+	-- (The hand-back watch set up now if no profession was opened yet this session.)
+	HookWatch()
 	fightStart = true
 	ParkForFight(f)
-	C_Timer.After(0, function() fightStart = false end)
+	FightNote("after ours")
+	C_Timer.After(0, function()
+		fightStart = false
+		FightNote("a frame later")
+	end)
 end
+Take.FightLog = fightLog
 
 -- The professions book opened in a fight (the micro menu) while the window is held out of sight:
 -- our window shows instead, with your professions (Toggle without asking the game).
@@ -322,12 +339,22 @@ ShownInFight = function()
 end
 
 local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("TRADE_SKILL_SHOW")
 events:RegisterEvent("TRADE_SKILL_CLOSE")
 events:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, name)
+	if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
+		-- (The game's window there: its hand-back watch set up from the start, not at the first
+		-- profession opened.)
+		if event == "PLAYER_ENTERING_WORLD" or name == "Blizzard_Professions" then
+			if Game() then HookWatch() end
+		end
+		return
+	end
 	if event == "TRADE_SKILL_SHOW" then
 		open = true
 		for i = #last, 1, -1 do last[i] = nil end
