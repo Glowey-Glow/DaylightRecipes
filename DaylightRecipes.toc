@@ -8,7 +8,7 @@
 ## X-Curse-Project-ID: 1801403
 ## X-Credits: Recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB. Recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0). Source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers).
 ## Version: @project-version@
-## OptionalDeps: DaylightUI, DaylightMogul, TomTom
+## OptionalDeps: DaylightRecipes_Data, DaylightUI, DaylightMogul, TomTom
 ## SavedVariables: DaylightRecipesDB, DaylightRecipesSettings
 # (The saved variables load before the files: Locales/Locales.lua reads the language picked in
 # Glowey's Plugins window as it loads.)
@@ -16,13 +16,6 @@
 
 ErrorTag.lua
 DataLink.lua
-DaylightRecipes_Data\Data\Recipes.lua
-DaylightRecipes_Data\Data\Sources.lua
-DaylightRecipes_Data\Data\Client.lua
-DaylightRecipes_Data\Data\Npcs.lua
-DaylightRecipes_Data\Data\Polestar.lua
-DaylightRecipes_Data\Data\Corrections.lua
-DaylightRecipes_Data\Data\Disenchant.lua
 Locales\Locales.lua
 Locales\deDE.lua
 Locales\frFR.lua

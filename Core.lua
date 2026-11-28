@@ -432,6 +432,11 @@ local PaneShown = ns.Shown
 
 events:SetScript("OnEvent", function(_, event, itemID)
 	if event == "PLAYER_LOGIN" then
+		-- Glowey's Recipes: Data missing or turned off (DataLink.lua): one line a session, here.
+		if not ns.HasData() then
+			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or turned off: the Missing tab, the Leveling Guide and where recipes come from need it. Turn it on in the AddOns list, or install Glowey's Recipes again."]
+				:format("|cff66ccff" .. ns.DATA_TITLE .. "|r"))
+		end
 		local M = _G.DaylightMogul
 		if type(M) == "table" and type(M.API) == "table" and type(M.API.On) == "function" then
 			pcall(M.API.On, "PricesChanged", function()

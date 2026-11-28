@@ -890,3 +890,7 @@ L["price history: %d days of 3"] = "가격 기록: 3일 중 %d일"
 L["about %d sells a day"] = "하루 약 %d개 판매"
 L["about %d sell a day"] = "하루 약 %d개 판매"
 L["Up to %s: %d%% of your %s."] = "최대 %s: 보유 골드의 %d%% (%s)."
+-- 2026-11-27 additions (Glowey's Recipes: Data missing or turned off: Pages.lua's notice, Core.lua's login line)
+L["%s is missing or turned off."] = "%s 애드온이 없거나 꺼져 있습니다."
+L["%s is missing or turned off: the Missing tab, the Leveling Guide and where recipes come from need it. Turn it on in the AddOns list, or install Glowey's Recipes again."] = "%s 애드온이 없거나 꺼져 있습니다. 미습득 탭, 레벨업 안내, 제조법 획득처에 필요합니다. 애드온 목록에서 켜거나 Glowey's Recipes를 다시 설치하세요."
+L["The recipes you know still craft. The Missing tab, the Leveling Guide and where recipes come from need it: turn it on in the AddOns list, or install Glowey's Recipes again."] = "알고 있는 제조법은 계속 만들 수 있습니다. 미습득 탭, 레벨업 안내, 제조법 획득처에 필요합니다. 애드온 목록에서 켜거나 Glowey's Recipes를 다시 설치하세요."

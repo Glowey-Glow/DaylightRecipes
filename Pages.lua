@@ -19,6 +19,16 @@ local ItemTip, SpellTip, ItemName, RecipeName = Doc.ItemTip, Doc.SpellTip, Doc.I
 local Pages = {}
 ns.Pages = Pages
 
+-- Without Glowey's Recipes: Data (the DaylightRecipes_Data addon: DataLink.lua), the pages that need
+-- its tables say so in place of an empty page: true when it said so. (Crafting still works: the
+-- recipe list and the recipe's page read the game's own profession API.)
+function Pages.NoData(d)
+	if ns.HasData() then return false end
+	d:Line(L["%s is missing or turned off."]:format(ns.DATA_TITLE), "body", "WARN")
+	d:Line(L["The recipes you know still craft. The Missing tab, the Leveling Guide and where recipes come from need it: turn it on in the AddOns list, or install Glowey's Recipes again."], "small", "TEXT")
+	return true
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Recipe
 -- ---------------------------------------------------------------------------------------------
@@ -329,6 +339,7 @@ function Pages.Missing(d, ctx)
 		d:Line(L["These are someone else's recipes. Missing recipes are listed for your own."], "small", "OFF")
 		return
 	end
+	if Pages.NoData(d) then return end
 	if not S.line then
 		d:Line(L["There's no recipe data for this profession."], "small", "OFF")
 		return
@@ -839,6 +850,7 @@ end
 
 -- ctx.make: the step's Make button is offered (the trade skill is open here).
 function Pages.Guide(d, ctx)
+	if not S.linked and Pages.NoData(d) then return end
 	local why = NoPlan()
 	if why then
 		d:Line(why, "small", "OFF")
@@ -1019,6 +1031,7 @@ end
 
 -- The window's Materials tab: what the route needs, and where it comes from.
 function Pages.Materials(d)
+	if not S.linked and Pages.NoData(d) then return end
 	local why = NoPlan()
 	if why then
 		d:Line(why, "small", "OFF")

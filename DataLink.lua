@@ -13,6 +13,7 @@
 local _, ns = ...
 
 ns.DATA_ADDON = "DaylightRecipes_Data"
+ns.DATA_TITLE = "Glowey's Recipes: Data"   -- (its name, never translated)
 local FORMAT = 1
 
 -- Every table the code reads (Tools/tests/test_missing.lua checks the code against this list).

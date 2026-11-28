@@ -890,3 +890,7 @@ L["price history: %d days of 3"] = "Preisverlauf: %d Tage von 3"
 L["about %d sells a day"] = "etwa %d Verkauf pro Tag"
 L["about %d sell a day"] = "etwa %d Verkäufe pro Tag"
 L["Up to %s: %d%% of your %s."] = "Bis zu %s: %d%% Eures Goldes (%s)."
+-- 2026-11-27 additions (Glowey's Recipes: Data missing or turned off: Pages.lua's notice, Core.lua's login line)
+L["%s is missing or turned off."] = "%s fehlt oder ist ausgeschaltet."
+L["%s is missing or turned off: the Missing tab, the Leveling Guide and where recipes come from need it. Turn it on in the AddOns list, or install Glowey's Recipes again."] = "%s fehlt oder ist ausgeschaltet: Der Tab Fehlend, der Leitfaden und die Herkunft der Rezepte brauchen es. Schaltet es in der AddOn-Liste ein oder installiert Glowey's Recipes erneut."
+L["The recipes you know still craft. The Missing tab, the Leveling Guide and where recipes come from need it: turn it on in the AddOns list, or install Glowey's Recipes again."] = "Eure bekannten Rezepte lassen sich weiter herstellen. Der Tab Fehlend, der Leitfaden und die Herkunft der Rezepte brauchen es: Schaltet es in der AddOn-Liste ein oder installiert Glowey's Recipes erneut."

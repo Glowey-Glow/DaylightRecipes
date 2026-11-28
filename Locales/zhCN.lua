@@ -890,3 +890,7 @@ L["price history: %d days of 3"] = "价格历史：%d/3天"
 L["about %d sells a day"] = "每天约售出%d个"
 L["about %d sell a day"] = "每天约售出%d个"
 L["Up to %s: %d%% of your %s."] = "最多%s：你的金币的%d%%（%s）。"
+-- 2026-11-27 additions (Glowey's Recipes: Data missing or turned off: Pages.lua's notice, Core.lua's login line)
+L["%s is missing or turned off."] = "%s缺失或已禁用。"
+L["%s is missing or turned off: the Missing tab, the Leveling Guide and where recipes come from need it. Turn it on in the AddOns list, or install Glowey's Recipes again."] = "%s缺失或已禁用：“缺少”标签页、升级指南和配方来源都需要它。请在插件列表中启用它，或重新安装Glowey's Recipes。"
+L["The recipes you know still craft. The Missing tab, the Leveling Guide and where recipes come from need it: turn it on in the AddOns list, or install Glowey's Recipes again."] = "你已学会的配方仍可制作。“缺少”标签页、升级指南和配方来源都需要它：请在插件列表中启用它，或重新安装Glowey's Recipes。"

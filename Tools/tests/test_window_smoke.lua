@@ -388,6 +388,10 @@ ns.NameLess = function(a, b) return a < b end
 ns.SpellName = function(spell) return byID[spell] and byID[spell].name or ("Spell " .. spell) end
 ns.ItemNameOf = function(itemID) return "Item " .. itemID end
 ns.DataLine = function(line) return ns.LINES[line] and line or nil end
+-- (DataLink.lua's: whether Glowey's Recipes: Data is there. A case below turns it off.)
+local NODATA = false
+ns.DATA_TITLE = "Glowey's Recipes: Data"
+ns.HasData = function() return not NODATA end
 ns.ReadProfession = function() return true end
 ns.Ask = function(name, ...) return C_TradeSkillUI[name] and C_TradeSkillUI[name](...) end
 ns.me = { On = function() end, AttachCraftPane = function() return NewObj("Frame", nil, UIParent) end }
@@ -2692,6 +2696,36 @@ end, function()
 	for _, k in ipairs({ "Blizzard", "Chrome", "Retitle", "Dress", "Tab", "Inset", "ScrollArt", "Atlas", "Looked", "Outset" }) do H[k] = nil end
 	W.Blz.ready = nil
 	Window.Relayout()
+	Flush()
+end)
+
+-- ---- without Glowey's Recipes: Data (DataLink.lua): the pages that need it say so --------------
+Case("no data addon: Missing, Leveling Guide and Materials say it is missing or turned off; Recipes doesn't", function()
+	S.mode = "win"
+	local function Says(text)
+		for _, o in ipairs(ALL) do
+			local v = rawget(o, "textValue")
+			if o.kind == "FontString" and type(v) == "string" and o:IsVisible() and strip(v):find(text, 1, true) then return true end
+		end
+		return false
+	end
+	NODATA = true
+	for _, tab in ipairs({ "missing", "guide", "materials" }) do
+		Window.SetTab(tab)
+		Flush()
+		ok(Says("Glowey's Recipes: Data is missing or turned off."), tab .. ": says the data addon is missing or turned off")
+		ok(Says("The recipes you know still craft."), tab .. ": and that crafting still works")
+	end
+	Window.SetTab("recipes")
+	Flush()
+	ok(not Says("is missing or turned off"), "the Recipes tab (the game's own recipes) says nothing of it")
+	NODATA = false
+	Window.SetTab("guide")
+	Flush()
+	ok(not Says("is missing or turned off"), "with the data back, the guide is the guide again")
+end, function()
+	NODATA = false
+	Window.SetTab("recipes")
 	Flush()
 end)
 
