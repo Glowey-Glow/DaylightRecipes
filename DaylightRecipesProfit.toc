@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: Glowey's |cffa335eeRecipes|r: Profit
+## Category: Glowey's Addons
 ## IconTexture: Interface\AddOns\DaylightRecipes\Media\icon.png
 ## Group: DaylightRecipes
 ## Notes: A Profit tab for Glowey's Recipes: every recipe of the open profession that sells on the Auction House for more than its materials cost, what the market says of it (its usual price, whether it's selling), and a plan of what to craft for the gold you put in, straight into the crafting queue.
