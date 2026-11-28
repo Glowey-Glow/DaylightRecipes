@@ -188,9 +188,21 @@ local function KeepSoon()
 end
 
 local hookedGame, hookedPad
+-- (A protected frame can't be hooked in a fight: Frame:HookScript is blocked there and the game says
+-- "Interface action failed because of an AddOn", 2026-11-28. Such a frame waits for the fight's end.)
+local function HookLocked(f)
+	if not (InCombatLockdown and InCombatLockdown()) then return false end
+	if type(f.IsProtected) ~= "function" then return true end
+	local ok, p, explicit = pcall(f.IsProtected, f)
+	if not ok then return true end
+	local secret = rawget(_G, "issecretvalue")
+	if secret and (secret(p) or secret(explicit)) then return true end
+	return p == true or explicit == true
+end
+
 local function HookWatch()
 	local f = Game()
-	if f and hookedGame ~= f then
+	if f and hookedGame ~= f and not HookLocked(f) then
 		hookedGame = f
 		-- (A frame later: the one moving it finishes first, as it would have with a look each frame.)
 		hooksecurefunc(f, "SetParent", function(self)
@@ -315,6 +327,8 @@ events:SetScript("OnEvent", function(_, event, name)
 		Take.FightStarts()
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		fightStart = false
+		-- (Its watch, if the window first came in the fight.)
+		if Game() then HookWatch() end
 		if open and ours and Hold() and ns.Window then ns.Window.SessionStarted() end
 		-- (Held through the fight with no profession open now: the game's again, as between sessions.)
 		if not open and holding then Release(false, ns.Get("window") == "game") end

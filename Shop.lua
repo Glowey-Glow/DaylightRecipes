@@ -1402,8 +1402,22 @@ local function WakeSoon()
 	end)
 end
 
+-- (A protected frame can't be hooked in a fight: Frame:HookScript is blocked there and the game says
+-- "Interface action failed because of an AddOn", 2026-11-28. Such a frame waits for the fight's end.)
+local function HookLocked(f)
+	if not (InCombatLockdown and InCombatLockdown()) then return false end
+	if type(f.IsProtected) ~= "function" then return true end
+	local ok, p, explicit = pcall(f.IsProtected, f)
+	if not ok then return true end
+	local secret = rawget(_G, "issecretvalue")
+	if secret and (secret(p) or secret(explicit)) then return true end
+	return p == true or explicit == true
+end
+
 local function WatchHost(f)
 	if type(f) ~= "table" or watched[f] then return end
+	-- (Asked again as the windows show, after the fight too.)
+	if HookLocked(f) then return end
 	watched[f] = true
 	local hook = rawget(_G, "hooksecurefunc")
 	if hook then
