@@ -27,6 +27,8 @@ local holding = false
 local before          -- the game window's parent before we held it (UIParent, or DaylightUI's veil)
 local open = false    -- a trade skill is open (TRADE_SKILL_SHOW until TRADE_SKILL_CLOSE)
 local ours = false    -- this session shows in our window
+local fightStart = false   -- in the moment a fight starts (PLAYER_REGEN_DISABLED, one frame)
+local ParkForFight, ShownInFight   -- (below: the game's window under our holder for a fight)
 
 local function Game()
 	local f = _G.ProfessionsFrame
@@ -89,7 +91,13 @@ end
 
 local function Hold()
 	local f = Game()
-	if not f or not Movable(f) then return false end
+	if not f then return false end
+	-- (Already under our holder: put there as the fight started, see PLAYER_REGEN_DISABLED.)
+	if f:GetParent() == veil then
+		holding = true
+		return true
+	end
+	if not Movable(f) then return false end
 	if f:GetParent() ~= veil then
 		before = f:GetParent()
 		f:SetParent(veil)
@@ -185,8 +193,15 @@ local function HookWatch()
 	if f and hookedGame ~= f then
 		hookedGame = f
 		-- (A frame later: the one moving it finishes first, as it would have with a look each frame.)
-		hooksecurefunc(f, "SetParent", KeepSoon)
-		f:HookScript("OnShow", KeepSoon)
+		hooksecurefunc(f, "SetParent", function(self)
+			-- (Handed back by another addon in the moment a fight starts: under our holder again.)
+			if fightStart then ParkForFight(self) end
+			KeepSoon()
+		end)
+		f:HookScript("OnShow", function()
+			ShownInFight()
+			KeepSoon()
+		end)
 	end
 	local G = rawget(_G, "GamepadMode")
 	local m = type(G) == "table" and G.FrameControlsManager or nil
@@ -271,6 +286,41 @@ function Take.Why()
 	return lines
 end
 
+-- A fight starts. On Forever the game's profession window holds the professions book, whose
+-- spell buttons are secure (Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBookTemplates.xml:41,
+-- :54, :152-191: /recipes why found them), so the whole window is protected: once the fight is on it
+-- can't be moved, and a profession opened then showed the game's window beside ours (2026-11-28).
+-- The game still lets a closed window be moved as the fight starts (PLAYER_REGEN_DISABLED, as
+-- Daylight UI hands its windows back then), so with our window in use it goes under our holder now:
+-- a profession opened in the fight opens there out of sight, and ours shows it. Daylight UI handing
+-- it back in the same moment (its Follow.Unpark) is undone at once (the SetParent hook below).
+-- When the fight ends with no profession open, it goes back to the game as between sessions.
+ParkForFight = function(f)
+	if not (f and Take.Wanted()) or f:IsShown() or f:GetParent() == veil then return end
+	local was = f:GetParent()
+	if pcall(f.SetParent, f, veil) and f:GetParent() == veil then
+		if not holding then before = was end
+		holding = true
+	end
+end
+function Take.FightStarts()
+	local f = Game()
+	if not f then return end
+	fightStart = true
+	ParkForFight(f)
+	C_Timer.After(0, function() fightStart = false end)
+end
+
+-- The professions book opened in a fight (the micro menu) while the window is held out of sight:
+-- our window shows instead, with your professions (Toggle without asking the game).
+ShownInFight = function()
+	if not (InCombatLockdown() and holding and not open) then return end
+	C_Timer.After(0, function()
+		if open or not InCombatLockdown() then return end
+		if ns.Window and ns.Window.Shown and not ns.Window.Shown() and ns.Window.Toggle then ns.Window.Toggle(true) end
+	end)
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("TRADE_SKILL_SHOW")
 events:RegisterEvent("TRADE_SKILL_CLOSE")
@@ -301,14 +351,12 @@ events:SetScript("OnEvent", function(_, event)
 		if ns.Window then ns.Window.SessionEnded() end
 		ReleaseAfter()
 	elseif event == "PLAYER_REGEN_DISABLED" then
-		-- A fight starts: a held window that isn't showing goes back now, so anything opened in the
-		-- fight (a profession, the book, an NPC's crafting) shows as the game's own. (The lockdown
-		-- may already be on here: a hidden window's parent can still be set.)
-		-- (Kept held when it can still be moved in the fight: a profession opened then is ours too.)
-		local f = Game()
-		if holding and f and not f:IsShown() and not Take.MovableInFight(f) then Release(true, ns.Get("window") == "game") end
+		Take.FightStarts()
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		fightStart = false
 		if open and ours and Hold() and ns.Window then ns.Window.SessionStarted() end
+		-- (Held through the fight with no profession open now: the game's again, as between sessions.)
+		if not open and holding then Release(false, ns.Get("window") == "game") end
 	end
 end)
 
