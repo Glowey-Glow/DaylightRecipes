@@ -17,6 +17,7 @@
 
 Libs\GloweyLib\ErrorTag.lua
 DataLink.lua
+Libs\GloweyLib\Locale.lua
 Locales\Locales.lua
 Locales\deDE.lua
 Locales\frFR.lua
@@ -27,6 +28,10 @@ Locales\zhCN.lua
 Libs\GloweyLib\Host.lua
 Libs\GloweyLib\Hub.lua
 Libs\GloweyLib\Update.lua
+Libs\GloweyLib\Text.lua
+Libs\GloweyLib\Items.lua
+Libs\GloweyLib\Settings.lua
+Libs\GloweyLib\AH.lua
 Guide.lua
 RecipesGuide.lua
 PriceSources.lua

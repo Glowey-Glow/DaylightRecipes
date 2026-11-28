@@ -5,7 +5,7 @@
 -- and the secure stand-in (SecureOver.lua): the cast goes on the item's bag slot, never in a fight.
 -- luacheck: globals ADDON_ROOT IsPlayerSpell C_Container GetItemInfo C_Item InCombatLockdown GameTooltip NUM_BAG_SLOTS
 -- luacheck: globals GetProfessions GetProfessionInfo
--- luacheck: read globals T UIParent ALL
+-- luacheck: read globals T UIParent ALL LoadGloweyLib
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
@@ -44,6 +44,7 @@ GameTooltip = { SetOwner = function() end, Show = function() end, Hide = functio
 
 local ns = { ok = true, state = {} }
 local S = ns.state
+LoadGloweyLib(ns)
 load("Locales/Locales.lua", ns)
 load("DaylightRecipes_Data/Data/Disenchant.lua", ns)
 local SETTINGS = {}

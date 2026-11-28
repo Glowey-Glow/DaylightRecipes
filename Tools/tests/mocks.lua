@@ -306,6 +306,13 @@ function IMPL.CreateAnimationGroup(self) return NewObj("AnimationGroup", nil, se
 function IMPL.CreateAnimation(self) return NewObj("Animation", nil, self) end
 function IMPL.CreateFontString(self) return NewObj("FontString", nil, self) end
 function IMPL.RegisterEvent(self, e) EVENTS[e] = EVENTS[e] or {} EVENTS[e][self] = true end
+-- (UnregisterEvent stays a no-op here: test_login.lua plays several sessions in one state, each
+-- with its own ADDON_LOADED. GloweyLib's Items.lua says itself whether it hears its event:
+-- ItemsListening below.)
+function ItemsListening()
+	local lib = rawget(_G, "GloweyItems")
+	return type(lib) == "table" and type(lib.state) == "table" and lib.state.listening == true
+end
 
 EVENTS = {}
 UIParent = NewObj("Frame", "UIParent")
@@ -358,7 +365,17 @@ local function NewDoc(parent)
 		if not self.still then self.y = self.y + 8 end
 	end
 	function d.Waiting() return false end
+	function d:Wait(itemID) self.waiting[itemID] = true end
 	return d
+end
+
+-- GloweyLib's shared services (Libs/GloweyLib, the library's own files), bound to a test's own ns
+-- the way the .toc loads them (run.py loads them into NS itself).
+GLOWEY_SERVICES = { "Locale", "Text", "Items", "Settings", "AH" }
+function LoadGloweyLib(ns, which)
+	for _, name in ipairs(which or GLOWEY_SERVICES) do
+		assert(loadfile(ADDON_ROOT .. "/Libs/GloweyLib/" .. name .. ".lua"))("DaylightRecipes", ns)
+	end
 end
 
 function Bootstrap(ns)

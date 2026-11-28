@@ -6,7 +6,7 @@
 -- A few fixed cases; the whole space is played by the simulation harness the fix was built with
 -- (not in the repo: 3,997,080 failures before the fix, none after).
 -- luacheck: globals GAME NS ADDON_ROOT DaylightRecipesDB C_TradeSkillUI GetItemInfo UnitFactionGroup wipe bit
--- luacheck: read globals T
+-- luacheck: read globals T LoadGloweyLib
 local ROOT
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
 	local f = io.open(root .. "/Plan.lua", "r")
@@ -34,6 +34,7 @@ local function load(file)
 	f:close()
 	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
 end
+LoadGloweyLib(ns)
 load("Locales/Locales.lua")
 -- (In the .toc's order: Data/Client.lua, the recipes and threshold corrections read from the client, after Sources.)
 for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections", "Disenchant" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end

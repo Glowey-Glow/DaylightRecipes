@@ -45,6 +45,7 @@ local function Boot()
 		frames[#frames + 1] = f
 		return f
 	end
+	LoadGloweyLib(ns)
 	assert(loadfile(ROOT .. "/Store.lua"))("DaylightRecipes", ns)
 	assert(loadfile(ROOT .. "/Prices.lua"))("DaylightRecipes", ns)
 	CreateFrame = realCreateFrame

@@ -314,7 +314,7 @@ function Pages.SourceGroups(d, groups, indent)
 		d:Line(g.title, "small", "LABEL", indent)
 		if g.kind == "rep" then
 			local rep, waiting = Where.Rep(g.item)
-			if waiting then d.waiting[g.item] = true end
+			if waiting then d:Wait(g.item) end
 			if rep then Pages.RepLine(d, rep, indent + 4) end
 		end
 		for _, l in ipairs(g.lines) do
@@ -384,7 +384,7 @@ function Pages.Missing(d, ctx)
 		-- The reputation it asks for (Polestar's data; for a recipe no data knows, its tooltip's).
 		local rep, waiting
 		if e.item and (e.unknown or e.hasRep) then rep, waiting = Where.Rep(e.item) end
-		if waiting then d.waiting[e.item] = true end
+		if waiting then d:Wait(e.item) end
 		local sub = e.summary or ""
 		if rep and e.unknown then sub = L["Reputation"] end
 		if rep then sub = sub .. (sub ~= "" and " · " or "") .. Pages.RepText(rep) end
@@ -435,7 +435,7 @@ function Pages.MissingDetail(d, spell)
 	end
 	local rep, waiting
 	if e.item and (e.unknown or e.hasRep) then rep, waiting = Where.Rep(e.item) end
-	if waiting then d.waiting[e.item] = true end
+	if waiting then d:Wait(e.item) end
 	d:Row({ left = e.name, leftInk = e.reachable and "VALUE" or "OFF",
 		right = e.required and L["Skill %d"]:format(e.required) or "", rightInk = e.reachable and "GOOD" or "OFF",
 		tip = e.item and ItemTip(e.item) or SpellTip(e.spell) })

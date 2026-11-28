@@ -5,7 +5,7 @@
 -- run of ours with it on, and on worn gear only once the enchant there is one of ours.
 -- luacheck: globals ADDON_ROOT C_TradeSkillUI C_Item ItemLocation GetBindingKey GetBindingText StaticPopup_Hide
 -- luacheck: globals CreateFrame DaylightRecipesDB
--- luacheck: read globals T Fire GAME _G
+-- luacheck: read globals T Fire GAME _G LoadGloweyLib
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
@@ -53,6 +53,7 @@ function GetBindingText(key) return "Key " .. key end
 
 local ns = { ok = true, state = {} }
 local S = ns.state
+LoadGloweyLib(ns)
 load("Locales/Locales.lua", ns)
 ns.RecipeNames = { [BRACER] = "Enchant Bracer - Minor Health", [WEAPON] = "Enchant Weapon - Minor Beastslayer",
 	[TWO_HAND] = "Enchant 2H Weapon - Lesser Intellect" }

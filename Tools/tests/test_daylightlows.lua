@@ -5,18 +5,19 @@
 -- luacheck: read globals NS T GAME
 local Prices = NS.Prices
 local LOWS = { ["2589"] = { 20400, 100, 20401, 0, 20402, 120, "x", 5 } }
-local enabled = true
+-- (Its module record is one table, its enabled flag set on it: DaylightUI\Core.lua:773.)
+local module = { enabled = true, ns = {
+	Ruleset = { Key = function() return "rules" end },
+	Store = {
+		Min = function() return nil end,
+		SeenAt = function() return nil end,
+		Lows = function(rkey, key) return rkey == "rules" and LOWS[key] or nil end,
+	},
+} }
 DaylightUI = {
 	GetModule = function(_, name)
 		if name ~= "AuctionHouse" then return nil end
-		return { enabled = enabled, ns = {
-			Ruleset = { Key = function() return "rules" end },
-			Store = {
-				Min = function() return nil end,
-				SeenAt = function() return nil end,
-				Lows = function(rkey, key) return rkey == "rules" and LOWS[key] or nil end,
-			},
-		} }
+		return module
 	end,
 }
 local lows = Prices.DaylightLows(2589)
@@ -28,7 +29,7 @@ T.eq(lows[3], 20402, "the next good day")
 T.eq(lows[4], 120, "its low")
 T.ok(lows ~= LOWS["2589"], "a copy, not its own table")
 T.eq(Prices.DaylightLows(9999), nil, "none for an item it hasn't seen")
-enabled = false
+module.enabled = false
 T.eq(Prices.DaylightLows(2589), nil, "none while its module is off")
 DaylightUI = nil
 T.eq(Prices.DaylightLows(2589), nil, "none without Daylight UI")

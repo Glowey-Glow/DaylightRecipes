@@ -26,6 +26,7 @@
 - License change: from this version Glowey's Recipes is All Rights Reserved (free to download and play; your own addons may still use its API). Versions up to and including 3.4.0 were released under the GPL 3.0 and stay so. The data addon stays free software under the GPL 3.0, with its sources' notices.
 - New in Help: Credits and Licenses, naming the data addon and where its data comes from: ForeverRecipes by Ismail, Polestar, QuestieDB, Professionally Lost's GPL data files (made from CMaNGOS classic-db, with GatherLite's herb and ore spots in Forever's new zones; GUIDZ credited) and ForeverDB.net (https://foreverdb.net).
 - Without the data addon (not installed or turned off), Glowey's Recipes still opens and crafts your recipes; one chat line at login, and the Missing, Leveling Guide and Materials tabs, say "Glowey's Recipes: Data is missing or turned off".
+- Money shows in Daylight UI's own coins (its colorblind setting followed), or without Daylight UI the game's money text, the same in every Glowey's plugin.
 
 ## 3.4.0
 - Tracking spells (Find Herbs, Find Minerals) can be dragged to your action bars: from the Tracking icons behind the three dots, and from the Tracking page in Blizzard Layout. A click still turns them on or off.

@@ -23,8 +23,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ADDON = "DaylightRecipes"
 # The files under test, in the order the .toc loads them. The rest of the plugin is stood in for
-# by mocks.lua's Bootstrap.
-FILES = ["Locales/Locales.lua", "ProfLost.lua", "Calc.lua", "Prices.lua", "Shop.lua"]
+# by mocks.lua's Bootstrap. GloweyLib's shared services (Libs/GloweyLib, a junction to the library's
+# repo) are the real ones: ns.Locale, ns.Text, ns.Items, ns.Settings, ns.AH.
+FILES = ["Libs/GloweyLib/Locale.lua", "Locales/Locales.lua", "Libs/GloweyLib/Text.lua", "Libs/GloweyLib/Items.lua",
+         "Libs/GloweyLib/Settings.lua", "Libs/GloweyLib/AH.lua",
+         "ProfLost.lua", "Calc.lua", "Prices.lua", "Shop.lua"]
 
 
 def read(path):

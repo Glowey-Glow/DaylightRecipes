@@ -2,7 +2,7 @@
 -- someone each faction can reach (a trainer, a book's vendor, a quest's giver), every NPC id it
 -- lists is one the NPC tables place, and the answers the research was checked against hold.
 -- luacheck: globals ADDON_ROOT UnitFactionGroup wipe C_Map Enum
--- luacheck: read globals T
+-- luacheck: read globals T LoadGloweyLib
 local ROOT
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
 	local f = io.open(root .. "/Where.lua", "r")
@@ -32,6 +32,7 @@ local function load(file)
 	f:close()
 	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
 end
+LoadGloweyLib(ns)
 load("Locales/Locales.lua")
 for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
 ns.Faction = function() return faction == "Horde" and "H" or "A" end

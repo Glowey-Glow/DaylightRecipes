@@ -41,14 +41,11 @@ local DB_VERSION = 2
 -- per rules key and faction (who sells to you, and for how much, hangs on your side); alts are
 -- the account's other characters of the same rules key and faction.
 
-local REGIONS = { [1] = "US", [2] = "KR", [3] = "EU", [4] = "TW", [5] = "CN" }
+-- The game's facts are read by GloweyLib's AH.lua (AH.Region, AH.Rules, AH.HouseKey), the same way
+-- this file read them before.
 
 -- The region's two letters, nil when the game doesn't say.
-function Store.Region()
-	local get = _G.GetCurrentRegion
-	local n = type(get) == "function" and get() or nil
-	return REGIONS[n]
-end
+function Store.Region() return ns.AH.Region() end
 
 -- The rules word in a realm's name: "CAMWOW US1 Realm 5 PvE" gives "PvE". nil with none.
 local function RulesWord(realm)
@@ -62,32 +59,6 @@ local function RulesWord(realm)
 	return nil
 end
 Store.RulesWord = RulesWord
-
--- Whether the game runs without trading realms here (then the rules are the server).
-local function NoRealms()
-	local enabled = _G.RegionalUniqueNamesEnabled
-	return type(enabled) == "function" and enabled() == true
-end
-
--- The rules the game says this character plays under, nil when it can't.
-local function GameRules()
-	if not NoRealms() then return nil end
-	local rules = Enum and Enum.GameRule
-	local G = _G.C_GameRules
-	if not (type(G) == "table" and type(G.IsGameRuleActive) == "function" and type(rules) == "table") then return nil end
-	if rules.PvPRuleset == nil or rules.RPRuleset == nil then return nil end
-	local function on(rule)
-		if rule == nil then return false end
-		local ok, active = pcall(G.IsGameRuleActive, rule)
-		return ok and active == true
-	end
-	if on(rules.HardcoreRuleset) then return "Hardcore" end
-	local pvp, rp = on(rules.PvPRuleset), on(rules.RPRuleset)
-	if pvp and rp then return "RPvP" end
-	if pvp then return "PvP" end
-	if rp then return "RP" end
-	return "PvE"
-end
 
 -- The rules key of a saved character, from what's saved alone: the key it was last seen with,
 -- else the rules word of its realm name (in this region: an account's characters are one
@@ -373,27 +344,19 @@ end
 
 -- The rules key as the game gives it right now ("US-PvP"; "US-Realm Name" on a client with
 -- trading realms), nil while it can't say.
-function Store.LiveRules()
-	local region = Store.Region()
-	if not region then return nil end
-	local kind = GameRules()
-	if kind then return region .. "-" .. kind end
-	if NoRealms() then return nil end
-	local realm = GetRealmName and GetRealmName()
-	if type(realm) == "string" and realm ~= "" then return region .. "-" .. realm end
-	return nil
-end
+function Store.LiveRules() return ns.AH.Rules() end
 
--- This character's rules key: the game's, else the one it was last saved with, else the rules
--- word of its saved realm. nil when none of those says (a character never seen, the game's rules
--- not in yet): then the old "Realm-Faction" books are used meanwhile (Store.RealmKey).
+-- This character's rules key: the game's (kept), else Daylight UI's Auction House's own key or the
+-- game's now (AH.HouseKey: the two read the same facts the same way, so they agree), else the one
+-- it was last saved with, else the rules word of its saved realm. nil when none of those says (a
+-- character never seen, the game's rules not in yet): then the old "Realm-Faction" books are used
+-- meanwhile (Store.RealmKey).
 -- (keptRules, above: the game's answer, kept from login on, asked again when the rules change.)
 function Store.RulesKey()
-	local live = keptRules or Store.LiveRules()
-	if live then return live end
+	if keptRules then return keptRules end
 	local guid = Me()
 	local c = guid and DB().chars[guid]
-	return RulesOf(c)
+	return ns.AH.HouseKey(RulesOf(c))
 end
 
 -- This character's realm: the game's name for it, else (since 2026-11-20 the game gives none on

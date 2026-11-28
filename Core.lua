@@ -86,19 +86,16 @@ local DEFAULTS = {
 ns.DEFAULTS = DEFAULTS
 for _, k in ipairs(ns.Sources and ns.Sources.KINDS or {}) do DEFAULTS[k.key] = k.default end
 
--- A setting of ours set from one of our own pages (the Missing tab's Sold in This Zone): saved as
--- the options window saves it (DaylightUI:Set, or Host.lua's stand-in without Daylight UI), so its
--- switch there shows it, and SettingChanged follows.
-function ns.Set(path, value)
-	if type(DUI) ~= "table" or type(DUI.Set) ~= "function" then return false end
-	return (pcall(DUI.Set, DUI, ADDON, path, value))
-end
-
-function ns.Get(path)
-	local ok, value = pcall(API.GetSetting, ADDON, path)
-	if ok and value ~= nil then return value end
-	return DEFAULTS[path]
-end
+-- Read through GloweyLib's Settings.lua: a value Daylight UI (or Host.lua's stand-in) answered is
+-- kept once logged in, until a setting of ours changes (its SettingChanged, made here before any
+-- handler of ours, so it runs first); a default standing in for a nil answer is never kept.
+-- ns.Set: a setting of ours set from one of our own pages (the Missing tab's Sold in This Zone),
+-- saved as the options window saves it (DaylightUI:Set, or the stand-in), so its switch there
+-- shows it, and SettingChanged follows. Every write of a setting of ours goes through
+-- DaylightUI:Set (or the stand-in's Set), each followed by SettingChanged, which drops what was kept.
+local Settings = ns.Settings.New(ADDON, DEFAULTS)
+ns.Get = Settings.Get
+ns.Set = Settings.Set
 
 -- ---------------------------------------------------------------------------------------------
 -- Window opacity
@@ -218,33 +215,12 @@ function ns.ItemNameOf(itemID)
 	return ns.ItemNames and ns.ItemNames[itemID] or nil
 end
 
--- Lower case for searches. string.lower only folds A to Z: the capitals of German, French, Spanish
--- (Latin-1 and Latin Extended-A) and Russian (Cyrillic) are two bytes in UTF-8, folded here from a
--- table made once, so "Ä" finds "ä" and "Б" finds "б". Korean and Chinese have no case.
-local FOLD = {}
-do
-	local function utf8(cp) return string.char(0xC0 + math.floor(cp / 64), 0x80 + cp % 64) end
-	local function pair(upper, lower) FOLD[utf8(upper)] = utf8(lower) end
-	for cp = 0xC0, 0xDE do
-		if cp ~= 0xD7 then pair(cp, cp + 0x20) end          -- À to Þ (not ×)
-	end
-	for cp = 0x100, 0x137, 2 do                            -- Ā to ķ: capital, then small
-		if cp ~= 0x130 then pair(cp, cp + 1) end           -- (not Turkish İ: its small one isn't ı)
-	end
-	for cp = 0x139, 0x148, 2 do pair(cp, cp + 1) end       -- Ĺ to ň
-	for cp = 0x14A, 0x177, 2 do pair(cp, cp + 1) end       -- Ŋ to ŷ
-	pair(0x178, 0xFF)                                      -- Ÿ to ÿ
-	for cp = 0x179, 0x17E, 2 do pair(cp, cp + 1) end       -- Ź to ž
-	for cp = 0x400, 0x40F do pair(cp, cp + 0x50) end       -- Ѐ to Џ (Ё among them)
-	for cp = 0x410, 0x42F do pair(cp, cp + 0x20) end       -- А to Я
-end
-
+-- Lower case for searches (GloweyLib's Text.Fold: A to Z, and the capitals of German, French,
+-- Spanish and Russian, two bytes in UTF-8, so "Ä" finds "ä" and "Б" finds "б"; Korean and
+-- Chinese have no case). Anything that isn't text folds to "".
 function ns.Fold(text)
 	if type(text) ~= "string" then return "" end
-	text = text:lower()
-	-- (Only text with a two-byte letter from those blocks is gone over again.)
-	if text:find("[\195-\209]") then text = (text:gsub("[\195-\209][\128-\191]", FOLD)) end
-	return text
+	return ns.Text.Fold(text)
 end
 
 -- Names in alphabetical order the client's way (accents next to their letter, not after Z), where
@@ -418,6 +394,14 @@ function ns.Waiting(itemID)
 	return (ns.Pane and ns.Pane.Waiting(itemID)) or (ns.Window and ns.Window.Waiting(itemID)) or false
 end
 
+-- An item a page of ours waited on came (Doc.lua's D:Wait, through GloweyLib's Items.lua: heard
+-- only while something waits): only a page still waiting on it is drawn again, the pane's or the
+-- window's, or a strip's list (Shop.lua).
+function ns.ItemArrived(itemID)
+	if ns.Waiting(itemID) then ns.ChangedSoon() end
+	if ns.Shop and ns.Shop.ItemArrived then ns.Shop.ItemArrived(itemID) end
+end
+
 function ns.MogulOwns()
 	local M = _G.DaylightMogul
 	local craft = type(M) == "table" and type(M.API) == "table" and M.API.Craft
@@ -479,14 +463,13 @@ events:RegisterEvent("TRADE_SKILL_CLOSE")
 events:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 events:RegisterEvent("SKILL_LINES_CHANGED")
 events:RegisterEvent("NEW_RECIPE_LEARNED")
-events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 events:RegisterEvent("TRAIT_CONFIG_UPDATED")
 events:RegisterEvent("UPDATE_FACTION")
 events:RegisterEvent("PLAYER_LOGIN")
 
 local PaneShown = ns.Shown
 
-events:SetScript("OnEvent", function(_, event, itemID)
+events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		-- Glowey's Recipes: Data missing or turned off (DataLink.lua): one line a session, here.
 		if not ns.HasData() then
@@ -534,9 +517,6 @@ events:SetScript("OnEvent", function(_, event, itemID)
 		-- A recipe learned changes the plan too, on any tab.
 		if event == "NEW_RECIPE_LEARNED" and ns.Where and ns.Where.Refresh() then changed = true end
 		if changed and PaneShown() then ns.ChangedSoon() end
-	elseif event == "GET_ITEM_INFO_RECEIVED" then
-		-- Any addon's item asks bring this; only one the recipe page is waiting on redraws it.
-		if ns.Waiting(itemID) then ns.ChangedSoon() end
 	elseif event == "TRAIT_CONFIG_UPDATED" then
 		if ns.Calc then ns.Calc.Forget() end
 		if PaneShown() then ns.Changed() end

@@ -81,6 +81,10 @@ end
 
 local version, keptAt, kept = 0, -1, nil
 local waiting = {}      -- itemID -> true: its info hadn't come when the bags were read
+-- (Its arrival, below: GloweyLib's Items.lua asks the game for it and hears the item event only
+-- while something waits.)
+local Arrived
+local WAIT = "DaylightRecipes.disenchant"
 
 -- Whether the item in this bag slot is in one of your equipment sets (false when the client can't say).
 local function InSet(bag, slot)
@@ -111,7 +115,10 @@ function DE.Bag()
 				if id and InSet(bag, slot) then id = nil end
 				if id then
 					local name, _, q, icon, sell = Calc.ItemInfo(id)
-					if not name then waiting[id] = true end
+					if not name then
+						waiting[id] = true
+						ns.Items.Want(id, WAIT, Arrived)
+					end
 					-- (The bag's word on its quality first: it's there before the item's info is.)
 					local quality = type(info.quality) == "number" and info.quality or q
 					local de = name and quality and quality >= 2 and quality <= 4 and Calc.Disenchant(id) or nil
@@ -333,18 +340,21 @@ function DE.Forget()
 	kept = nil
 end
 
+-- An item's info that hadn't come when the bags were read came: the bags are read again.
+function Arrived(itemID)
+	if not (itemID and waiting[itemID]) then return end
+	waiting[itemID] = nil
+	DE.Forget()
+	if Showing() and ns.ChangedSoon then ns.ChangedSoon() end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
-f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 -- (An item put in or taken out of an equipment set: EquipmentManagerDocumentation.lua.)
 pcall(f.RegisterEvent, f, "EQUIPMENT_SETS_CHANGED")
 f:RegisterEvent("PLAYER_REGEN_DISABLED")
 f:RegisterEvent("PLAYER_REGEN_ENABLED")
-f:SetScript("OnEvent", function(_, event, itemID)
-	if event == "GET_ITEM_INFO_RECEIVED" then
-		if not (itemID and waiting[itemID]) then return end
-		waiting[itemID] = nil
-	end
+f:SetScript("OnEvent", function(_, event)
 	if event ~= "PLAYER_REGEN_DISABLED" and event ~= "PLAYER_REGEN_ENABLED" then DE.Forget() end
 	-- (A fight's start or end: the buttons turn off or on again.)
 	if Showing() and ns.ChangedSoon then ns.ChangedSoon() end

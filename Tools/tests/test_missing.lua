@@ -6,7 +6,7 @@
 -- hold to: its recipes are in the plugin's tables, its threshold corrections are read by
 -- Calc.Thresholds, a known-only recipe is not listed as missing, a nameless trainer record is no one.
 -- luacheck: globals GAME NS ADDON_ROOT DaylightRecipesDB C_TradeSkillUI GetItemInfo UnitFactionGroup UnitLevel wipe bit GameTooltip
--- luacheck: read globals T EVENTS
+-- luacheck: read globals T EVENTS LoadGloweyLib
 local ROOT
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
 	local f = io.open(root .. "/DaylightRecipes_Data/Data/Client.lua", "r")
@@ -41,6 +41,7 @@ local function load(file)
 	f:close()
 	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
 end
+LoadGloweyLib(ns)
 load("Locales/Locales.lua")
 -- (DataLink.lua: no data addon's global here, so it links nothing; the data files load below.)
 load("DataLink.lua")

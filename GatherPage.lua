@@ -51,7 +51,7 @@ end
 local function PlainName(item, d)
 	local name = ns.Calc and ns.Calc.ItemInfo and ns.Calc.ItemInfo(item)
 	if not name then
-		if d and d.waiting then d.waiting[item] = true end
+		if d and d.Wait then d:Wait(item) end
 		name = ns.ItemNameOf and ns.ItemNameOf(item)
 	end
 	return name or L["Item %d"]:format(item)

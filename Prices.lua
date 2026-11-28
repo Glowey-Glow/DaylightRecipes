@@ -22,10 +22,9 @@ ns.Prices = Prices
 local STALE = 14 * 24 * 3600     -- a price older than two weeks isn't used
 local PER_FRAME = 400            -- browse results gone through per frame
 
--- Whether DaylightMogul's prices are in use (then this module stays quiet).
+-- Whether DaylightMogul's prices are in use (then this module stays quiet). (GloweyLib's AH.lua.)
 function Prices.Mogul()
-	local M = _G.DaylightMogul
-	return type(M) == "table" and type(M.API) == "table" and type(M.API.Price) == "function"
+	return (ns.AH.Mogul())
 end
 
 -- This character's price book: its rules key's (Store.PriceBook: one Auction House for a set of
@@ -143,19 +142,10 @@ local Touched             -- (below) prices changed: what's drawn from them is d
 --     last sighting, when (the server's clock), how many were up (0 when it wasn't told), how many
 --     items it knows, when anything was last seen. Keys are the item's ID as text.
 --   ns.On("PricesChanged", fn) (Base.lua:21; fired once a batch, Scan.lua:155).
+-- (GloweyLib's AH.Store: every step above checked and wrapped, nil while DaylightMogul owns the
+-- house or Daylight UI's module isn't on.)
 local function DaylightBook()
-	local D = _G.DaylightUI
-	if type(D) ~= "table" or D.ahMogul == true or type(D.GetModule) ~= "function" then return nil end
-	local ok, mod = pcall(D.GetModule, D, "AuctionHouse")
-	if not ok or type(mod) ~= "table" or mod.enabled ~= true then return nil end
-	local m = mod.ns
-	if type(m) ~= "table" or type(m.Store) ~= "table" or type(m.Ruleset) ~= "table" then return nil end
-	if type(m.Store.Min) ~= "function" or type(m.Store.SeenAt) ~= "function" or type(m.Ruleset.Key) ~= "function" then
-		return nil
-	end
-	local got, rkey = pcall(m.Ruleset.Key)
-	if not got or rkey == nil then return nil end
-	return m.Store, rkey
+	return ns.AH.Store()
 end
 
 local function Now() return _G.GetServerTime and _G.GetServerTime() or time() end
@@ -455,12 +445,11 @@ local ANSWER = 8           -- seconds an answer is waited for before the next it
 local run                  -- { ids, at, total, token, onChange }
 local ahOpen = false       -- (also the full scan's, below)
 
+-- Daylight UI's Auction House module (GloweyLib's AH.Module), not while DaylightMogul owns the house.
 local function DaylightHouse()
 	local D = _G.DaylightUI
-	if type(D) ~= "table" or D.ahMogul == true or type(D.GetModule) ~= "function" then return nil end
-	local ok, mod = pcall(D.GetModule, D, "AuctionHouse")
-	if not ok or type(mod) ~= "table" or mod.enabled ~= true or type(mod.ns) ~= "table" then return nil end
-	return mod.ns
+	if type(D) ~= "table" or D.ahMogul == true then return nil end
+	return ns.AH.Module()
 end
 
 -- Whether something is being bought right now: nothing is asked of the Auction House then.
@@ -470,20 +459,8 @@ local function Buying()
 	-- to ask.)
 	if ns.Store and ns.Store.Confirming and ns.Store.Confirming() then return true end
 	if ns.Shop and ns.Shop.Buying and ns.Shop.Buying() then return true end
-	local m = DaylightHouse()
-	if m and type(m.Buy) == "table" and type(m.Buy.Pending) == "function" then
-		local ok, kind = pcall(m.Buy.Pending)
-		if ok and kind ~= nil then return true end
-	end
-	local f = _G.AuctionHouseFrame
-	local dialog = type(f) == "table" and f.BuyDialog
-	if type(dialog) == "table" and dialog.IsShown and dialog:IsShown() then return true end
-	local visible = _G.StaticPopup_Visible
-	if type(visible) == "function" then
-		local ok, shown = pcall(visible, "BUYOUT_AUCTION")
-		if ok and shown then return true end
-	end
-	return false
+	-- (Daylight UI's, the game's buy dialog, its buyout question: GloweyLib's AH.Buying.)
+	return ns.AH.Buying()
 end
 
 -- AHDB holds its own Auction House requests while ours run (PriceSources.lua: Sources.Busy).

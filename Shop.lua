@@ -2829,16 +2829,17 @@ end
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE", "AUCTION_HOUSE_SHOW",
 	"AUCTION_HOUSE_CLOSED", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED", "BAG_UPDATE_DELAYED",
-	"PLAYER_MONEY", "GET_ITEM_INFO_RECEIVED" }) do
+	"PLAYER_MONEY" }) do
 	pcall(events.RegisterEvent, events, e)
 end
-events:SetScript("OnEvent", function(_, event, itemID)
-	if event == "GET_ITEM_INFO_RECEIVED" then
-		for _, s in ipairs(strips) do
-			if s:IsShown() and s.list:IsShown() and s.doc:Waiting(itemID) then Shop.Refresh() return end
-		end
-		return
+-- An item a strip's list waited on came (its doc's D:Wait, through ns.ItemArrived: GloweyLib's
+-- Items.lua hears the item event only while something waits).
+function Shop.ItemArrived(itemID)
+	for _, s in ipairs(strips) do
+		if s:IsShown() and s.list:IsShown() and s.doc:Waiting(itemID) then Shop.Refresh() return end
 	end
+end
+events:SetScript("OnEvent", function(_, event)
 	if event == "MERCHANT_SHOW" then
 		-- (Another visit, rule 3: also when it comes with no MERCHANT_CLOSED before it.)
 		NewSession(true)

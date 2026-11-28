@@ -672,15 +672,7 @@ end
 -- Money text
 -- ---------------------------------------------------------------------------------------------
 
+-- (GloweyLib's Text.Money: Daylight UI's coins, else the game's. A loss shows as 0, as always here.)
 function Calc.Money(copper)
-	copper = max(0, floor((copper or 0) + 0.5))
-	local fn = C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString or GetCoinTextureString
-	if fn then
-		local ok, text = pcall(fn, copper)
-		if ok and text then return text end
-	end
-	local g, s, c = floor(copper / 10000), floor(copper % 10000 / 100), copper % 100
-	if g > 0 then return L["%dg %ds %dc"]:format(g, s, c) end
-	if s > 0 then return L["%ds %dc"]:format(s, c) end
-	return L["%dc"]:format(c)
+	return ns.Text.Money(copper)
 end

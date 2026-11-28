@@ -121,13 +121,8 @@ if type(CreateFrame) == "function" then
 	f:RegisterEvent("PLAYER_LEVEL_UP")
 	f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 	f:RegisterEvent("PLAYER_ENTERING_WORLD")
-	-- (A herb's name the game didn't have yet has come: NodeByName's names are made again.)
-	f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-	f:SetScript("OnEvent", function(_, event, itemID)
-		if event == "GET_ITEM_INFO_RECEIVED" then
-			G.NameArrived(itemID)
-			return
-		end
+	-- (A herb's name the game didn't have yet: GloweyLib's Items.lua, G.NameArrived below.)
+	f:SetScript("OnEvent", function(_, event)
 		if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
 			G.Moved()
 			return
@@ -211,8 +206,9 @@ end
 -- it gives (Peacebloom gives Peacebloom), that item's name in the client's language: only a name
 -- the game itself has (C_Item.IsItemDataCachedByID, then C_Item.GetItemNameByID: never the data's
 -- English stand-in, so a German client is never left with English names only). A herb's item the
--- game doesn't have yet is asked for (C_Item.RequestLoadItemDataByID), and the names are made again
--- when it comes (GET_ITEM_INFO_RECEIVED: an event, never a timer).
+-- game doesn't have yet is asked for (GloweyLib's Items.lua: C_Item.RequestLoadItemDataByID), and
+-- the names are made again when it comes (GET_ITEM_INFO_RECEIVED, heard only while something
+-- waits: an event, never a timer).
 -- (C_Item's three calls: Blizzard_APIDocumentationGenerated/ItemDocumentation.lua.)
 local byName, stale = nil, true
 local awaited = {}      -- itemID -> true: a herb's name the game hasn't sent yet
@@ -235,7 +231,7 @@ local function GameName(item)
 	end
 	if not awaited[item] then
 		awaited[item] = true
-		if type(C.RequestLoadItemDataByID) == "function" then pcall(C.RequestLoadItemDataByID, item) end
+		ns.Items.Want(item, "DaylightRecipes.gather", G.NameArrived)
 	end
 	return nil
 end

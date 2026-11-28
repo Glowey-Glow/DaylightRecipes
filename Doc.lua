@@ -90,7 +90,7 @@ end
 -- only its arrival draws the page again.
 function Doc.ItemName(itemID, d)
 	local name, _, quality, icon = Calc.ItemInfo(itemID)
-	if not name and d then d.waiting[itemID] = true end
+	if not name and d then d:Wait(itemID) end
 	if not icon and C_Item and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(itemID) end
 	if name and quality and C_Item and C_Item.GetItemQualityColor then
 		local ok, r, g, b = pcall(C_Item.GetItemQualityColor, quality)
@@ -351,6 +351,7 @@ end
 
 function D:Begin()
 	if self.unarm then self.unarm() end
+	if next(self.waiting) ~= nil then ns.Items.Drop(self) end
 	wipe(self.waiting)
 	wipe(self.marks)
 	for _, p in pairs(self.pools) do
@@ -431,6 +432,20 @@ end
 
 function D:Waiting(itemID)
 	return type(itemID) == "number" and self.waiting[itemID] == true
+end
+
+-- An item whose data the game hasn't sent yet, noted on the doc: only its arrival draws the page
+-- again. GloweyLib's Items.lua asks the game for it and hears GET_ITEM_INFO_RECEIVED only while
+-- something waits (never every item any addon loads); ns.ItemArrived (Core.lua) then redraws what
+-- is still waiting on it. The doc's waits go with its next Begin.
+local function Arrived(itemID)
+	if ns.ItemArrived then ns.ItemArrived(itemID) end
+end
+
+function D:Wait(itemID)
+	if type(itemID) ~= "number" then return end
+	self.waiting[itemID] = true
+	ns.Items.Want(itemID, self, Arrived)
 end
 
 function D:Gap(n) self.y = self.y + n end

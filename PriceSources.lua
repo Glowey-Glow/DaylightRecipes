@@ -337,37 +337,13 @@ end
 -- while one of our scans or price checks runs, and cleared only when we were the ones to set it.
 -- ---------------------------------------------------------------------------------------------
 
--- (One claim list shared with Glowey's Gear's sweep, _G.GloweyAHBusy: each addon names itself while
--- it uses the Auction House, and the flag is cleared only when nobody is left. Each keeping its own
--- "we set it" note let one clear the flag while the other was still mid-scan.)
-local function Claims()
-	local c = rawget(_G, "GloweyAHBusy")
-	if type(c) ~= "table" or type(c.owners) ~= "table" then
-		c = { owners = {}, set = false }
-		rawset(_G, "GloweyAHBusy", c)
-	end
-	return c
-end
-local function Claim(owner, on)
-	local A = rawget(_G, "AuctionDB")
-	local c = Claims()
-	c.owners[owner] = on and true or nil
-	if type(A) ~= "table" or type(A.LastPrice) ~= "function" then return end
-	if next(c.owners) ~= nil then
-		if not A.ahBusy then
-			A.ahBusy = true
-			c.set = true
-		end
-	elseif c.set then
-		c.set = false
-		if A.ahBusy == true then A.ahBusy = nil end
-	end
-end
-
-local busy = {}
+-- (One claim list shared with Glowey's Gear's sweep, _G.GloweyAHBusy, through GloweyLib's AH.lua:
+-- each use of the Auction House is a claim of its own ("DaylightRecipes:scan", ":check"), and the
+-- flag is cleared only when nobody is left. The same table and shape as the claim code before it
+-- and Gear's, so each sees the others' claims; an addon that sets the flag its own way, Gear 1.3.2
+-- and Recipes 3.4.0 among them, keeps it: it is cleared only when we set it.)
 function S.Busy(key, on)
-	busy[key] = on and true or nil
-	Claim("DaylightRecipes", next(busy) ~= nil)
+	ns.AH.Claim("DaylightRecipes:" .. tostring(key), on)
 end
 
 -- ---------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 -- what a creature and a node give your own gathering professions only, the GUIDs and names that
 -- find them, and the words a line says (the game's item names, never the data's English).
 -- luacheck: globals ADDON_ROOT C_Item TooltipDataProcessor Enum UnitGUID GetProfessions GetProfessionInfo UnitLevel TradeSkillTypeColor issecretvalue
--- luacheck: read globals T GameTooltip
+-- luacheck: read globals T GameTooltip LoadGloweyLib ItemsListening Fire
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
@@ -13,6 +13,7 @@ local function load(file, ns)
 end
 
 local ns = { ok = true }
+LoadGloweyLib(ns)
 load("DaylightRecipes_Data/Data/Gather.lua", ns)
 -- (The game's own item names, as C_Item would give them in a German client.)
 local GAME_NAMES = { [2318] = "Leichtes Leder", [2934] = "Ruinierte Lederfetzen", [2447] = "Friedensblume",
@@ -77,6 +78,7 @@ T.case("GUIDs: a creature's id and a node's entry, never from a secret or anothe
 	issecretvalue = function(v) return v == "SECRET" end
 	-- (Gathering.lua reads issecretvalue as it loads: a fresh copy sees it.)
 	local ns2 = { ok = true }
+	LoadGloweyLib(ns2)
 	load("Gathering.lua", ns2)
 	T.eq(ns2.Gathering.NpcOf("SECRET"), nil, "a secret GUID is never read")
 	issecretvalue = nil
@@ -135,6 +137,7 @@ T.case("a German client: the herb names the game has, never locked to English (t
 		GatherZones = ns.GatherZones, ItemNames = ns.ItemNames, Faction = ns.Faction,
 		-- (Core.lua's ItemNameOf gives the data's English while the game has nothing: never used here.)
 		ItemNameOf = function(id) return ns.ItemNames[id] end }
+	LoadGloweyLib(ns3)
 	load("Gathering.lua", ns3)
 	local G3 = ns3.Gathering
 	uncached[2447] = true
@@ -143,8 +146,15 @@ T.case("a German client: the herb names the game has, never locked to English (t
 	T.eq(requested[2447], 1, "the herb's item asked for")
 	T.eq(G3.NodeByName("Friedensblume"), nil, "its name not come yet: no match")
 	T.eq(requested[2447], 1, "asked once, not on every tooltip")
+	-- (GloweyLib's Items.lua waits for it: the item event heard only while something waits.)
+	T.ok(ns3.Items.Waiting(2447, "DaylightRecipes.gather"), "its arrival waited for")
+	T.ok(ItemsListening(), "the item event heard while it is waited for")
+	Fire("GET_ITEM_INFO_RECEIVED", 2934, true)
+	T.ok(ns3.Items.Waiting(2447), "another item's arrival: still waiting")
 	uncached[2447] = nil
-	G3.NameArrived(2447)
+	Fire("GET_ITEM_INFO_RECEIVED", 2447, true)
+	T.ok(not ns3.Items.Waiting(2447), "it came: nothing waits")
+	T.ok(not ItemsListening(), "and nothing hears the item event")
 	T.eq(G3.NodeByName("Friedensblume"), 1618, "once the game has it: matched by its German name")
 	T.eq(G3.NodeByName("Peacebloom"), 1618, "the English name still finds it (an English client)")
 	G3.NameArrived(765)
