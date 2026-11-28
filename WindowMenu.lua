@@ -1348,50 +1348,12 @@ end
 -- A gathering profession of yours
 -- ---------------------------------------------------------------------------------------------
 -- Herbalism, Skinning and Fishing have no trade skill window, and the recipe data has nothing for
--- them: their page shows the skill, the rank and when the next one is trained. A profession the
--- data covers whose trade skill the game wouldn't open (OpenProfession) shows here too, with how
--- to open it.
+-- them: their page shows the skill, the rank and when the next one is trained, and (GatherPage.lua)
+-- where to level it, what the zone you're in gives and a zone planner; Mining's too, shown from the
+-- Gathering page. A profession the data covers whose trade skill the game wouldn't open
+-- (OpenProfession) shows here too, with how to open it.
 
 local SMELTING = 2656
-
--- Fishing's Expert rank is a book, sold in Booty Bay, and its Artisan rank a quest from Nat Pagle in
--- Dustwallow Marsh (the fishing trainers of the capitals send you), by the cap they lift.
-local FISHING = 356
-local FISHING_RANKS = {
-	[150] = { item = 16083, npc = 2626, skill = 125, level = 20, rank = 225 },
-	[225] = { quest = 6607, npc = 12919, skill = 225, level = 35, rank = 300 },
-}
-
--- Where Fishing's next rank comes from, with a click to set a waypoint to who has it.
-local function FishingRank(d, r, now)
-	local Plan = ns.Plan
-	local name = Plan and Plan.RankName(r.rank) or L["the next rank"]
-	local text
-	if r.item then
-		text = L["%s is a book, not a trainer rank: buy %s and read it (skill %d, level %d)."]:format(name,
-			Doc.ItemName(r.item, d), r.skill, r.level)
-	else
-		local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(r.quest)
-		if type(title) ~= "string" or title == "" then
-			title = ns.PolestarNames and ns.PolestarNames.quest[r.quest] or L["Quest %d"]:format(r.quest)
-		end
-		text = L["%s comes from a quest, not a trainer: \"%s\" (skill %d, level %d); the fishing trainer in your capital sends you."]:format(
-			name, title, r.skill, r.level)
-	end
-	d:Line(text, now and "body" or "small", now and "WARN" or "TEXT")
-	local who, place
-	if ns.Where then who, place = ns.Where.Npc(r.npc) end
-	if who then
-		local located = place and place.mapID
-		d:Row({ left = who, leftInk = "TEXT", sub = place and (located and ("%s (%d, %d)"):format(place.zone, place.x + 0.5, place.y + 0.5)
-			or place.zone) or nil, subInk = located and "ACCENT" or "OFF",
-			tip = located and function(tip)
-				tip:SetText(who)
-				tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
-			end or nil,
-			onClick = located and function() ns.Where.Go(who, place) end or nil })
-	end
-end
 
 function Menu.GatherEntry()
 	for _, p in ipairs(MyProfessions()) do
@@ -1417,26 +1379,14 @@ function Menu.GatherPage(d)
 		d:Line(L["Skill %d."]:format(skill), "body", "VALUE")
 	end
 	d:Bar(cap > 0 and skill / cap or 0)
-	-- The next rank: trained at the cap, from a trainer of this profession. Fishing's Expert is a book
-	-- and its Artisan a quest (FISHING_RANKS).
-	local book = p.game == FISHING and FISHING_RANKS[cap]
-	if book and cap < 300 then
-		FishingRank(d, book, skill >= cap)
-		if skill >= cap then d:Line(L["You're capped at %d until you do."]:format(cap), "small", "TEXT") end
-	elseif cap > 0 and cap < 300 then
-		local nextCap = cap + 75
-		local name = Plan and Plan.RankName(nextCap) or L["the next rank"]
-		local level = Plan and Plan.RankLevel(nextCap)
-		if skill >= cap then
-			d:Line(level and L["Train %s at a %s trainer (it asks level %d)."]:format(name, p.name, level)
-				or L["Train %s at a %s trainer."]:format(name, p.name), "body", "WARN")
-			d:Line(L["You're capped at %d until you do."]:format(cap), "small", "TEXT")
-		else
-			d:Line(level and L["At %d: train %s (level %d)."]:format(cap, name, level)
-				or L["At %d: train %s."]:format(cap, name), "small", "TEXT")
-		end
-	elseif cap >= 300 and skill >= cap then
-		d:Line(L["%s is at its top skill."]:format(p.name), "small", "GOOD")
+	-- The next rank (GatherPage.lua: trained at the cap; Fishing's Expert is a book and its Artisan
+	-- a quest), and for a gathering profession where to level it, what this zone gives and a planner.
+	local GP = ns.GatherPage
+	local gathering = GP ~= nil and GP.GATHER[p.game] == true
+	if gathering then
+		GP.Leveling(d, p)
+	elseif GP then
+		GP.TrainStop(d, p)
 	end
 	-- Professionally Lost's guide window and its gathering panel, while its Leveling Guide stands
 	-- in for ours on any profession (the hand-off study, section 5: "on the gathering profession
@@ -1465,10 +1415,15 @@ function Menu.GatherPage(d)
 		-- (Its only recipes are its camping items: no recipe list, Leveling Guide or Missing tab.)
 		d:Line(L["%s's skill rises as you gather; its only recipes are its camping items, below."]:format(p.name), "small", "TEXT")
 		ns.Camp.Section(d, p.game, ns.Window.Render)
-	else
+	elseif not gathering then
 		d:Heading(L["Recipes"])
 		d:Line(L["%s has no recipes: its skill rises as you gather, so there's no recipe list, Leveling Guide or missing recipes for it."]:format(p.name),
 			"small", "TEXT")
+	end
+	if gathering then
+		local lines = { [p.game] = true }
+		GP.Here(d, lines)
+		GP.Planner(d, lines)
 	end
 end
 

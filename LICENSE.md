@@ -23,6 +23,10 @@ Exceptions, under their own licenses:
   scripts that generate it. It is under the GNU General Public License, version 3 only: see its own
   DaylightRecipes_Data/LICENSE.md, which names whose each file is. Glowey's Recipes holds none of
   that data; it reads it from that addon while the game runs (DataLink.lua).
+- GatherLanes.lua: facts (zone ids, level and skill bands, faction) from Professionally Lost by
+  PinnoWasHere (its Data/Lanes.lua and Data/SiteZones.lua, All Rights Reserved), used with its
+  author's permission. They are not part of Glowey's Recipes' own work and not under the GPL; no
+  code or text of Professionally Lost's is included.
 - Daylight UI, DaylightMogul and the other addons Glowey's Recipes works with belong to their
   authors and keep their own licenses; none of their code or art is included.
 

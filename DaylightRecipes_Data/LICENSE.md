@@ -60,7 +60,8 @@ What is in it, and whose it is:
   Left out, as having no stated license (treated as All Rights Reserved): everything Professionally
   Lost has from ItemTree (its "i<entry>" skinning rows, and its guides' trainers, learn levels,
   vendors, sellers and prices, which share rows with ItemTree's), and its Data/Lanes.lua and
-  Data/SiteZones.lua (its own, All Rights Reserved).
+  Data/SiteZones.lua (its own, All Rights Reserved: their facts are used by Glowey's Recipes itself,
+  with its author's permission, in Recipes' own GatherLanes.lua, never in this folder).
 - Export.lua, README.md and Tools/ (client.py, polestar.py, questie.py, proflost.py; kept in the
   repository, not in the download): by Glowey, under the same GPL-3.0-only terms.
 

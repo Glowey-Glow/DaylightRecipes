@@ -21,6 +21,12 @@
 --                                  skills } (yours when left out)
 --   G.Spot(zone, item)             the busiest spot of that item's sources in a zone: x, y (0-1)
 --   G.ZoneName(uiMapID)            the zone's name from the game (C_Map.GetMapInfo), or nil
+--   G.Here()                       the zone you're in (a uiMapID the data has), or nil
+--   G.LevelZones(line, rank, who)  where to gather at that skill to raise it, best first (below)
+--   G.Ladder(line, who)            the skill bands of a gathering profession, each with its zones
+--   G.ZoneList(zone, have)         what your gathering professions can take in a zone: a row a
+--                                  material, with its skill, color and spawns
+--   G.ZoneItems(zone)              every material a zone gives (gathered, skinned, fished, cloth)
 --
 -- How a zone is scored for an item (G.Farm): for each source of the item in the zone, how many of
 -- it a visit can bring, by square kilometer of the zone (so a small zone full of it beats a big one
@@ -31,7 +37,16 @@
 -- for less. With none you can gather anywhere, every source counts, so the tooltip still says where
 -- it comes from. Instances and the capital cities are left out (a run is not farming the zone,
 -- and a city's map holds only a few of the zone around it's points).
--- No polling: everything here is worked out when asked and kept until your level or skills change.
+-- How a zone is scored for raising a skill (G.LevelZones): the spawns there that give a point at
+-- that skill (orange counts whole, yellow three quarters, green a quarter, gray and red nothing; a
+-- creature only up to a few levels over yours), by square kilometer, then
+--   * twice for a zone a gathering guide names for that skill band (GatherLanes.lua's bands),
+--   * half again for a zone on your faction's leveling path at your level (its lanes),
+--   * a third for the other faction's home zones (on only its lanes, up to level 30),
+--   * a quarter for a zone well over your level.
+-- Fishing has no nodes to count: a zone counts by how sure a catch is there at that skill.
+-- No polling: everything here is worked out when asked and kept until your level or skills change
+-- (and the zone you're in, until the game says you're in another).
 local _, ns = ...
 
 local G = {}
@@ -80,17 +95,28 @@ function G.Skills()
 end
 
 -- Kept answers, made again when your skills or level change (events, never a timer).
-local farmed = {}
+local farmed, leveled, listed = {}, {}, {}
+local here, hereRead = nil, false
 local function Forget()
 	skills = nil
 	for k in pairs(farmed) do farmed[k] = nil end
+	for k in pairs(leveled) do leveled[k] = nil end
+	for k in pairs(listed) do listed[k] = nil end
 end
 G.Forget = Forget
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("SKILL_LINES_CHANGED")
 	f:RegisterEvent("PLAYER_LEVEL_UP")
-	f:SetScript("OnEvent", Forget)
+	f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+	f:RegisterEvent("PLAYER_ENTERING_WORLD")
+	f:SetScript("OnEvent", function(_, event)
+		if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
+			G.Moved()
+			return
+		end
+		Forget()
+	end)
 end
 
 function G.SkinNeed(level)
@@ -437,4 +463,336 @@ function G.ZoneName(zone)
 		return name
 	end
 	return nil
+end
+
+-- You went into another zone (the game's ZONE_CHANGED_NEW_AREA): the one you're in is read again
+-- when next asked, and a page showing it is drawn again (G.OnZone, GatherPage.lua).
+function G.Moved()
+	here, hereRead = nil, false
+	if G.OnZone then G.OnZone() end
+end
+
+-- The zone you're in, as the data has it: the map the game puts you on, or the zone around it (a
+-- city, a cave or a building has its own map inside its zone's). Read when asked, kept until the
+-- game says you went into another zone.
+function G.Here()
+	if hereRead then return here end
+	hereRead = true
+	here = nil
+	if not (G.Has() and C_Map and C_Map.GetBestMapForUnit) then return nil end
+	local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+	map = ok and plain(map) or nil
+	for _ = 1, 6 do
+		if type(map) ~= "number" then break end
+		local z = ns.GatherZones[map]
+		if z and not z.inst then
+			here = map
+			break
+		end
+		local okInfo, info = pcall(C_Map.GetMapInfo, map)
+		map = okInfo and type(info) == "table" and plain(info.parentMapID) or nil
+	end
+	return here
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Leveling a gathering profession: where to gather at a skill
+-- ---------------------------------------------------------------------------------------------
+
+local WEIGHT = { [1] = 1, [2] = 0.75, [3] = 0.25 }   -- a point's share by color: orange, yellow, green
+local BAND_BOOST, LANE_BOOST, FOE_SHARE, OVER_SHARE = 2, 1.5, 1 / 3, 0.25
+local FOE_TO = 30           -- the other faction's lanes up to this level are its home zones
+local LANE_SLACK = 2        -- a lane counts this many levels either side of its own
+G.BAND_BOOST, G.LANE_BOOST = BAND_BOOST, LANE_BOOST
+
+local function Side(who) return who and who.faction == "H" and "H" or "A" end
+
+local function KM2(z) return math.max(0.05, (z.w or 1000) * (z.h or 1000) / 1e6) end
+-- (A zone a visit gathers in: no instance, no city-sized map.)
+local function Open(z) return z ~= nil and not z.inst and (z.w or 0) * (z.h or 0) / 1e6 >= MIN_KM2 end
+G.Open = Open
+
+-- The item a loot key gives most of (its chance times its count).
+local function MainItem(key)
+	local rows = ns.GatherLoot and ns.GatherLoot[key]
+	local best, most
+	for i = 1, #(rows or {}), 3 do
+		local v = (rows[i + 1] or 0) * (rows[i + 2] or 1)
+		if not most or v > most then best, most = rows[i], v end
+	end
+	return best
+end
+G.MainItem = MainItem
+
+-- Zones on a faction's leveling path at a level: { [uiMapID] = true }.
+function G.LaneZones(level, side)
+	local out = {}
+	for _, lane in ipairs(ns.GatherLanes and ns.GatherLanes[side] or {}) do
+		if level >= lane[1] - LANE_SLACK and level <= lane[2] + LANE_SLACK then
+			for _, zone in ipairs(lane[3]) do out[zone] = true end
+		end
+	end
+	return out
+end
+
+-- Zones a gathering guide names for a skill band: { [uiMapID] = true }.
+function G.BandZones(line, rank, side)
+	local out = {}
+	local list = ns.GatherBands and ns.GatherBands[line] and ns.GatherBands[line][side]
+	for _, band in ipairs(list or {}) do
+		if rank >= band[1] and (rank < band[2] or (rank == band[2] and band[2] >= 300)) then
+			for _, zone in ipairs(band[3]) do out[zone] = true end
+		end
+	end
+	return out
+end
+
+-- The other faction's home zones (on its lanes up to FOE_TO and never on yours): { [uiMapID] = true }.
+local foes = {}
+function G.FoeZones(side)
+	if foes[side] then return foes[side] end
+	local lanes = ns.GatherLanes or {}
+	local mine, theirs = {}, {}
+	for _, lane in ipairs(lanes[side] or {}) do
+		for _, zone in ipairs(lane[3]) do mine[zone] = true end
+	end
+	for _, lane in ipairs(lanes[side == "H" and "A" or "H"] or {}) do
+		if lane[2] <= FOE_TO then
+			for _, zone in ipairs(lane[3]) do
+				if not mine[zone] then theirs[zone] = true end
+			end
+		end
+	end
+	foes[side] = theirs
+	return theirs
+end
+
+-- How sure a cast is to catch something in a zone at a fishing skill (0-1; G.Farm's own rule: sure
+-- from the zone's fishing level + 95).
+function G.CatchRate(rank, base)
+	return math.max(0, math.min(1, ((rank or 0) - (base or 0) + 5) / 100))
+end
+
+-- What gives points in a zone at a skill: how much (spawns that give a point, by their color's
+-- share, a square kilometer), and the material of the kind giving the most there:
+-- { item, need, difficulty, spawns }.
+local function Worthwhile(z, line, rank, who)
+	local total, best, bestAmount = 0, nil, 0
+	for entry, e in pairs(z.nodes or {}) do
+		local node = ns.GatherNodes and ns.GatherNodes[entry]
+		if node and node[3] == line and node[1] then
+			local d = G.Difficulty(rank, node[1])
+			local w = WEIGHT[d]
+			if w then
+				local amount = e[1] * w
+				total = total + amount
+				if amount > bestAmount then
+					best, bestAmount = { item = MainItem(node[2]), need = node[1], difficulty = d, spawns = e[1] }, amount
+				end
+			end
+		end
+	end
+	for entry, e in pairs(z.mobs or {}) do
+		local mob = ns.GatherMobs and ns.GatherMobs[entry]
+		if mob and (mob[1] or 0) <= who.level + OVER_LEVEL then
+			for j = 3, #mob, 2 do
+				if mob[j] == line then
+					local need = G.SkinNeed(mob[2])
+					local d = G.Difficulty(rank, need)
+					local w = WEIGHT[d]
+					if w then
+						local amount = e[1] * w
+						total = total + amount
+						if amount > bestAmount then
+							best, bestAmount = { item = MainItem(mob[j + 1]), need = need, difficulty = d, spawns = e[1] }, amount
+						end
+					end
+				end
+			end
+		end
+	end
+	return total / KM2(z), best
+end
+
+-- Where to gather at a skill to raise it, best first (at most `top`, 3 when left out):
+-- { { zone, score, band (a guide names it for that skill), lane (on your leveling path), foe (the
+-- other faction's home), best = { item, need, difficulty, spawns }, rate (Fishing: a cast's chance
+-- to catch) }, ... }. who: { level, faction } (yours when left out). Kept until your skills or
+-- level change.
+function G.LevelZones(line, rank, who, top)
+	if not (G.Has() and GATHER[line]) then return {} end
+	who = who or You()
+	rank = math.max(1, math.floor(tonumber(rank) or 1))
+	top = top or 3
+	local side = Side(who)
+	local key = table.concat({ line, rank, who.level, side, top }, ":")
+	if leveled[key] then return leveled[key] end
+	local band, lane, foe = G.BandZones(line, rank, side), G.LaneZones(who.level, side), G.FoeZones(side)
+	local out = {}
+	for zone, z in pairs(ns.GatherZones) do
+		if Open(z) then
+			local score, best, rate = 0, nil, nil
+			if line == FISH then
+				if z.fish then
+					rate = G.CatchRate(rank, z.fish[1])
+					-- (Under half the casts catching: not a place to fish yet.)
+					if rate >= 0.5 then
+						score = rate * rate
+						best = { item = MainItem(z.fish[2]), need = math.max(1, z.fish[1] + 95) }
+					end
+				end
+			else
+				score, best = Worthwhile(z, line, rank, who)
+			end
+			if score > 0 and best and best.item then
+				if band[zone] then score = score * BAND_BOOST end
+				if lane[zone] then score = score * LANE_BOOST end
+				if foe[zone] then score = score * FOE_SHARE end
+				if (z.lo or 1) > who.level + 5 then score = score * OVER_SHARE end
+				out[#out + 1] = { zone = zone, score = score, band = band[zone] or nil, lane = lane[zone] or nil,
+					foe = foe[zone] or nil, best = best, rate = rate }
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.score ~= b.score then return a.score > b.score end
+		return a.zone < b.zone
+	end)
+	for i = #out, top + 1, -1 do out[i] = nil end
+	leveled[key] = out
+	return out
+end
+
+-- The bands a gathering profession is leveled in, first to last: { { from, to, zones (G.LevelZones
+-- at the band's middle) }, ... }: a gathering guide's bands for Herbalism, Mining and Skinning (your
+-- faction's), Fishing's by rank.
+local FISH_BANDS = { { 1, 75 }, { 75, 150 }, { 150, 225 }, { 225, 300 } }
+function G.Ladder(line, who)
+	if not (G.Has() and GATHER[line]) then return {} end
+	who = who or You()
+	local list = ns.GatherBands and ns.GatherBands[line] and ns.GatherBands[line][Side(who)]
+	if not list or #list == 0 then list = FISH_BANDS end
+	local bands = {}
+	for _, b in ipairs(list) do bands[#bands + 1] = { from = b[1], to = b[2] } end
+	table.sort(bands, function(a, b)
+		if a.from ~= b.from then return a.from < b.from end
+		return a.to < b.to
+	end)
+	for _, b in ipairs(bands) do
+		b.zones = G.LevelZones(line, math.floor((b.from + b.to) / 2), who)
+	end
+	return bands
+end
+
+-- What your gathering professions can take in a zone, a row a material: { { line, item, kind ("node",
+-- "mob", "water"), need (the least skill it asks; nil for a fishing pool or open water), needHi (the
+-- most, for creatures), difficulty (at your skill), spawns, base (open water's fishing level) }, ... },
+-- by profession, then skill. have: { [line] = rank } (yours when left out; kept until they change).
+local LINE_ORDER = { [HERB] = 1, [MINE] = 2, [SKIN] = 3, [FISH] = 4 }
+function G.ZoneList(zone, have)
+	local z = G.Has() and ns.GatherZones[zone]
+	if not z then return {} end
+	local mine = have == nil
+	have = have or G.Skills()
+	if mine and listed[zone] then return listed[zone] end
+	local byKey, out = {}, {}
+	local function Row(line, item, kind, need, spawns)
+		if not item then return nil end
+		local key = line .. ":" .. item .. ":" .. kind
+		local r = byKey[key]
+		if not r then
+			r = { line = line, item = item, kind = kind, spawns = 0 }
+			byKey[key] = r
+			out[#out + 1] = r
+		end
+		r.spawns = r.spawns + (spawns or 0)
+		if need then
+			if not r.need or need < r.need then r.need = need end
+			if not r.needHi or need > r.needHi then r.needHi = need end
+		end
+		return r
+	end
+	for entry, e in pairs(z.nodes or {}) do
+		local node = ns.GatherNodes and ns.GatherNodes[entry]
+		if node and have[node[3]] then Row(node[3], MainItem(node[2]), "node", node[1] or nil, e[1]) end
+	end
+	for entry, e in pairs(z.mobs or {}) do
+		local mob = ns.GatherMobs and ns.GatherMobs[entry]
+		for j = 3, #(mob or {}), 2 do
+			local line = mob[j]
+			if GATHER[line] and have[line] then Row(line, MainItem(mob[j + 1]), "mob", G.SkinNeed(mob[2]), e[1]) end
+		end
+	end
+	if z.fish and have[FISH] then
+		local r = Row(FISH, MainItem(z.fish[2]), "water", nil, 0)
+		if r then r.base = z.fish[1] end
+	end
+	for _, r in ipairs(out) do
+		r.difficulty = r.need and G.Difficulty(have[r.line], r.need) or nil
+		-- (A point several kinds of node share counts by this kind's share: a whole number shown.)
+		r.spawns = math.floor(r.spawns + 0.5)
+	end
+	table.sort(out, function(a, b)
+		local la, lb = LINE_ORDER[a.line] or 9, LINE_ORDER[b.line] or 9
+		if la ~= lb then return la < lb end
+		if (a.need or 0) ~= (b.need or 0) then return (a.need or 0) < (b.need or 0) end
+		if a.kind ~= b.kind then return a.kind < b.kind end
+		return a.item < b.item
+	end)
+	if mine then listed[zone] = out end
+	return out
+end
+
+-- Every material a zone gives, whoever can take it: { [item] = { line (nil for cloth and what
+-- creatures drop), need, kind } } (for what your guides need from it). A zone's data never changes:
+-- kept for the session.
+local zoneItems = {}
+function G.ZoneItems(zone)
+	if zoneItems[zone] then return zoneItems[zone] end
+	local z = G.Has() and ns.GatherZones[zone]
+	local out = {}
+	if not z then return out end
+	local function Put(item, line, need, kind)
+		if not item then return end
+		local e = out[item]
+		if not e or (need or 0) < (e.need or 0) then out[item] = { line = line, need = need, kind = kind } end
+	end
+	local loot = ns.GatherLoot
+	for entry in pairs(z.nodes or {}) do
+		local node = ns.GatherNodes and ns.GatherNodes[entry]
+		local rows = node and loot[node[2]]
+		for i = 1, #(rows or {}), 3 do Put(rows[i], node[3], node[1] or nil, "node") end
+	end
+	for entry in pairs(z.mobs or {}) do
+		local mob = ns.GatherMobs and ns.GatherMobs[entry]
+		for j = 3, #(mob or {}), 2 do
+			local rows = loot[mob[j + 1]]
+			local line = mob[j]
+			for i = 1, #(rows or {}), 3 do
+				Put(rows[i], GATHER[line] and line or nil, line == SKIN and G.SkinNeed(mob[2]) or nil, "mob")
+			end
+		end
+	end
+	if z.fish then
+		local rows = loot[z.fish[2]]
+		for i = 1, #(rows or {}), 3 do Put(rows[i], FISH, nil, "water") end
+	end
+	for item in pairs(z.cloth or {}) do Put(item, nil, nil, "cloth") end
+	zoneItems[zone] = out
+	return out
+end
+
+-- Every zone a visit gathers in, for a zone picker: { uiMapID, ... }, by its levels, then its id.
+function G.Zones()
+	local out = {}
+	if not G.Has() then return out end
+	for zone, z in pairs(ns.GatherZones) do
+		if Open(z) then out[#out + 1] = zone end
+	end
+	table.sort(out, function(a, b)
+		local za, zb = ns.GatherZones[a], ns.GatherZones[b]
+		if (za.lo or 0) ~= (zb.lo or 0) then return (za.lo or 0) < (zb.lo or 0) end
+		return a < b
+	end)
+	return out
 end
