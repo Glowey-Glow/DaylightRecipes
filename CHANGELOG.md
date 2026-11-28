@@ -1,7 +1,7 @@
 # Glowey's Recipes: Profit
 
 ## 1.0.0 (in testing)
-- License change: Glowey's Recipes: Profit is now All Rights Reserved (free to download and play), like Glowey's Recipes from 3.4.1. The beta zips handed out so far were GPL 3.0 and stay so.
+- License change: Glowey's Recipes: Profit is now All Rights Reserved (free to download and play), like Glowey's Recipes from 4.0.0. The beta zips handed out so far were GPL 3.0 and stay so.
 - Beta 5: the budget is a share of the gold you carry (10%, 25%, 50%, 75% or all of it; half to start), so a plan never asks for gold you don't have. The plan says what it may spend. It's worked out again when your gold changes.
 - Beta 4: Learnable Too lists only the recipes you could learn now, your profession skill at or past what each asks (not ones whose requirement isn't known).
 - Beta 4: until three days of your own scans say how many sell a day, the plan makes at most 10 of an item, or a tenth of what's listed if that's fewer (it was a quarter of what's listed, which planned hundreds of crafts).
