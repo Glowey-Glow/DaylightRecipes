@@ -1,6 +1,6 @@
--- Prices.Get with "Scanned Prices" handed over: ours, or Professionally Lost's when it was seen
--- later; its prices older than two weeks are not used; without the switch (or with DaylightMogul,
--- which Calc asks instead) nothing of its is read.
+-- Prices.Get: only our own prices (what was browsed or scanned), never older than two weeks.
+-- Without Professionally Lost, and with it loaded, its scan full of prices and the old "Scanned
+-- Prices" switch (plPrices, before 3.4.1) still on in a profile: nothing of its is ever read.
 -- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLost_Open ProfLost_Panel DaylightRecipesDB
 -- luacheck: read globals NS T Fire NewObj InstallProfLost
 local ns = NS
@@ -33,7 +33,7 @@ T.eq(age, 3 * DAY, "and its age with it")
 T.eq((Calc.Stale(9999)), false, "no price: not stale")
 book.items[2590] = nil
 
--- Professionally Lost loaded, the switch off: nothing of its is read.
+-- Professionally Lost loaded with prices of its own: nothing of its is read, switch or not.
 local reads = 0
 InstallProfLost({ prices = {
 	[2589] = { 80, now - 1 * DAY },      -- seen later than ours
@@ -49,41 +49,30 @@ ProfLost.Scan.Price = function(itemID)
 end
 T.snapshot()
 book.items[2319] = { p = 70, t = now - 1 * DAY }
-GAME.settings.plPrices = false
-T.eq(Prices.Get(2589), 100, "switch off: ours")
-T.eq(Prices.Get(4306), nil, "switch off: its price is not used")
-T.eq(reads, 0, "and not even read")
-
--- The switch on.
-GAME.settings.plPrices = true
-T.eq(Prices.Get(2589), 80, "its price, seen later than ours")
-T.eq(Prices.Get(2592), 250, "its price where ours is too old")
-T.eq(Prices.Get(4306), 500, "its price where we have none")
-T.eq(Prices.Get(2318), nil, "its price older than two weeks is not used either")
-T.eq(Prices.Get(2319), 70, "ours, seen later than its")
-T.eq(Prices.Get(9999), nil, "neither has one")
-T.ok(reads > 0, "its scan was read")
-
--- "Any prices at all": its count too while the switch is on.
+for _, on in ipairs({ false, true }) do
+	-- (true: an old profile's "Scanned Prices", saved before 3.4.1.)
+	GAME.settings.plPrices = on
+	local what = on and "old switch on" or "old switch off"
+	T.eq(Prices.Get(2589), 100, what .. ": ours, though its was seen later")
+	T.eq(Prices.Get(2592), nil, what .. ": ours is too old, and its is not used")
+	T.eq(Prices.Get(4306), nil, what .. ": only it has one: none")
+	T.eq(Prices.Get(2319), 70, what .. ": ours")
+	T.eq(Prices.Age(4306), nil, what .. ": and no age from it")
+	T.eq(reads, 0, what .. ": its scan is not even read")
+end
+-- "Any prices at all" counts only ours.
 book.items = {}
-T.eq(Prices.Has(), true, "none of ours, but its are used")
-GAME.settings.plPrices = false
-T.eq(Prices.Has(), false, "switch off: none")
-
--- Its next version answers something else: ours is used, no error.
-GAME.settings.plPrices = true
+T.eq(Prices.Has(), false, "none of ours: none, whatever it scanned")
 book.items[2589] = { p = 100, t = now - 3 * DAY }
-ProfLost.Scan.Price = function() return "soon", {} end
-T.eq(Prices.Get(2589), 100, "an odd answer falls back to ours")
-ProfLost.Scan.Price = function() error("renamed") end
-T.eq(Prices.Get(2589), 100, "a raising call falls back to ours")
-local scan = ProfLost.Scan
-ProfLost.Scan = nil
-T.eq(Prices.Get(2589), 100, "a missing table falls back to ours")
-T.eq(Prices.Has(), true, "and ours still count")
+T.eq(Prices.Has(), true, "ours count")
+-- Its scan telling of new prices changes nothing of ours.
+local version = Calc.version
+ProfLost.Scan.notify()
+T.run(5)
+T.eq(Calc.version, version, "its scan's signal is not heard")
+T.eq(reads, 0, "and still nothing of its is read")
 -- (The test's own changes to the stand-in are undone before its tables are compared.)
-ProfLost.Scan = scan
-scan.Price = price
+ProfLost.Scan.Price = price
 T.untouched("the whole test")
 
 return T.done()

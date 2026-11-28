@@ -276,7 +276,7 @@ Guide.AddTour("window", {
 		-- Only where they apply: Professionally Lost installed; the Docked Pane in use beside a
 		-- Daylight UI window that shows cost and profit itself (Pane.ProfitCould).
 		{ title = L["Professionally Lost"],
-		  text = string.format(L["Professionally Lost is installed too. Which of the two addons does each job (the Leveling Guide, buy lists, the trainer strip, tooltips, prices) is set by the switches under Professionally Lost in the options. %s there gives everything back to Glowey's Recipes."], Pop(L["Put Everything Back"])),
+		  text = string.format(L["Professionally Lost is installed too. Which of the two addons does each job (the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line, its step) is set by the switches under Professionally Lost in the options. %s there gives everything back to Glowey's Recipes."], Pop(L["Put Everything Back"])),
 		  when = function() return ns.ProfLost ~= nil and ns.ProfLost.Loaded() == true end },
 		{ title = L["Cost and Profit"],
 		  text = string.format(L["Beside Daylight UI's profession window, the Docked Pane leaves a recipe's materials total and Auction House profit to that window, which shows them itself. %s in the options decides it."], Pop(L["Leave Cost and Profit to Daylight UI"])),

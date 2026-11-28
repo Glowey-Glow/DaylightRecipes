@@ -52,52 +52,31 @@ local function Row(itemID)
 	return row
 end
 
--- Professionally Lost's own scanned price for an item, while "Scanned Prices" is handed over
--- (ProfLost.lua: a guarded read of its Scan.Price; nothing of its is written): copper and how old
--- it is, or nil. Its prices have no age limit of their own, so ours (two weeks) is applied here.
-local function Theirs(itemID)
-	local P = ns.ProfLost
-	if not (P and P.Handed("prices")) then return nil end
-	local copper, age = P.Price(itemID)
-	if not copper or not age or age > STALE then return nil end
-	return copper, age
-end
+-- Only what you browsed or scanned is read here: never another addon's own scan (Professionally
+-- Lost's included). Another price addon's prices come through PriceSources.lua, when it is the
+-- one picked.
 
--- The lowest buyout seen for one item, or nil (none, or too old): ours (what you browsed or
--- scanned), or Professionally Lost's when it was seen later than ours.
+-- The lowest buyout seen for one item, or nil (none, or too old).
 function Prices.Get(itemID)
 	local row = Row(itemID)
-	local mine, age
-	if row and row.p then
-		age = time() - (row.t or 0)
-		if age <= STALE then mine = row.p end
-	end
-	local theirs, theirAge = Theirs(itemID)
-	if theirs and (not mine or theirAge < age) then return theirs end
-	return mine
+	if row and row.p and time() - (row.t or 0) <= STALE then return row.p end
+	return nil
 end
 
--- How long ago the price Prices.Get gives (of these two) was seen, in seconds, or nil.
+-- How long ago the price Prices.Get gives was seen, in seconds, or nil.
 local function OwnAge(itemID)
 	local row = Row(itemID)
-	local age
-	if row and row.p then
-		age = time() - (row.t or 0)
-		if age > STALE then age = nil end
-	end
-	local theirs, theirAge = Theirs(itemID)
-	if theirs and (not age or theirAge < age) then return theirAge end
+	if not (row and row.p) then return nil end
+	local age = time() - (row.t or 0)
+	if age > STALE then return nil end
 	return age
 end
 
--- Whether any price is known (for the "no Auction House prices" note): ours, or Professionally
--- Lost's while its prices are used.
+-- Whether any price is known (for the "no Auction House prices" note).
 function Prices.Has()
 	if next(Book().items) ~= nil then return true end
 	local old = ns.Store.OldPriceBook and ns.Store.OldPriceBook()
-	if old and next(old.items) ~= nil then return true end
-	local P = ns.ProfLost
-	return P ~= nil and P.Handed("prices") and P.HasPrices() or false
+	return old ~= nil and next(old.items) ~= nil
 end
 
 -- When the last full scan finished, or nil.

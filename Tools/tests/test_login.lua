@@ -61,7 +61,7 @@ local function Reset(db)
 	if DialogUp() then _G.DaylightRecipesProfLost:Hide() end
 	DaylightRecipesDB = db
 	GAME.settings.plGuide, GAME.settings.plShop, GAME.settings.plTrainer = false, false, false
-	GAME.settings.plTips, GAME.settings.plPrices, GAME.settings.plStep = false, false, false
+	GAME.settings.plTips, GAME.settings.plStep = false, false
 end
 
 T.case("M4: a player updating from 2.5.2 is told what changed", function()

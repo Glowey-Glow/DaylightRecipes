@@ -63,8 +63,9 @@ local DEFAULTS = {
 	plShop = false,
 	plTrainer = false,
 	plTips = false,
-	plPrices = false,
 	plStep = false,
+	-- (plPrices, "Scanned Prices" before 3.4.1, may still be saved in a profile: nothing reads it.
+	-- Professionally Lost's scanned prices are never used now: Prices.lua.)
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},
 }
@@ -602,7 +603,7 @@ local pages = {
 			{ type = "toggle", key = "tomtom", label = L["Waypoints with TomTom"],
 			  desc = L["Clicking a place sets a TomTom waypoint when TomTom is installed. Off, or without it, the game's own map pin is used."] },
 		} },
-		-- The same six switches as the first-load window (ProfLost.lua): on = Professionally Lost
+		-- The same five switches as the first-load window (ProfLost.lua): on = Professionally Lost
 		-- does it. Nothing of Professionally Lost's is changed by any of them.
 		{ label = L["Professionally Lost"], items = {
 			{ type = "toggle", key = "plGuide", label = L["Leveling Guide"], hidden = NoProfLost,
@@ -613,8 +614,6 @@ local pages = {
 			  desc = L["Professionally Lost's guide names the recipes to train, and Glowey's Recipes' trainer strip shows only your next rank."] },
 			{ type = "toggle", key = "plTips", label = L["Guide Line in Item Tooltips"], hidden = NoProfLost,
 			  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
-			{ type = "toggle", key = "plPrices", label = L["Scanned Prices"], hidden = NoProfLost,
-			  desc = L["Glowey's Recipes also uses the auction prices Professionally Lost scanned, so one scan serves both."] },
 			{ type = "toggle", key = "plStep", label = L["Light Up Its Step"], hidden = NoProfLost, disabled = NoGuideHandOff,
 			  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
 			{ type = "button", label = L["Open Professionally Lost"], text = L["Open"],
@@ -626,7 +625,7 @@ local pages = {
 			  desc = L["Opens Professionally Lost's own options page."],
 			  func = function() ns.ProfLost.OpenSettings() end },
 			{ type = "button", label = L["Put Everything Back"], text = L["Put Back"], confirm = true, hidden = NoProfLost,
-			  desc = L["Turns all six off, so Glowey's Recipes does everything itself again."],
+			  desc = L["Turns all five off, so Glowey's Recipes does everything itself again."],
 			  func = function() ns.ProfLost.PutBack() end },
 		} },
 	  } },
@@ -697,7 +696,7 @@ pcall(function()
 	end
 end)
 
-local PL_KEYS = { plGuide = true, plShop = true, plTrainer = true, plTips = true, plPrices = true, plStep = true }
+local PL_KEYS = { plGuide = true, plShop = true, plTrainer = true, plTips = true, plStep = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the guide's too.
@@ -745,7 +744,7 @@ me.On("SettingChanged", function(scope, path)
 		ns.ReskinWindows()
 		return
 	end
-	-- One of Professionally Lost's hand-offs (the window's Apply sets all six, then tells once).
+	-- One of Professionally Lost's hand-offs (the window's Apply sets all five, then tells once).
 	if PL_KEYS[path] then
 		if ns.ProfLost and not ns.ProfLost.applying then ns.ProfLost.Changed() end
 		return

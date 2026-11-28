@@ -5,6 +5,7 @@
 -- luacheck: read globals NS T Fire NewObj InstallProfLost
 local ns = NS
 local PL = ns.ProfLost
+-- (plPrices: the old "Scanned Prices" switch, still in an old profile: nothing reads it.)
 local ALL = { plGuide = true, plShop = true, plTrainer = true, plTips = true, plPrices = true, plStep = true }
 for k, v in pairs(ALL) do GAME.settings[k] = v end
 
@@ -12,8 +13,6 @@ local function quiet(what)
 	T.eq(PL.Handed("guide", 197), false, what .. ": the guide is ours")
 	T.eq(PL.Handed("buy", 197), false, what .. ": the buy list is ours")
 	T.eq(PL.NextStepSpell(197), nil, what .. ": no step of its")
-	T.eq(PL.Price(2589), nil, what .. ": no price of its")
-	T.eq(PL.HasPrices(), false, what .. ": no prices of its")
 	T.eq(PL.OpenGuide(197), false, what .. ": its guide can't be opened")
 	T.eq(PL.OpenGathering(), false, what .. ": nor its gathering panel")
 	T.eq(PL.OpenSettings(), false, what .. ": nor its settings")
@@ -43,8 +42,9 @@ T.eq(PL.Loaded(), true, "an empty handle still counts as loaded")
 T.eq(PL.Covers(197), false, "no Guides table: it covers nothing")
 T.eq(PL.Handed("guide", 197), false, "so our own guide stays for every profession")
 T.eq(PL.Handed("guide"), false, "for any profession")
-T.eq(PL.Handed("prices"), true, "prices are handed off by the switch alone")
-T.eq(PL.Price(2589), nil, "but there is no price to read: ours is used")
+T.eq(PL.Handed("prices"), false, "prices are never handed off (no such job since 3.4.1)")
+T.eq(PL.Price, nil, "and nothing reads its prices")
+T.eq(PL.HasPrices, nil, "or asks whether it has any")
 T.eq(PL.NextStepSpell(197), nil, "no saved data: no step")
 T.eq(PL.OpenGuide(197), false, "no Window.Open and no launcher function: false")
 T.eq(PL.OpenGathering(), false, "no GatherPanel")
@@ -57,7 +57,6 @@ T.noErrors("an empty handle")
 ProfLost = { Guides = true, Window = "gone", Scan = 7, Panel = function() end, GatherPanel = false, On = "no" }
 T.eq(PL.Covers(197), false, "Guides is not a table")
 T.eq(PL.OpenGuide(197), false, "Window is not a table")
-T.eq(PL.Price(2589), nil, "Scan is not a table")
 T.eq(PL.OpenSettings(), false, "Panel is not a table")
 T.noErrors("parts of the wrong type")
 
@@ -65,7 +64,6 @@ T.noErrors("parts of the wrong type")
 ProfLost = setmetatable({}, { __index = function(_, k) error("no " .. tostring(k)) end })
 T.eq(PL.Covers(197), false, "a raising handle covers nothing")
 T.eq(PL.OpenGuide(197), false, "and opens nothing")
-T.eq(PL.Price(2589), nil, "and prices nothing")
 T.noErrors("a raising handle")
 local boom = function() error("changed in 1.3") end
 ProfLost = { Guides = { [197] = {} }, Window = { Pick = boom, Open = boom }, GatherPanel = { Open = boom },
@@ -74,8 +72,6 @@ T.eq(PL.Handed("guide", 197), true, "its guide table is still there: the hand-of
 T.eq(PL.OpenGuide(197), false, "a raising Open: false, no error")
 T.eq(PL.OpenGathering(), false, "a raising GatherPanel.Open")
 T.eq(PL.OpenSettings(), false, "a raising OpenSettings")
-T.eq(PL.Price(2589), nil, "a raising Scan.Price")
-T.eq(PL.HasPrices(), false, "a raising Scan.HasData")
 T.noErrors("functions that raise")
 
 -- 7. Saved data of odd shapes.
@@ -90,21 +86,6 @@ ProfLostCharDB = { nextStep = { [197] = { spell = 3852 } } }
 T.eq(PL.NextStepSpell(197), 3852, "the documented shape gives its step")
 T.eq(PL.NextStepSpell("197"), nil, "a line that is not a number: nil")
 
--- 8. Prices of odd shapes.
-local answers = { { nil }, { "12" }, { 0, GAME.clock }, { -5, GAME.clock }, { 120 }, { 120, "then" }, { 0 / 0, GAME.clock } }
-for _, a in ipairs(answers) do
-	ProfLost = { Scan = { Price = function() return a[1], a[2] end } }
-	T.eq(PL.Price(2589), nil, "an odd price answer gives none")
-end
-ProfLost = { Scan = { Price = function() return 120.6, GAME.clock - 60 end } }
-local copper, age = PL.Price(2589)
-T.eq(copper, 120, "a good answer: its price, in whole copper")
-T.eq(age, 60, "and how old it is")
-ProfLost = { Scan = { Price = function() return 120, GAME.clock + 500 end } }
-copper, age = PL.Price(2589)
-T.eq(copper, 120, "a stamp from the future: the price stands")
-T.eq(age, 0, "and counts as seen now")
-
 -- 9. The documented shapes work, on the player's click, and nothing of its is written.
 local CP = InstallProfLost({ prices = { [2589] = { 95, GAME.clock - 10 } } })
 T.snapshot()
@@ -116,8 +97,7 @@ T.eq(CP.calls[3], "Open", "without a pick")
 T.eq(PL.OpenGathering(), true, "its gathering panel opens")
 T.eq(PL.OpenSettings(), true, "its settings open (as a method call)")
 T.eq(CP.calls[#CP.calls], "Settings", "through Panel:OpenSettings")
-T.eq(PL.HasPrices(), true, "it has prices")
--- Its signals reach us, gathered into one change a moment later.
+-- Its signals reach us, gathered into one change a moment later; its scan's are never listened to.
 local heard = {}
 PL.OnChange(function(what) heard[#heard + 1] = what end)
 PL.Listen()
@@ -127,7 +107,8 @@ CP.Scan.notify()
 CP.Scan.notify()
 T.eq(#heard, 0, "nothing at once")
 T.run(5)
-T.eq(#heard, 2, "one change for its step, one for its prices")
+T.eq(#heard, 1, "one change for its step, none for its scan")
+T.eq(heard[1], "step", "the step")
 -- With the launcher's own toggle as the only way in, it is pressed only while its window is shut.
 CP.Window = nil
 local presses = 0
@@ -154,8 +135,6 @@ T.eq(PL.OpenGuide(197), true, "its guide opens again through its own Window.Open
 T.eq(PL.OpenGathering(), true, "and its gathering panel")
 T.eq(PL.Covers(197), true, "its guides are read")
 T.eq(PL.NextStepSpell(197), nil, "its saved step is read (none saved)")
-T.eq(PL.HasPrices(), true, "its prices are asked for")
-T.eq((PL.Price(2589)), 95, "and read")
 T.untouched("opening its windows and reading its data")
 -- Its vendor button: read, never touched; unreadable counts as "it's there".
 T.eq(PL.VendorButtonShown(), true, "no Buying table to read: taken as there")

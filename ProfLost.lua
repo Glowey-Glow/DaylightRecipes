@@ -7,13 +7,12 @@
 --
 -- What other files use (the interface; the window's files code against these names):
 --   ns.ProfLost.Loaded()             -> bool    Professionally Lost is loaded and its handle is there.
---   ns.ProfLost.Handed(key, line)    -> bool    key: "guide", "buy", "trainer", "tooltip", "prices",
---                                               "step". line: a profession's skill line, or nil for
+--   ns.ProfLost.Handed(key, line)    -> bool    key: "guide", "buy", "trainer", "tooltip", "step".
+--                                               line: a profession's skill line, or nil for
 --                                               "any profession". True when that job is handed off
 --                                               (and, for a line, Professionally Lost has a guide for
 --                                               it). "buy", "trainer" and "step" follow "guide": they
 --                                               are false while the Leveling Guide is not handed off.
---                                               "prices" has no profession; a line given is ignored.
 --   ns.ProfLost.Covers(line)         -> bool    It has a crafting guide for that profession.
 --   ns.ProfLost.Due()                -> bool    its first-load window is still to come at this login
 --   ns.ProfLost.PlanQuiet(line)      -> bool    Nothing of ours reads that profession's own plan any
@@ -30,15 +29,15 @@
 --   ns.ProfLost.OpenSettings()       -> bool    Its options page.
 --   ns.ProfLost.CanOpenGuide() / CanOpenGathering() / CanOpenSettings() -> bool   Whether to show the
 --                                               button at all (the function behind it is there).
---   ns.ProfLost.Price(itemID)        -> copper, age (seconds) or nil   Its own scanned price. A plain
---                                               guarded read; Prices.lua decides whether to use it.
---   ns.ProfLost.HasPrices()          -> bool    Its scan has stored a price for this realm and faction.
 --   ns.ProfLost.VendorButtonShown()  -> bool    Its "Buy for guide" button is on show at the vendor
 --                                               (Shop.lua stands its strip beside it on the game's
 --                                               vendor window).
 --   ns.ProfLost.OnChange(fn)         fn(what) runs when a hand-off changed: what is "settings" (a
---                                               switch), "step" (its guide moved on) or "prices" (its
---                                               scan stored prices).
+--                                               switch) or "step" (its guide moved on).
+--
+-- Its scanned Auction House prices are never read (since 3.4.1): prices come from the price addon
+-- the player uses, or from Glowey's Recipes' own browsing and scan (Prices.lua, PriceSources.lua).
+-- The old "Scanned Prices" switch (plPrices) may still be in a saved profile: nothing reads it.
 --
 -- Source read for every name used (Professionally Lost 1.2.0; "PL:" is its folder):
 --   the handle          PL:Core/Init.lua:5-6     "Public handle for other addons": ProfLost = CP
@@ -56,12 +55,6 @@
 --                       PL:UI/Panel.lua:19, 27    the frame ProfLost_Panel
 --   its gathering panel PL:UI/GatherPanel.lua:767-779  GatherPanel.Open()
 --   its settings        PL:UI/Panel.lua:590-597  Panel:OpenSettings() (a method)
---   its scanned prices  PL:Pricing/Scan.lua:113-118  Scan.Price(itemID) -> price, time seen
---                       PL:Pricing/Scan.lua:121-124  Scan.HasData()
---                       PL:Pricing/Scan.lua:244   Scan.OnChange(fn): "runs whenever the scan starts, steps,
---                                                 stops, or the auction house opens or closes"
---                       PL:Pricing/Scan.lua:220   Scan.Running(); :127-130 Scan.LastTime() (when this
---                                                 realm and faction last finished a scan, or nil)
 --   its vendor button   PL:UI/Buying.lua:16-17    CP.Buying; :525-526 Buying.vendor = { button = ... };
 --                       PL:UI/Buying.lua:520, 613  under the game's MerchantFrame: TOPLEFT to its
 --                                                 BOTTOMLEFT, +4, -4 (made the first time it shows)
@@ -76,16 +69,13 @@ ns.ProfLost = PL
 local FOLDER = "ProfessionallyLost"     -- its addon folder (its .toc's name)
 local HANDLE = "ProfLost"               -- its global handle, and its Daylight UI module's name
 
--- Our six switches, by the job's key. All false until the player answers the first-load dialog.
-local SETTING = { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips",
-	prices = "plPrices", step = "plStep" }
+-- Our five switches, by the job's key. All false until the player answers the first-load dialog.
+local SETTING = { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips", step = "plStep" }
 PL.SETTING = SETTING
-PL.ORDER = { "guide", "buy", "trainer", "tooltip", "prices", "step" }
+PL.ORDER = { "guide", "buy", "trainer", "tooltip", "step" }
 -- These three mean nothing without the guide handed off (the dialog dims them).
 local FOLLOWS_GUIDE = { buy = true, trainer = true, step = true }
 PL.FOLLOWS_GUIDE = FOLLOWS_GUIDE
--- "prices" is the one job that is not a profession's.
-local NO_LINE = { prices = true }
 
 -- ---------------------------------------------------------------------------------------------
 -- Guarded reads
@@ -160,7 +150,6 @@ function PL.Handed(key, line)
 	local setting = SETTING[key]
 	if not setting or not PL.Loaded() then return false end
 	if not On(setting) then return false end
-	if NO_LINE[key] then return true end
 	if FOLLOWS_GUIDE[key] and not On(SETTING.guide) then return false end
 	if key == "tooltip" and not ItsTooltipOn() then return false end
 	if line == nil then return CoversAny() end
@@ -196,36 +185,6 @@ function PL.NextStepSpell(line)
 	local spell = rawget(step, "spell")
 	if type(spell) ~= "number" or spell <= 0 or spell ~= math.floor(spell) then return nil end
 	return spell
-end
-
-local function Now()
-	-- (Its scan stamps with GetServerTime() where the client has it, else time(): PL:Pricing/Scan.lua:100.)
-	local server = rawget(_G, "GetServerTime")
-	if type(server) == "function" then
-		local ok, t = pcall(server)
-		if ok and type(t) == "number" then return t end
-	end
-	return time()
-end
-
-function PL.Price(itemID)
-	if type(itemID) ~= "number" or not PL.Loaded() then return nil end
-	local price = Func("Scan", "Price")
-	if not price then return nil end
-	local ok, copper, seen = pcall(price, itemID)
-	if not ok or type(copper) ~= "number" or copper <= 0 or copper ~= copper then return nil end
-	if type(seen) ~= "number" then return nil end
-	local age = Now() - seen
-	if age < 0 then age = 0 end
-	return math.floor(copper), age
-end
-
-function PL.HasPrices()
-	if not PL.Loaded() then return false end
-	local has = Func("Scan", "HasData")
-	if not has then return false end
-	local ok, yes = pcall(has)
-	return ok and yes == true
 end
 
 -- Its button at a vendor is on show. Not readable in a later version of its: loaded counts as
@@ -322,7 +281,7 @@ local function Fire(what)
 	end
 end
 
--- One of our six switches changed (Core.lua's SettingChanged), or all of them at once.
+-- One of our five switches changed (Core.lua's SettingChanged), or all of them at once.
 function PL.Changed()
 	if ns.Calc and ns.Calc.Forget then ns.Calc.Forget() end
 	-- A plan that rested while everything of its profession was handed off (RestPlan) is stale. For
@@ -339,71 +298,28 @@ function PL.Changed()
 	if ns.Changed then ns.Changed() end
 end
 
--- Its signals reach us through its own hub. Its dispatch does not guard a handler, so ours never
--- lets an error out; and both are gathered to one call a moment later (its scan tells of every step).
-local pending = {}
-local function Soon(what)
-	if pending[what] then return end
-	pending[what] = true
-	C_Timer.After(what == "prices" and 2 or 0.2, function()
-		pending[what] = nil
-		if what == "prices" then
-			if not PL.Handed("prices") then return end
-			if ns.Calc and ns.Calc.Forget then ns.Calc.Forget() end
-		elseif not PL.Handed("step") then
-			return
-		end
-		Fire(what)
+-- Its signal reaches us through its own hub. Its dispatch does not guard a handler, so ours never
+-- lets an error out; and the signals are gathered to one call a moment later.
+local pending = false
+local function Soon()
+	if pending then return end
+	pending = true
+	C_Timer.After(0.2, function()
+		pending = false
+		if not PL.Handed("step") then return end
+		Fire("step")
 		if ns.Shown and ns.Shown() and ns.Changed then ns.Changed() end
 	end)
 end
 
--- Its scan's listener runs on every step of a scan and whenever the Auction House opens or closes
--- (PL:Pricing/Scan.lua:243-246, 290-602), far more often than its prices change for us. Ours are
--- thrown away and the window drawn again only when a scan of its has ended (Scan.Running() gone
--- from true to false: a stopped search keeps what it priced, :276-290) or its "last finished scan"
--- stamp moved (Scan.LastTime(), :127-130). With neither readable (a later version of its), every
--- call counts, as before: gathered to one a moment later (Soon).
-local scan = { running = false, stamp = nil }
-local function ScanMoved()
-	local running, last = Func("Scan", "Running"), Func("Scan", "LastTime")
-	if not running and not last then return true end
-	local isRunning, stamp
-	if running then
-		local ok, yes = pcall(running)
-		if ok then isRunning = yes == true end
-	end
-	if last then
-		local ok, t = pcall(last)
-		if ok and type(t) == "number" then stamp = t end
-	end
-	local moved = (scan.running and isRunning == false) or stamp ~= scan.stamp
-	scan.running, scan.stamp = isRunning == true, stamp
-	return moved
-end
-
--- Asked at login (Professionally Lost loads after us). Each of the two is taken up once, when its
--- function is there.
-local hearing = {}
+-- Asked at login (Professionally Lost loads after us). Taken up once, when its function is there.
+local hearing = false
 function PL.Listen()
-	if not PL.Loaded() then return end
+	if not PL.Loaded() or hearing then return end
 	local h = Handle()
-	if not hearing.step then
-		local ok, on = pcall(function() return h.On end)
-		if ok and type(on) == "function" then
-			hearing.step = pcall(on, h, "ProfLost_NEEDS", function() pcall(Soon, "step") end)
-		end
-	end
-	if not hearing.prices then
-		local changed = Func("Scan", "OnChange")
-		if changed then
-			-- (Where its stamp stands now, so the first call after login is not taken for a scan.)
-			pcall(ScanMoved)
-			hearing.prices = pcall(changed, function()
-				local ok, moved = pcall(ScanMoved)
-				if not ok or moved then pcall(Soon, "prices") end
-			end)
-		end
+	local ok, on = pcall(function() return h.On end)
+	if ok and type(on) == "function" then
+		hearing = pcall(on, h, "ProfLost_NEEDS", function() pcall(Soon) end)
 	end
 end
 
@@ -428,7 +344,7 @@ local function Set(setting, value)
 	return (pcall(DUI.Set, DUI, ADDON, setting, value))
 end
 
--- picks: { guide = bool, ... }. Sets all six, then tells everyone once.
+-- picks: { guide = bool, ... }. Sets all five, then tells everyone once.
 function PL.Apply(picks)
 	PL.applying = true
 	for _, key in ipairs(PL.ORDER) do Set(SETTING[key], picks[key] == true) end
@@ -465,8 +381,6 @@ local ROWS = {
 	  desc = L["Professionally Lost's guide names the recipes to train, and Glowey's Recipes' trainer strip shows only your next rank."] },
 	{ key = "tooltip", label = L["Guide Line in Item Tooltips"],
 	  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
-	{ key = "prices", label = L["Scanned Prices"],
-	  desc = L["Glowey's Recipes also uses the auction prices Professionally Lost scanned, so one scan serves both."] },
 	{ key = "step", label = L["Light Up Its Step"],
 	  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
 }
@@ -479,9 +393,9 @@ local function Record()
 	return db.proflost
 end
 
--- "Asked" is kept per account (DaylightRecipesDB), the six switches in Daylight UI's profile with
+-- "Asked" is kept per account (DaylightRecipesDB), the five switches in Daylight UI's profile with
 -- the plugin's other settings (DaylightUI:Set, below). A character on another profile is therefore
--- not asked again and starts with all six off, as before the window was answered: the options
+-- not asked again and starts with all five off, as before the window was answered: the options
 -- group and the window's own sentence ("You can change this any time in Plugins > Recipes") are
 -- the way there. Daylight UI's API names no call for which profile is in use (API.md: settings
 -- are read and set by scope and path only), so "asked" is not kept per profile on a guess.

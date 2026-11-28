@@ -5,13 +5,13 @@
 -- luacheck: read globals T Fire NewObj InstallProfLost
 local ns = NS
 local PL = ns.ProfLost
-local KEYS = { "guide", "buy", "trainer", "tooltip", "prices", "step" }
-local SETTING = { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips", prices = "plPrices", step = "plStep" }
+local KEYS = { "guide", "buy", "trainer", "tooltip", "step" }
+local SETTING = { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips", step = "plStep" }
 
 local function set(values)
 	for _, key in ipairs(KEYS) do GAME.settings[SETTING[key]] = values[key] == true end
 end
-local ALL = { guide = true, buy = true, trainer = true, tooltip = true, prices = true, step = true }
+local ALL = { guide = true, buy = true, trainer = true, tooltip = true, step = true }
 
 -- Absent: nothing is handed off, whatever the switches say.
 set(ALL)
@@ -55,7 +55,9 @@ for _, key in ipairs({ "guide", "buy", "trainer", "tooltip", "step" }) do
 	T.eq(PL.Handed(key, 186), false, key .. " stays ours for smelting, which it has no guide for")
 	T.eq(PL.Handed(key, 40), false, key .. " stays ours for Poisons")
 end
-T.eq(PL.Handed("prices", 186), true, "prices are not a profession's: the line is ignored")
+GAME.settings.plPrices = true
+T.eq(PL.Handed("prices", 186), false, "its scanned prices are never a job of its, whatever an old profile says")
+T.eq(PL.Handed("prices"), false, "for any profession either")
 T.eq(PL.Handed("nonsense", 197), false, "an unknown job is never handed off")
 T.eq(PL.PlanQuiet(197), true, "guide, buy list and trainer piece all handed off: our plan rests")
 T.eq(PL.PlanQuiet(186), false, "not for a profession we still guide")
@@ -142,10 +144,10 @@ T.eq(s.guide, false, "with a controller the guide stays ours")
 T.eq(s.buy, false, "and the buy lists")
 T.eq(s.trainer, false, "and the trainer piece")
 T.eq(s.tooltip, true, "the tooltip line is still suggested")
-T.eq(s.prices, true, "and the prices")
+T.eq(s.prices, nil, "no prices row any more")
 T.eq(s.step, true, "and its step (dimmed while the guide is ours)")
 
--- The window itself: Apply sets our six settings through Daylight UI and nothing else.
+-- The window itself: Apply sets our five settings through Daylight UI and nothing else.
 local writes = {}
 DaylightUI = { Set = function(_, scope, key, value)
 	writes[#writes + 1] = scope .. "." .. key
@@ -163,9 +165,9 @@ T.ok(dialog:IsShown(), "and shows")
 T.ok(type(rawget(dialog, "skinExtra")) == "table" and dialog.skinExtra.solid == true, "as a solid box")
 T.eq(dialog.rows.guide.switch.on, false, "controller: row 1 starts off")
 T.eq(dialog.rows.tooltip.switch.on, true, "row 4 starts on")
-T.eq(dialog.rows.step.switch:IsEnabled(), false, "row 6 is dimmed while row 1 is off")
+T.eq(dialog.rows.step.switch:IsEnabled(), false, "row 5 is dimmed while row 1 is off")
 T.eq(dialog.rows.buy.switch:IsEnabled(), false, "row 2 too")
-T.eq(dialog.rows.prices.switch:IsEnabled(), true, "row 5 is not")
+T.eq(dialog.rows.prices, nil, "there is no prices row")
 T.eq(GAME.settings.plTips, false, "nothing is switched before Apply")
 dialog.later:Click()
 T.eq(PL.Asked(), false, "Ask Me Later leaves it unanswered")
@@ -174,17 +176,17 @@ GAME.pad = false
 PL.ShowDialog()
 for _, key in ipairs(KEYS) do T.eq(dialog.rows[key].switch.on, true, key .. " starts on without a controller") end
 dialog.rows.guide.switch:Click()
-T.eq(dialog.rows.trainer.switch:IsEnabled(), false, "switching row 1 off dims rows 2, 3 and 6")
+T.eq(dialog.rows.trainer.switch:IsEnabled(), false, "switching row 1 off dims rows 2, 3 and 5")
 dialog.apply:Click()
 T.eq(PL.Asked(), true, "Apply answers it")
-T.eq(#writes, 6, "six settings are set")
+T.eq(#writes, 5, "five settings are set")
 for _, w in ipairs(writes) do T.ok(w:match("^DaylightRecipes%.pl"), "only our own settings are written (" .. w .. ")") end
 T.eq(GAME.settings.plGuide, false, "row 1 as picked")
 T.eq(GAME.settings.plShop, false, "a dimmed row is saved off")
 T.eq(GAME.settings.plStep, false, "a dimmed row is saved off")
 T.eq(GAME.settings.plTips, true, "row 4 as picked")
-T.eq(GAME.settings.plPrices, true, "row 5 as picked")
-T.eq(#changes, 1, "everyone is told once, not six times")
+T.eq(GAME.settings.plPrices, true, "the old prices switch is never written (an old profile keeps it, unread)")
+T.eq(#changes, 1, "everyone is told once, not five times")
 T.eq(changes[1], "settings", "that the switches changed")
 
 -- Put Everything Back.
