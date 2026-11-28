@@ -99,6 +99,16 @@ Where materials are gathered. Ids are the game's; positions are on the zone's ow
     points: up to 3, as above; faction "A" or "H" when only that faction may kill them).
   - `from = "GatherLite"`: the zone's herb and ore points are GatherLite's (from Wowhead), as below.
 
+**Each spawn in its own zone.** Professionally Lost's file lists a spawn in every zone whose map rectangle
+holds it, so neighbors bled into each other (about half of all points were in two zones or more: the Barrens'
+creatures in Mulgore, Burning Steppes' Black Lotus at the top of Elwynn Forest's map). `Tools/proflost.py`
+puts every point back into world coordinates with the game client's own map rectangles (its UiMapAssignment
+table, build 1.60.1.71037, read through wago.tools: game data, used as facts and not shipped) and keeps a spawn
+several zones list in one only: the zone whose levels fit it (a node's skill counted as levels, 5 skill a
+level), and of those the one it sits deepest inside. The client's table has one rectangle a zone and no finer
+shape, so a spawn only one zone lists stays where it is: about 2% of creature spawns are still more than 8
+levels outside their zone's range (21% before).
+
 What is left out, and why (Tools/proflost.py's header has the whole list): the "i<entry>" skinning rows
 Professionally Lost has from ItemTree (no license stated: treated as All Rights Reserved; 34 rows, and the 35
 creatures that have nothing else, with their 394 spawn points), a creature and five quest objects that give

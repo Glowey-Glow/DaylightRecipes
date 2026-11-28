@@ -2,7 +2,7 @@
 into this addon's own schema (README.md, "Data/Gather.lua" and "Data/Facts.lua"). Run from the
 DaylightRecipes_Data folder with Professionally Lost's folder (its addon, as installed):
 
-	python -I Tools/proflost.py "D:/World of Warcraft/_forever_/Interface/AddOns/ProfessionallyLost" [--gatherlite FILE] [--report FILE]
+	python -I Tools/proflost.py "D:/World of Warcraft/_forever_/Interface/AddOns/ProfessionallyLost" [--uimap FILE] [--gatherlite FILE] [--report FILE]
 
 Professionally Lost (by PinnoWasHere) is All Rights Reserved, except for its generated data files,
 which its LICENSE.txt puts under the GNU GPL version 3 (they are derived from CMaNGOS classic-db,
@@ -38,8 +38,21 @@ LICENSE.md):
 
 Every header line of the files read is carried into the files written (the ForeverDB.net line among
 them, as its GPL-3.0 section 7(b) term asks).
+
+Each spawn point in the zone it belongs to (assign_zones): Professionally Lost's file puts a spawn in
+every zone whose map rectangle holds it, so neighbors bleed into each other (the Barrens' creatures
+in Mulgore, Burning Steppes' Black Lotus at the top edge of Elwynn Forest's map; about half of all
+points sit in two zones or more). The game client's own UiMapAssignment table (build BUILD below,
+read through wago.tools as Tools/client.py reads the client's tables: game data, facts) gives each
+zone map's world rectangle, so every point is put back into world coordinates and a spawn listed by
+several zones is found as one. It is kept in one zone only: the one whose levels fit it (a creature's
+levels, a node's skill as levels at 5 skill a level, against the zone's), and of those the one it sits
+deepest inside (its distance in yards to that zone map's nearest edge). The client's table has one
+row a zone map, the whole map (UiMin 0,0 to UiMax 1,1, with the zone's own AreaID): nothing finer than
+the rectangles, so a spawn that only one zone lists stays where it is. Without --uimap FILE (the
+table's CSV, https://wago.tools/db2/UiMapAssignment/csv?build=BUILD) it is downloaded.
 """
-import glob, os, re, sys
+import csv, glob, io, os, re, sys, urllib.request
 
 sys.dont_write_bytecode = True
 
@@ -52,7 +65,9 @@ def opt(name):
 
 GATHERLITE = opt('--gatherlite')
 REPORT = opt('--report')
-SKIP = {GATHERLITE, REPORT}
+UIMAP = opt('--uimap')
+SKIP = {GATHERLITE, REPORT, UIMAP}
+BUILD = '1.60.1.71037'      # the client build Tools/client.py reads too
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PL = next((a for a in ARGS if not a.startswith('--') and a not in SKIP),
 	r'D:\World of Warcraft\_forever_\Interface\AddOns\ProfessionallyLost')
@@ -204,6 +219,102 @@ def decode(c):
 	return ((DIGIT[c[0]] * 92 + DIGIT[c[1]]) / 8463, (DIGIT[c[2]] * 92 + DIGIT[c[3]]) / 8463, DIGIT[c[4]])
 
 # --------------------------------------------------------------------------------------------
+# Each spawn point in the zone it belongs to (the header: "Each spawn point in the zone ...")
+# --------------------------------------------------------------------------------------------
+
+
+def uimap_rects():
+	"""uiMapID -> (continent map id, min x, min y, max x, max y): each zone map's world rectangle."""
+	if UIMAP:
+		text = read(UIMAP)
+	else:
+		url = 'https://wago.tools/db2/UiMapAssignment/csv?build=%s' % BUILD
+		req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+		with urllib.request.urlopen(req, timeout=120) as r:
+			text = r.read().decode('utf-8')
+	rects = {}
+	for row in csv.DictReader(io.StringIO(text)):
+		# (Only a row for the whole map: a zone's own. The table has nothing else for these maps.)
+		if (row['UiMin_0'], row['UiMin_1'], row['UiMax_0'], row['UiMax_1']) != ('0', '0', '1', '1'):
+			continue
+		rects[int(row['UiMapID'])] = (int(row['MapID']), float(row['Region_0']), float(row['Region_1']),
+			float(row['Region_3']), float(row['Region_4']))
+	return rects
+
+
+def level_gap(lo, hi, zlo, zhi):
+	return max(0, zlo - hi, lo - zhi)
+
+
+def assign_zones(zones, mobs, nodes):
+	"""Drops, from every zone but its own, a spawn several zones list (zones' 'mobs' and 'nodes'
+	strings rewritten). Returns (points dropped, by kind)."""
+	rects = uimap_rects()
+	say('UiMapAssignment (client build %s): %d zone maps' % (BUILD, len(rects)))
+	CELL = 4                 # yards: a spawn's spot in two zones differs by under a yard
+	groups = {}              # (kind, entry, continent, cell x, cell y) -> [ { zone, at, deep } ]
+	where = []               # every point: (zone, kind, entry, cluster index, group)
+	for zid in sorted(zones):
+		z = zones[zid]
+		rect = rects.get(zid)
+		if not rect or 'inst' in z:
+			continue
+		m, x0, y0, x1, y1 = rect
+		for kind in ('mobs', 'nodes'):
+			for entry, sp in z.get(kind, {}).items():
+				for i, c in enumerate(clusters(sp)):
+					mx, my, _ = decode(c)
+					# (A map's x runs along the world's -y, its y along the world's -x.)
+					wy, wx = y1 - mx * (y1 - y0), x1 - my * (x1 - x0)
+					deep = min(wx - x0, x1 - wx, wy - y0, y1 - wy)
+					cx, cy = int(wx // CELL), int(wy // CELL)
+					found = None
+					for dx in (-1, 0, 1):
+						for dy in (-1, 0, 1):
+							for g in groups.get((kind, entry, m, cx + dx, cy + dy), ()):
+								if abs(g['wx'] - wx) <= 2 and abs(g['wy'] - wy) <= 2:
+									found = g
+					if not found:
+						found = {'wx': wx, 'wy': wy, 'in': {}}
+						groups.setdefault((kind, entry, m, cx, cy), []).append(found)
+					found['in'].setdefault(zid, deep)
+					where.append((zid, kind, entry, i, found))
+
+	def fit(kind, entry, zid):
+		zlo, zhi = zones[zid]['lvl']
+		if kind == 'mobs':
+			rec = mobs.get(entry)
+			return level_gap(rec[1], rec[2], zlo, zhi) if rec else 0
+		rec = nodes.get(entry)
+		skill = rec[1] if rec else None
+		if not isinstance(skill, (int, float)):
+			return 0
+		# (A node's skill as levels: the game's gathering bands run about 5 skill a level.)
+		return level_gap(skill / 5 - 10, skill / 5, zlo, zhi)
+
+	owner = {}
+	for zid, kind, entry, i, g in where:
+		if id(g) in owner or len(g['in']) < 2:
+			continue
+		owner[id(g)] = min(g['in'], key=lambda zz: (fit(kind, entry, zz), -g['in'][zz], zz))
+	drop = {}
+	for zid, kind, entry, i, g in where:
+		if len(g['in']) > 1 and owner[id(g)] != zid:
+			drop.setdefault((zid, kind, entry), set()).add(i)
+	counts = {'mobs': 0, 'nodes': 0}
+	for (zid, kind, entry), idx in drop.items():
+		kept = [c for i, c in enumerate(clusters(zones[zid][kind][entry])) if i not in idx]
+		counts[kind] += len(idx)
+		if kept:
+			zones[zid][kind][entry] = ''.join(kept)
+		else:
+			del zones[zid][kind][entry]
+	shared = sum(1 for gl in groups.values() for g in gl if len(g['in']) > 1)
+	say('  spawns several zones listed: %d; points taken out of the other zones: %d of creatures, %d of nodes'
+		% (shared, counts['mobs'], counts['nodes']))
+	return counts
+
+# --------------------------------------------------------------------------------------------
 # Writing Lua
 # --------------------------------------------------------------------------------------------
 
@@ -263,6 +374,7 @@ def gather():
 	notices = header(src)
 	G = next(t for name, _, t in tables(src) if name == 'GatherData')
 	loot, mobs, nodes, zones = G['loot'], G['mobs'], G['nodes'], G['zones']
+	assign_zones(zones, mobs, nodes)
 	itemtree = {k for k in loot if k.startswith('i')}
 	empty = {k for k, v in loot.items() if not v}
 	say('Gather.lua: %d loot rows, %d creatures, %d nodes, %d zones' % (len(loot), len(mobs), len(nodes), len(zones)))
