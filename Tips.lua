@@ -391,15 +391,10 @@ me.On("Login", function()
 	if ns.TipFallback then ns.TipFallback(ItemLines) end
 	if type(me.Paint) == "function" then pcall(me.Paint, "craftrow", Mark) end
 	-- TEMPORARY CLEANUP (4.0.0), remove in a later version: Mastercraft is no longer supported (it
-	-- was deemed predatory). Its "What a pattern teaches" (tipTeaches), switched off while our
-	-- tooltips showed, goes back once as it was (DaylightRecipesDB.mastercraftTeachesWas); then
-	-- the record and the asked flag go (without Mastercraft loaded they just go). The notice is
-	-- GloweyLib's Notices.lua.
+	-- was deemed predatory; the notice is GloweyLib's Notices.lua). The records of its hand-over
+	-- go, and nothing of Mastercraft's own is touched.
 	do
 		local db = ns.Store.DB()
-		local mdb = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Mastercraft") and _G.MastercraftDB
-		local ms = type(mdb) == "table" and type(mdb.settings) == "table" and mdb.settings or nil
-		if ms and db.mastercraftTeachesWas ~= nil then ms.tipTeaches = db.mastercraftTeachesWas end
 		db.mastercraftTeachesWas, db.mastercraftTipsAsked = nil, nil
 	end
 end)
