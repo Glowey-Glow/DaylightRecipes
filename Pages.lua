@@ -350,8 +350,25 @@ function Pages.Missing(d, ctx)
 	-- A new profession or search starts at the first page again.
 	local now = tostring(S.line) .. ":" .. filter
 	if now ~= st.limitFor then st.limit, st.limitFor = PAGE, now end
-	d:Line(count == 0 and (filter ~= "" and L["No missing recipe matches."] or L["You know every recipe there is."])
-		or Plural(count, "%d recipe you don't know", "%d recipes you don't know"):format(count), "small", "LABEL")
+	-- Sold in This Zone (the "soldHere" option, Where.SoldHere): a switch here, the zone named.
+	local here = ns.Get("soldHere") == true
+	local zone = here and Where.HereZoneName and Where.HereZoneName() or nil
+	local none
+	if count == 0 then
+		if here then
+			none = zone and L["No missing recipe is sold in %s."]:format(zone) or L["No missing recipe is sold in this zone."]
+		else
+			none = filter ~= "" and L["No missing recipe matches."] or L["You know every recipe there is."]
+		end
+	end
+	d:Line(none or Plural(count, "%d recipe you don't know", "%d recipes you don't know"):format(count), "small", "LABEL")
+	d:Gap(2)
+	d:Buttons({ { text = L["Sold in This Zone"], active = here, min = 64,
+		onClick = function()
+			if ns.Set then ns.Set("soldHere", not here) end
+			if ctx.redraw then ctx.redraw() end
+		end } })
+	if here then d:Line(zone and L["Sold by vendors in %s."]:format(zone) or L["Sold by vendors in the zone you're in."], "small", "ACCENT") end
 	d:Gap(2)
 	for i, e in ipairs(list) do
 		if i > st.limit then

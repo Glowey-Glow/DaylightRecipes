@@ -6,7 +6,7 @@
 -- hold to: its recipes are in the plugin's tables, its threshold corrections are read by
 -- Calc.Thresholds, a known-only recipe is not listed as missing, a nameless trainer record is no one.
 -- luacheck: globals GAME NS ADDON_ROOT DaylightRecipesDB C_TradeSkillUI GetItemInfo UnitFactionGroup UnitLevel wipe bit GameTooltip
--- luacheck: read globals T
+-- luacheck: read globals T EVENTS
 local ROOT
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
 	local f = io.open(root .. "/DaylightRecipes_Data/Data/Client.lua", "r")
@@ -358,6 +358,59 @@ T.case("Where: a trainer record with no name is no one; a source named twice sho
 			end
 		end
 	end
+end)
+
+-- Sold in This Zone: only the recipes a vendor in your zone sells (any spawn of a vendor of yours,
+-- by its zone: a city's or a building's map counts as its zone's), on the real data.
+T.case("Sold in This Zone: the Missing tab's filter, by the zone you're in", function()
+	local TAILORING = 197
+	S.line, S.name, S.skill, S.max, S.linked = TAILORING, "Tailoring", 1, 300, false
+	ns.Store.version = ns.Store.version + 1
+	Where.Refresh()
+	-- A missing Tailoring recipe one of your vendors sells, and the zone that vendor stands in.
+	local pick, zone
+	for _, e in ipairs(Where.Missing("")) do
+		for _, g in ipairs(e.groups) do
+			if g.kind == "vendor" and not pick then
+				for _, id in ipairs(g.ids or {}) do
+					local rec = (ns.CorrectionNpcs and ns.CorrectionNpcs[id]) or ns.Npcs[id]
+					for i = 3, #(rec or {}) do
+						if not pick and type(rec[i]) == "table" and rec[i][2] then pick, zone = e, rec[i][2] end
+					end
+				end
+			end
+		end
+	end
+	T.ok(pick ~= nil, "(a Tailoring recipe sold by a vendor the data places)")
+	local CHILD = 999001   -- a building's own map inside that zone
+	local was = { Get = ns.Get, C_Map = rawget(_G, "C_Map") }
+	rawset(_G, "C_Map", { GetBestMapForUnit = function() return CHILD end,
+		GetMapInfo = function(id)
+			if id == CHILD then return { name = "Inn", mapType = 5, parentMapID = zone } end
+			return { name = "Zone " .. id, mapType = 3, parentMapID = 1 }
+		end })
+	local all = #Where.Missing("")
+	ns.Get = function(key)
+		if key == "soldHere" then return true end
+		return was.Get(key)
+	end
+	-- (The zone is read when asked, after a zone change: the game's ZONE_CHANGED_NEW_AREA.)
+	for _, frame in ipairs(rawget(_G, "ALL") or {}) do
+		local fn = frame.scripts and frame.scripts.OnEvent
+		if fn and rawget(_G, "EVENTS") and EVENTS.ZONE_CHANGED_NEW_AREA and EVENTS.ZONE_CHANGED_NEW_AREA[frame] then fn(frame, "ZONE_CHANGED_NEW_AREA") end
+	end
+	T.eq(Where.HereZone(), zone, "in a building: its zone")
+	local here = Where.Missing("")
+	T.ok(#here > 0 and #here < all, ("fewer: %d of %d"):format(#here, all))
+	local found = false
+	for _, e in ipairs(here) do
+		if e.spell == pick.spell then found = true end
+		T.ok(Where.SoldHere(e), e.name .. ": sold here")
+	end
+	T.ok(found, "the recipe its vendor there sells is listed")
+	ns.Get = was.Get
+	rawset(_G, "C_Map", was.C_Map)
+	T.eq(#Where.Missing(""), all, "off: every one again")
 end)
 
 return T.done()

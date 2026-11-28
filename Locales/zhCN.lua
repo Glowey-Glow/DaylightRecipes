@@ -1035,3 +1035,11 @@ L["You can't learn a recipe in a fight."] = "战斗中无法学习配方。"
 -- 2026-11-27 additions (Shared With on the Materials tab: Pages.lua)
 L["%s (%d)"] = "%s（%d）"
 L["Shared With: %s"] = "同样需要：%s"
+
+-- 2026-11-27 additions (Sold in This Zone: Where.lua, Pages.lua, Core.lua's option)
+L["Sold in This Zone"] = "本区域有售"
+L["List only the recipes a vendor in the zone you're in sells (also a switch on the Missing tab). The list follows you from zone to zone."] = "只列出你所在区域的商人出售的配方（缺少标签页上也有开关）。列表会随你所在区域变化。"
+L["No missing recipe is sold in %s."] = "%s没有出售你缺少的配方。"
+L["No missing recipe is sold in this zone."] = "本区域没有出售你缺少的配方。"
+L["Sold by vendors in %s."] = "由%s的商人出售。"
+L["Sold by vendors in the zone you're in."] = "由你所在区域的商人出售。"

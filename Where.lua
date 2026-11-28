@@ -461,11 +461,12 @@ end
 -- first, the far ones cut. note(rec, id) gives a line's right-hand text.
 local function Grouper(groups)
 	return function(kind, title, list, note, sort)
-		local lines = {}
+		local lines, ids = {}, {}
 		for _, rec in ipairs(list or {}) do
 			local id = type(rec) == "table" and rec[1] or rec
 			local name, place = Where.Npc(id, kind == "drop")
 			if name then
+				ids[#ids + 1] = id
 				local rank, dist = Near(place)
 				lines[#lines + 1] = { name = name, place = place, note = note and note(rec, id), rank = rank, dist = dist,
 					chance = type(rec) == "table" and kind == "drop" and rec[2] or nil }
@@ -478,7 +479,9 @@ local function Grouper(groups)
 			more = #lines - MAX_LINES
 			for i = #lines, MAX_LINES + 1, -1 do lines[i] = nil end
 		end
-		groups[#groups + 1] = { kind = kind, title = title, lines = lines, more = more }
+		-- (ids: every NPC of the group your faction reaches, the far ones past the cut too: Sold in
+		-- This Zone reads them.)
+		groups[#groups + 1] = { kind = kind, title = title, lines = lines, more = more, ids = ids }
 	end
 end
 
@@ -858,8 +861,98 @@ local function Base()
 	return out
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Sold in This Zone (the Missing tab's filter, the "soldHere" option)
+-- ---------------------------------------------------------------------------------------------
+-- A recipe is sold in the zone you're in when one of its vendors your faction can reach (its
+-- "Sold By" and reputation vendors' groups, every one of them: g.ids) stands in that zone: any of
+-- the NPC's spawns in the data (ForeverRecipes', Polestar's, QuestieDB's corrected record), by its
+-- map. Maps are compared by their zone: a city's, a cave's or a building's own map counts as the
+-- zone it is in (the map's parents, up to one the game calls a zone: Enum.UIMapType.Zone).
+-- Read again only when the game says you went into another zone (ZONE_CHANGED_NEW_AREA).
+
+local zoneOf = {}         -- uiMapID -> the zone's uiMapID it is in (itself for a zone)
+local function ZoneOf(mapID)
+	if type(mapID) ~= "number" then return nil end
+	local z = zoneOf[mapID]
+	if z ~= nil then return z end
+	z = mapID
+	local id, guard = mapID, 0
+	local ZONE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+	while id and guard < 8 and C_Map and C_Map.GetMapInfo do
+		local info = C_Map.GetMapInfo(id)
+		if type(info) ~= "table" then break end
+		if info.mapType == ZONE then z = id break end
+		-- (Above a zone, a continent: the map itself stands for its zone.)
+		if type(info.mapType) == "number" and info.mapType < ZONE then break end
+		id, guard = info.parentMapID, guard + 1
+	end
+	zoneOf[mapID] = z
+	return z
+end
+Where.ZoneOf = ZoneOf
+
+local hereZone, hereRead = nil, false
+-- The zone you're in, read when asked and kept until you go into another.
+function Where.HereZone()
+	if hereRead then return hereZone end
+	hereRead = true
+	local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+	hereZone = ZoneOf(map)
+	return hereZone
+end
+
+-- The zone's name in the client's language, or nil.
+function Where.HereZoneName()
+	local z = Where.HereZone()
+	return z and ZoneName(z, nil) or nil
+end
+
+local function NpcIn(id, zone)
+	for _, rec in ipairs({ (ns.CorrectionNpcs and ns.CorrectionNpcs[id]) or (ns.Npcs and ns.Npcs[id]),
+		ns.PolestarNpcs and ns.PolestarNpcs[id] }) do
+		if type(rec) == "table" then
+			for i = 3, #rec do
+				local l = rec[i]
+				if type(l) == "table" and l[2] and ZoneOf(l[2]) == zone then return true end
+			end
+		end
+	end
+	return false
+end
+
+local soldIn = {}         -- recipe -> { zone, sold }: the answer for the zone it was asked in
+-- Whether a missing recipe (Where.Missing's entry) is sold by a vendor in the zone you're in.
+function Where.SoldHere(e)
+	local zone = Where.HereZone()
+	if not zone or type(e) ~= "table" then return false end
+	local kept = soldIn[e.spell]
+	if kept and kept[1] == zone then return kept[2] end
+	local sold = false
+	for _, g in ipairs(e.groups or {}) do
+		if g.kind == "vendor" then
+			for _, id in ipairs(g.ids or {}) do
+				if NpcIn(id, zone) then sold = true break end
+			end
+		end
+		if sold then break end
+	end
+	soldIn[e.spell] = { zone, sold }
+	return sold
+end
+
+-- You went into another zone: read again, and the Missing tab drawn again while it filters by it.
+local moved = CreateFrame("Frame")
+moved:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+moved:RegisterEvent("PLAYER_ENTERING_WORLD")
+moved:SetScript("OnEvent", function()
+	hereZone, hereRead = nil, false
+	if ns.Get("soldHere") == true and ns.Changed and ns.Shown and ns.Shown() then ns.Changed() end
+end)
+
 -- The list shown: the base list with what your skill and level allow worked out, and the
--- name filter (lower-case text) applied. Cheap: no data is read here.
+-- name filter (lower-case text) applied, and with Sold in This Zone on, only what a vendor in
+-- your zone sells. Cheap: no data is read here.
 local shown = {}
 function Where.Missing(filter)
 	local S = ns.state
@@ -867,12 +960,13 @@ function Where.Missing(filter)
 	if not S.line or S.linked then return shown end
 	Where.Refresh()
 	local only = ns.Get("learnableOnly")
+	local soldOnly = ns.Get("soldHere") == true
 	local level = UnitLevel("player") or 0
 	local skill = S.skill or 0
 	for _, e in ipairs(Base()) do
 		if not filter or filter == "" or e.lower:find(filter, 1, true) then
 			e.reachable = (not e.required or skill >= e.required) and (not e.level or level >= e.level)
-			if not only or e.reachable then shown[#shown + 1] = e end
+			if (not only or e.reachable) and (not soldOnly or Where.SoldHere(e)) then shown[#shown + 1] = e end
 		end
 	end
 	return shown

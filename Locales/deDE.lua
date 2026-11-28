@@ -1035,3 +1035,11 @@ L["You can't learn a recipe in a fight."] = "Im Kampf könnt Ihr kein Rezept ler
 -- 2026-11-27 additions (Shared With on the Materials tab: Pages.lua)
 L["%s (%d)"] = "%s (%d)"
 L["Shared With: %s"] = "Auch gebraucht für: %s"
+
+-- 2026-11-27 additions (Sold in This Zone: Where.lua, Pages.lua, Core.lua's option)
+L["Sold in This Zone"] = "In diesem Gebiet verkauft"
+L["List only the recipes a vendor in the zone you're in sells (also a switch on the Missing tab). The list follows you from zone to zone."] = "Nur die Rezepte zeigen, die ein Händler in Eurem jetzigen Gebiet verkauft (auch ein Schalter im Reiter Fehlend). Die Liste folgt Euch von Gebiet zu Gebiet."
+L["No missing recipe is sold in %s."] = "Kein fehlendes Rezept wird in %s verkauft."
+L["No missing recipe is sold in this zone."] = "Kein fehlendes Rezept wird in diesem Gebiet verkauft."
+L["Sold by vendors in %s."] = "Von Händlern in %s verkauft."
+L["Sold by vendors in the zone you're in."] = "Von Händlern in Eurem jetzigen Gebiet verkauft."

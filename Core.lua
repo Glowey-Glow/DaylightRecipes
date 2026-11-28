@@ -49,6 +49,8 @@ local DEFAULTS = {
 	-- Enchanting's Leveling Guide shows a Disenchant step while disenchanting gives points (Disenchant.lua).
 	deskillStep = true,
 	learnableOnly = false,
+	-- The Missing tab lists only recipes sold by a vendor in the zone you're in (Where.lua).
+	soldHere = false,
 	tomtom = true,
 	tooltips = true,
 	reminders = true,
@@ -79,6 +81,14 @@ local DEFAULTS = {
 }
 ns.DEFAULTS = DEFAULTS
 for _, k in ipairs(ns.Sources and ns.Sources.KINDS or {}) do DEFAULTS[k.key] = k.default end
+
+-- A setting of ours set from one of our own pages (the Missing tab's Sold in This Zone): saved as
+-- the options window saves it (DaylightUI:Set, or Host.lua's stand-in without Daylight UI), so its
+-- switch there shows it, and SettingChanged follows.
+function ns.Set(path, value)
+	if type(DUI) ~= "table" or type(DUI.Set) ~= "function" then return false end
+	return (pcall(DUI.Set, DUI, ADDON, path, value))
+end
 
 function ns.Get(path)
 	local ok, value = pcall(API.GetSetting, ADDON, path)
@@ -634,6 +644,8 @@ local pages = {
 		{ label = L["Missing Recipes"], items = {
 			{ type = "toggle", key = "learnableOnly", label = L["Only Ones My Skill Allows"],
 			  desc = L["List only the recipes your skill is high enough to learn now."] },
+			{ type = "toggle", key = "soldHere", label = L["Sold in This Zone"],
+			  desc = L["List only the recipes a vendor in the zone you're in sells (also a switch on the Missing tab). The list follows you from zone to zone."] },
 			{ type = "toggle", key = "tomtom", label = L["Waypoints with TomTom"],
 			  desc = L["Clicking a place sets a TomTom waypoint when TomTom is installed. Off, or without it, the game's own map pin is used."] },
 		} },
@@ -756,7 +768,7 @@ me.On("SettingChanged", function(scope, path)
 	end
 	-- (Tooltips read it as they fill; the Materials tab's Farm in lines are drawn again.)
 	if path == "gatherTips" then return end
-	if path == "farmTips" or path == "deskillStep" then
+	if path == "farmTips" or path == "deskillStep" or path == "soldHere" then
 		ns.Changed()
 		return
 	end

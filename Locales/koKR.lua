@@ -1035,3 +1035,11 @@ L["You can't learn a recipe in a fight."] = "전투 중에는 제조법을 배�
 -- 2026-11-27 additions (Shared With on the Materials tab: Pages.lua)
 L["%s (%d)"] = "%s (%d)"
 L["Shared With: %s"] = "함께 필요: %s"
+
+-- 2026-11-27 additions (Sold in This Zone: Where.lua, Pages.lua, Core.lua's option)
+L["Sold in This Zone"] = "이 지역에서 판매"
+L["List only the recipes a vendor in the zone you're in sells (also a switch on the Missing tab). The list follows you from zone to zone."] = "지금 있는 지역의 상인이 파는 제조법만 표시합니다(미습득 탭에도 스위치가 있습니다). 지역을 옮기면 목록도 따라 바뀝니다."
+L["No missing recipe is sold in %s."] = "%s에서 파는 누락 제조법이 없습니다."
+L["No missing recipe is sold in this zone."] = "이 지역에서 파는 누락 제조법이 없습니다."
+L["Sold by vendors in %s."] = "%s의 상인이 판매합니다."
+L["Sold by vendors in the zone you're in."] = "지금 있는 지역의 상인이 판매합니다."
