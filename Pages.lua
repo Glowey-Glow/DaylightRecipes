@@ -550,18 +550,33 @@ function Pages.Route(d, ctx, plan)
 	end
 end
 
--- "Shared With: Tailoring (12), Leatherworking (4)": a material the Leveling Guides of your other
--- professions need too (their plans, saved with the character as each was last worked out:
--- Plan.Get's c.plans), with how many each, or nil. Only the professions you still have.
-function Pages.SharedWith(itemID)
+-- Your Leveling Guides' needs that still count: { [line] = { [item] = count } } from the plans saved
+-- with the character as each was last worked out (Plan.Get's c.plans), leaving out one that rests
+-- (plan.rested: no longer kept up, ProfLost.lua's RestPlan), one Professionally Lost has taken
+-- over (ProfLost.PlanQuiet), and a profession you no longer have. Shared With and For Your Guides
+-- (GatherPage.lua's GP.Needs) both read them here, so they always agree.
+function Pages.LivePlans()
+	local out = {}
 	local c = ns.Store and ns.Store.Char and ns.Store.Char()
-	local plans = c and type(c.plans) == "table" and c.plans or nil
-	if not plans then return nil end
-	local parts, lines = {}, {}
-	for line, p in pairs(plans) do
-		local n = line ~= S.line and type(p) == "table" and type(p.need) == "table" and p.need[itemID]
+	if type(c) ~= "table" or type(c.plans) ~= "table" then return out end
+	local P = ns.ProfLost
+	for line, plan in pairs(c.plans) do
+		local quiet = type(P) == "table" and type(P.PlanQuiet) == "function" and P.PlanQuiet(line) == true
 		local have = type(c.prof) ~= "table" or c.prof[line] ~= nil
-		if type(n) == "number" and n > 0 and have then lines[#lines + 1] = { line = line, n = n } end
+		if type(plan) == "table" and type(plan.need) == "table" and not plan.rested and not quiet and have then
+			out[line] = plan.need
+		end
+	end
+	return out
+end
+
+-- "Shared With: Tailoring (12), Leatherworking (4)": a material the Leveling Guides of your other
+-- professions need too (Pages.LivePlans), with how many each, or nil.
+function Pages.SharedWith(itemID)
+	local parts, lines = {}, {}
+	for line, need in pairs(Pages.LivePlans()) do
+		local n = line ~= S.line and need[itemID]
+		if type(n) == "number" and n > 0 then lines[#lines + 1] = { line = line, n = n } end
 	end
 	if #lines == 0 then return nil end
 	table.sort(lines, function(a, b)

@@ -286,16 +286,9 @@ function GP.Needs()
 	if ns.Queue and ns.Queue.Needs then
 		for item, n in pairs(ns.Queue.Needs()) do Add(item, n) end
 	end
-	local c = ns.Store and ns.Store.Char and ns.Store.Char()
-	local P = ns.ProfLost
-	if type(c) == "table" and type(c.plans) == "table" then
-		for line, plan in pairs(c.plans) do
-			-- (Not one that rests: a plan of ours no longer kept up, ProfLost.lua.)
-			local quiet = P ~= nil and P.PlanQuiet ~= nil and P.PlanQuiet(line)
-			if type(plan) == "table" and type(plan.need) == "table" and not plan.rested and not quiet then
-				for item, n in pairs(plan.need) do Add(item, n) end
-			end
-		end
+	-- (The plans that still count, as Shared With reads them: Pages.LivePlans.)
+	for _, plan in pairs(ns.Pages.LivePlans()) do
+		for item, n in pairs(plan) do Add(item, n) end
 	end
 	for item, n in pairs(need) do
 		local have = ns.Store and ns.Store.Count and ns.Store.Count(item)

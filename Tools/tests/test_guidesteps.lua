@@ -117,6 +117,17 @@ T.case("Shared With: a material your other professions' guides need too", functi
 	Pages.Shopping(d, { shopping = { rows = { { itemID = 2589, need = 10, short = 10, buy = 10, cost = 500, have = have } },
 		buyTotal = 500, complete = true } })
 	T.ok(Has(d.lines, "Shared With: Tailoring (24), Leatherworking (6)"), "said on the Materials tab")
+	-- The same plans as For Your Guides (Pages.LivePlans): not one that rests, nor one Professionally
+	-- Lost has taken over.
+	CHAR.plans[165].rested = true
+	T.eq(Pages.SharedWith(2589), "Shared With: Tailoring (24)", "a plan that rests: left out")
+	local plWas = rawget(ns, "ProfLost")
+	ns.ProfLost = { PlanQuiet = function(line) return line == 197 end }
+	T.eq(Pages.SharedWith(2589), nil, "Tailoring's handed to Professionally Lost: left out too")
+	local live = Pages.LivePlans()
+	T.ok(live[333] ~= nil and live[197] == nil and live[165] == nil and live[171] == nil, "the plans that count, for both")
+	ns.ProfLost = plWas
+	CHAR.plans[165].rested = nil
 	ns.Store = was
 end)
 
