@@ -975,3 +975,7 @@ L["Each skill band with the zones where it gives the most points for your level 
 L["No zone is known for this band."] = "No se conoce ninguna zona para este tramo."
 L["Skill %d to %d"] = "Habilidad %d a %d"
 L["you're here"] = "estás aquí"
+
+-- 2026-11-27 additions (Gather It Yourself: Core.lua's option, Plan.lua)
+L["Gather It Yourself"] = "Recolectarlo tú"
+L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] = "La guía de niveles prefiere recetas cuyos materiales puedes recolectar tú ahora (con Herboristería, Minería, Desuello o Pesca, o fundidos del mineral que puedes extraer): cuentan a una cuarta parte de su precio al elegir recetas. Los costes que muestra siguen siendo el precio completo."

@@ -44,6 +44,8 @@ local DEFAULTS = {
 	-- else our own; "own", "mogul", or one of the price addons (its kind in ahKind_<id>).
 	ahSource = "auto",
 	talents = true,
+	-- The Leveling Guide prefers recipes whose materials you can gather yourself (Plan.lua).
+	gatherSelf = false,
 	learnableOnly = false,
 	tomtom = true,
 	tooltips = true,
@@ -581,6 +583,8 @@ local pages = {
 			  desc = L["Which of DaylightMogul's prices to use, when it's loaded."], disabled = NoAH },
 			{ type = "toggle", key = "talents", label = L["Count My Profession Talents"],
 			  desc = L["Overtime raises the skill-up chance and Bartering lowers vendor prices, by the ranks you've bought."] },
+			{ type = "toggle", key = "gatherSelf", label = L["Gather It Yourself"],
+			  desc = L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] },
 		} },
 		{ label = L["Help Around the Game"], items = {
 			{ type = "toggle", key = "tooltips", label = L["Item Tooltips"],

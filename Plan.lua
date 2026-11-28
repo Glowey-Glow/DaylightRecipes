@@ -105,6 +105,11 @@ local YELLOW, GREEN = 2, 3    -- Calc.Step's colors: 1 orange, 2 yellow, 3 green
 local RARE = 0.2
 local WILD_MARGIN = 6         -- a value over 6x the materials (a 500% margin) is taken for a bad price
 local SWITCH = 0.05           -- a step's recipe gives way only to one this much cheaper a point
+-- Gather It Yourself (the "gatherSelf" option, off by default): a material your gathering
+-- professions can take now (Gathering.lua's G.Self) counts at this share of its price when the
+-- route picks its recipes. What the guide shows as a step's cost stays the full price.
+local OWN_SHARE = 0.25
+Plan.OWN_SHARE = OWN_SHARE
 
 -- Recipes left out of every route: ones on a cooldown (a route can't wait days between crafts) and
 -- the holiday ones (their materials and vendors are only there for a few weeks a year).
@@ -249,16 +254,18 @@ local function Makers(itemID)
 end
 
 -- One material's price for the route: the cheaper of buying it and making it with a recipe of this
--- profession you know (a bolt from cloth, a bar from ore), one level down.
-local function MatUnit(itemID, known, depth)
+-- profession you know (a bolt from cloth, a bar from ore), one level down. own(itemID): you can
+-- gather it yourself (Gather It Yourself): then its price counts at OWN_SHARE.
+local function MatUnit(itemID, known, depth, own)
 	local best = Calc.Unit(itemID)
+	if best and own and own(itemID) then best = best * OWN_SHARE end
 	if depth > 0 then
 		for _, spell in ipairs(Makers(itemID) or {}) do
 			local data = ns.Recipes[spell]
 			if known[spell] and data and data[1] == S.line then
 				local total, ok = 0, true
 				for _, m in ipairs(Calc.Materials(spell)) do
-					local u = MatUnit(m[1], known, depth - 1)
+					local u = MatUnit(m[1], known, depth - 1, own)
 					if not u then ok = false break end
 					total = total + u * m[2]
 				end
@@ -301,9 +308,18 @@ end
 -- needs (a recipe making one is worth what it saves buying). For a recipe you know, the game's own
 -- word at your skill now, nil when the game doesn't say: liveStep (its color, Calc.Step) and live
 -- (its chance of a point by that color, Calc.Chance).
+-- With Gather It Yourself on: what says you can gather a material yourself (G.Self), else nil.
+function Plan.OwnGather()
+	if ns.Get("gatherSelf") ~= true then return nil end
+	local G = ns.Gathering
+	if not (G and G.Has()) then return nil end
+	return function(itemID) return G.Self(itemID) end
+end
+
 local function Candidates(goal, credit)
 	local out = {}
 	local known = ns.Where.KnownSet()
+	local own = Plan.OwnGather()
 	local mine = ns.Faction()
 	local capped = Capped()
 	for spell, data in pairs(ns.Recipes or {}) do
@@ -331,10 +347,15 @@ local function Candidates(goal, credit)
 					end
 				end
 				if isKnown or auto or learnCost then
-					local mats, complete = 0, true
+					local mats, complete, picked = 0, true, 0
 					for _, m in ipairs(Calc.Materials(spell)) do
 						local u = MatUnit(m[1], known, 1)
 						if u then mats = mats + u * m[2] else complete = false end
+						-- (Gather It Yourself: the same, what you can gather counted at a share.)
+						if own then
+							local w = MatUnit(m[1], known, 1, own)
+							if w then picked = picked + w * m[2] end
+						end
 					end
 					local value = Value(spell, goal)
 					local made, each = Calc.Output(spell)
@@ -346,6 +367,7 @@ local function Candidates(goal, credit)
 					local liveStep = isKnown and not capped and Calc.Step(spell) or nil
 					local live = liveStep and Calc.Chance(spell, S.skill or 0) or nil
 					out[#out + 1] = { spell = spell, t = t, cost = mats - value, mats = mats, complete = complete,
+						pick = own and (picked - value) or nil,
 						known = isKnown or auto and true or false, learnAt = learnAt,
 						learnCost = learnCost, source = source, ups = isKnown and Calc.SkillUps(spell) or 1,
 						tool = ToolFor(spell, data, learnAt), live = live, liveStep = liveStep }
@@ -537,13 +559,16 @@ local function Route(from, target, cap, goal, credit)
 		return at < r.goodTo
 	end
 
-	-- A recipe's cost a point at k (nil: it can't be used there): for ranking, and as shown.
+	-- A recipe's cost a point at k (nil: it can't be used there): for ranking, and as shown. (With
+	-- Gather It Yourself on, it ranks by its cost with what you gather counted at a share, r.pick,
+	-- and shows its full cost.)
 	local function Score(r, p, low)
 		local have = r.known or learned[r.spell]
 		local each = r.complete and r.cost or (r.cost + UNPRICED)
+		local pick = r.pick and (r.complete and r.pick or (r.pick + UNPRICED)) or each
 		local points = p * r.ups
 		local shown = each / points
-		local rank = each >= 0 and shown or each * points
+		local rank = pick >= 0 and pick / points or pick * points
 		-- Learning it now is spread over the points it can still give (while orange or yellow).
 		local useful = max(1, min(low and r.t[4] or r.goodTo, target) - k)
 		local extra = 0
@@ -914,8 +939,10 @@ end
 local function RouteKey(target, count, goal)
 	local tools = {}
 	for _, tool in ipairs(TOOLS[S.line] or {}) do tools[#tools + 1] = Owns(tool) and 1 or 0 end
+	-- (Gather It Yourself: on or off, and your gathering skills while it's on.)
+	local own = Plan.OwnGather() and ns.Gathering.SkillKey() or "-"
 	return table.concat({ S.line, S.max or 0, target, count, Calc.version, tostring(ns.Get("talents")),
-		goal, table.concat(tools) }, ":")
+		goal, table.concat(tools), own }, ":")
 end
 
 -- { target, route, shopping } for the open profession, or nil (none open, someone else's).

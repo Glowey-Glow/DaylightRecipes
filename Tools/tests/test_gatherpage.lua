@@ -149,6 +149,30 @@ T.case("the zone you're in: the map the game puts you on, or the zone around it"
 	C_Map = nil
 end)
 
+T.case("Gather It Yourself: what you can gather now, and bars you can smelt from it", function()
+	local world = {}
+	for k, v in pairs(WORLD) do world[k] = v end
+	-- (Item 8, cloth, dropped in zone 100; recipe 900 smelts bar 50 from 2 of item 2, at Mining 75.)
+	world.GatherZones = {}
+	for k, v in pairs(WORLD.GatherZones) do world.GatherZones[k] = v end
+	world.GatherZones[600] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, cloth = { [8] = { { 5, 1, 10, 30, 0.5, P(0.5, 0.5), 7 } } } }
+	world.GatherNodes = { [10] = WORLD.GatherNodes[10], [11] = { 100, "g2", 186, "Testvein" }, [12] = WORLD.GatherNodes[12] }
+	world.Recipes = { [900] = { 186, { 75, 100, 125, 150 }, { 2, 2 }, { 50, 1 }, false, 75 } }
+	local _, G = Fresh(world)
+	local who = function(skills, level) return { level = level or 30, skills = skills } end
+	T.eq(G.Self(1, who({ [182] = 1 })), true, "a herb your Herbalism takes now")
+	T.eq(G.Self(1, who({})), false, "without Herbalism: no")
+	T.eq(G.Self(2, who({ [186] = 99 })), false, "an ore asking Mining 100, at 99: no")
+	T.eq(G.Self(2, who({ [186] = 100 })), true, "at 100: yes")
+	T.eq(G.Self(3, who({ [393] = 50 }, 5)), false, "leather from level 11 creatures at level 5: too far over yours")
+	T.eq(G.Self(3, who({ [393] = 50 }, 10)), true, "at level 10: yes")
+	T.eq(G.Self(5, who({ [356] = 1 })), true, "a fish from a pool")
+	T.eq(G.Self(8, who({ [182] = 300, [186] = 300, [393] = 300, [356] = 300 })), false, "cloth: never (any kill drops it)")
+	T.eq(G.Self(50, who({ [186] = 100 })), true, "a bar you can smelt from ore you mine")
+	T.eq(G.Self(50, who({ [186] = 60 })), false, "Mining 60: neither the ore nor the smelting")
+	T.eq(G.Self(999, who({ [182] = 300 })), false, "something nothing gives")
+end)
+
 -- ---- the real data -----------------------------------------------------------------------------------
 T.case("on the real data: starting zones first, the guides' picks for their bands, your faction's", function()
 	local data = {}

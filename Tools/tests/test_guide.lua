@@ -366,4 +366,39 @@ T.case("the route worked out a slice a frame is the one worked out at once", fun
 	T.eq(sig(plan), once, "the same route")
 end)
 
+-- ---- Gather It Yourself ------------------------------------------------------------------------------
+-- First Aid 115, Wool Cloth at 1.50s and Bruiseweed at 3s: Simple Poultice is the cheapest. With the
+-- option on and Bruiseweed one you can gather (Gathering.lua's G.Self, stood in for here), Healing
+-- Potion's Bruiseweed counts at a quarter: it is picked, and its cost is still shown in full.
+T.case("Gather It Yourself: what you can gather counts at a quarter when picking, shown in full", function()
+	at(FIRST_AID, 115, 150, 150, "cost")
+	W.ah[2592], W.ah[2453] = 150, 300
+	Calc.Forget()
+	Plan.Forget()
+	local off = crafts(Plan.Get().route)[1]
+	T.ok(off.spell ~= 1244433, "off: not Healing Potion (" .. ns.SpellName(off.spell) .. ")")
+	local realGet, realG = ns.Get, ns.Gathering
+	local on = true
+	ns.Get = function(k) if k == "gatherSelf" then return on end return realGet(k) end
+	local skills = "182=150"
+	ns.Gathering = { Has = function() return true end, Self = function(id) return id == 2453 end,
+		SkillKey = function() return skills end }
+	Calc.Forget()
+	Plan.Forget()
+	local first = crafts(Plan.Get().route)[1]
+	T.eq(first.spell, 1244433, "on: Healing Potion, its Bruiseweed gathered")
+	local full = 0
+	for _, m in ipairs(Calc.Materials(first.spell)) do full = full + Calc.Unit(m[1]) * m[2] end
+	T.eq(first.unit, full, "its cost shown in full (" .. full .. "), not the share")
+	T.eq(Plan.OWN_SHARE, 0.25, "a quarter")
+	-- (The route rests on the option and your gathering skills: either changing works it out again.)
+	local before = Plan.Get()
+	skills = "182=151"
+	T.ok(Plan.Get() ~= before, "a gathering skill-up: worked out again")
+	on = false
+	T.eq(crafts(Plan.Get().route)[1].spell, off.spell, "off again: the first pick back")
+	ns.Get, ns.Gathering = realGet, realG
+	W.ah[2592], W.ah[2453] = nil, nil
+end)
+
 return T.done()

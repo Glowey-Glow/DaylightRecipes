@@ -989,3 +989,7 @@ L["Each skill band with the zones where it gives the most points for your level 
 L["No zone is known for this band."] = "Для этого диапазона зон не известно."
 L["Skill %d to %d"] = "Навык %d–%d"
 L["you're here"] = "вы здесь"
+
+-- 2026-11-27 additions (Gather It Yourself: Core.lua's option, Plan.lua)
+L["Gather It Yourself"] = "Собирать самому"
+L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] = "Руководство по прокачке предпочитает рецепты, материалы для которых вы можете сейчас собрать сами (травничеством, горным делом, снятием шкур или рыбной ловлей, или выплавить из руды, которую можете добыть): при выборе рецептов они считаются по четверти цены. Показанные расходы остаются полной ценой."

@@ -27,6 +27,9 @@
 --   G.ZoneList(zone, have)         what your gathering professions can take in a zone: a row a
 --                                  material, with its skill, color and spawns
 --   G.ZoneItems(zone)              every material a zone gives (gathered, skinned, fished, cloth)
+--   G.Self(item, who)              you can gather it yourself now (or smelt it from ore you can mine):
+--                                  the Leveling Guide's Gather It Yourself (Plan.lua)
+--   G.SkillKey()                   your gathering skills in a few characters (what a route rests on)
 --
 -- How a zone is scored for an item (G.Farm): for each source of the item in the zone, how many of
 -- it a visit can bring, by square kilometer of the zone (so a small zone full of it beats a big one
@@ -95,13 +98,14 @@ function G.Skills()
 end
 
 -- Kept answers, made again when your skills or level change (events, never a timer).
-local farmed, leveled, listed = {}, {}, {}
+local farmed, leveled, listed, selfs = {}, {}, {}, {}
 local here, hereRead = nil, false
 local function Forget()
 	skills = nil
 	for k in pairs(farmed) do farmed[k] = nil end
 	for k in pairs(leveled) do leveled[k] = nil end
 	for k in pairs(listed) do listed[k] = nil end
+	for k in pairs(selfs) do selfs[k] = nil end
 end
 G.Forget = Forget
 if type(CreateFrame) == "function" then
@@ -795,4 +799,80 @@ function G.Zones()
 		return a < b
 	end)
 	return out
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Gather It Yourself
+-- ---------------------------------------------------------------------------------------------
+
+-- The smelting recipes (Mining's, in the recipe data) by the bar they make: { [bar] = { spell, ... } }.
+local smelts
+local function Smelts()
+	if smelts then return smelts end
+	smelts = {}
+	for spell, data in pairs(ns.Recipes or {}) do
+		local made = data[1] == MINE and data[4]
+		if type(made) == "table" and made[1] then
+			local list = smelts[made[1]] or {}
+			smelts[made[1]] = list
+			list[#list + 1] = spell
+		end
+	end
+	return smelts
+end
+
+-- Whether you can gather an item yourself now: one of its sources your gathering professions take
+-- at your skill (a herb's or an ore's node, a creature to skin at most a few levels over yours, a
+-- fishing pool or open water; never cloth, which any kill drops), or a bar a smelting recipe makes,
+-- at your Mining, from what you can mine. who: { level, skills } (yours when left out: kept until
+-- your skills or level change).
+function G.Self(item, who, depth)
+	if type(item) ~= "number" or not G.Has() then return false end
+	local mine = who == nil
+	if mine and selfs[item] ~= nil then return selfs[item] end
+	who = who or You()
+	local have = who.skills or {}
+	local can = false
+	for _, src in ipairs(Index()[item] or {}) do
+		local line, need = G.Need(src)
+		if src.kind ~= "cloth" and line and GATHER[line] and have[line] and (not need or have[line] >= need)
+			and (src.kind ~= "mob" or (src.lo or 0) <= (who.level or 60) + OVER_LEVEL) then
+			can = true
+			break
+		end
+	end
+	-- (A bar: smelted from what you mine, one level down.)
+	if not can and have[MINE] and (depth or 0) < 1 then
+		for _, spell in ipairs(Smelts()[item] or {}) do
+			local data = ns.Recipes[spell]
+			local t = type(data[2]) == "table" and data[2] or {}
+			local mats = type(data[3]) == "table" and data[3] or {}
+			if #mats > 0 and have[MINE] >= (t[1] or 0) then
+				local all = true
+				for i = 1, #mats, 2 do
+					if not G.Self(mats[i], who, (depth or 0) + 1) then
+						all = false
+						break
+					end
+				end
+				if all then
+					can = true
+					break
+				end
+			end
+		end
+	end
+	if mine then selfs[item] = can end
+	return can
+end
+
+-- Your gathering skills in a few characters ("182=120,186=75"): a route that weighs what you can
+-- gather is worked out again when they change.
+function G.SkillKey()
+	local parts = {}
+	local have = G.Skills()
+	for _, line in ipairs(G.LINES) do
+		if have[line] then parts[#parts + 1] = line .. "=" .. have[line] end
+	end
+	return table.concat(parts, ",")
 end

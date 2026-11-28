@@ -975,3 +975,7 @@ L["Each skill band with the zones where it gives the most points for your level 
 L["No zone is known for this band."] = "此技能段没有已知区域。"
 L["Skill %d to %d"] = "技能%d–%d"
 L["you're here"] = "你在这里"
+
+-- 2026-11-27 additions (Gather It Yourself: Core.lua's option, Plan.lua)
+L["Gather It Yourself"] = "自己采集"
+L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] = "升级指南优先选择你现在能自己采集材料的配方（通过草药学、采矿、剥皮或钓鱼获得，或用你能开采的矿石熔炼）：挑选配方时这些材料按其价格的四分之一计算。显示的花费仍为全价。"
