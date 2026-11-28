@@ -211,6 +211,33 @@ local function ReleaseAfter()
 	end)
 end
 
+-- /recipes why: what happened to the game's window at the last profession opened (a diagnostic
+-- for the window that showed beside ours in a fight). English only, like /xpdock.
+local last = {}
+local function NameOf(fr)
+	if not fr then return "none" end
+	local ok, n = pcall(fr.GetName, fr)
+	if ok and type(n) == "string" then return n end
+	if fr == veil then return "our holder" end
+	return tostring(fr)
+end
+local function Snap(label)
+	local f = Game()
+	local p, e = "?", "?"
+	if f and f.IsProtected then
+		local ok, a, b = pcall(f.IsProtected, f)
+		if ok then p, e = tostring(a), tostring(b) end
+	end
+	local shown = f and f.IsShown and select(2, pcall(f.IsShown, f))
+	last[#last + 1] = ("%s: fight %s, window %s, protected %s/%s, parent %s, shown %s, held %s, ours %s"):format(
+		label, tostring(InCombatLockdown()), f and "yes" or "no", p, e, f and NameOf(f:GetParent()) or "-",
+		tostring(shown), tostring(holding), tostring(ours))
+end
+function Take.Why()
+	if #last == 0 then return { "No profession opened since the last /reload." } end
+	return last
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("TRADE_SKILL_SHOW")
 events:RegisterEvent("TRADE_SKILL_CLOSE")
@@ -220,14 +247,19 @@ events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent", function(_, event)
 	if event == "TRADE_SKILL_SHOW" then
 		open = true
+		for i = #last, 1, -1 do last[i] = nil end
+		Snap("opened")
 		Start()
 		HookWatch()
 		Keep()
+		Snap("after taking")
 		-- (The game's window can load with this very event: looked at once more a frame later.)
 		C_Timer.After(0, function()
 			HookWatch()
 			Keep()
+			Snap("a frame later")
 		end)
+		C_Timer.After(0.5, function() Snap("half a second later") end)
 	elseif event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
 		-- (Another profession, or a link opened with the window up: whose list it is may change.)
 		if open then Start() end
