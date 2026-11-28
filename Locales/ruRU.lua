@@ -972,3 +972,12 @@ L["the other faction's"] = "зона другой фракции"
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the leveling paths and zone bands, Core.lua)
 L["The gathering pages' leveling paths and gathering guides' zone bands are facts from Professionally Lost by PinnoWasHere, used with its author's permission (not GPL)."] = "Пути прокачки и диапазоны зон руководств по сбору на страницах сбора — сведения из Professionally Lost от PinnoWasHere, используемые с разрешения автора (не GPL)."
+
+-- 2026-11-27 additions (the Gathering page: GatherPage.lua, its entry and chip in WindowMenu.lua and WindowChips.lua)
+L["All gathering professions"] = "Все собирательные профессии"
+L["Capped: learn %s next"] = "Предел: дальше изучите ранг «%s»"
+L["Gather"] = "Сбор"
+L["Gathering"] = "Сбор"
+L["Level it in %s"] = "Прокачивать в зоне: %s"
+L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."] = "У вас нет собирательной профессии: травничеству, горному делу, снятию шкур и рыбной ловле учат их наставники."
+L["Your Gathering Professions"] = "Ваши собирательные профессии"

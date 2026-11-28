@@ -424,6 +424,14 @@ local function PaintHead()
 		SkillLine(nil)
 		return
 	end
+	if Menu.IsPartPage(gather) then
+		local name, icon = Menu.PartTitle(gather)
+		headIcon:SetTexture(icon)
+		headIcon:SetShown(icon ~= nil)
+		FitName(name, vr, vg, vb)
+		SkillLine(nil)
+		return
+	end
 	if gather then
 		local p = Menu.GatherEntry()
 		headIcon:SetTexture(p and p.icon or nil)

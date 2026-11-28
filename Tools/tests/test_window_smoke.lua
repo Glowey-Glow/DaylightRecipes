@@ -769,7 +769,7 @@ do
 	local pins = {}
 	SETTINGS.farmTips = true
 	ns.GatherTips = { FarmText = function(id) if id == 2321 then return "Littlewood", true end end }
-	ns.Gathering = { ZoneName = function(z) return z == 100 and "Littlewood" or nil end,
+	ns.Gathering = { Has = function() return false end, ZoneName = function(z) return z == 100 and "Littlewood" or nil end,
 		Farm = function(id) if id == 2321 then return { { zone = 100, score = 5, can = true, need = { 182, 50 } } } end end,
 		Spot = function() return 0.5, 0.25 end }
 	ns.Tips = ns.Tips or { LineName = function() return "Herbalism" end }
@@ -862,6 +862,36 @@ Hover("a gathering profession")
 Window.ShowGather(W.CAMP)
 Flush()
 Hover("camping")
+-- The Gathering page (GatherPage.lua) on a small world: its entry beside Camping, its page and a
+-- gathering profession's page with the zones, drawn and hovered.
+do
+	local was = { Gathering = ns.Gathering, C_Map = rawget(_G, "C_Map") }
+	ns.GatherLoot = { g1 = { 2449, 100, 1 } }
+	ns.GatherNodes = { [10] = { 1, "g1", 182, "Earthroot" } }
+	ns.GatherMobs = {}
+	ns.GatherZones = { [100] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = { [10] = { 8, "!!!!#" } } } }
+	C_Map = { GetMapInfo = function(z) return z == 100 and { name = "Littlewood" } or nil end,
+		GetBestMapForUnit = function() return 100 end }
+	Load("Gathering.lua")
+	Menu.Fresh()
+	local entry
+	for _, e in ipairs(Menu.Entries()) do if e.gathering then entry = e end end
+	ok(entry ~= nil, "a Gathering entry beside Camping")
+	eq(W.Chips.Abbr(entry), "Gather", "its chip: Gather")
+	entry.onClick()
+	Flush()
+	eq(W.gather, W.GATHERING, "its press shows the Gathering page")
+	ok(DocRow("Herbalism") ~= nil, "a row for your Herbalism")
+	local herbRow = DocRow("Herbalism")
+	eq(herbRow and strip(herbRow.sub.textValue), "Level it in Littlewood", "where to level it, from the zones")
+	Hover("the Gathering page")
+	DocRow("Herbalism").scripts.OnClick(DocRow("Herbalism"), "LeftButton")
+	Flush()
+	eq(W.gather, 182, "a press on it: Herbalism's own page")
+	Hover("a gathering profession with its zones")
+	ns.Gathering, ns.GatherLoot, ns.GatherNodes, ns.GatherMobs, ns.GatherZones = was.Gathering, nil, nil, nil, nil
+	C_Map = was.C_Map
+end
 Window.OpenProfession(197, 197)
 Flush()
 eq(#Window.TourParts().tabs, 5, "back on your profession: five tabs")

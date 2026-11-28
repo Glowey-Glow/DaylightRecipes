@@ -36,8 +36,8 @@ local ABBR = {
 	[165] = L["LW"], [186] = L["Mine"], [393] = L["Skin"], [197] = L["Tail"], [185] = L["Cook"],
 	[129] = L["FA"], [356] = L["Fish"], [40] = L["Pois"],
 }
-local CAMP_ABBR = L["Camp"]
-Chips.ABBR, Chips.CAMP_ABBR = ABBR, CAMP_ABBR
+local CAMP_ABBR, GATHER_ABBR = L["Camp"], L["Gather"]
+Chips.ABBR, Chips.CAMP_ABBR, Chips.GATHER_ABBR = ABBR, CAMP_ABBR, GATHER_ABBR
 
 local HEIGHT, PADX, GAP = 22, 5, 3
 local ICON = 16
@@ -53,6 +53,7 @@ local shownList = {}            -- the chips on show now, in order (the tests an
 -- A profession's abbreviation, or nil for one with none here.
 function Chips.Abbr(e)
 	if e.camp then return CAMP_ABBR end
+	if e.gathering then return GATHER_ABBR end
 	local p = e.prof
 	if not p then return nil end
 	return ABBR[p.line] or ABBR[p.game]

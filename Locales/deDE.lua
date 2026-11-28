@@ -958,3 +958,12 @@ L["the other faction's"] = "Gebiet der anderen Fraktion"
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the leveling paths and zone bands, Core.lua)
 L["The gathering pages' leveling paths and gathering guides' zone bands are facts from Professionally Lost by PinnoWasHere, used with its author's permission (not GPL)."] = "Die Levelwege und die Gebietsstufen der Sammelleitfäden auf den Sammelseiten sind Fakten aus Professionally Lost von PinnoWasHere, verwendet mit Erlaubnis seines Autors (nicht GPL)."
+
+-- 2026-11-27 additions (the Gathering page: GatherPage.lua, its entry and chip in WindowMenu.lua and WindowChips.lua)
+L["All gathering professions"] = "Alle Sammelberufe"
+L["Capped: learn %s next"] = "Am Limit: lernt als Nächstes %s"
+L["Gather"] = "Samm"
+L["Gathering"] = "Sammeln"
+L["Level it in %s"] = "Leveln in: %s"
+L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."] = "Ihr habt keinen Sammelberuf: Kräuterkunde, Bergbau, Kürschnerei und Angeln lernt Ihr bei ihren Lehrern."
+L["Your Gathering Professions"] = "Eure Sammelberufe"

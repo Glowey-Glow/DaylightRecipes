@@ -958,3 +958,12 @@ L["the other faction's"] = "상대 진영 지역"
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the leveling paths and zone bands, Core.lua)
 L["The gathering pages' leveling paths and gathering guides' zone bands are facts from Professionally Lost by PinnoWasHere, used with its author's permission (not GPL)."] = "채집 페이지의 레벨업 경로와 채집 가이드의 지역 구간은 PinnoWasHere의 Professionally Lost에서 가져온 정보로, 작성자의 허락을 받아 사용합니다(GPL 아님)."
+
+-- 2026-11-27 additions (the Gathering page: GatherPage.lua, its entry and chip in WindowMenu.lua and WindowChips.lua)
+L["All gathering professions"] = "모든 채집 전문 기술"
+L["Capped: learn %s next"] = "최대치: 다음으로 %s 배우기"
+L["Gather"] = "채집"
+L["Gathering"] = "채집"
+L["Level it in %s"] = "숙련 장소: %s"
+L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."] = "채집 전문 기술이 없습니다: 약초채집, 채광, 무두질, 낚시는 각 전문 기술 상급자에게 배웁니다."
+L["Your Gathering Professions"] = "내 채집 전문 기술"

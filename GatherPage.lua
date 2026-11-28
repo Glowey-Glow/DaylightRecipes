@@ -7,6 +7,8 @@
 --                      color for your skill, with its spawns; "For Your Guides": what your crafting
 --                      queue and your Leveling Guides still need that this zone gives;
 --   Plan Another Zone  a picker of every zone: the same list for the one picked.
+-- And the Gathering page (GP.PartPage, an entry beside Camping): every gathering profession of
+-- yours, a row each (a press opens its page), with In This Zone and Plan Another Zone for them all.
 -- Nothing here runs by itself: the page is drawn when it is shown, and again when the game says
 -- you went into another zone (Gathering.lua's G.OnZone) or your skills changed (Core.lua).
 local _, ns = ...
@@ -386,6 +388,81 @@ function GP.Planner(d, lines)
 		return
 	end
 	GP.ZoneRows(d, planned, lines)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The Gathering page: every gathering profession of yours together
+-- ---------------------------------------------------------------------------------------------
+
+-- Your gathering professions (WindowMenu's MyProfessions entries), Herbalism, Mining, Skinning,
+-- Fishing in that order.
+local ORDER = { [HERB] = 1, [MINE] = 2, [SKIN] = 3, [FISH] = 4 }
+function GP.Mine()
+	local out = {}
+	local W = Win()
+	for _, p in ipairs(W and W.MyProfessions and W.MyProfessions() or {}) do
+		if GATHER[p.game] then out[#out + 1] = p end
+	end
+	table.sort(out, function(a, b) return ORDER[a.game] < ORDER[b.game] end)
+	return out
+end
+
+-- Whether the Gathering page has something to show: the gathering data, and a gathering
+-- profession of yours.
+function GP.Has()
+	local G = ns.Gathering
+	return G ~= nil and G.Has() and #GP.Mine() > 0
+end
+-- Its icon: your first gathering profession's.
+function GP.Icon()
+	local p = GP.Mine()[1]
+	return p and p.icon or nil
+end
+
+-- One of your gathering professions in a line: where to level it now, or its train stop when it
+-- waits on one.
+local function Short(p)
+	local G = ns.Gathering
+	local skill, cap = p.skill or 0, p.max or 0
+	if cap >= 300 and skill >= cap then return L["%s is at its top skill."]:format(p.name), "GOOD" end
+	if cap > 0 and skill >= cap then
+		local book = p.game == FISH and GP.FISHING_RANKS[cap]
+		return L["Capped: learn %s next"]:format(RankName(book and book.rank or cap + 75)), "WARN"
+	end
+	local z = G.LevelZones(p.game, math.max(1, skill))[1]
+	local name = z and G.ZoneName(z.zone)
+	if name then return L["Level it in %s"]:format(name), "ACCENT" end
+	return L["No zone is known where your skill gives points now."], "OFF"
+end
+
+-- The page: a row for each of your gathering professions (a press opens its own page, with its
+-- Leveling Guide), then what you find in this zone and the zone planner, for all of them.
+function GP.PartPage(d)
+	local G = ns.Gathering
+	local mine = GP.Mine()
+	if not (G and G.Has()) then
+		d:Line(L["%s is missing or turned off."]:format(ns.DATA_TITLE or "Glowey's Recipes: Data"), "body", "WARN")
+		return
+	end
+	if #mine == 0 then
+		d:Line(L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."], "small", "OFF")
+		return
+	end
+	d:Heading(L["Your Gathering Professions"])
+	for _, p in ipairs(mine) do
+		local sub, ink = Short(p)
+		d:Row({ icon = p.icon, left = p.name, leftInk = "VALUE",
+			right = (p.max or 0) > 0 and ("%d / %d"):format(p.skill or 0, p.max) or tostring(p.skill or 0), rightInk = "TEXT",
+			sub = sub, subInk = ink,
+			tip = function(tip)
+				tip:SetText(p.name)
+				tip:AddLine(sub, 1, 1, 1, true)
+				tip:AddLine(L["Click: show its page"], Color("LABEL"))
+			end,
+			onClick = function() if ns.Window then ns.Window.ShowGather(p.game) end end })
+	end
+	GP.Here(d)
+	GP.Planner(d)
 end
 
 -- A gathering profession's sections (p: WindowMenu's MyProfessions entry).

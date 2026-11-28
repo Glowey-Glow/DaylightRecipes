@@ -903,10 +903,11 @@ end
 -- The menu
 -- ---------------------------------------------------------------------------------------------
 
--- Your professions and Camping as the title bar's chips and the menu's rows show them, in one
--- order (those with recipes first, by name, then Camping): { key (the game's skill line, W.CAMP
--- for Camping), prof (nil for Camping), icon, name, sub, value, picked (it is the page on show),
--- cast (the spell that opens it: PlaceCaster), onClick, onRight (its More menu) }.
+-- Your professions, Camping and Gathering as the title bar's chips and the menu's rows show them,
+-- in one order (those with recipes first, by name, then Camping, then Gathering): { key (the
+-- game's skill line, W.CAMP for Camping, W.GATHERING for Gathering), prof (nil for those two),
+-- icon, name, sub, value, picked (it is the page on show), cast (the spell that opens it:
+-- PlaceCaster), onClick, onRight (its More menu) }.
 local function ReadEntries()
 	local out = {}
 	local alt, gather = W.alt, W.gather
@@ -953,6 +954,17 @@ local function ReadEntries()
 			picked = not alt and gather == W.CAMP, onClick = function()
 				Menu.Close()
 				ns.Window.ShowGather(W.CAMP)
+			end }
+	end
+	-- Every gathering profession of yours together (GatherPage.lua), placed as Camping is.
+	local GP = ns.GatherPage
+	local icon = GP and GP.Has() and GP.Icon()
+	if icon then
+		out[#out + 1] = { key = W.GATHERING, gathering = true, icon = icon,
+			name = L["Gathering"], sub = L["All gathering professions"],
+			picked = not alt and gather == W.GATHERING, onClick = function()
+				Menu.Close()
+				ns.Window.ShowGather(W.GATHERING)
 			end }
 	end
 	return out
@@ -1433,15 +1445,18 @@ end
 -- shown where Camping's page is (W.gather set to their key)
 -- ---------------------------------------------------------------------------------------------
 
-W.ALTS, W.COOLS, W.TRACK = "alts", "cooldowns", "tracking"
-local PART_PAGE = { alts = true, cooldowns = true, tracking = true }
+W.ALTS, W.COOLS, W.TRACK, W.GATHERING = "alts", "cooldowns", "tracking", "gathering"
+-- (Gathering: every gathering profession of yours together, GatherPage.lua; opened from its entry
+-- beside Camping, not from a side tab.)
+local PART_PAGE = { alts = true, cooldowns = true, tracking = true, gathering = true }
 function Menu.IsPartPage(gather) return gather ~= nil and PART_PAGE[gather] == true end
 
 -- The page's name and icon (the title bar and the portrait).
 function Menu.PartTitle(kind)
-	local words = { alts = L["Your Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"] }
+	local words = { alts = L["Your Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"], gathering = L["Gathering"] }
 	local icon
 	for _, part in ipairs(Menu.Parts()) do if part.kind == kind then icon = part.icon end end
+	if kind == W.GATHERING and ns.GatherPage then icon = ns.GatherPage.Icon() end
 	return words[kind] or "", icon
 end
 
@@ -1547,6 +1562,7 @@ function Menu.PartPage(gather)
 	if gather == W.ALTS then return AltsPage end
 	if gather == W.COOLS then return CooldownsPage end
 	if gather == W.TRACK then return TrackingPage end
+	if gather == W.GATHERING and ns.GatherPage then return ns.GatherPage.PartPage end
 	return nil
 end
 

@@ -958,3 +958,12 @@ L["the other faction's"] = "另一阵营的"
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the leveling paths and zone bands, Core.lua)
 L["The gathering pages' leveling paths and gathering guides' zone bands are facts from Professionally Lost by PinnoWasHere, used with its author's permission (not GPL)."] = "采集页面中的升级路线和采集指南的区域分段来自PinnoWasHere的Professionally Lost，经其作者许可使用（非GPL）。"
+
+-- 2026-11-27 additions (the Gathering page: GatherPage.lua, its entry and chip in WindowMenu.lua and WindowChips.lua)
+L["All gathering professions"] = "所有采集专业"
+L["Capped: learn %s next"] = "已达上限：接下来学习%s"
+L["Gather"] = "采集"
+L["Gathering"] = "采集"
+L["Level it in %s"] = "升级地点：%s"
+L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."] = "你没有采集专业：草药学、采矿、剥皮和钓鱼可向各自的训练师学习。"
+L["Your Gathering Professions"] = "你的采集专业"
