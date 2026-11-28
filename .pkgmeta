@@ -1,10 +1,20 @@
 package-as: DaylightRecipes
 
-# Kept in the repo, left out of the zip players download. LICENSE.md and AGENTS.md ship with it.
+# The download holds two addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved) and
+# DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md), kept in this
+# repo as a subfolder and moved out to its own folder beside DaylightRecipes, so the zip has no
+# copy of it left inside DaylightRecipes. (The source path starts with the package name: the
+# packager wiki, "Preparing the PackageMeta File", move-folders.)
+move-folders:
+  DaylightRecipes/DaylightRecipes_Data: DaylightRecipes_Data
+
+# Kept in the repo, left out of the zip players download. LICENSE.md and AGENTS.md ship with it,
+# and the data addon's LICENSE.md and README.md (its data format) with it.
 # design/ holds the studies, the audit and the in-game check list (among them the study of another
 # author's All Rights Reserved addon and notes on the owner's own setup): never in the zip. The two
 # NEEDS files were the builders' notes to each other; they are deleted, and named here so that
 # one made again is not shipped either.
+# (Paths are the repo's own, not the moved ones: "not affected by move-folders", the wiki.)
 ignore:
   - README.md
   - CHANGELOG.md
@@ -15,6 +25,7 @@ ignore:
   - .pkgmeta
   - .luacheckrc
   - Tools
+  - DaylightRecipes_Data/Tools
   - design
   - NEEDS-shop.md
   - NEEDS-window.md
