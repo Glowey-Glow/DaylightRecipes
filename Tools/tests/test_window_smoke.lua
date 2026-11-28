@@ -2902,7 +2902,7 @@ Case("4.0.0: /recipes opens on this character's last page", function()
 	local function Closed() if Window.Shown() then Window.Toggle() end end
 	local mine = W.MyProfessions()
 	local primary
-	for _, p in ipairs(mine) do if p.primary and p.crafts then primary = p break end end
+	for _, pr in ipairs(mine) do if pr.primary and pr.crafts then primary = pr break end end
 	ok(primary, "a primary crafting profession to pick")
 	local last = Window.Last()
 	ok(last, "this character keeps its last page")
