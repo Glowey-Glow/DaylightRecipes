@@ -894,6 +894,40 @@ do
 	ns.Gathering, ns.GatherLoot, ns.GatherNodes, ns.GatherMobs, ns.GatherZones = was.Gathering, nil, nil, nil, nil
 	C_Map = was.C_Map
 end
+-- The Disenchant page (Disenchant.lua): its entry in the professions menu for a character who
+-- knows Disenchant, its page with a bag item, its secure Disenchant button over the plain one.
+do
+	local was = { C_Container = rawget(_G, "C_Container"), Disenchant = ns.Calc.Disenchant }
+	GAME.known[13262] = true
+	C_Container = setmetatable({ GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+		GetContainerItemInfo = function(bag, slot) return bag == 0 and slot == 2 and { itemID = 2300, iconFileID = 1, quality = 2 } or nil end,
+		GetContainerItemID = function(bag, slot) return bag == 0 and slot == 2 and 2300 or nil end }, { __index = was.C_Container })
+	ns.Calc.Disenchant = function(id) return id == 2300 and { value = 120, complete = true,
+		mats = { { itemID = 10940, chance = 0.8, lo = 1, hi = 2, each = 1.2, value = 120 } } } or nil end
+	ns.Disenchant.Forget()
+	Menu.Fresh()
+	local part
+	for _, p in ipairs(Menu.Parts()) do if p.kind == "disenchant" then part = p end end
+	ok(part ~= nil, "Disenchant among the menu's parts (the Blizzard Layout's side tab)")
+	Window.ShowGather(W.DISENCHANT)
+	Flush()
+	eq(W.gather, W.DISENCHANT, "its page shows")
+	ok(DocRow("Item 2300") ~= nil, "a row for the bag item")
+	local button
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and o.text and type(o.text.textValue) == "string" and o.text.textValue:find("^Disenchant Item") and o:IsVisible() then button = o end
+	end
+	ok(button ~= nil and type(button.padSecure) == "function", "its Disenchant button stands in for the secure one")
+	local attrs = button and button.padSecure()
+	eq(attrs and attrs["target-slot"], 2, "the controller's A: Disenchant on that bag slot")
+	if button then button.scripts.OnEnter(button) end
+	eq(ns.SecureOver.Over(button), true, "the mouse on it: the secure button over it")
+	ns.SecureOver.Hide()
+	Hover("the Disenchant page")
+	GAME.known[13262] = nil
+	C_Container, ns.Calc.Disenchant = was.C_Container, was.Disenchant
+	ns.Disenchant.Forget()
+end
 Window.OpenProfession(197, 197)
 Flush()
 eq(#Window.TourParts().tabs, 5, "back on your profession: five tabs")

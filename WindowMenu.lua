@@ -995,6 +995,7 @@ end
 -- "more" chip shows only then).
 function Menu.HasMore()
 	if #AltRows() > 0 then return true end
+	if ns.Disenchant and ns.Disenchant.Known() then return true end
 	if #TrackingList() > 0 then return true end
 	return #(ns.Cooldowns and ns.Cooldowns.List() or {}) > 0
 end
@@ -1018,6 +1019,9 @@ local function ReadParts()
 		for _, t in ipairs(tracks) do if t.on and t.icon then icon = t.icon break end end
 		out[#out + 1] = { kind = "tracking", icon = icon or "Interface\\Icons\\INV_Misc_Spyglass_03", count = #tracks }
 	end
+	-- Disenchant (Disenchant.lua), for a character who knows it.
+	local DE = ns.Disenchant
+	if DE and DE.Known() then out[#out + 1] = { kind = "disenchant", icon = DE.ICON, count = 1 } end
 	return out
 end
 function Menu.Parts() return Drawn("parts", "", ReadParts) end
@@ -1042,6 +1046,17 @@ local function PaintRows()
 			end
 		end
 		if n == 0 then Heading(L["You have no profession yet."]) end
+	end
+	-- Disenchant (Disenchant.lua's page): what your bags' gear disenchants into, for a character who
+	-- knows it.
+	local DE = ns.Disenchant
+	if not only and DE and DE.Known() then
+		Heading(L["Enchanting"])
+		Entry({ icon = DE.ICON, name = L["Disenchant"], sub = L["Your bags' gear"], picked = not alt and W.gather == W.DISENCHANT,
+			onClick = function()
+				Menu.Close()
+				ns.Window.ShowGather(W.DISENCHANT)
+			end })
 	end
 	-- (Nothing here for the professions that are chips in the title bar: their Link to Chat and
 	-- Unlearn are behind a right-click on the chip, never a row or a line of this menu.)
@@ -1446,15 +1461,18 @@ end
 -- shown where Camping's page is (W.gather set to their key)
 -- ---------------------------------------------------------------------------------------------
 
-W.ALTS, W.COOLS, W.TRACK, W.GATHERING = "alts", "cooldowns", "tracking", "gathering"
+W.ALTS, W.COOLS, W.TRACK, W.GATHERING, W.DISENCHANT = "alts", "cooldowns", "tracking", "gathering", "disenchant"
 -- (Gathering: every gathering profession of yours together, GatherPage.lua; opened from its entry
 -- beside Camping, not from a side tab.)
-local PART_PAGE = { alts = true, cooldowns = true, tracking = true, gathering = true }
+-- (Disenchant: Disenchant.lua's page, for a character who knows Disenchant: from the professions
+-- menu, a Blizzard Layout side tab, and Enchanting's Leveling Guide.)
+local PART_PAGE = { alts = true, cooldowns = true, tracking = true, gathering = true, disenchant = true }
 function Menu.IsPartPage(gather) return gather ~= nil and PART_PAGE[gather] == true end
 
 -- The page's name and icon (the title bar and the portrait).
 function Menu.PartTitle(kind)
-	local words = { alts = L["Your Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"], gathering = L["Gathering"] }
+	local words = { alts = L["Your Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"], gathering = L["Gathering"],
+		disenchant = L["Disenchant"] }
 	local icon
 	for _, part in ipairs(Menu.Parts()) do if part.kind == kind then icon = part.icon end end
 	if kind == W.GATHERING and ns.GatherPage then icon = ns.GatherPage.Icon() end
@@ -1564,6 +1582,9 @@ function Menu.PartPage(gather)
 	if gather == W.COOLS then return CooldownsPage end
 	if gather == W.TRACK then return TrackingPage end
 	if gather == W.GATHERING and ns.GatherPage then return ns.GatherPage.PartPage end
+	if gather == W.DISENCHANT and ns.Disenchant then
+		return function(d) ns.Disenchant.Page(d, { redraw = ns.Window.Render }) end
+	end
 	return nil
 end
 

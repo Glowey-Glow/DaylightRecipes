@@ -162,13 +162,15 @@ T.case("the Leveling Guide's Disenchant step: Enchanting under 60 with gear in t
 	T.ok(Has(d.lines, "Skill 10 to 12"), "its heading: from your skill, the points it gives")
 	T.eq(d.rows[1].left, "Disenchant 2 Items", "how many")
 	T.eq(d.rows[1].right, "about 2 points", "and about how many points")
-	T.eq(#d.buttons, 2, "Disenchant and the page (when there is one to open)")
+	T.eq(#d.buttons, 2, "Disenchant and the page")
 	local attrs = d.buttons[1].secure()
 	T.eq(attrs.type, "spell", "a secure spell")
 	T.eq(attrs.spell, 13262, "Disenchant")
 	T.eq(attrs["target-bag"], 0, "on its bag")
 	T.ok(attrs["target-slot"] == 1 or attrs["target-slot"] == 2, "and its slot")
-		-- Not drawn: at 60, another profession, Disenchant unknown, nothing to disenchant, the option off.
+	d.buttons[2].onClick()
+	T.eq(opened, 1, "the page opens")
+	-- Not drawn: at 60, another profession, Disenchant unknown, nothing to disenchant, the option off.
 	S.skill = 60
 	T.eq(DE.StepCard(NewDoc(), {}), false, "60: no more points")
 	S.skill, S.line = 10, 197
@@ -197,6 +199,45 @@ T.case("the Leveling Guide's Disenchant step: Enchanting under 60 with gear in t
 	DE.StepCard(d, {})
 	G.bags = { 900001 }
 	T.eq(d.buttons[1].secure(), nil, "another item in the slot now: no cast")
+end)
+
+T.case("the Disenchant page: a row an item, a pick, what it gives", function()
+	Reset()
+	G.bags = { 2300, 900001 }
+	G.info = { [2300] = { q = 2, lvl = 12, sell = 50 }, [900001] = { q = 2, lvl = 10, sell = 20 } }
+	S.line, S.skill = 197, 0
+	GetProfessions = function() return 1 end
+	GetProfessionInfo = function() return "Enchanting", 1, 30, 75, 0, 0, 333 end
+	local d = NewDoc()
+	local drawn = 0
+	DE.Page(d, { redraw = function() drawn = drawn + 1 end })
+	T.ok(Has(d.lines, "until skill 60 (75% now)"), "Enchanting 30: a point three times in four")
+	T.eq(#d.buttons, 1, "one Disenchant button")
+	local items = {}
+	for _, r in ipairs(d.rows) do if r.onClick then items[#items + 1] = r end end
+	T.eq(#items, 2, "a row each")
+	T.eq(items[1].marked, true, "the first picked")
+	items[2].onClick()
+	T.eq(drawn, 1, "a click draws it again")
+	local d2 = NewDoc()
+	d2.state = d.state
+	DE.Page(d2, {})
+	local marked
+	for _, r in ipairs(d2.rows) do if r.marked then marked = r end end
+	T.eq(marked.left, items[2].left, "the one clicked is the one picked")
+	local slot = d2.buttons[1].secure()["target-slot"]
+	T.eq(G.bags[slot], items[2].left == "Item2300" and 2300 or 900001, "its button disenchants that one")
+	T.ok(Has(d2.lines, "Disenchants Into"), "what it gives")
+	G.known[13262] = nil
+	local d3 = NewDoc()
+	DE.Page(d3, {})
+	T.ok(Has(d3.lines, "You don't know Disenchant"), "without the spell: said")
+	G.known[13262] = true
+	G.bags = {}
+	DE.Forget()
+	local d4 = NewDoc()
+	DE.Page(d4, {})
+	T.ok(Has(d4.lines, "Nothing in your bags"), "nothing to disenchant: said")
 end)
 
 T.case("the secure stand-in: placed over its button out of a fight, with its action", function()

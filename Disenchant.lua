@@ -160,6 +160,8 @@ end
 -- Drawing
 -- ---------------------------------------------------------------------------------------------
 
+local BEST_WORD = { Disenchant = L["Disenchant"], Vendor = L["Vendor"], ["Auction House"] = L["Auction House"] }
+
 -- "Disenchant: 1g · Vendor: 30s · Auction House: 2g", the best in your accent.
 local function ValueText(e)
 	local parts = {}
@@ -228,6 +230,60 @@ function DE.StepCard(d, ctx)
 	d:Gap(2)
 	d:Buttons(buttons)
 	return true
+end
+
+-- The Disenchant page: what your bags hold to disenchant, best first; a click picks one (marked),
+-- and the button disenchants it. What the picked one gives, under the list.
+function DE.Page(d, ctx)
+	if ns.Pages and ns.Pages.NoData(d) then return end
+	if not DE.Known() then
+		d:Line(L["You don't know Disenchant: it comes with Enchanting."], "small", "OFF")
+		return
+	end
+	local st = d.state
+	local list = DE.Bag()
+	-- (An item whose info hasn't come yet isn't listed: its arrival draws the page again.)
+	for id in pairs(waiting) do d.waiting[id] = true end
+	d:Line(L["The gear in your bags you can disenchant, the best to disenchant first. Click one to pick it."], "small", "TEXT")
+	local skill, cap = DE.Skill()
+	if skill and skill < DE.GRAY and not (cap and cap > 0 and skill >= cap) then
+		d:Line(L["Each disenchant can give an Enchanting point until skill %d (%s now)."]:format(DE.GRAY, ns.Doc.Pct(DE.Chance(skill))),
+			"small", "GOOD")
+	end
+	if #list == 0 then
+		d:Gap(4)
+		d:Line(L["Nothing in your bags can be disenchanted."], "body", "OFF")
+		return
+	end
+	local picked
+	for _, e in ipairs(list) do
+		if st.dePick == e.bag .. ":" .. e.slot and e.itemID == st.deItem then picked = e end
+	end
+	picked = picked or list[1]
+	d:Gap(4)
+	d:Buttons({ Button(picked) })
+	if InCombatLockdown() then d:Line(L["You can't disenchant in a fight."], "small", "WARN") end
+	d:Heading(Plural(#list, "%d Item", "%d Items"):format(#list))
+	for _, e in ipairs(list) do
+		d:Row({ icon = e.icon, left = e.name, leftInk = "VALUE",
+			right = e.best and BEST_WORD[e.best] or "", rightInk = e.best == "Disenchant" and "GOOD" or "TEXT",
+			sub = ValueText(e), subInk = "TEXT", marked = e == picked, tip = Tip(e), link = e.link,
+			onClick = function()
+				st.dePick, st.deItem = e.bag .. ":" .. e.slot, e.itemID
+				if ctx and ctx.redraw then ctx.redraw() end
+			end })
+	end
+	d:Heading(L["%s Disenchants Into"]:format(picked.name or ""))
+	for _, m in ipairs(picked.de.mats) do
+		local mname, micon = ns.Doc.ItemName(m.itemID, d)
+		local range = m.lo == m.hi and tostring(m.lo) or (m.lo .. "-" .. m.hi)
+		d:Row({ icon = micon, left = mname, right = m.value and Calc.Money(m.value) or "?",
+			rightInk = m.value and "VALUE" or "OFF",
+			sub = L["%s at a time, %s of the time"]:format(range, ns.Doc.Pct(m.chance)), tip = ns.Doc.ItemTip(m.itemID) })
+	end
+	d:Line(L["Classic yields: not yet checked on Forever."], "tiny", "OFF")
+	d:Gap(4)
+	if ns.Pages then ns.Pages.Prices(d) end
 end
 
 -- ---------------------------------------------------------------------------------------------

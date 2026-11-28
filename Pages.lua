@@ -1010,7 +1010,9 @@ function Pages.Guide(d, ctx)
 	-- Enchanting: while disenchanting still gives points and your bags hold gear to disenchant, that
 	-- first (Disenchant.lua's step: how many, about how many points, a Disenchant button).
 	local DE = ns.Disenchant
-	if DE then DE.StepCard(d, {}) end
+	local dePage = DE and S.line == DE.LINE and not S.linked and DE.Known() and ns.Window and ns.Get("window") == "recipes"
+		and function() ns.Window.ShowGather("disenchant") end or nil
+	local deskilled = DE and DE.StepCard(d, { page = dePage }) or false
 
 	-- Now: the first step, as a card. Then the rest, numbered.
 	local n, current = 0, nil
@@ -1084,6 +1086,12 @@ function Pages.Guide(d, ctx)
 				rightInk = e.perPoint and "VALUE" or "OFF", sub = L["%s chance"]:format(Pct(e.chance)), subInk = "OFF",
 				tip = SpellTip(e.spell), onClick = ctx.pick and function() ctx.pick(e.spell) end or nil })
 		end
+	end
+	-- (Enchanting, with no Disenchant step drawn: the way to the Disenchant page.)
+	if dePage and not deskilled then
+		d:Gap(4)
+		d:Row({ icon = DE.ICON, left = L["Disenchant Page"], leftInk = "ACCENT",
+			sub = L["What the gear in your bags disenchants into, and what it's worth."], subInk = "TEXT", onClick = dePage })
 	end
 	d:Gap(6)
 	Pages.Prices(d)
