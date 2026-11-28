@@ -367,6 +367,22 @@ local function Stopped()
 	Changed()
 end
 
+-- How soon after our own CraftEnchant the game's "replace the enchant?" is ours to answer: it comes
+-- up inside the call or the frame after it.
+local REPLY = 1
+
+-- Whether the run's item is still the one in its place (its GUID there unchanged).
+local function OnTarget(run)
+	if not (run.location and run.target) then return false end
+	if not (C_Item and C_Item.GetItemGUID) then return true end
+	if C_Item.DoesItemExist then
+		local okE, there = pcall(C_Item.DoesItemExist, run.location)
+		if not okE or not there then return false end
+	end
+	local ok, guid = pcall(C_Item.GetItemGUID, run.location)
+	return ok and guid == run.target
+end
+
 local events = CreateFrame("Frame")
 events:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
 events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -384,6 +400,11 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 		-- (The question waits for the player: the run isn't given up while it's up.)
 		making.started = true
 		if not (making.target and Craft.AutoReplace()) then return end
+		-- Only the question our own cast raised: within a second of our CraftEnchant (Step), while
+		-- the run isn't waiting on Next, and for the item the run enchants (still in its place).
+		-- Anything else (a cast of the player's own, a question left up) is the player's to answer.
+		if making.paused or not (making.stepAt and GetTime() - making.stepAt <= REPLY) then return end
+		if not OnTarget(making) then return end
 		-- (Gear you wear: the enchant it has is yours, so the first time it's the game's question to
 		-- answer. Once one of our enchants is on it, Auto-replace answers as for a bag item.)
 		if making.equipped and not ours[making.target] then return end

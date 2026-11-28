@@ -173,4 +173,34 @@ T.case("Auto-replace: yes only for a run of ours with it on; worn gear only once
 	Craft.Cancel()
 end)
 
+T.case("Auto-replace: only the question our own cast raised, for our item, while the run goes on", function()
+	S.line = 333
+	G.worn = {}
+	G.replaced = 0
+	Craft.SetAutoReplace(true)
+	Craft.KeepTarget("bag-guid-1")
+	Craft.EnchantNext()
+	T.run(3)
+	Fire("REPLACE_TRADESKILL_ENCHANT")
+	T.eq(G.replaced, 0, "seconds after our cast: not ours to answer")
+	Craft.Cancel()
+	Craft.EnchantNext()
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, BRACER)
+	T.ok(Craft.Making() and Craft.Making().paused, "(a run of two: waiting on Next after the first)")
+	Fire("REPLACE_TRADESKILL_ENCHANT")
+	T.eq(G.replaced, 0, "the run waiting on Next: the player's own cast, the player's call")
+	Craft.EnchantNext()
+	Fire("REPLACE_TRADESKILL_ENCHANT")
+	T.eq(G.replaced, 1, "pressed on: our cast's question, answered")
+	Craft.Cancel()
+	-- The item moved out of its place (another one there now): not our target.
+	Craft.EnchantNext()
+	local was = C_Item.GetItemGUID
+	C_Item.GetItemGUID = function() return "other-guid" end
+	Fire("REPLACE_TRADESKILL_ENCHANT")
+	T.eq(G.replaced, 1, "another item in its place: the game asks")
+	C_Item.GetItemGUID = was
+	Craft.Cancel()
+end)
+
 return T.done()
