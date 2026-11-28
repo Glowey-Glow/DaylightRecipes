@@ -204,4 +204,37 @@ T.case("Auto-replace: only the question our own cast raised, for our item, while
 	Craft.Cancel()
 end)
 
+T.case("a secret spell ID from a cast event: asked first, never compared, never taken off the queue", function()
+	-- (Under the client's restrictions UNIT_SPELLCAST_* can hand a secret spell ID: type() says
+	-- "number", but comparing it errors. Here BRACER is the secret one while the flag is up.)
+	local secretOn = false
+	local wasSecret = rawget(_G, "issecretvalue")
+	rawset(_G, "issecretvalue", function(v) return secretOn and v == BRACER end)
+	local made = 0
+	local wasQueue = ns.Queue
+	ns.Queue = { Made = function() made = made + 1 end }
+	S.line = 333
+	G.worn = {}
+	Craft.KeepTarget("bag-guid-1")
+	T.eq(Craft.EnchantNext(), "make", "(a run of the bracer enchant)")
+	secretOn = true
+	Fire("UNIT_SPELLCAST_START", "player", nil, BRACER)
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, BRACER)
+	T.eq(Craft.Making().done, 0, "a secret cast: not counted as one of ours")
+	T.eq(made, 0, "a secret cast: nothing taken off the queue")
+	Fire("UNIT_SPELLCAST_FAILED", "player", nil, BRACER)
+	T.ok(Craft.Making() ~= nil, "a secret failure: the run isn't ended by it")
+	secretOn = false
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, BRACER)
+	T.eq(made, 1, "plain again: the queue hears it")
+	T.eq(Craft.Making().done, 1, "and the run counts it")
+	Craft.Cancel()
+	-- (No issecretvalue at all, an older client: the plain path, no error.)
+	rawset(_G, "issecretvalue", nil)
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, BRACER)
+	T.eq(made, 2, "no issecretvalue: the plain path")
+	rawset(_G, "issecretvalue", wasSecret)
+	ns.Queue = wasQueue
+end)
+
 return T.done()

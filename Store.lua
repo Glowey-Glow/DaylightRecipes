@@ -822,7 +822,10 @@ local function ReadMerchant()
 	local changed = false
 	local want = Reagents()
 	local byRealm = VendorBook(true)
+	-- (The vendor's name may be secret: never compared, never saved. A plain string or nothing.)
 	local who = UnitName("npc")
+	local isSecret = rawget(_G, "issecretvalue")
+	if (isSecret and isSecret(who)) or type(who) ~= "string" then who = nil end
 	local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
 	local x, y
 	if map and C_Map.GetPlayerMapPosition then
@@ -843,7 +846,7 @@ local function ReadMerchant()
 			if price and price > 0 and not extended then
 				local unit = price / math.max(1, stack or 1)
 				local old = byRealm[itemID]
-				if not old or unit <= old.unit or old.who == who then
+				if not old or unit <= old.unit or (who ~= nil and old.who == who) then
 					if not old or old.unit ~= unit then changed = true end
 					byRealm[itemID] = { unit = unit, who = who, map = map, x = x and x * 100, y = y and y * 100, at = time() }
 				end

@@ -1,6 +1,7 @@
 # Glowey's Recipes
 
 ## 4.0.0
+- Fixed: under the game's secret-value rules, a crafting cast whose spell is hidden from addons no longer errors (it's not counted toward a run or the queue), a vendor whose name is hidden still has its prices remembered (the name just shows as Vendor), and an item tooltip with a hidden item ID no longer errors.
 - /recipes opens on the page you last had open again, kept for each character: it could fall back to Cooking or Fishing (the last page was kept for the whole account, so an alt without that profession got the first one listed). A gathering page you left open comes back too.
 - Cooldowns: the list shows only recipes with a cooldown of their own again (Mooncloth, transmutes and the like). Right after a craft, every recipe you knew could be added to it; that list is cleared once, keeping any cooldown still running.
 - Mastercraft is no longer supported (it was deemed predatory); if it's installed you'll be told once per login to remove it.

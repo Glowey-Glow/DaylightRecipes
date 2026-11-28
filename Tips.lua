@@ -198,6 +198,9 @@ local function ItemLines(lines, data)
 	if not ns.Get("tooltips") then return end
 	local itemID = type(data) == "table" and data.itemID
 	if type(itemID) ~= "number" then return end
+	-- (An ID read from a tooltip may be secret: never used as a key.)
+	local isSecret = rawget(_G, "issecretvalue")
+	if isSecret and isSecret(itemID) then return end
 	Index()
 	local spell = teaches[itemID]
 	local recipe = spell and ns.Recipes and ns.Recipes[spell]

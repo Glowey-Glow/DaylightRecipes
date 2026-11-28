@@ -120,7 +120,11 @@ function Pages.MaterialSub(m, have)
 			stale = true
 		end
 	elseif m.kind == "vendor" then
-		sub = L["%s, %s each"]:format(m.who or L["Vendor"], Calc.Money(m.unit))
+		-- (A name saved before the secret guard may not be a plain string: then just "Vendor".)
+		local who = m.who
+		local isSecret = rawget(_G, "issecretvalue")
+		if type(who) ~= "string" or (isSecret and isSecret(who)) or who == "" then who = L["Vendor"] end
+		sub = L["%s, %s each"]:format(who, Calc.Money(m.unit))
 	else
 		sub = L["No price known"]
 	end

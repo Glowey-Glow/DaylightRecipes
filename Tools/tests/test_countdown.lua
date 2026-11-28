@@ -448,4 +448,36 @@ T.case("d) looted or made while the strip is up: it is drawn again with the new 
 	T.eq(shows(s, VIAL), 2, "the plan needs fewer: so does the row")
 end)
 
+-- ---- e) the vendor price book and a secret vendor name ---------------------------------------------
+T.case("e) a secret vendor name: the price is kept, the name never compared or saved", function()
+	fresh()
+	local SECRET = { "a secret name" }
+	local wasName, wasSecret = UnitName, rawget(_G, "issecretvalue")
+	rawset(_G, "issecretvalue", function(v) return v == SECRET end)
+	UnitName = function(u) if u == "npc" then return SECRET end return "Glowey" end
+	GAME.vendorPrice[CLOTH] = 7
+	T.vendor({ { id = CLOTH, price = 7, stack = 1, max = 20 } })
+	T.run(1)
+	local unit, who = Store.SeenVendor(CLOTH)
+	T.eq(unit, 7, "the price is kept")
+	T.eq(who, nil, "the secret name is not saved")
+	T.leave()
+	-- A plain name again: saved, and the same vendor's dearer price replaces its own.
+	UnitName = function(u) return u == "npc" and "Vendor Bob" or "Glowey" end
+	GAME.vendorPrice[CLOTH] = 9
+	T.vendor({ { id = CLOTH, price = 9, stack = 1, max = 20 } })
+	T.run(1)
+	T.eq(select(2, Store.SeenVendor(CLOTH)), nil, "a dearer price from an unnamed seller isn't taken as the same vendor")
+	T.leave()
+	GAME.vendorPrice[CLOTH] = 6
+	T.vendor({ { id = CLOTH, price = 6, stack = 1, max = 20 } })
+	T.run(1)
+	unit, who = Store.SeenVendor(CLOTH)
+	T.eq(unit, 6, "a cheaper price: taken")
+	T.eq(who, "Vendor Bob", "with its plain name")
+	T.leave()
+	UnitName = wasName
+	rawset(_G, "issecretvalue", wasSecret)
+end)
+
 return T.done()

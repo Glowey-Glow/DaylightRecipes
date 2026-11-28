@@ -420,6 +420,10 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 		if ns.Window then ns.Window.CraftChanged(true) end
 		return
 	end
+	-- (A cast's spell ID can be secret under the client's restrictions: type() still says "number",
+	-- but comparing it errors. Asked first, as Cooldowns.lua does; a secret one is no cast of ours.)
+	local isSecret = rawget(_G, "issecretvalue")
+	if spellID ~= nil and isSecret and isSecret(spellID) then return end
 	-- (Any cast of a queued recipe takes one off the queue, however it was started.)
 	if event == "UNIT_SPELLCAST_SUCCEEDED" and ns.Queue and type(spellID) == "number" then ns.Queue.Made(spellID) end
 	if not making then return end
