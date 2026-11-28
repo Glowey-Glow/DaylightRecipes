@@ -881,16 +881,15 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Waypoints
 -- ---------------------------------------------------------------------------------------------
+-- The game's own map pin (C_Map.SetUserWaypoint), tracked (C_SuperTrack.SetSuperTrackedUserWaypoint):
+-- the world map shows it (Blizzard_SharedMapDataProviders/WaypointLocationDataProvider.lua), the
+-- game's navigation marker follows it (Blizzard_QuestNavigation/SuperTrackedFrame.lua, its
+-- "Waypoint-MapPin-Tracked" icon), and the minimap draws it, its own blips (Minimap:UpdateBlips,
+-- MinimapFrameAPIDocumentation.lua), not a Lua pin of ours: nothing here runs while it shows.
 
-function Where.Go(name, place)
-	if not place or not place.mapID or type(place.x) ~= "number" then return false end
+-- The game's own pin, tracked; `said` is the chat line's words ("Map pin", "Minimap pin").
+local function GamePin(name, place, said)
 	local x, y = place.x / 100, place.y / 100
-	local tomtom = _G.TomTom
-	if ns.Get("tomtom") and type(tomtom) == "table" and type(tomtom.AddWaypoint) == "function" then
-		pcall(tomtom.AddWaypoint, tomtom, place.mapID, x, y, { title = name, from = "Glowey's Recipes" })
-		ns.Print(L["Waypoint: %s, %s (%d, %d)."]:format(name, place.zone, place.x + 0.5, place.y + 0.5))
-		return true
-	end
 	if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then return false end
 	if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(place.mapID) then
 		ns.Print(L["%s is in %s (%d, %d); the map there takes no pins."]:format(name, place.zone, place.x + 0.5, place.y + 0.5))
@@ -900,6 +899,43 @@ function Where.Go(name, place)
 	if ok and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
 		pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
 	end
-	if ok then ns.Print(L["Map pin: %s, %s (%d, %d)."]:format(name, place.zone, place.x + 0.5, place.y + 0.5)) end
+	if ok then ns.Print(said:format(name, place.zone, place.x + 0.5, place.y + 0.5)) end
 	return ok
+end
+
+-- A waypoint to a place: TomTom's with Waypoints with TomTom on (and TomTom there), else the game's
+-- own map pin.
+function Where.Go(name, place)
+	if not place or not place.mapID or type(place.x) ~= "number" then return false end
+	local x, y = place.x / 100, place.y / 100
+	local tomtom = _G.TomTom
+	if ns.Get("tomtom") and type(tomtom) == "table" and type(tomtom.AddWaypoint) == "function" then
+		pcall(tomtom.AddWaypoint, tomtom, place.mapID, x, y, { title = name, from = "Glowey's Recipes" })
+		ns.Print(L["Waypoint: %s, %s (%d, %d)."]:format(name, place.zone, place.x + 0.5, place.y + 0.5))
+		return true
+	end
+	return GamePin(name, place, L["Map pin: %s, %s (%d, %d)."])
+end
+
+-- Pin to Minimap: the game's own map pin, whatever Waypoints with TomTom says, so the minimap
+-- shows it (and the world map, and the game's navigation marker).
+function Where.Pin(name, place)
+	if not place or not place.mapID or type(place.x) ~= "number" then return false end
+	return GamePin(name, place, L["Minimap pin: %s, %s (%d, %d)."])
+end
+
+-- Whether the game holds a map pin now (anyone's: ours, the player's own from the world map).
+function Where.HasPin()
+	if not (C_Map and C_Map.HasUserWaypoint) then return false end
+	local ok, has = pcall(C_Map.HasUserWaypoint)
+	return ok and has == true
+end
+
+-- Clear Pin: the game's map pin goes, from the map, the minimap and the navigation marker.
+function Where.ClearPin()
+	if not Where.HasPin() or not C_Map.ClearUserWaypoint then return false end
+	pcall(C_Map.ClearUserWaypoint)
+	if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false) end
+	ns.Print(L["Map pin cleared."])
+	return true
 end

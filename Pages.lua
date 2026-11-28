@@ -634,19 +634,50 @@ function Pages.FarmZones(d, itemID, indent)
 					tip:SetText(name)
 					tip:AddLine(sub, 1, 1, 1)
 					tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
+					tip:AddLine(L["Right-click: Pin to Minimap"], Color("LABEL"))
 				end,
-				onClick = function() Pages.FarmWaypoint(z.zone, itemID) end })
+				-- (A right-click, or a controller's Y: the game's own pin, shown on the minimap.)
+				rightClick = true,
+				onClick = function(button)
+					if button == "RightButton" then Pages.FarmPin(z.zone, itemID) else Pages.FarmWaypoint(z.zone, itemID) end
+				end })
 		end
 	end
 end
 
-function Pages.FarmWaypoint(zone, itemID)
+-- The busiest spot of an item's sources in a zone, as a place to pin: the item's name, the place.
+local function FarmPlace(zone, itemID)
 	local G = ns.Gathering
 	local x, y = G.Spot(zone, itemID)
 	local name = G.ZoneName(zone)
-	if not (x and name) then return false end
-	local item = ns.ItemNameOf(itemID) or L["Item %d"]:format(itemID)
-	return Where.Go(item, { mapID = zone, x = x * 100, y = y * 100, zone = name })
+	if not (x and name) then return nil end
+	return ns.ItemNameOf(itemID) or L["Item %d"]:format(itemID), { mapID = zone, x = x * 100, y = y * 100, zone = name }
+end
+
+function Pages.FarmWaypoint(zone, itemID)
+	local item, place = FarmPlace(zone, itemID)
+	if not item then return false end
+	return Where.Go(item, place)
+end
+
+-- Pin to Minimap on that spot: the game's own pin (Where.Pin), and the page drawn again for its
+-- Clear Pin button.
+function Pages.FarmPin(zone, itemID)
+	local item, place = FarmPlace(zone, itemID)
+	if not item then return false end
+	local ok = Where.Pin(item, place)
+	if ok and ns.Changed then ns.Changed() end
+	return ok
+end
+
+-- Clear Pin, under a list of places to pin, while the game holds a map pin.
+function Pages.PinButtons(d)
+	if not (Where.HasPin and Where.HasPin()) then return end
+	d:Gap(2)
+	d:Buttons({ { text = L["Clear Pin"], onClick = function()
+		Where.ClearPin()
+		if ns.Changed then ns.Changed() end
+	end } })
 end
 
 -- The window's detail column on the Materials tab after a press on a Farm in line.
@@ -655,8 +686,10 @@ function Pages.FarmDetail(d, itemID)
 	d:Row({ icon = icon, left = name, tip = ItemTip(itemID) })
 	d:Heading(L["Best Zones to Farm"])
 	Pages.FarmZones(d, itemID, 0)
+	Pages.PinButtons(d)
 	d:Gap(4)
 	d:Line(L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."], "small", "OFF")
+	d:Line(L["Right-click a zone to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
 end
 
 -- Why a plan can't be drawn now, or nil.

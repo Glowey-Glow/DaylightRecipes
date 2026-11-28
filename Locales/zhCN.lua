@@ -979,3 +979,10 @@ L["you're here"] = "你在这里"
 -- 2026-11-27 additions (Gather It Yourself: Core.lua's option, Plan.lua)
 L["Gather It Yourself"] = "自己采集"
 L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] = "升级指南优先选择你现在能自己采集材料的配方（通过草药学、采矿、剥皮或钓鱼获得，或用你能开采的矿石熔炼）：挑选配方时这些材料按其价格的四分之一计算。显示的花费仍为全价。"
+
+-- 2026-11-27 additions (Pin to Minimap and Clear Pin: Where.lua, Pages.lua, GatherPage.lua)
+L["Clear Pin"] = "清除标记"
+L["Map pin cleared."] = "地图标记已清除。"
+L["Minimap pin: %s, %s (%d, %d)."] = "小地图标记：%s，%s（%d，%d）。"
+L["Right-click a zone to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."] = "右键点击区域即可固定到小地图：使用游戏自带的地图标记，显示在小地图、世界地图和导航标记上。"
+L["Right-click: Pin to Minimap"] = "右键点击：固定到小地图"

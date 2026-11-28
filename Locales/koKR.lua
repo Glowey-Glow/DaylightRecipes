@@ -979,3 +979,10 @@ L["you're here"] = "현재 구간"
 -- 2026-11-27 additions (Gather It Yourself: Core.lua's option, Plan.lua)
 L["Gather It Yourself"] = "직접 채집"
 L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] = "레벨업 가이드가 지금 직접 채집할 수 있는 재료(약초채집, 채광, 무두질, 낚시로 얻거나 채광한 광석으로 제련)를 쓰는 제조법을 우선합니다: 제조법을 고를 때 그 재료는 가격의 4분의 1로 계산합니다. 표시되는 비용은 전체 가격 그대로입니다."
+
+-- 2026-11-27 additions (Pin to Minimap and Clear Pin: Where.lua, Pages.lua, GatherPage.lua)
+L["Clear Pin"] = "핀 지우기"
+L["Map pin cleared."] = "지도 핀을 지웠습니다."
+L["Minimap pin: %s, %s (%d, %d)."] = "미니맵 핀: %s, %s (%d, %d)."
+L["Right-click a zone to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."] = "지역을 오른쪽 클릭하면 미니맵에 고정합니다: 게임 자체의 지도 핀으로, 미니맵, 세계 지도, 길 안내 표시에 나타납니다."
+L["Right-click: Pin to Minimap"] = "오른쪽 클릭: 미니맵에 고정"

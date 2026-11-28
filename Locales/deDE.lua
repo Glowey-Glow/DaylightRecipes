@@ -979,3 +979,10 @@ L["you're here"] = "Ihr seid hier"
 -- 2026-11-27 additions (Gather It Yourself: Core.lua's option, Plan.lua)
 L["Gather It Yourself"] = "Selbst sammeln"
 L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] = "Der Leitfaden bevorzugt Rezepte, deren Materialien Ihr jetzt selbst sammeln könnt (mit Kräuterkunde, Bergbau, Kürschnerei oder Angeln, oder aus Erz verhüttet, das Ihr abbauen könnt): Sie zählen bei der Rezeptwahl mit einem Viertel ihres Preises. Die angezeigten Kosten bleiben der volle Preis."
+
+-- 2026-11-27 additions (Pin to Minimap and Clear Pin: Where.lua, Pages.lua, GatherPage.lua)
+L["Clear Pin"] = "Markierung entfernen"
+L["Map pin cleared."] = "Kartenmarkierung entfernt."
+L["Minimap pin: %s, %s (%d, %d)."] = "Minikartenmarkierung: %s, %s (%d, %d)."
+L["Right-click a zone to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."] = "Rechtsklick auf ein Gebiet heftet es an die Minikarte: die eigene Kartenmarkierung des Spiels, auf der Minikarte, der Weltkarte und als Navigationsmarker."
+L["Right-click: Pin to Minimap"] = "Rechtsklick: An Minikarte heften"

@@ -4,7 +4,7 @@
 -- (G.Here), on a small world made for the rules and on the real data (DaylightRecipes_Data and
 -- GatherLanes.lua); and GatherPage.lua's sections drawn on a doc that keeps what was drawn: Leveling,
 -- In This Zone with For Your Guides, Plan Another Zone, and their waypoints.
--- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo C_Item
+-- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo C_Item TomTom
 -- luacheck: read globals T
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
@@ -332,6 +332,40 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	GP.Sections(d3, p)
 	T.ok(has(d3.lines, "Nothing here for your gathering professions."), "said, for a zone with nothing for you")
 	GP.Plan(nil)
+	-- Pin to Minimap: a right-click (a controller's Y) is the game's own pin, tracked, even with
+	-- Waypoints with TomTom on; a click stays TomTom's.
+	local tomtomPins = 0
+	TomTom = { AddWaypoint = function() tomtomPins = tomtomPins + 1 end }
+	C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) C_SuperTrack.tracked = v end }
+	local getWas = ns.Get
+	ns.Get = function(k) return k == "tomtom" end
+	C_Map.pin = nil
+	lw.onClick("LeftButton")
+	T.eq(tomtomPins, 1, "a click: TomTom's waypoint, with Waypoints with TomTom on")
+	T.eq(C_Map.pin, nil, "not the game's pin")
+	T.eq(lw.rightClick, true, "the row hears a right-click")
+	lw.onClick("RightButton")
+	T.ok(C_Map.pin and C_Map.pin.m == 100, "a right-click: the game's own pin, on the busiest spot")
+	T.eq(C_SuperTrack.tracked, true, "tracked, so the minimap and the navigation marker show it")
+	T.eq(tomtomPins, 1, "and no TomTom waypoint")
+	T.ok(herb.rightClick == true, "a material's row pins too")
+	-- Clear Pin, under the zones while the game holds a pin.
+	C_Map.HasUserWaypoint = function() return C_Map.pin ~= nil end
+	C_Map.ClearUserWaypoint = function() C_Map.pin = nil end
+	local dp = NewDoc()
+	dp.buttons = {}
+	function dp:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
+	GP.Leveling(dp, p)
+	T.eq(dp.buttons[1] and dp.buttons[1].text, "Clear Pin", "Clear Pin under the zones")
+	dp.buttons[1].onClick()
+	T.eq(C_Map.pin, nil, "cleared")
+	T.eq(C_SuperTrack.tracked, false, "and no longer tracked")
+	local dq = NewDoc()
+	dq.buttons = {}
+	function dq:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
+	GP.Leveling(dq, p)
+	T.eq(#dq.buttons, 0, "no pin: no Clear Pin")
+	ns.Get, TomTom, C_SuperTrack = getWas, nil, nil
 	UnitLevel, GetProfessions, GetProfessionInfo, C_Map, UiMapPoint = nil, nil, nil, nil, nil
 end)
 

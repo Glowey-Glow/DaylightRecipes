@@ -234,11 +234,27 @@ T.case("the Materials tab: a Farm in line, its zones, a waypoint on the busiest 
 	-- A zone's press: the game's own map pin on its busiest spot.
 	d2.rows[2].onClick()
 	T.ok(C_Map.pin and C_Map.pin.m == 100 and math.abs(C_Map.pin.x - 0.11) < 0.02, "a map pin in Littlewood's thickest spot")
+	-- Pin to Minimap: a right-click on a zone, the game's own pin.
+	C_Map.pin = nil
+	T.eq(d2.rows[2].rightClick, true, "a zone hears a right-click (a controller's Y)")
+	d2.rows[2].onClick("RightButton")
+	T.ok(C_Map.pin and C_Map.pin.m == 100, "Pin to Minimap: the game's pin in Littlewood")
 	-- The detail column.
 	local dd = NewDoc()
 	Pages.FarmDetail(dd, 1)
 	T.eq(dd.lines[1], "Best Zones to Farm", "its heading")
 	T.eq(#dd.rows, 3, "the item and its two zones")
+	-- Clear Pin there while the game holds a pin.
+	C_Map.HasUserWaypoint = function() return C_Map.pin ~= nil end
+	C_Map.ClearUserWaypoint = function() C_Map.pin = nil end
+	local dc = NewDoc()
+	local buttons = {}
+	function dc.Buttons(_, list) for _, b in ipairs(list) do buttons[#buttons + 1] = b end end
+	Pages.FarmDetail(dc, 1)
+	T.eq(buttons[1] and buttons[1].text, "Clear Pin", "Clear Pin in the detail column")
+	buttons[1].onClick()
+	T.eq(C_Map.pin, nil, "the pin cleared")
+	T.ok(printed[#printed]:find("cleared") ~= nil, "said in chat")
 	-- Switched off: nothing on the tab.
 	settings.farmTips = false
 	local off = NewDoc()

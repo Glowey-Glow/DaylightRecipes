@@ -153,14 +153,22 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 -- A waypoint on the busiest spot of an item's sources in a zone (Pages.FarmWaypoint: the game's own
--- map pin, or TomTom's with Waypoints with TomTom on); said in chat when no spot there is known.
-function GP.Waypoint(zone, item)
+-- map pin, or TomTom's with Waypoints with TomTom on); with pin, Pin to Minimap there (Pages.FarmPin:
+-- the game's own pin, whatever TomTom says). Said in chat when no spot there is known.
+function GP.Waypoint(zone, item, pin)
 	local G = ns.Gathering
-	if item and ns.Pages and ns.Pages.FarmWaypoint(zone, item) then return true end
+	local P = ns.Pages
+	if item and P and (pin and P.FarmPin or P.FarmWaypoint)(zone, item) then return true end
 	local name = G and G.ZoneName(zone)
 	if name and ns.Print then ns.Print(L["No spot in %s is known for it."]:format(name)) end
 	return false
 end
+-- A row's press: a left click a waypoint, a right click (a controller's Y) Pin to Minimap.
+local function Press(zone, item)
+	return function(button) GP.Waypoint(zone, item, button == "RightButton") end
+end
+local function PinHint(tip) tip:AddLine(L["Right-click: Pin to Minimap"], Color("LABEL")) end
+GP.Press, GP.PinHint = Press, PinHint
 
 -- Why a zone is picked to level in, in a few words: what gives the points there and the skill it
 -- asks (Fishing: how sure a catch is), and what put it high (a guide's pick, your leveling path).
@@ -193,8 +201,9 @@ function GP.ZoneRow(d, zone, item, sub, indent)
 			tip:SetText(name)
 			if sub and sub ~= "" then tip:AddLine(sub, 1, 1, 1, true) end
 			tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
+			PinHint(tip)
 		end,
-		onClick = function() GP.Waypoint(zone, item) end })
+		rightClick = true, onClick = Press(zone, item) })
 end
 
 -- Leveling: the next train stop, then the zones where your skill gives points now.
@@ -215,6 +224,7 @@ function GP.Leveling(d, p)
 	for _, z in ipairs(zones) do
 		GP.ZoneRow(d, z.zone, z.best and z.best.item, GP.ZoneWhy(z, p.game, d))
 	end
+	if ns.Pages and ns.Pages.PinButtons then ns.Pages.PinButtons(d) end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -253,8 +263,9 @@ local function MaterialRow(d, zone, r, indent)
 			if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
 			tip:AddLine(sub, 1, 1, 1, true)
 			tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
+			PinHint(tip)
 		end,
-		onClick = function() GP.Waypoint(zone, r.item) end })
+		rightClick = true, onClick = Press(zone, r.item) })
 	-- (The game's gathering colors: red before you can, then orange, yellow, green and gray.)
 	if row and row.left and GT and r.difficulty then
 		local c = GT.Color(r.difficulty)
@@ -323,8 +334,9 @@ function GP.ForGuides(d, zone)
 			tip = function(tip)
 				if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
 				tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
+				PinHint(tip)
 			end,
-			onClick = function() GP.Waypoint(zone, r.item) end })
+			rightClick = true, onClick = Press(zone, r.item) })
 	end
 end
 
@@ -438,6 +450,7 @@ function GP.Guide(d, p)
 	if #bands == 0 then return end
 	d:Heading(L["Leveling Guide"])
 	d:Line(L["Each skill band with the zones where it gives the most points for your level now: from the gathering guides' zones, your faction's leveling path and what spawns there. Click a zone for a waypoint."], "small", "TEXT")
+	d:Line(L["Right-click a zone to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
 	local stops = GP.Stops(line, d)
 	local said = {}
 	for _, b in ipairs(bands) do
@@ -531,6 +544,7 @@ function GP.PartPage(d)
 			end,
 			onClick = function() if ns.Window then ns.Window.ShowGather(p.game) end end })
 	end
+	if ns.Pages and ns.Pages.PinButtons then ns.Pages.PinButtons(d) end
 	GP.Here(d)
 	GP.Planner(d)
 end
