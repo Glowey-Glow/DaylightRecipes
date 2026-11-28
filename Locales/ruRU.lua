@@ -981,3 +981,11 @@ L["Gathering"] = "Сбор"
 L["Level it in %s"] = "Прокачивать в зоне: %s"
 L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."] = "У вас нет собирательной профессии: травничеству, горному делу, снятию шкур и рыбной ловле учат их наставники."
 L["Your Gathering Professions"] = "Ваши собирательные профессии"
+
+-- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
+L["At %d: %s comes from a quest, \"%s\" (level %d)."] = "На %d: ранг «%s» дает задание «%s» (уровень %d)."
+L["At %d: buy and read %s for %s (level %d)."] = "На %d: купите и прочтите %s, чтобы получить ранг «%s» (уровень %d)."
+L["Each skill band with the zones where it gives the most points for your level now: from the gathering guides' zones, your faction's leveling path and what spawns there. Click a zone for a waypoint."] = "Каждый диапазон навыка с зонами, где он растет быстрее всего на вашем текущем уровне: по зонам руководств по сбору, пути прокачки вашей фракции и тому, что там появляется. Щелкните зону, чтобы поставить точку."
+L["No zone is known for this band."] = "Для этого диапазона зон не известно."
+L["Skill %d to %d"] = "Навык %d–%d"
+L["you're here"] = "вы здесь"

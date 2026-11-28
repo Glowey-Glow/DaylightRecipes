@@ -6,7 +6,9 @@
 --   In This Zone       what you can gather where you are, a row a material in the game's gathering
 --                      color for your skill, with its spawns; "For Your Guides": what your crafting
 --                      queue and your Leveling Guides still need that this zone gives;
---   Plan Another Zone  a picker of every zone: the same list for the one picked.
+--   Plan Another Zone  a picker of every zone: the same list for the one picked;
+--   Leveling Guide     the profession's skill bands first to last, each with its zones and a
+--                      waypoint, and the train stops where they fall.
 -- And the Gathering page (GP.PartPage, an entry beside Camping): every gathering profession of
 -- yours, a row each (a press opens its page), with In This Zone and Plan Another Zone for them all.
 -- Nothing here runs by itself: the page is drawn when it is shown, and again when the game says
@@ -391,6 +393,74 @@ function GP.Planner(d, lines)
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- The gathering Leveling Guides: Herbalism, Mining, Skinning and Fishing
+-- ---------------------------------------------------------------------------------------------
+
+-- A gathering profession's train stops, by the skill they're learned from: { { at, text }, ... }.
+-- Journeyman, Expert and Artisan from its trainers (at 50, 125 and 200, the level Ranks.lua says
+-- or the game's 10, 20 and 35); Fishing's Expert a book and its Artisan a quest (FISHING_RANKS).
+function GP.Stops(line, d)
+	local out = {}
+	for _, cap in ipairs({ 150, 225, 300 }) do
+		local book = line == FISH and GP.FISHING_RANKS[cap - 75]
+		local name = RankName(cap)
+		if book and book.item then
+			out[#out + 1] = { at = book.skill, text = L["At %d: buy and read %s for %s (level %d)."]:format(book.skill,
+				Doc.ItemName(book.item, d), name, book.level) }
+		elseif book and book.quest then
+			local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(book.quest)
+			if type(title) ~= "string" or title == "" then
+				local names = ns.PolestarNames and ns.PolestarNames.quest
+				title = type(names) == "table" and type(names[book.quest]) == "string" and names[book.quest] or L["Quest %d"]:format(book.quest)
+			end
+			out[#out + 1] = { at = book.skill, text = L["At %d: %s comes from a quest, \"%s\" (level %d)."]:format(book.skill,
+				name, title, book.level) }
+		else
+			local rec = ns.Ranks and ns.Ranks[line] and ns.Ranks[line][cap]
+			local at = type(rec) == "table" and rec.at or cap - 100
+			local level = GP.RankLevel(line, cap)
+			out[#out + 1] = { at = at, text = level and L["At %d: train %s (level %d)."]:format(at, name, level)
+				or L["At %d: train %s."]:format(at, name) }
+		end
+	end
+	return out
+end
+
+-- The Leveling Guide of a gathering profession of yours (p: WindowMenu's MyProfessions entry): its
+-- skill bands first to last (G.Ladder: the gathering guides' bands, your faction's), each with the
+-- zones where that skill gives points for your level now (a press: a waypoint on the busiest spot
+-- of what gives them), and the train stops where they fall. The band you're in is marked.
+function GP.Guide(d, p)
+	local G = ns.Gathering
+	if not (G and G.Has()) then return end
+	local line, skill = p.game, p.skill or 0
+	local bands = G.Ladder(line)
+	if #bands == 0 then return end
+	d:Heading(L["Leveling Guide"])
+	d:Line(L["Each skill band with the zones where it gives the most points for your level now: from the gathering guides' zones, your faction's leveling path and what spawns there. Click a zone for a waypoint."], "small", "TEXT")
+	local stops = GP.Stops(line, d)
+	local said = {}
+	for _, b in ipairs(bands) do
+		local here = skill >= b.from and (skill < b.to or (b.to >= 300 and skill >= 300))
+		d:Gap(4)
+		local head = L["Skill %d to %d"]:format(b.from, b.to)
+		if here then head = head .. " · " .. L["you're here"] end
+		d:Line(head, "body", here and "GOOD" or "VALUE")
+		for _, z in ipairs(b.zones) do
+			GP.ZoneRow(d, z.zone, z.best and z.best.item, GP.ZoneWhy(z, line, d), 12)
+		end
+		if #b.zones == 0 then d:Line(L["No zone is known for this band."], "small", "OFF", 12) end
+		-- (A train stop in this band, under its zones.)
+		for i, s in ipairs(stops) do
+			if not said[i] and s.at >= b.from and s.at < b.to then
+				said[i] = true
+				d:Line(s.text, "small", skill >= s.at and (p.max or 0) <= s.at + 25 and "WARN" or "LABEL", 12)
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- The Gathering page: every gathering profession of yours together
 -- ---------------------------------------------------------------------------------------------
 
@@ -471,4 +541,5 @@ function GP.Sections(d, p)
 	local lines = { [p.game] = true }
 	GP.Here(d, lines)
 	GP.Planner(d, lines)
+	GP.Guide(d, p)
 end

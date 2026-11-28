@@ -211,6 +211,7 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	ns.Store = { Char = function() return { plans = { [171] = { need = { [3] = 4 } } } } end,
 		Count = function(id) return { mine = id == 1 and 2 or 0 } end }
 	ns.Ranks = {}
+	ns.PolestarNames = { quest = {} }
 	ns.ProfLost = { PlanQuiet = function() return false end }
 	local printed = {}
 	ns.Print = function(s) printed[#printed + 1] = s end
@@ -272,6 +273,19 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	T.eq(#guided, 2, "two of what your guides need are here")
 	T.eq(GP.Needs()[1], 4, "6 queued less the 2 you hold")
 	T.eq(GP.Needs()[9], 2, "the rest is still needed")
+	-- The Leveling Guide: the guides' bands (here one, 1-70: you're in it), its zones, the train stop in it.
+	T.ok(has(d.lines, "Leveling Guide"), "a Leveling Guide")
+	T.ok(has(d.lines, "Skill 1 to 70 · you're here"), "the band you're in, marked")
+	T.ok(has(d.lines, "At 50: train Journeyman (level 10)."), "the train stop that falls in it")
+	local stops = GP.Stops(356)
+	T.eq(#stops, 3, "Fishing: three stops")
+	T.eq(stops[1].at, 50, "Journeyman from a trainer at 50")
+	T.eq(stops[2].at, 125, "Expert: the book, at 125")
+	T.ok(stops[2].text:find("^At 125: buy and read") ~= nil, "said as a book")
+	T.eq(stops[3].at, 225, "Artisan: the quest, at 225")
+	ns.Ranks = { [186] = { [150] = { at = 50 }, [225] = { at = 125 }, [300] = { at = 200 } } }
+	T.eq(GP.Stops(186)[1].text, "At 50: train Journeyman.", "Mining asks no level (Ranks.lua)")
+	ns.Ranks = {}
 	-- Plan Another Zone.
 	T.ok(has(d.lines, "Plan Another Zone"), "Plan Another Zone")
 	T.eq(#d.pickers, 1, "a zone picker")

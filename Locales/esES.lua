@@ -967,3 +967,11 @@ L["Gathering"] = "Recolección"
 L["Level it in %s"] = "Súbela en: %s"
 L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."] = "No tienes ninguna profesión de recolección: Herboristería, Minería, Desuello y Pesca se aprenden con sus instructores."
 L["Your Gathering Professions"] = "Tus profesiones de recolección"
+
+-- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
+L["At %d: %s comes from a quest, \"%s\" (level %d)."] = "A %d: %s se obtiene con una misión, «%s» (nivel %d)."
+L["At %d: buy and read %s for %s (level %d)."] = "A %d: compra y lee %s para %s (nivel %d)."
+L["Each skill band with the zones where it gives the most points for your level now: from the gathering guides' zones, your faction's leveling path and what spawns there. Click a zone for a waypoint."] = "Cada tramo de habilidad con las zonas donde más sube para tu nivel actual: según las zonas de las guías de recolección, la ruta de niveles de tu facción y lo que aparece allí. Haz clic en una zona para un punto de ruta."
+L["No zone is known for this band."] = "No se conoce ninguna zona para este tramo."
+L["Skill %d to %d"] = "Habilidad %d a %d"
+L["you're here"] = "estás aquí"

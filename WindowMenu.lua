@@ -1436,6 +1436,7 @@ function Menu.GatherPage(d)
 		local lines = { [p.game] = true }
 		GP.Here(d, lines)
 		GP.Planner(d, lines)
+		GP.Guide(d, p)
 	end
 end
 
