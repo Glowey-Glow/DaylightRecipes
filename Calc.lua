@@ -553,11 +553,22 @@ Calc.ItemInfo = ItemInfo
 local DE_BANDS = { { 1, 15 }, { 16, 20 }, { 21, 25 }, { 26, 30 }, { 31, 35 }, { 36, 40 }, { 41, 45 }, { 46, 50 },
 	{ 51, 55 }, { 56, 60 }, { 61, 999 } }
 local ruleIndex
+local ruleOf = {}         -- itemID -> its rule's profile, or false: an item's facts never change
 local NO_DISENCHANT = { INVTYPE_BODY = true, INVTYPE_TABARD = true, [""] = true }
+local RuleLookup
 local function RuleProfile(itemID)
+	local v = ruleOf[itemID]
+	if v ~= nil then return v or nil end
 	local get = C_Item and C_Item.GetItemInfo or GetItemInfo
 	if not (get and ns.DisenchantRules) then return nil end
-	local _, _, quality, level, _, _, _, _, equip, _, _, class = get(itemID)
+	local name, _, quality, level, _, _, _, _, equip, _, _, class = get(itemID)
+	-- (Not cached by the game yet: asked again next time.)
+	if not name then return nil end
+	v = RuleLookup(quality, level, equip, class) or false
+	ruleOf[itemID] = v
+	return v or nil
+end
+RuleLookup = function(quality, level, equip, class)
 	if type(quality) ~= "number" or quality < 2 or quality > 4 or type(level) ~= "number" then return nil end
 	if (class ~= 2 and class ~= 4) or NO_DISENCHANT[equip or ""] then return nil end
 	if not ruleIndex then
