@@ -75,7 +75,17 @@ for _, item in ipairs(help.items) do labels[#labels + 1] = item.label end
 T.eq(labels[1], "Retake Tour", "the Help card starts the window's tour")
 T.eq(labels[2], "Shop Strip Tour", "and the strips'")
 T.eq(labels[3], "Enchanting Runs Tour", "and the enchanting runs'")
-T.eq(labels[4], "What's New", "then What's New")
+T.eq(labels[4], "Professionally Lost Tour", "and the one about Professionally Lost")
+T.eq(labels[5], "What's New", "then What's New")
+-- (The Professionally Lost tour's button: only while it is installed.)
+local plButton = help.items[4]
+local wasLoaded = ns.ProfLost.Loaded
+ns.ProfLost.Loaded = function() return false end
+T.eq(plButton.hidden(), true, "hidden without Professionally Lost")
+ns.ProfLost.Loaded = function() return true end
+T.eq(plButton.hidden(), false, "shown with it")
+ns.ProfLost.Loaded = wasLoaded
+T.eq(help.items[2].hidden, nil, "the other tours' buttons are always there")
 help.items[2].func()
 T.eq(Guide.Running(), true, "Shop Strip Tour runs when asked")
 -- (Away from a vendor, a trainer and the Auction House: no strip is up, and every step's card
@@ -309,6 +319,24 @@ for i, step in ipairs(shop.steps) do
 	T.ok(ok and got == strip, ("shop step %d: with the list shut, the strip alone"):format(i))
 end
 T.leave()
+
+-- ---- the Professionally Lost tour ----------------------------------------------------------------
+-- Cards only (nothing lit, nothing opened), offered by a toast, never started by itself.
+local pl = Guide.Tour("proflost")
+T.ok(pl and #pl.steps >= 2 and #pl.steps <= 4, "two to four cards (" .. (pl and #pl.steps or 0) .. ")")
+for i, step in ipairs(pl.steps) do
+	sound("proflost", step, i)
+	T.eq(step.part, nil, ("proflost step %d: a card alone"):format(i))
+	T.eq(step.enter, nil, ("proflost step %d: opens nothing"):format(i))
+end
+T.ok(words(pl.steps[2]):find("never reads its scanned Auction House prices", 1, true) ~= nil, "it says its prices are never read")
+T.ok(words(pl.steps[3]):find("Put Everything Back", 1, true) ~= nil, "and where the switches and Put Everything Back are")
+DaylightRecipesDB.guide.offered = nil
+DaylightRecipesDB.guide.tours.proflost = nil
+Guide.Offer("proflost")
+T.run(3)
+T.eq((DaylightRecipesDB.guide.offered or {}).proflost, true, "offered by a toast, as its own tour")
+T.eq(Guide.Running(), false, "and not started")
 
 -- ---- the enchanting runs' tour -----------------------------------------------------------------
 local enchant = Guide.Tour("enchant")

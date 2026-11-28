@@ -927,3 +927,13 @@ L["Dropped by creatures"] = "Добывается с существ"
 L["Levels %d to %d"] = "Уровни %d–%d"
 L["Best Zones to Farm"] = "Лучшие зоны для добычи"
 L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "По тому, сколько его в зоне на её размер, с учётом вашего уровня и навыков. Щёлкните зону, чтобы поставить путевую точку в самом богатом месте."
+
+-- 2026-11-27 additions (the Professionally Lost tour: RecipesGuide.lua, offered from ProfLost.lua)
+L["Professionally Lost Tour"] = "Обзор: Professionally Lost"
+L["What Glowey's Recipes now does itself, and what stays with Professionally Lost."] = "Что Glowey's Recipes теперь делает сам и что остаётся за Professionally Lost."
+L["Gathering in Glowey's Recipes"] = "Сбор в Glowey's Recipes"
+L["Glowey's Recipes now does gathering itself, with or without Professionally Lost: creatures, herbs, ore veins and fishing pools say what your gathering professions get from them, and a raw material says where to farm it, on its tooltip and as %s on the Materials tab."] = "Glowey's Recipes теперь сам занимается сбором, с Professionally Lost или без: существа, травы, рудные жилы и косяки рыбы показывают, что получат ваши профессии сбора, а сырьё — где его добывать, в подсказке и как %s на вкладке «Материалы»."
+L["What Stays with Professionally Lost"] = "Что остаётся за Professionally Lost"
+L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "Его собственные окна остаются его: руководства, панель сбора и маршруты. Glowey's Recipes никогда не читает его отсканированные цены аукциона: цены берутся из вашего аддона аукциона или из собственного сканирования Glowey's Recipes."
+L["Where the Switches Are"] = "Где переключатели"
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "Какой аддон отвечает за руководство, списки покупок, полосу учителя, строку руководства в подсказке и его шаг, задаётся в разделе %s в %s. %s и %s — в разделе %s. %s возвращает всё Glowey's Recipes."

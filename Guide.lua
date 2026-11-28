@@ -28,7 +28,8 @@
 --   options' Revert button, hidden while available() says there's nothing to go back to),
 --   help (where the Help card is, for the toast: "Plugins > Recipes > Help"), offerTour(id) (the
 --   tour the Help card starts for the place Guide.Offer(id) names; the id itself when left out),
---   moreTours = { { id, label, desc } ... } (more tours on the Help card, under Retake Tour).
+--   moreTours = { { id, label, desc, when } ... } (more tours on the Help card, under Retake Tour;
+--   when(): false hides the button, for a tour about something not there now).
 -- Every tour closes DaylightUI's options while it runs (Retake Tour is clicked there, and the window
 -- would sit over what the tour shows) and opens them again on the same page when it ends, through
 -- DaylightUI's own "/dui" command (which opens and closes them).
@@ -1132,8 +1133,12 @@ function Guide.HelpGroup()
 		  func = function() Guide.News(true) end },
 	}
 	for _, t in ipairs(spec and type(spec.moreTours) == "table" and spec.moreTours or {}) do
-		local id = t.id
+		local id, when = t.id, t.when
 		table.insert(items, #items, { type = "button", label = t.label, text = L["Start"], desc = t.desc,
+			hidden = type(when) == "function" and function()
+				local ok, yes = pcall(when)
+				return not (ok and yes)
+			end or nil,
 			func = function() Guide.Run(id, false) end })
 	end
 	-- (Hidden while there's nothing to go back to: an addon that isn't loaded.)

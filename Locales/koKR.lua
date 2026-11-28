@@ -916,3 +916,13 @@ L["Dropped by creatures"] = "생물에게서 획득"
 L["Levels %d to %d"] = "레벨 %d~%d"
 L["Best Zones to Farm"] = "가장 좋은 파밍 지역"
 L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "지역 크기에 비해 얼마나 많은지로 순위를 매깁니다(레벨과 숙련도 기준). 지역을 클릭하면 가장 많은 곳에 웨이포인트를 찍습니다."
+
+-- 2026-11-27 additions (the Professionally Lost tour: RecipesGuide.lua, offered from ProfLost.lua)
+L["Professionally Lost Tour"] = "Professionally Lost 둘러보기"
+L["What Glowey's Recipes now does itself, and what stays with Professionally Lost."] = "Glowey's Recipes가 이제 직접 하는 일과 Professionally Lost에 남는 일입니다."
+L["Gathering in Glowey's Recipes"] = "Glowey's Recipes의 채집"
+L["Glowey's Recipes now does gathering itself, with or without Professionally Lost: creatures, herbs, ore veins and fishing pools say what your gathering professions get from them, and a raw material says where to farm it, on its tooltip and as %s on the Materials tab."] = "이제 Glowey's Recipes가 Professionally Lost 없이도 채집을 직접 다룹니다. 생물, 약초, 광맥, 물고기 떼는 채집 전문 기술로 얻는 것을 알려 주고, 원재료는 툴팁과 재료 탭의 %s에서 어디서 얻을지 알려 줍니다."
+L["What Stays with Professionally Lost"] = "Professionally Lost에 남는 것"
+L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "그 애드온의 창은 그대로 남습니다: 안내서, 채집 창, 경로. Glowey's Recipes는 그 애드온이 검색한 경매장 가격을 읽지 않습니다. 가격은 사용하는 경매장 애드온이나 Glowey's Recipes의 자체 검색에서 가져옵니다."
+L["Where the Switches Are"] = "스위치 위치"
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "레벨업 안내, 구매 목록, 상급자 띠, 툴팁의 안내 줄과 그 단계를 어느 애드온이 맡을지는 %s 항목(%s)에서 정합니다. %s와 %s는 %s에 있습니다. %s는 모든 것을 Glowey's Recipes에 돌려줍니다."

@@ -916,3 +916,13 @@ L["Dropped by creatures"] = "Lâché par des créatures"
 L["Levels %d to %d"] = "Niveaux %d à %d"
 L["Best Zones to Farm"] = "Meilleures zones de récolte"
 L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "Classées selon ce qu'une zone en contient pour sa taille, selon votre niveau et vos compétences. Cliquez sur une zone pour un point de passage à son endroit le plus riche."
+
+-- 2026-11-27 additions (the Professionally Lost tour: RecipesGuide.lua, offered from ProfLost.lua)
+L["Professionally Lost Tour"] = "Visite : Professionally Lost"
+L["What Glowey's Recipes now does itself, and what stays with Professionally Lost."] = "Ce que Glowey's Recipes fait désormais lui-même, et ce qui reste à Professionally Lost."
+L["Gathering in Glowey's Recipes"] = "La collecte dans Glowey's Recipes"
+L["Glowey's Recipes now does gathering itself, with or without Professionally Lost: creatures, herbs, ore veins and fishing pools say what your gathering professions get from them, and a raw material says where to farm it, on its tooltip and as %s on the Materials tab."] = "Glowey's Recipes gère désormais la collecte lui-même, avec ou sans Professionally Lost : créatures, herbes, filons et bancs de poissons indiquent ce que vos métiers de collecte en obtiennent, et une matière première indique où la récolter, dans son infobulle et en tant que %s dans l'onglet Composants."
+L["What Stays with Professionally Lost"] = "Ce qui reste à Professionally Lost"
+L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "Ses propres fenêtres restent les siennes : ses guides, son panneau de collecte et ses itinéraires. Glowey's Recipes ne lit jamais ses prix scannés de l'hôtel des ventes : les prix viennent de votre addon d'hôtel des ventes, ou du propre scan de Glowey's Recipes."
+L["Where the Switches Are"] = "Où sont les interrupteurs"
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "L'addon qui gère le guide, les listes d'achats, le bandeau du maître, la ligne de guide de l'infobulle et son étape se règle sous %s dans %s. %s et %s sont sous %s. %s rend tout à Glowey's Recipes."

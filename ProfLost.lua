@@ -512,7 +512,11 @@ local function Build()
 	-- While it is up, the other Daylight plugins' welcomes and tours wait, as they do for each
 	-- other's (Guide.lua's shared mark: Guide.Hold).
 	f:HookScript("OnShow", function() if ns.Guide and ns.Guide.Hold then ns.Guide.Hold("proflost", true) end end)
-	f:HookScript("OnHide", function() if ns.Guide and ns.Guide.Hold then ns.Guide.Hold("proflost", false) end end)
+	f:HookScript("OnHide", function()
+		if ns.Guide and ns.Guide.Hold then ns.Guide.Hold("proflost", false) end
+		-- (Answered or put off: then the toast that names the short tour about the two together.)
+		if ns.Guide and ns.Guide.Offer then ns.Guide.Offer("proflost") end
+	end)
 	dialog = f
 end
 
@@ -572,7 +576,14 @@ local due = false
 function PL.Due() return due end
 ns.me.On("Login", function()
 	PL.Listen()
-	if not PL.Loaded() or PL.Asked() then return end
+	if not PL.Loaded() then return end
+	-- Both installed: a toast names the short tour about the two together (RecipesGuide.lua's
+	-- "proflost"; Guide.Offer waits for the welcome, a fight, a tour or this window, and never starts
+	-- the tour itself). Not answered yet: offered once this window closes (Build's OnHide).
+	if PL.Asked() then
+		C_Timer.After(10, function() if ns.Guide and ns.Guide.Offer then ns.Guide.Offer("proflost") end end)
+		return
+	end
 	local tries = 0
 	due = true
 	local function ask()

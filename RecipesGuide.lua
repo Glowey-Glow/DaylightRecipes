@@ -120,7 +120,7 @@ Guide.Setup({
 	-- card, which starts each of them.
 	help = L["Plugins > Recipes > Help"],
 	offerTour = function(id)
-		if id == "shop" or id == "enchant" then return id end
+		if id == "shop" or id == "enchant" or id == "proflost" then return id end
 		return "window"
 	end,
 	moreTours = {
@@ -128,6 +128,10 @@ Guide.Setup({
 		  desc = L["What the strip under a vendor, a trainer and the auction house does."] },
 		{ id = "enchant", label = L["Enchanting Runs Tour"],
 		  desc = L["How a run of enchants goes, one click at a time."] },
+		-- (Only with Professionally Lost installed: ProfLost.lua offers it then.)
+		{ id = "proflost", label = L["Professionally Lost Tour"],
+		  desc = L["What Glowey's Recipes now does itself, and what stays with Professionally Lost."],
+		  when = function() return ns.ProfLost ~= nil and ns.ProfLost.Loaded() == true end },
 	},
 	accept = function()
 		if Get("window") == "recipes" then
@@ -328,6 +332,27 @@ Guide.AddTour("shop", { steps = {
 	{ title = L["What You Buy"],
 	  text = L["What you buy comes off the lists at once: at the vendor, and at the auction house too, where purchases arrive by mail and are counted before you visit a mailbox."],
 	  part = StripAndList },
+} })
+
+-- With Professionally Lost installed too (offered by a toast from ProfLost.lua, started from the
+-- Help card): what Glowey's Recipes does itself now, what stays Professionally Lost's, and where
+-- the switches are. Cards only: nothing is lit, nothing opened.
+local function SettingsPlace()
+	if ns.standalone then return Pop("/glowey") end
+	return Pop(L["Plugins > Recipes"])
+end
+Guide.AddTour("proflost", { steps = {
+	{ title = L["Gathering in Glowey's Recipes"],
+	  text = function()
+		return string.format(L["Glowey's Recipes now does gathering itself, with or without Professionally Lost: creatures, herbs, ore veins and fishing pools say what your gathering professions get from them, and a raw material says where to farm it, on its tooltip and as %s on the Materials tab."], Pop(L["Farm in Zone"]))
+	  end },
+	{ title = L["What Stays with Professionally Lost"],
+	  text = L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] },
+	{ title = L["Where the Switches Are"],
+	  text = function()
+		return string.format(L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."],
+			Pop(L["Professionally Lost"]), SettingsPlace(), Pop(L["Gathering Loot in Tooltips"]), Pop(L["Farm in Zone"]), Pop(L["Help Around the Game"]), Pop(L["Put Everything Back"]))
+	  end },
 } })
 
 Guide.AddTour("enchant", { steps = {

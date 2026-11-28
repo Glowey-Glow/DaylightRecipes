@@ -916,3 +916,13 @@ L["Dropped by creatures"] = "由生物掉落"
 L["Levels %d to %d"] = "等级%d到%d"
 L["Best Zones to Farm"] = "最佳采集区域"
 L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "按区域面积计的数量排序，依你的等级和技能而定。点击区域可在最密集处设置路径点。"
+
+-- 2026-11-27 additions (the Professionally Lost tour: RecipesGuide.lua, offered from ProfLost.lua)
+L["Professionally Lost Tour"] = "Professionally Lost 导览"
+L["What Glowey's Recipes now does itself, and what stays with Professionally Lost."] = "Glowey's Recipes 现在自己做的事，以及仍由 Professionally Lost 负责的事。"
+L["Gathering in Glowey's Recipes"] = "Glowey's Recipes 中的采集"
+L["Glowey's Recipes now does gathering itself, with or without Professionally Lost: creatures, herbs, ore veins and fishing pools say what your gathering professions get from them, and a raw material says where to farm it, on its tooltip and as %s on the Materials tab."] = "Glowey's Recipes 现在自己处理采集，无论是否安装 Professionally Lost：生物、草药、矿脉和鱼群会显示你的采集专业能获得什么，原材料会在提示中以及材料标签的%s里显示去哪里采集。"
+L["What Stays with Professionally Lost"] = "仍由 Professionally Lost 负责的部分"
+L["Its own windows stay its own: its guides, its gathering panel and its routes. Glowey's Recipes never reads its scanned Auction House prices: prices come from your Auction House addon, or from Glowey's Recipes' own scan."] = "它自己的窗口仍归它所有：指南、采集面板和路线。Glowey's Recipes 从不读取它扫描的拍卖行价格：价格来自你使用的拍卖行插件，或 Glowey's Recipes 自己的扫描。"
+L["Where the Switches Are"] = "开关在哪里"
+L["Which addon does the Leveling Guide, buy lists, the trainer strip, the tooltip's guide line and its step is set under %s in %s. %s and %s are under %s. %s gives everything back to Glowey's Recipes."] = "升级指南、购物清单、训练师条栏、提示中的指南行及其步骤由哪个插件负责，在%s（%s）下设置。%s和%s在%s下。%s会把一切交还给 Glowey's Recipes。"

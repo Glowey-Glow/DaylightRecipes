@@ -223,5 +223,27 @@ T.case("another question of ours up (the Docked Pane's, about Daylight UI's prof
 	T.eq(PL.Due(), false, "answered at an earlier login: not to come")
 end)
 
+T.case("both installed: a toast names the Professionally Lost tour, after the hand-off window; never the tour itself", function()
+	local db = From252()
+	db.guide.newsSeen = "3.2.0"
+	Reset(db)
+	Login()
+	Play(9, "its moment")
+	T.ok(DialogUp(), "the hand-off window first")
+	T.eq((DaylightRecipesDB.guide.offered or {}).proflost, nil, "no toast while it is up")
+	_G.DaylightRecipesProfLost.later:Click()
+	Play(4, "after it closed")
+	T.eq((DaylightRecipesDB.guide.offered or {}).proflost, true, "closed: the toast")
+	T.eq(Guide.Running(), false, "and no tour started by itself")
+	-- An answered window at a later login: the toast comes by itself (once per account).
+	local again = { guide = { welcomed = true, newsSeen = "3.2.0", tours = {} }, proflost = { asked = true } }
+	Reset(again)
+	Login()
+	Play(14, "a login with the window answered")
+	T.eq((DaylightRecipesDB.guide.offered or {}).proflost, true, "offered at login")
+	T.ok(not DialogUp(), "without the window")
+	T.eq(Guide.Running(), false, "and still no tour")
+end)
+
 Reset({ guide = { welcomed = true, newsSeen = "3.2.0", tours = {} }, proflost = { asked = true } })
 return T.done()

@@ -1,6 +1,7 @@
 # Glowey's Recipes
 
 ## 3.4.1
+- New, with Professionally Lost installed too: a short Professionally Lost Tour (Plugins > Recipes > Help) says what Glowey's Recipes now does itself (gathering loot and Farm in Zone), what stays with Professionally Lost, and where the switches are. A toast names it once, after the which-addon-does-what window; it never starts by itself.
 - New: gathering loot on tooltips. A creature you can skin, a herb, an ore vein or a fishing pool says what your own gathering professions get from it, each item with its chance, in the color of your skill (red until you can, then orange, yellow, green and gray). Only your own professions; switch it off with Gathering Loot in Tooltips (Plugins > Recipes > Help Around the Game).
 - New: Farm In on a raw material's tooltip: the best zone to farm it for your level and skills, by how thick it is on the ground there (with the skill it needs when you can't gather it yet). Switch: Farm in Zone.
 - New: on the Materials tab, a material you still need gets a Farm in line naming its best zone. Press it: the detail column opens on the best zones for it (or they open under the line with the details shut), each with the skill it asks for and the zone's levels; press a zone for a map pin on its thickest spot (a TomTom waypoint with Waypoints with TomTom on). Works with a controller.
