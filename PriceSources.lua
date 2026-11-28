@@ -344,7 +344,7 @@ local function Claims()
 	local c = rawget(_G, "GloweyAHBusy")
 	if type(c) ~= "table" or type(c.owners) ~= "table" then
 		c = { owners = {}, set = false }
-		_G.GloweyAHBusy = c
+		rawset(_G, "GloweyAHBusy", c)
 	end
 	return c
 end
