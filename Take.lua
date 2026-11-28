@@ -62,9 +62,34 @@ end
 -- next game window opens beside the game's width, as it does under DaylightUI's own profession
 -- window (which stopped writing it in 1.9.6).
 
+-- Whether the game's window may be moved now: always out of a fight; in one only while it isn't
+-- protected. The game's profession window holds nothing secure (Blizzard_Professions and its
+-- templates: no secure buttons), so only a protected frame waits (SetParent is a protected call on
+-- those alone). A secret or unreadable answer counts as protected. (In a fight the game's window
+-- used to show, and ours only after the fight: 2026-11-28.)
+local function Movable(f)
+	if not InCombatLockdown() then return true end
+	if not (f and f.IsProtected) then return false end
+	local ok, p, explicit = pcall(f.IsProtected, f)
+	if not ok then return false end
+	local secret = rawget(_G, "issecretvalue")
+	if secret and (secret(p) or secret(explicit)) then return false end
+	return not p and not explicit
+end
+Take.Movable = Movable
+-- Whether it can be moved in the fight about to start (PLAYER_REGEN_DISABLED, where the lockdown
+-- may not be on yet): not protected.
+function Take.MovableInFight(f)
+	if not (f and f.IsProtected) then return false end
+	local ok, p, explicit = pcall(f.IsProtected, f)
+	local secret = rawget(_G, "issecretvalue")
+	if not ok or (secret and (secret(p) or secret(explicit))) then return false end
+	return not p and not explicit
+end
+
 local function Hold()
 	local f = Game()
-	if not f or InCombatLockdown() then return false end
+	if not f or not Movable(f) then return false end
 	if f:GetParent() ~= veil then
 		before = f:GetParent()
 		f:SetParent(veil)
@@ -81,7 +106,7 @@ end
 local function Release(inFight, toGame)
 	local f = Game()
 	if not f or not holding then return false end
-	if not inFight and InCombatLockdown() then return false end
+	if not inFight and not Movable(f) then return false end
 	holding = false
 	if f:GetParent() == veil then f:SetParent(toGame and UIParent or before or UIParent) end
 	before = nil
@@ -139,7 +164,7 @@ end
 local function Keep()
 	if not open then return end
 	local f = Game()
-	if ours and f and not InCombatLockdown() and (f:GetParent() ~= veil or not holding) then Hold() end
+	if ours and f and Movable(f) and (f:GetParent() ~= veil or not holding) then Hold() end
 	-- (A controller: the held window off the game's list, so its cursor stays in ours. Guide.lua)
 	if holding and f and ns.Pad and f:IsShown() then ns.Pad.KeepOff(f) end
 end
@@ -214,8 +239,9 @@ events:SetScript("OnEvent", function(_, event)
 		-- A fight starts: a held window that isn't showing goes back now, so anything opened in the
 		-- fight (a profession, the book, an NPC's crafting) shows as the game's own. (The lockdown
 		-- may already be on here: a hidden window's parent can still be set.)
+		-- (Kept held when it can still be moved in the fight: a profession opened then is ours too.)
 		local f = Game()
-		if holding and f and not f:IsShown() then Release(true, ns.Get("window") == "game") end
+		if holding and f and not f:IsShown() and not Take.MovableInFight(f) then Release(true, ns.Get("window") == "game") end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if open and ours and Hold() and ns.Window then ns.Window.SessionStarted() end
 	end
