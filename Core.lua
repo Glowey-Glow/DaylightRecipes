@@ -155,7 +155,27 @@ function ns.OpenKeyBindings()
 		ns.Print(L["Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."])
 		return false
 	end
-	pcall(Set.OpenToCategory, Set.KEYBINDINGS_CATEGORY_ID, rawget(_G, "BINDING_HEADER_DAYLIGHTRECIPES"))
+	-- Our binding sits under the game's AddOns section (Bindings.xml: category "ADDONS", a section
+	-- named by the game's ADDONS text), which starts folded: it is unfolded first and opened there,
+	-- the way the game's own Ping System page opens its section (Blizzard_SettingsDefinitions_Frame/
+	-- PingSystem.lua:76-87: initializer.data.expanded, then Settings.OpenToCategory to its name).
+	local section = rawget(_G, "ADDONS")
+	local panel = rawget(_G, "SettingsPanel")
+	if type(section) == "string" and type(panel) == "table" then
+		pcall(function()
+			local layout = panel:GetLayout(panel:GetCategory(Set.KEYBINDINGS_CATEGORY_ID))
+			for _, initializer in layout:EnumerateInitializers() do
+				local data = initializer.data
+				local name = type(data) == "table" and data.name or (initializer.GetName and initializer:GetName())
+				if name == section and type(data) == "table" then
+					data.expanded = true
+					break
+				end
+			end
+		end)
+	end
+	pcall(Set.OpenToCategory, Set.KEYBINDINGS_CATEGORY_ID, type(section) == "string" and section
+		or rawget(_G, "BINDING_HEADER_DAYLIGHTRECIPES"))
 	return true
 end
 
