@@ -15,6 +15,7 @@ local function Fresh(data)
 	local ns = { ok = true }
 	for k, v in pairs(data or {}) do ns[k] = v end
 	ns.Faction = function() return "A" end
+	load("Zone.lua", ns)
 	load("Gathering.lua", ns)
 	return ns, ns.Gathering
 end

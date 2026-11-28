@@ -95,6 +95,7 @@ ns.Prices = {
 	Get = function(id) return W.ah[id] or 100 end,
 }
 load("Calc.lua")
+load("Zone.lua")
 load("Where.lua")
 load("Plan.lua")
 local Calc, Plan = ns.Calc, ns.Plan

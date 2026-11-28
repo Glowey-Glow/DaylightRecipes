@@ -89,6 +89,7 @@ ns.Store = {
 }
 ns.Prices = { Mogul = function() return false end, Has = function() return true end, Get = function() return 100 end }
 load("Calc.lua")
+load("Zone.lua")
 load("Where.lua")
 local Calc, Where = ns.Calc, ns.Where
 Calc.Talents = function() return 0, 0, { overtime = 0, overtimeRank = 0, bartering = 0, barteringRank = 0 } end

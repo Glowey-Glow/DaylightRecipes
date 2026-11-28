@@ -38,6 +38,7 @@ local registered = {}
 ns.me = { On = function(event, fn) registered[event] = fn end,
 	AddTooltipLines = function(kind, fn) registered[kind] = fn return true end }
 ns.API = { Colors = function() return { BAD = { 0.9, 0.2, 0.2 } } end, TooltipStyle = function() return "rich" end }
+load("Zone.lua", ns)
 load("Gathering.lua", ns)
 load("GatherTips.lua", ns)
 local G, GT = ns.Gathering, ns.GatherTips
@@ -79,6 +80,7 @@ T.case("GUIDs: a creature's id and a node's entry, never from a secret or anothe
 	-- (Gathering.lua reads issecretvalue as it loads: a fresh copy sees it.)
 	local ns2 = { ok = true }
 	LoadGloweyLib(ns2)
+	load("Zone.lua", ns2)
 	load("Gathering.lua", ns2)
 	T.eq(ns2.Gathering.NpcOf("SECRET"), nil, "a secret GUID is never read")
 	issecretvalue = nil
@@ -138,6 +140,7 @@ T.case("a German client: the herb names the game has, never locked to English (t
 		-- (Core.lua's ItemNameOf gives the data's English while the game has nothing: never used here.)
 		ItemNameOf = function(id) return ns.ItemNames[id] end }
 	LoadGloweyLib(ns3)
+	load("Zone.lua", ns3)
 	load("Gathering.lua", ns3)
 	local G3 = ns3.Gathering
 	uncached[2447] = true

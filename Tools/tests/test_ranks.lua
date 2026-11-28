@@ -42,6 +42,7 @@ ns.Print = function() end
 ns.Fold = string.lower
 ns.SpellName = function() return nil end
 load("Ranks.lua")
+load("Zone.lua")
 load("Where.lua")
 local Where = ns.Where
 

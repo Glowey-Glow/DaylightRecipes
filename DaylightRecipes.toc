@@ -43,6 +43,7 @@ Store.lua
 Prices.lua
 Ranks.lua
 GatherLanes.lua
+Zone.lua
 Where.lua
 Plan.lua
 Queue.lua

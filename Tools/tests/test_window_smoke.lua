@@ -876,6 +876,7 @@ do
 	ns.GatherZones = { [100] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = { [10] = { 8, "!!!!#" } } } }
 	C_Map = { GetMapInfo = function(z) return z == 100 and { name = "Littlewood" } or nil end,
 		GetBestMapForUnit = function() return 100 end }
+	Load("Zone.lua")
 	Load("Gathering.lua")
 	Menu.Fresh()
 	local entry

@@ -16,6 +16,7 @@ local ns = { ok = true }
 load("DaylightRecipes_Data/Data/Gather.lua", ns)
 load("GatherLanes.lua", ns)
 ns.Faction = function() return "H" end
+load("Zone.lua", ns)
 load("Gathering.lua", ns)
 local G, Z = ns.Gathering, ns.GatherZones
 local ELWYNN, BURNING_STEPPES, MULGORE, BARRENS = 1429, 1428, 1412, 1413

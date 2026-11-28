@@ -869,7 +869,8 @@ end
 -- the NPC's spawns in the data (ForeverRecipes', Polestar's, QuestieDB's corrected record), by its
 -- map. Maps are compared by their zone: a city's, a cave's or a building's own map counts as the
 -- zone it is in (the map's parents, up to one the game calls a zone: Enum.UIMapType.Zone).
--- Read again only when the game says you went into another zone (ZONE_CHANGED_NEW_AREA).
+-- Read again only when the game says you went into another zone (Zone.lua, the one zone source:
+-- ZONE_CHANGED_NEW_AREA).
 
 local zoneOf = {}         -- uiMapID -> the zone's uiMapID it is in (itself for a zone)
 local function ZoneOf(mapID)
@@ -897,8 +898,7 @@ local hereZone, hereRead = nil, false
 function Where.HereZone()
 	if hereRead then return hereZone end
 	hereRead = true
-	local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-	hereZone = ZoneOf(map)
+	hereZone = ZoneOf(ns.Zone and ns.Zone.Map())
 	return hereZone
 end
 
@@ -941,14 +941,14 @@ function Where.SoldHere(e)
 	return sold
 end
 
--- You went into another zone: read again, and the Missing tab drawn again while it filters by it.
-local moved = CreateFrame("Frame")
-moved:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-moved:RegisterEvent("PLAYER_ENTERING_WORLD")
-moved:SetScript("OnEvent", function()
-	hereZone, hereRead = nil, false
-	if ns.Get("soldHere") == true and ns.Changed and ns.Shown and ns.Shown() then ns.Changed() end
-end)
+-- You went into another zone (Zone.lua tells): read again, and the Missing tab drawn again while
+-- it filters by it.
+if ns.Zone then
+	ns.Zone.On(function()
+		hereZone, hereRead = nil, false
+		if ns.Get("soldHere") == true and ns.Changed and ns.Shown and ns.Shown() then ns.Changed() end
+	end)
+end
 
 -- The list shown: the base list with what your skill and level allow worked out, and the
 -- name filter (lower-case text) applied, and with Sold in This Zone on, only what a vendor in

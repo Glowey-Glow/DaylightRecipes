@@ -119,14 +119,9 @@ if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("SKILL_LINES_CHANGED")
 	f:RegisterEvent("PLAYER_LEVEL_UP")
-	f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-	f:RegisterEvent("PLAYER_ENTERING_WORLD")
-	-- (A herb's name the game didn't have yet: GloweyLib's Items.lua, G.NameArrived below.)
+	-- (A herb's name the game didn't have yet: GloweyLib's Items.lua, G.NameArrived below. Going
+	-- into another zone: Zone.lua tells G.Moved, below.)
 	f:SetScript("OnEvent", function(_, event)
-		if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
-			G.Moved()
-			return
-		end
 		-- (The game says so for any skill line, a weapon's in a fight among them: only a change of
 		-- your gathering skills or your level sends the answers kept here away.)
 		if event == "SKILL_LINES_CHANGED" then
@@ -558,23 +553,24 @@ function G.ZoneName(zone)
 	return nil
 end
 
--- You went into another zone (the game's ZONE_CHANGED_NEW_AREA): the one you're in is read again
--- when next asked, and a page showing it is drawn again (G.OnZone, GatherPage.lua).
+-- You went into another zone (Zone.lua, the one zone source: the game's ZONE_CHANGED_NEW_AREA): the
+-- one you're in is read again when next asked, and a page showing it is drawn again (G.OnZone,
+-- GatherPage.lua).
 function G.Moved()
 	here, hereRead = nil, false
 	if G.OnZone then G.OnZone() end
 end
+if ns.Zone then ns.Zone.On(G.Moved) end
 
 -- The zone you're in, as the data has it: the map the game puts you on, or the zone around it (a
--- city, a cave or a building has its own map inside its zone's). Read when asked, kept until the
--- game says you went into another zone.
+-- city, a cave or a building has its own map inside its zone's), from Zone.lua's map. Read when
+-- asked, kept until the game says you went into another zone.
 function G.Here()
 	if hereRead then return here end
 	hereRead = true
 	here = nil
-	if not (G.Has() and C_Map and C_Map.GetBestMapForUnit) then return nil end
-	local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
-	map = ok and plain(map) or nil
+	if not (G.Has() and ns.Zone) then return nil end
+	local map = ns.Zone.Map()
 	for _ = 1, 6 do
 		if type(map) ~= "number" then break end
 		local z = ns.GatherZones[map]

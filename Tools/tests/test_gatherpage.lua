@@ -5,7 +5,7 @@
 -- GatherLanes.lua); and GatherPage.lua's sections drawn on a doc that keeps what was drawn: Leveling,
 -- In This Zone with For Your Guides, Plan Another Zone, and their waypoints.
 -- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo C_Item TomTom
--- luacheck: read globals T Fire
+-- luacheck: read globals T Fire EVENTS
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
@@ -17,6 +17,7 @@ local function Fresh(data, faction)
 	local ns = { ok = true }
 	for k, v in pairs(data or {}) do ns[k] = v end
 	ns.Faction = function() return faction or "A" end
+	load("Zone.lua", ns)
 	load("Gathering.lua", ns)
 	return ns, ns.Gathering
 end
@@ -146,6 +147,42 @@ T.case("the zone you're in: the map the game puts you on, or the zone around it"
 	G.Moved()
 	T.eq(G.Here(), nil, "an instance: no zone to gather in")
 	T.ok(ns.Gathering == G, "the same reader")
+	C_Map = nil
+end)
+
+T.case("one zone source: In This Zone and Sold in This Zone follow Zone.lua's one event frame", function()
+	local function Listeners()
+		local n = 0
+		for _ in pairs(EVENTS.ZONE_CHANGED_NEW_AREA or {}) do n = n + 1 end
+		return n
+	end
+	local before = Listeners()
+	local ns, G = Fresh(WORLD)
+	T.eq(Listeners(), before + 1, "Zone.lua's frame, and none of Gathering.lua's")
+	local Stub
+	Stub = setmetatable({}, { __index = function() return Stub end, __call = function() return Stub end })
+	ns.Get = function() return false end
+	setmetatable(ns, { __index = function() return Stub end })
+	load("Where.lua", ns)
+	T.eq(Listeners(), before + 1, "nor one of Where.lua's")
+	local Where = ns.Where
+	local map = 7001
+	-- (7001: a cave's own map inside zone 100.)
+	C_Map = { GetBestMapForUnit = function() return map end,
+		GetMapInfo = function(id) return { name = "M" .. id, mapType = id == 7001 and 5 or 3, parentMapID = id == 7001 and 100 or 1 } end }
+	T.eq(G.Here(), 100, "the gathering pages: the cave's zone")
+	T.eq(Where.HereZone(), 100, "Sold in This Zone: the same zone")
+	map = 200
+	T.eq(G.Here(), 100, "kept until the game says you moved")
+	T.eq(Where.HereZone(), 100, "kept there too")
+	local drawn = 0
+	G.OnZone = function() drawn = drawn + 1 end
+	for frame in pairs(EVENTS.ZONE_CHANGED_NEW_AREA) do
+		if frame.scripts and frame.scripts.OnEvent == ns.Zone.Moved then frame.scripts.OnEvent(frame, "ZONE_CHANGED_NEW_AREA") end
+	end
+	T.eq(drawn, 1, "the gathering page is told once")
+	T.eq(G.Here(), 200, "both read the new zone")
+	T.eq(Where.HereZone(), 200, "Sold in This Zone too")
 	C_Map = nil
 end)
 
