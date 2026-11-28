@@ -329,11 +329,13 @@ function G.Sources(item) return Index()[item] end
 -- Whether an item is a raw material we know a farming zone for.
 function G.Farmable(item) return item ~= nil and Index()[item] ~= nil end
 
--- A source's skill line and the skill it asks for (nil: none).
+-- A source's skill line and the skill it asks for (nil: none). A creature's Skinning is its highest
+-- level's, as the tooltips and the leveling zones have it (G.UnitLoot, Worthwhile): every one of
+-- them can be skinned then.
 function G.Need(src)
 	if src.kind == "node" then return src.line, src.skill end
 	if src.kind == "mob" then
-		if src.line == SKIN then return SKIN, G.SkinNeed(src.lo) end
+		if src.line == SKIN then return SKIN, G.SkinNeed(src.hi or src.lo) end
 		return nil
 	end
 	if src.kind == "fish" then return FISH, math.max(1, (src.base or 0) - 4) end

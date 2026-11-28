@@ -77,7 +77,7 @@ T.case("creatures: the skill their level asks for, and not far over your level",
 	local list = G.Farm(2, you(30, { [393] = 200 }))
 	T.eq(#list, 1, "level 30: only the level 30 creatures count (the level 50 ones are too far over)")
 	T.eq(list[1].zone, 100, "zone 100")
-	T.eq(list[1].need[2], 150, "Skinning 150 for level 30")
+	T.eq(list[1].need[2], 155, "Skinning 155 for levels 30-31: its highest level's, as its tooltip says")
 	list = G.Farm(2, you(50, { [393] = 300 }))
 	T.eq(list[1].zone, 300, "level 50, Skinning 300: zone 300's 50 spawns at 80% win")
 	-- (Zone 300 is over a level 30's level by more than five: it would count for half.)
