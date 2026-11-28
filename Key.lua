@@ -2,11 +2,13 @@
 -- Recipes' window, the way /recipes does: the profession you had open last (else your first with
 -- recipes), or the window with your professions when there's none; pressed again, it closes it.
 --
--- Why it's needed: with our window picked, Daylight UI's own profession window is switched off,
--- and with it Daylight UI's hold on that key, so the key fell back to the game's professions book.
--- Ours takes the key only while our window is the one in use and Daylight UI's own isn't
--- (DaylightUI.craftOwnWindow), so the two never both hold it. "Default Skill Window" or "Docked
--- Pane" picked: the key is the game's (or Daylight UI's) again.
+-- Why it's needed: with our window picked, the key would be the game's (its professions book) or,
+-- with Daylight UI's own profession window also on, Daylight UI's. Daylight UI's key closes only
+-- its own window: with ours open it cast the profession it had last (else the first), so pressing
+-- the key on another profession jumped back to the top one instead of closing (2026-11-28). So
+-- ours holds the key whenever our window is the one in use, ahead of Daylight UI's (a priority
+-- override). "Default Skill Window" or "Docked Pane" picked: the key is the game's (or Daylight
+-- UI's) again.
 --
 -- How: an override binding on the key's current keys (never the player's saved bindings; gone on
 -- a reload or when it no longer applies) clicks a plain button of ours, and its click runs
@@ -38,8 +40,6 @@ end
 -- Whether the key should open our window now.
 local function Wanted()
 	if not (ns.Get and ns.Get("window") == "recipes") then return false end
-	local D = _G.DaylightUI
-	if type(D) == "table" and D.craftOwnWindow == true then return false end   -- Daylight UI's holds it
 	return ns.Window ~= nil and type(ns.Window.Toggle) == "function"
 end
 
@@ -73,7 +73,8 @@ function Key.Apply()
 	ClearOverrideBindings(owner)
 	boundKeys = keys
 	for key in keys:gmatch("%S+") do
-		SetOverrideBindingClick(owner, false, key, NAME, "LeftButton")
+		-- (Priority: ahead of Daylight UI's own override on the same key.)
+		SetOverrideBindingClick(owner, true, key, NAME, "LeftButton")
 	end
 end
 
