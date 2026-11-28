@@ -1,6 +1,7 @@
 # Glowey's Recipes
 
 ## 4.0.0
+- No "Interface action failed because of an AddOn" when the Recipes window, its shop panels, its menus or the tour open or change during a fight: what they tell the game's controller cursor waits until the fight is over, then the cursor goes to the window if it's still open.
 - No "Interface action failed because of an AddOn" when the game's profession window or an Auction House window first comes during a fight: they're watched once the fight is over.
 - A profession opened during a fight shows only in the Recipes window. Before, the game's own window showed beside it until the fight ended (on Forever that window holds the professions book's secure spell buttons, so it can't be moved once a fight is on: it's now put out of sight as the fight starts). The professions book opened from the micro menu in a fight opens the Recipes window. This now also holds for the first fight after you switch to the Recipes window, and after logging in or reloading during a fight.
 - The Professions key closes the Recipes window again when you've switched to another profession. With Daylight UI's own profession window also on, the key was Daylight UI's, and it jumped back to the top profession instead.

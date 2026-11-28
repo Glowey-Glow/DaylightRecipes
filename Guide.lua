@@ -107,25 +107,68 @@ end
 
 function Pad.On() return KitCall("On") == true end
 
--- Marks the game's controller code keeps on a frame: set through its own calls, out of a fight
--- only (in one, they wait for its end).
-local padLater, padWaiter = {}, nil
-local function Calm(fn)
-	if not InCombatLockdown() then
+-- Fights: the game's controller code (Blizzard_GamepadSmartNavigation/SecureHelper.lua) refuses
+-- addon code while the combat restriction is on and says "Interface action failed because of an
+-- AddOn" itself (no error, no ADDON_ACTION_BLOCKED): its FrameShown / FrameHidden, RefreshButtonGroups,
+-- SetTargetButtonForFrame... and every SmartNavigation_* mark on a frame. So every call below that
+-- reaches it waits out a fight: through Host.lua's AfterFight (keyed, the latest ask for a key
+-- replacing the one waiting; once, at PLAYER_REGEN_ENABLED or the restriction's own end), or here
+-- without it. Daylight UI tells the game again about every window still shown once the fight ends.
+local padLater, padOrder, padWaiter = {}, {}, nil
+local function Fighting()
+	local H = ns.Host
+	local fn = type(H) == "table" and H.Fighting or nil
+	if type(fn) == "function" then
+		local ok, on = pcall(fn)
+		if ok then return on == true end
+	end
+	local R, E = rawget(_G, "C_RestrictedActions"), rawget(_G, "Enum")
+	local T = type(E) == "table" and E.AddOnRestrictionType or nil
+	if type(R) == "table" and type(R.IsAddOnRestrictionActive) == "function" and type(T) == "table" then
+		local ok, on = pcall(function() return R.IsAddOnRestrictionActive(T.Combat) == true end)
+		if ok and on then return true end
+	end
+	return InCombatLockdown() == true
+end
+local function PadOver()
+	if Fighting() then return end
+	if padWaiter then
+		padWaiter:UnregisterEvent("PLAYER_REGEN_ENABLED")
+		pcall(padWaiter.UnregisterEvent, padWaiter, "ADDON_RESTRICTION_STATE_CHANGED")
+	end
+	local order, waiting = padOrder, padLater
+	padOrder, padLater = {}, {}
+	for _, at in ipairs(order) do
+		local list = waiting[at[1]]
+		local fn = list and list[at[2]]
+		if fn then
+			list[at[2]] = nil
+			pcall(fn)
+		end
+	end
+end
+local function After(fn, key, part)
+	local H = ns.Host
+	local after = type(H) == "table" and H.AfterFight or nil
+	if type(after) == "function" and pcall(after, fn, key, part) then return end
+	if not Fighting() then
 		pcall(fn)
 		return
 	end
-	padLater[#padLater + 1] = fn
+	if part == nil then part = true end
+	local list = padLater[key]
+	if not list then
+		list = {}
+		padLater[key] = list
+	end
+	if list[part] == nil then padOrder[#padOrder + 1] = { key, part } end
+	list[part] = fn
 	if not padWaiter then
 		padWaiter = CreateFrame("Frame")
-		padWaiter:SetScript("OnEvent", function(self)
-			self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-			local list = padLater
-			padLater = {}
-			for _, f in ipairs(list) do pcall(f) end
-		end)
+		padWaiter:SetScript("OnEvent", PadOver)
 	end
 	padWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+	pcall(padWaiter.RegisterEvent, padWaiter, "ADDON_RESTRICTION_STATE_CHANGED")
 end
 
 -- Followed here or by Host.Window.
@@ -154,10 +197,14 @@ function Pad.Popup(frame, close)
 	KitCall("Popup", frame, close)
 end
 
-function Pad.Settle(aim) KitCall("Settle", aim) end
+function Pad.Settle(aim)
+	-- (The latest aim waits out a fight; Daylight UI then settles the window it focuses again.)
+	After(function() KitCall("Settle", aim) end, "settle")
+end
 
 function Pad.Front(frame)
-	if not (Followed(frame) and frame:IsVisible() and Pad.On()) or InCombatLockdown() then return end
+	if not (Followed(frame) and frame:IsVisible() and Pad.On()) then return end
+	if Fighting() then return After(function() Pad.Front(frame) end, "front", frame) end
 	local G = _G.GamepadMode
 	local m = type(G) == "table" and G.FrameControlsManager or nil
 	if type(m) ~= "table" or type(m.GetActiveFrame) ~= "function" then return end
@@ -172,31 +219,32 @@ end
 -- while another window is the active one (DaylightUI/Pad.lua:1039-1057: sync, FrameShown(frame,
 -- nil, false)), so the cursor goes back to that one.
 function Pad.Back(frame)
-	if not (Followed(frame) and frame.padSecond and frame:IsVisible() and Pad.On()) or InCombatLockdown() then return end
+	if not (Followed(frame) and frame.padSecond and frame:IsVisible() and Pad.On()) then return end
+	if Fighting() then return After(function() Pad.Back(frame) end, "back", frame) end
 	KitCall("Leaving", frame)
 	KitCall("Returning", frame)
 end
 
 function Pad.KeepOff(frame)
-	if type(frame) == "table" and Pad.On() then KitCall("KeepOff", frame) end
+	if type(frame) == "table" and Pad.On() then After(function() KitCall("KeepOff", frame) end, "keepoff", frame) end
 end
 
 function Pad.Remember(frame)
-	if type(frame) == "table" and Pad.On() then KitCall("Remember", frame) end
+	if type(frame) == "table" and Pad.On() then After(function() KitCall("Remember", frame) end, "remember", frame) end
 end
 
 function Pad.Skip(frame)
 	if type(frame) ~= "table" or padSkipped[frame] then return end
 	padSkipped[frame] = true
-	Calm(function()
+	After(function()
 		local mark = _G.SmartNavigation_MarkFrameIgnored
 		if type(mark) == "function" then mark(frame) end
-	end)
+	end, "skip", frame)
 end
 
 function Pad.Edge(button, dir, fn)
 	if type(button) ~= "table" or type(fn) ~= "function" or not Kit() then return end
-	Calm(function()
+	After(function()
 		local add, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
 		if type(add) ~= "function" or type(dirs) ~= "table" or not dirs[dir] then return end
 		add(button, dirs[dir], function()
@@ -204,7 +252,7 @@ function Pad.Edge(button, dir, fn)
 			if ok and moved then return true end
 			return nil
 		end)
-	end)
+	end, "edge:" .. tostring(dir), button)
 end
 
 function Pad.Scroller(spec)
@@ -236,7 +284,7 @@ end
 function Pad.Stick(frame, scroll)
 	if type(frame) ~= "table" or not Followed(frame) or frame.padScroll == scroll then return end
 	frame.padScroll = scroll
-	if Pad.On() and not InCombatLockdown() then KitCall("Scrolls", frame) end
+	if Pad.On() then After(function() KitCall("Scrolls", frame) end, "stick", frame) end
 end
 
 function Pad.Into(region, scroll)
@@ -246,17 +294,19 @@ function Pad.Into(region, scroll)
 	if f then Pad.Stick(f, scroll) end
 end
 
--- (Out of a fight only, as the kit's own are: DaylightUI/Pad.lua:1080-1091, :1121-1125.)
+-- (Out of a fight only, as the kit's own are: DaylightUI/Pad.lua:1080-1091, :1121-1125. A rescan
+-- waits for its end; leaving and returning don't: Daylight UI took every window off the game's
+-- list as it began and tells it about each one still shown once it's over.)
 function Pad.Rescan(frame)
-	if Followed(frame) and not InCombatLockdown() then KitCall("Rescan", frame) end
+	if Followed(frame) then After(function() KitCall("Rescan", frame) end, "rescan", frame) end
 end
 
 function Pad.Leaving(frame)
-	if Followed(frame) then KitCall("Leaving", frame) end
+	if Followed(frame) and not Fighting() then KitCall("Leaving", frame) end
 end
 
 function Pad.Returning(frame)
-	if Followed(frame) then KitCall("Returning", frame) end
+	if Followed(frame) and not Fighting() then KitCall("Returning", frame) end
 end
 
 
