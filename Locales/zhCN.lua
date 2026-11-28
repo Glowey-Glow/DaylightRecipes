@@ -164,7 +164,6 @@ L["Next (%d Left)"] = "下一个（剩余%d）"
 L["No"] = "否"
 L["No Auction House prices yet: open the Auction House and scan from here, or browse it."] = "尚无拍卖行价格：打开拍卖行并在此扫描，或浏览拍卖行。"
 L["No missing recipe matches."] = "没有匹配的缺少配方。"
-L["No one on your account"] = "账号中没有人"
 L["No price is known for it."] = "它的价格未知。"
 L["No price known"] = "价格未知"
 L["No recipe matches."] = "没有匹配的配方。"
@@ -1031,3 +1030,6 @@ L["Sold by vendors in the zone you're in."] = "由你所在区域的商人出售
 
 -- 2026-11-27 additions (the gathering data, loaded on demand: GatherPage.lua)
 L["%s loads when the fight ends."] = "%s将在战斗结束后加载。"
+
+-- 2026-11-28 additions (Known By when no one knows the recipe: Tips.lua)
+L["Unlearned on Account"] = "账号中未学会"

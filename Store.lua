@@ -306,6 +306,17 @@ local function Me()
 	return me
 end
 
+-- This character's name in full: on this client UnitName's second value is a last name, and
+-- characters can share a first name ("Aria Brightwater", "Aria Stonefield"). Nil while the game hides
+-- it (a secret value).
+local function FullName()
+	local first, last = UnitName("player")
+	local secret = rawget(_G, "issecretvalue")
+	if type(first) ~= "string" or (secret and secret(first)) or first == "" then return nil end
+	if type(last) == "string" and not (secret and secret(last)) and last ~= "" then return first .. " " .. last end
+	return first
+end
+
 -- This character's record (made the first time it's asked for).
 -- (Asked many times a draw: its name, realm and rules are filled in once a session, and again
 -- when the game's rules come in or change (the events below clear `filled`).)
@@ -325,12 +336,17 @@ function Store.Char()
 	local realm = GetRealmName and GetRealmName()
 	if type(realm) ~= "string" or realm == "" then realm = nil end
 	if realm and (c.realm == nil or c.realm == "") then c.realm = realm end
+	local full = FullName()
 	if not c.named then
-		c.name = UnitName("player")
+		c.name = full or c.name
 		c.realm = realm or c.realm
 		c.faction = ns.Faction()
 		c.class = select(2, UnitClass("player"))
 		c.named = true
+	elseif full and c.name ~= full then
+		-- (A record saved with the first name alone, before 4.0.0: its full name from now on.)
+		c.name = full
+		Store.version = Store.version + 1
 	end
 	-- (The rules key it plays under, whenever the game says: what its alts and books go by. Once
 	-- the game has said, the record is filled for the session.)

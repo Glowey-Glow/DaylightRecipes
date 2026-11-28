@@ -164,7 +164,6 @@ L["Next (%d Left)"] = "Suivant (%d restant)"
 L["No"] = "Non"
 L["No Auction House prices yet: open the Auction House and scan from here, or browse it."] = "Aucun prix de l'hôtel des ventes : ouvrez-le et lancez une analyse d'ici, ou parcourez-le."
 L["No missing recipe matches."] = "Aucune recette manquante ne correspond."
-L["No one on your account"] = "Personne sur votre compte"
 L["No price is known for it."] = "Aucun prix connu."
 L["No price known"] = "Prix inconnu"
 L["No recipe matches."] = "Aucune recette ne correspond."
@@ -1031,3 +1030,6 @@ L["Sold by vendors in the zone you're in."] = "Vendues par des marchands de la z
 
 -- 2026-11-27 additions (the gathering data, loaded on demand: GatherPage.lua)
 L["%s loads when the fight ends."] = "%s se charge dès la fin du combat."
+
+-- 2026-11-28 additions (Known By when no one knows the recipe: Tips.lua)
+L["Unlearned on Account"] = "Non apprise sur le compte"

@@ -131,10 +131,24 @@ end
 -- Tooltips
 -- ---------------------------------------------------------------------------------------------
 
--- Up to three names, then how many more: a tooltip line stays one short line.
+-- Up to three names, then how many more: a tooltip line stays one short line. Names are in full
+-- (first and last), so past about 44 letters shown (color codes don't count) the rest go into
+-- "+N more" too; the first name always shows.
+local SHORT_NAMES, SHORT_LETTERS = 3, 44
+local function Letters(text)
+	text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	local _, n = text:gsub("[^\128-\191]", "")
+	return n
+end
 local function Short(names)
-	if #names <= 3 then return table.concat(names, ", ") end
-	return table.concat(names, ", ", 1, 3) .. " " .. L["+%d more"]:format(#names - 3)
+	local shown, used = 0, 0
+	for i = 1, math.min(SHORT_NAMES, #names) do
+		local add = Letters(names[i]) + (i > 1 and 2 or 0)
+		if i > 1 and used + add > SHORT_LETTERS then break end
+		shown, used = i, used + add
+	end
+	if shown == #names then return table.concat(names, ", ") end
+	return table.concat(names, ", ", 1, shown) .. " " .. L["+%d more"]:format(#names - shown)
 end
 
 -- Text in DaylightUI's dim ink.
@@ -163,7 +177,7 @@ local function RecipeLines(itemID, spell, recipe)
 	local learn = ns.Learn and ns.Learn.For(itemID)
 	if learn or have[recipe[1]] then
 		local who = ns.Store.WhoKnows(spell, true)
-		known = #who > 0 and Short(who) or L["No one on your account"]
+		known = #who > 0 and Short(who) or L["Unlearned on Account"]
 		local can = {}
 		for _, e in ipairs(learn and learn.list or {}) do
 			if not e.knows then

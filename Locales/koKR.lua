@@ -164,7 +164,6 @@ L["Next (%d Left)"] = "다음 (%d 남음)"
 L["No"] = "아니요"
 L["No Auction House prices yet: open the Auction House and scan from here, or browse it."] = "아직 경매장 가격이 없습니다: 경매장을 열고 여기서 검색하거나 둘러보세요."
 L["No missing recipe matches."] = "맞는 미습득 제조법이 없습니다."
-L["No one on your account"] = "계정에 아무도 없음"
 L["No price is known for it."] = "알려진 가격이 없습니다."
 L["No price known"] = "알려진 가격 없음"
 L["No recipe matches."] = "맞는 제조법이 없습니다."
@@ -1031,3 +1030,6 @@ L["Sold by vendors in the zone you're in."] = "지금 있는 지역의 상인이
 
 -- 2026-11-27 additions (the gathering data, loaded on demand: GatherPage.lua)
 L["%s loads when the fight ends."] = "%s은(는) 전투가 끝나면 불러옵니다."
+
+-- 2026-11-28 additions (Known By when no one knows the recipe: Tips.lua)
+L["Unlearned on Account"] = "계정에서 배우지 않음"
