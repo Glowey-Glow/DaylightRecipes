@@ -1,6 +1,7 @@
 # Glowey's Recipes
 
 ## 4.0.0
+- Mastercraft is no longer supported (it was deemed predatory); if it's installed you'll be told once per login to remove it.
 - New: the gathering profession pages (Herbalism and Skinning, from their chips) have a Leveling section: the next train stop (Mining's nearest trainer, Fishing's book and quest) and the zones to gather in now for your skill, picked by the spawns there that still give points (orange, yellow, green), your faction's leveling path and the gathering guides' zone bands, never the other faction's home zones first. Press a zone for a waypoint on its busiest spot.
 - New: In This Zone on those pages: what your gathering professions find where you are, a row each in the game's gathering color for your skill, with its skill and spawns (a press: a waypoint on its busiest spot), and For Your Guides: what your crafting queue and Leveling Guides still need that the zone gives. It follows you from zone to zone.
 - New: Plan Another Zone: pick any zone to see the same list for it.

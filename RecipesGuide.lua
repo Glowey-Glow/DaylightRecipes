@@ -106,9 +106,6 @@ Guide.Setup({
 		if DaylightHasCraft() and not Loaded("DaylightMogul") then
 			list[#list + 1] = L["Daylight UI's profession window is switched off while ours is in use (back after a reload when you revert)."]
 		end
-		if Loaded("Mastercraft") then
-			list[#list + 1] = L["Mastercraft's list of your characters on recipe items is hidden while ours shows."]
-		end
 		-- (Nothing is handed over before the player answers that window: ProfLost.lua.)
 		if ns.ProfLost and ns.ProfLost.Loaded() then
 			list[#list + 1] = L["Professionally Lost is installed too: a window asks you which of the two does each job."]

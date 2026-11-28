@@ -96,14 +96,14 @@ T.case("every write of ours drops what was kept, before our own handlers read it
 	T.eq(ns.Get("soldHere"), false, "kept: off")
 	T.eq(ns.Set("soldHere", true), true, "ns.Set (the Missing tab's Sold in This Zone) wrote it")
 	T.eq(ns.Get("soldHere"), true, "read anew")
-	-- (Core.lua's own SettingChanged handler, registered after Settings.New's: it hands "tooltips"
-	-- to Tips.ApplyMastercraft, which reads it.)
-	local seen
-	ns.Tips = { ApplyMastercraft = function() seen = ns.Get("tooltips") end }
-	T.eq(ns.Get("tooltips"), true, "kept: on")
-	DUI:Set("DaylightRecipes", "tooltips", false)
+	-- (Core.lua's own SettingChanged handler, registered after Settings.New's: it hands
+	-- "vendorMarks" to Learn.Refresh, which reads it.)
+	local seen, learn = nil, ns.Learn
+	ns.Learn = { Refresh = function() seen = ns.Get("vendorMarks") end }
+	T.eq(ns.Get("vendorMarks"), true, "kept: on")
+	DUI:Set("DaylightRecipes", "vendorMarks", false)
 	T.eq(seen, false, "our handler read the new value")
-	T.eq(ns.Get("tooltips"), false, "and so does everyone after")
+	T.eq(ns.Get("vendorMarks"), false, "and so does everyone after")
 	-- (The options window, the price pick's Apply, the window's height, the Leveling Guide's
 	-- window pick: all DaylightUI:Set.)
 	T.eq(ns.Get("ahSource"), "auto", "the default price pick")
@@ -111,7 +111,7 @@ T.case("every write of ours drops what was kept, before our own handlers read it
 	T.eq(ns.Get("ahSource"), "own", "the pick written by the dialog's Apply")
 	DUI:Set("DaylightRecipes", "winHeight", 610)
 	T.eq(ns.Get("winHeight"), 610, "the window's height")
-	ns.Tips = nil
+	ns.Learn = learn
 end)
 
 T.case("another addon's setting changing keeps ours", function()

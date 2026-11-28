@@ -117,8 +117,7 @@ end
 local loaded = false
 function PL.Loaded()
 	if loaded then return Handle() ~= nil end
-	-- (C_AddOns.IsAddOnLoaded: Blizzard_APIDocumentationGenerated/AddOnsDocumentation.lua; Core.lua
-	-- reads Mastercraft the same way.)
+	-- (C_AddOns.IsAddOnLoaded: Blizzard_APIDocumentationGenerated/AddOnsDocumentation.lua.)
 	local is = type(C_AddOns) == "table" and C_AddOns.IsAddOnLoaded
 	if type(is) ~= "function" then return false end
 	local ok, yes = pcall(is, FOLDER)

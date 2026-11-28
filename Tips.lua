@@ -6,11 +6,9 @@
 --   * Trainer reminders: a chat line when a skill-up lets you learn new recipes at a trainer, and
 --     when a profession reaches its cap and needs the next rank.
 --   * The recipe "Craft next" picks gets a small mark in DaylightUI's profession list.
---   * Mastercraft's own recipe item lines handed over while ours show (below).
-local ADDON, ns = ...
+local _, ns = ...
 if not ns.ok then return end
 local L, Plural = ns.L, ns.Plural
-local DUI = ns.DUI or _G.DaylightUI   -- (ns.DUI: Host.lua; the global only in the offline tests)
 
 local API, me = ns.API, ns.me
 local Tips = {}
@@ -345,57 +343,6 @@ local function Mark(frame, _, info)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Mastercraft's recipe item lines
--- ---------------------------------------------------------------------------------------------
--- Mastercraft (its own addon, read only through its saved settings) lists, on a recipe item, each of
--- your characters with that profession and whether they know it or can learn it ("What a pattern
--- teaches": MastercraftDB.settings.tipTeaches). With our tooltips on, that's said twice, so by
--- default ours stand and Mastercraft's is switched off (setting "mastercraftTips"). What it was is
--- kept (DaylightRecipesDB.mastercraftTeachesWas) and put back when ours are off or this choice is.
--- Asked once, the first time both are on. Mastercraft reads its settings live, so this takes effect
--- at once.
-
-local function MastercraftSettings()
-	local db = _G.MastercraftDB
-	return type(db) == "table" and type(db.settings) == "table" and db.settings or nil
-end
-
-function Tips.ApplyMastercraft()
-	local ms = MastercraftSettings()
-	if not ms then return end
-	local db = ns.Store.DB()
-	if ns.Get("tooltips") and ns.Get("mastercraftTips") ~= false then
-		if db.mastercraftTeachesWas == nil then db.mastercraftTeachesWas = ms.tipTeaches ~= false end
-		ms.tipTeaches = false
-	elseif db.mastercraftTeachesWas ~= nil then
-		ms.tipTeaches = db.mastercraftTeachesWas
-		db.mastercraftTeachesWas = nil
-	end
-end
-
-local function AskMastercraft()
-	local ms = MastercraftSettings()
-	local db = ns.Store.DB()
-	if not ms or db.mastercraftTipsAsked or not ns.Get("tooltips") then return end
-	-- (Only when it would have been said twice: Mastercraft's lines were on.)
-	if ms.tipTeaches == false and db.mastercraftTeachesWas ~= true then return end
-	db.mastercraftTipsAsked = true
-	-- (A first launch: the welcome says it instead. Guide.lua)
-	if ns.Guide and ns.Guide.Welcoming and ns.Guide.Welcoming() then return end
-	StaticPopupDialogs.DAYLIGHTRECIPES_MASTERCRAFT_TIPS = {
-		text = L["Mastercraft also lists your characters on recipe items. Show only Glowey's Recipes' lines?\n\nMastercraft's come back if you pick Keep Both, or later in Glowey's Recipes' options."],
-		button1 = L["Only Recipes'"],
-		button2 = L["Keep Both"],
-		OnAccept = function() pcall(DUI.Set, DUI, ADDON, "mastercraftTips", true) end,
-		OnCancel = function(_, _, reason)
-			if reason == "clicked" then pcall(DUI.Set, DUI, ADDON, "mastercraftTips", false) end
-		end,
-		timeout = 0, whileDead = true, hideOnEscape = false, preferredIndex = 3,
-	}
-	StaticPopup_Show("DAYLIGHTRECIPES_MASTERCRAFT_TIPS")
-end
-
--- ---------------------------------------------------------------------------------------------
 -- Start
 -- ---------------------------------------------------------------------------------------------
 
@@ -413,6 +360,16 @@ me.On("Login", function()
 	-- into the game's own tooltip. TipFallback.lua)
 	if ns.TipFallback then ns.TipFallback(ItemLines) end
 	if type(me.Paint) == "function" then pcall(me.Paint, "craftrow", Mark) end
-	Tips.ApplyMastercraft()
-	C_Timer.After(4, AskMastercraft)
+	-- TEMPORARY CLEANUP (4.0.0), remove in a later version: Mastercraft is no longer supported (it
+	-- was deemed predatory). Its "What a pattern teaches" (tipTeaches), switched off while our
+	-- tooltips showed, goes back once as it was (DaylightRecipesDB.mastercraftTeachesWas); then
+	-- the record and the asked flag go (without Mastercraft loaded they just go). The notice is
+	-- GloweyLib's Notices.lua.
+	do
+		local db = ns.Store.DB()
+		local mdb = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Mastercraft") and _G.MastercraftDB
+		local ms = type(mdb) == "table" and type(mdb.settings) == "table" and mdb.settings or nil
+		if ms and db.mastercraftTeachesWas ~= nil then ms.tipTeaches = db.mastercraftTeachesWas end
+		db.mastercraftTeachesWas, db.mastercraftTipsAsked = nil, nil
+	end
 end)
