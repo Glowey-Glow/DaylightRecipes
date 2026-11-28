@@ -5,7 +5,7 @@
 -- GatherLanes.lua); and GatherPage.lua's sections drawn on a doc that keeps what was drawn: Leveling,
 -- In This Zone with For Your Guides, Plan Another Zone, and their waypoints.
 -- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo C_Item TomTom
--- luacheck: read globals T
+-- luacheck: read globals T Fire
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
@@ -384,6 +384,17 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	function dq:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
 	GP.Leveling(dq, p)
 	T.eq(#dq.buttons, 0, "no pin: no Clear Pin")
+	-- The pin set or cleared anywhere else (the world map): the pages are drawn again, so Clear Pin
+	-- comes and goes with it.
+	local drawn = 0
+	local changedWas, shownWas = rawget(ns, "Changed"), rawget(ns, "Shown")
+	ns.Changed, ns.Shown = function() drawn = drawn + 1 end, function() return true end
+	Fire("USER_WAYPOINT_UPDATED")
+	T.eq(drawn, 1, "USER_WAYPOINT_UPDATED: drawn again")
+	ns.Shown = function() return false end
+	Fire("USER_WAYPOINT_UPDATED")
+	T.eq(drawn, 1, "nothing of ours on show: nothing drawn")
+	ns.Changed, ns.Shown = changedWas, shownWas
 	ns.Get, TomTom, C_SuperTrack = getWas, nil, nil
 	UnitLevel, GetProfessions, GetProfessionInfo, C_Map, UiMapPoint = nil, nil, nil, nil, nil
 end)

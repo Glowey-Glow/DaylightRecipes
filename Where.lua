@@ -1041,3 +1041,14 @@ function Where.ClearPin()
 	ns.Print(L["Map pin cleared."])
 	return true
 end
+
+-- The game's map pin set, moved or cleared anywhere (the world map, another addon, ours): the pages
+-- are drawn again, so Clear Pin shows only while there is a pin (USER_WAYPOINT_UPDATED,
+-- MapDocumentation.lua: an event, never a check on a timer).
+if type(CreateFrame) == "function" then
+	local pins = CreateFrame("Frame")
+	pcall(pins.RegisterEvent, pins, "USER_WAYPOINT_UPDATED")
+	pins:SetScript("OnEvent", function()
+		if ns.Changed and ns.Shown and ns.Shown() then ns.Changed() end
+	end)
+end
