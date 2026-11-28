@@ -1,7 +1,7 @@
 """Builds Data/Corrections.lua from QuestieDB (the Questie team's database, used under the GPLv3
 terms its LICENSE.md offers): checks every recipe item's sources in this plugin's data (ForeverRecipes'
 tables, then Data/Polestar.lua, the way Where.lua merges them) against QuestieDB's, and writes what
-to take away, what to add, and the NPC records those need. Run from the repo root with the AddOns
+to take away, what to add, and the NPC records those need. Run from the DaylightRecipes_Data folder with the AddOns
 folder:
 
 	python Tools/questie.py "D:/World of Warcraft/_forever_/Interface/AddOns" [--report FILE]

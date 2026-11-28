@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Glowey's |cffa335eeRecipes|r: Data
+## IconTexture: Interface\AddOns\DaylightRecipes\Media\icon.png
+## Group: DaylightRecipes
+## Notes: The recipe, source, NPC, camping and disenchant data Glowey's Recipes reads: which recipes there are, what they take and make, and where each is taught, sold, dropped or given. Data only, no code of Glowey's Recipes. Without it Glowey's Recipes still crafts, but has no Missing recipes, Leveling Guide or sources.
+## Author: Glowey
+## X-License: GPL-3.0-only
+## X-Credits: Recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB. Data from ForeverDB.net (https://foreverdb.net). Recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0). Source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers).
+## Version: @project-version@
+
+Data\Recipes.lua
+Data\Sources.lua
+Data\Client.lua
+Data\Npcs.lua
+Data\Polestar.lua
+Data\Corrections.lua
+Data\Disenchant.lua
+Export.lua

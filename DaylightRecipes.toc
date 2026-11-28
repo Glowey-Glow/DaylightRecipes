@@ -15,13 +15,13 @@
 ## LoadSavedVariablesFirst: 1
 
 ErrorTag.lua
-Data\Recipes.lua
-Data\Sources.lua
-Data\Client.lua
-Data\Npcs.lua
-Data\Polestar.lua
-Data\Corrections.lua
-Data\Disenchant.lua
+DaylightRecipes_Data\Data\Recipes.lua
+DaylightRecipes_Data\Data\Sources.lua
+DaylightRecipes_Data\Data\Client.lua
+DaylightRecipes_Data\Data\Npcs.lua
+DaylightRecipes_Data\Data\Polestar.lua
+DaylightRecipes_Data\Data\Corrections.lua
+DaylightRecipes_Data\Data\Disenchant.lua
 Locales\Locales.lua
 Locales\deDE.lua
 Locales\frFR.lua

@@ -12,7 +12,7 @@ ForeverRecipes ships:
   ns.ClientNames    where known.
   ...
 
-Run from the repo root:
+Run from the DaylightRecipes_Data folder:
 
 	python Tools/client.py --db2 <folder> --foreverdb <folder> [--fetch] [--report FILE]
 	python Tools/polestar.py "<AddOns folder>"      (afterwards: sources for the new recipe items)

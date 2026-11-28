@@ -36,7 +36,7 @@ local function load(file)
 end
 load("Locales/Locales.lua")
 -- (In the .toc's order: Data/Client.lua, the recipes and threshold corrections read from the client, after Sources.)
-for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections", "Disenchant" }) do load("Data/" .. f .. ".lua") end
+for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections", "Disenchant" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
 
 -- A recipe's thresholds as the plugin has them (orange from, yellow from, green from, gray from):
 -- the data's, with Calc.lua's corrections. (Calc is loaded below; asked only in the cases.)

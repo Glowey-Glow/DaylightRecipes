@@ -33,7 +33,7 @@ local function load(file)
 	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
 end
 load("Locales/Locales.lua")
-for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections" }) do load("Data/" .. f .. ".lua") end
+for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
 ns.Faction = function() return faction == "Horde" and "H" or "A" end
 ns.Get = function() return false end
 ns.Ask = function() return nil end

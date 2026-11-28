@@ -1,6 +1,6 @@
 """Builds Data/Polestar.lua from Polestar's data (GPL-3.0): where the recipes come from that
 ForeverRecipes' tables have no source for, the reputation a recipe item asks for, the NPCs and names
-those need, and every profession's camping items. Run from the repo root with the AddOns folder:
+those need, and every profession's camping items. Run from the DaylightRecipes_Data folder with the AddOns folder:
 
 	python Tools/polestar.py "D:/World of Warcraft/_forever_/Interface/AddOns"
 

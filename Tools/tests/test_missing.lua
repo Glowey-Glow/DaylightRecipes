@@ -9,14 +9,14 @@
 -- luacheck: read globals T
 local ROOT
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
-	local f = io.open(root .. "/Data/Client.lua", "r")
+	local f = io.open(root .. "/DaylightRecipes_Data/Data/Client.lua", "r")
 	if f then
 		f:close()
 		ROOT = root
 		break
 	end
 end
-assert(ROOT, "Data/Client.lua not found")
+assert(ROOT, "DaylightRecipes_Data/Data/Client.lua not found")
 
 function UnitFactionGroup() return "Alliance" end
 function UnitLevel() return 60 end
@@ -42,9 +42,9 @@ local function load(file)
 	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
 end
 load("Locales/Locales.lua")
--- The data files in the .toc's order (run.py has checked the files under test against it; these
+-- The data files in the order the data addon's .toc (DaylightRecipes_Data) loads them (run.py has checked the files under test against it; these
 -- are read from the .toc here, so a data file added to it is loaded, and one dropped from it is not).
-local toc = assert(io.open(ROOT .. "/DaylightRecipes.toc", "r"))
+local toc = assert(io.open(ROOT .. "/DaylightRecipes_Data/DaylightRecipes_Data.toc", "r"))
 local dataFiles = {}
 for line in toc:lines() do
 	local name = line:gsub("\r", ""):match("^Data[\\/](.+%.lua)$")
@@ -54,9 +54,9 @@ toc:close()
 local hasClient = false
 for _, name in ipairs(dataFiles) do
 	if name == "Client.lua" then hasClient = true end
-	load("Data/" .. name)
+	load("DaylightRecipes_Data/Data/" .. name)
 end
-T.ok(hasClient, "Data\\Client.lua is in the .toc")
+T.ok(hasClient, "Data\\Client.lua is in the data addon's .toc")
 T.ok(#dataFiles >= 7, "with the other six data files")
 
 ns.Get = function(key)
@@ -153,7 +153,7 @@ T.case("the generated data carries every table the plugin reads", function()
 	-- The tables the data files write, and which of them the plugin's own files read.
 	local written = {}
 	for _, name in ipairs(dataFiles) do
-		local f = assert(io.open(ROOT .. "/Data/" .. name, "rb"))
+		local f = assert(io.open(ROOT .. "/DaylightRecipes_Data/Data/" .. name, "rb"))
 		for line in f:lines() do
 			local t = line:match("^ns%.([%w_]+)%s*=")
 			if t then written[t] = name end
