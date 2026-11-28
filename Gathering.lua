@@ -195,6 +195,9 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 local index
+-- (Which zones each node and creature spawns in, so an item's zones are found from its sources,
+-- not by going through every zone for each of them.)
+local spawnsIn
 local function Add(item, src)
 	local list = index[item]
 	if not list then
@@ -205,8 +208,17 @@ local function Add(item, src)
 end
 local function Index()
 	if index then return index end
-	index = {}
+	index, spawnsIn = {}, { node = {}, mob = {} }
 	if not G.Has() then return index end
+	for zone, z in pairs(ns.GatherZones) do
+		for kind, rows in pairs({ node = z.nodes, mob = z.mobs }) do
+			local by = spawnsIn[kind]
+			for entry in pairs(rows) do
+				by[entry] = by[entry] or {}
+				table.insert(by[entry], zone)
+			end
+		end
+	end
 	local loot = ns.GatherLoot
 	for entry, node in pairs(ns.GatherNodes or {}) do
 		local rows = loot[node[2]]
@@ -310,26 +322,34 @@ function G.Farm(item, who)
 		return nil
 	end
 	local function Score(allowAll)
-		local out = {}
-		for zone, z in pairs(ns.GatherZones) do
-			if not z.inst and (z.w or 0) * (z.h or 0) / 1e6 >= MIN_KM2 then
-				local total, best, bestAmount, any = 0, nil, 0, false
-				for _, src in ipairs(sources) do
+		local byZone, order = {}, {}
+		for _, src in ipairs(sources) do
+			local zones = src.zone and { src.zone } or (spawnsIn[src.kind] and spawnsIn[src.kind][src.entry]) or {}
+			for _, zone in ipairs(zones) do
+				local z = ns.GatherZones[zone]
+				if z and not z.inst and (z.w or 0) * (z.h or 0) / 1e6 >= MIN_KM2 then
 					local amount, can = Worth(src, z, zone, who)
 					if amount > 0 and (can or allowAll) then
-						if can then any = true end
 						-- (A zone well over your level counts for less.)
 						if (z.lo or 1) > who.level + 5 then amount = amount * 0.5 end
-						total = total + amount
-						if amount > bestAmount then best, bestAmount = src, amount end
+						local e = byZone[zone]
+						if not e then
+							e = { zone = zone, score = 0, can = false, bestAmount = 0 }
+							byZone[zone] = e
+							order[#order + 1] = e
+						end
+						if can then e.can = true end
+						e.score = e.score + amount
+						if amount > e.bestAmount then e.best, e.bestAmount = src, amount end
 					end
 				end
-				if total > 0 then
-					local line, skill = G.Need(best)
-					out[#out + 1] = { zone = zone, score = total, can = any, best = best,
-						need = line and { line, skill } or nil }
-				end
 			end
+		end
+		local out = {}
+		for _, e in ipairs(order) do
+			local line, skill = G.Need(e.best)
+			out[#out + 1] = { zone = e.zone, score = e.score, can = e.can, best = e.best,
+				need = line and { line, skill } or nil }
 		end
 		table.sort(out, function(a, b)
 			if a.score ~= b.score then return a.score > b.score end
