@@ -1025,3 +1025,9 @@ L["Nothing you carry or wear can take this enchant."] = "你携带或装备的�
 L["Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."] = "在游戏的按键设置中设置：插件 > Glowey's Recipes：下一个附魔。"
 L["Worn: the game asks before the first enchant replaces yours"] = "已装备：第一次附魔替换你原有附魔前，游戏会先询问"
 L["or click to pick one from your bags or the gear you wear"] = "或点击从背包或已装备的物品中选择"
+
+-- 2026-11-27 additions (Learn Pattern: Pages.lua)
+L["Learn Pattern"] = "学习配方"
+L["Its recipe is in your bags: learn it from there."] = "配方就在你的背包里：直接从那里学习。"
+L["Uses it from your bags to learn the recipe."] = "从背包中使用它来学习配方。"
+L["You can't learn a recipe in a fight."] = "战斗中无法学习配方。"

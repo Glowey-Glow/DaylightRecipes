@@ -772,6 +772,40 @@ local function LearnFrom(s)
 	return nil
 end
 
+-- The recipe item that teaches a recipe, when one is in your bags now (bought, looted or mailed
+-- and not read yet): its item ID, else nil. The item is the data's (ForeverRecipes', else
+-- Polestar's: Where.Teach); the count the game's own (C_Item.GetItemCount: bags only).
+local function InBags(itemID)
+	local get = C_Item and C_Item.GetItemCount
+	local count = get and get(itemID) or 0
+	return type(count) == "number" and count > 0
+end
+function Pages.TeachInBags(spell)
+	local teach = Where.Teach(spell)
+	if type(teach) ~= "number" then return nil end
+	return InBags(teach) and teach or nil
+end
+
+-- Learn Pattern: a secure stand-in (SecureOver.lua) that uses the recipe item from your bags, as a
+-- right-click on it in your bags would (SECURE_ACTIONS.item, "item:ID": SecureTemplates.lua:418-
+-- 439). Out of a fight only; the page is drawn again once it's learned (the game's learned event).
+function Pages.LearnButton(itemID)
+	local fight = InCombatLockdown()
+	return { text = L["Learn Pattern"], off = fight,
+		secure = function()
+			if InCombatLockdown() or not InBags(itemID) then return nil end
+			return { type = "item", item = "item:" .. itemID }
+		end,
+		tip = function(tip)
+			if not pcall(tip.SetItemByID, tip, itemID) then tip:SetText(L["Learn Pattern"]) end
+			tip:AddLine(" ")
+			tip:AddLine(L["Uses it from your bags to learn the recipe."], Color("LABEL"))
+		end,
+		onClick = function()
+			if InCombatLockdown() then ns.Print(L["You can't learn a recipe in a fight."]) end
+		end }
+end
+
 -- The step you're on, as a card: what to make and how many, its progress, its materials, and
 -- buttons to make it, queue it or look at it. glowTop: where the guide's light round it starts
 -- (it ends above the other recipes offered instead).
@@ -790,12 +824,21 @@ local function StepCard(d, ctx, s, n, glowTop)
 	if s.learn then
 		d:Row({ icon = icon, left = L["Learn %s First"]:format(RecipeName(s.spell)), leftInk = "WARN",
 			right = s.learn > 0 and Calc.Money(s.learn) or "", rightInk = "VALUE", tip = SpellTip(s.spell) })
-		d:Line(LearnText(s), "small", "WARN")
-		local who, label = LearnFrom(s)
-		if who then
-			NearestRow(d, label, who, who.copper and who.copper > 0 and Calc.Money(who.copper) or nil)
-			-- (No trainer of yours teaches it at your skill yet: this one's own requirement.)
-			if who.needs then d:Line(L["This trainer teaches it from skill %d."]:format(who.needs), "small", "WARN") end
+		-- Its recipe item already in your bags (bought, looted, mailed): learned from there, with a
+		-- Learn Pattern button (a secure stand-in, SecureOver.lua: the game's own use of the item).
+		local teach = Pages.TeachInBags(s.spell)
+		if teach then
+			d:Line(L["Its recipe is in your bags: learn it from there."], "small", "GOOD")
+			d:Gap(2)
+			d:Buttons({ Pages.LearnButton(teach) })
+		else
+			d:Line(LearnText(s), "small", "WARN")
+			local who, label = LearnFrom(s)
+			if who then
+				NearestRow(d, label, who, who.copper and who.copper > 0 and Calc.Money(who.copper) or nil)
+				-- (No trainer of yours teaches it at your skill yet: this one's own requirement.)
+				if who.needs then d:Line(L["This trainer teaches it from skill %d."]:format(who.needs), "small", "WARN") end
+			end
 		end
 		d:Gap(4)
 	end

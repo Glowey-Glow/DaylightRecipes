@@ -1025,3 +1025,9 @@ L["Nothing you carry or wear can take this enchant."] = "가지고 있거나 착
 L["Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."] = "게임의 단축키 설정에서 AddOns > Glowey's Recipes: 다음 마법부여에 지정하세요."
 L["Worn: the game asks before the first enchant replaces yours"] = "착용 중: 첫 마법부여가 기존 마법부여를 바꾸기 전에 게임이 묻습니다"
 L["or click to pick one from your bags or the gear you wear"] = "또는 클릭해서 가방이나 착용한 장비에서 고르기"
+
+-- 2026-11-27 additions (Learn Pattern: Pages.lua)
+L["Learn Pattern"] = "제조법 배우기"
+L["Its recipe is in your bags: learn it from there."] = "제조법이 가방에 있습니다. 거기서 배우세요."
+L["Uses it from your bags to learn the recipe."] = "가방에서 사용해 제조법을 배웁니다."
+L["You can't learn a recipe in a fight."] = "전투 중에는 제조법을 배울 수 없습니다."

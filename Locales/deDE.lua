@@ -1025,3 +1025,9 @@ L["Nothing you carry or wear can take this enchant."] = "Nichts, was Ihr tragt o
 L["Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."] = "Legt sie in der Tastaturbelegung des Spiels fest, unter AddOns > Glowey's Recipes: Nächste Verzauberung."
 L["Worn: the game asks before the first enchant replaces yours"] = "Angelegt: Das Spiel fragt, bevor die erste Verzauberung Eure ersetzt"
 L["or click to pick one from your bags or the gear you wear"] = "oder klicken, um einen aus den Taschen oder der angelegten Ausrüstung zu wählen"
+
+-- 2026-11-27 additions (Learn Pattern: Pages.lua)
+L["Learn Pattern"] = "Rezept lernen"
+L["Its recipe is in your bags: learn it from there."] = "Das Rezept ist in Euren Taschen: Lernt es von dort."
+L["Uses it from your bags to learn the recipe."] = "Benutzt es aus Euren Taschen, um das Rezept zu lernen."
+L["You can't learn a recipe in a fight."] = "Im Kampf könnt Ihr kein Rezept lernen."
