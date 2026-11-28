@@ -36,8 +36,9 @@ local function load(file)
 end
 LoadGloweyLib(ns)
 load("Locales/Locales.lua")
--- (In the .toc's order: Data/Client.lua, the recipes and threshold corrections read from the client, after Sources.)
-for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections", "Disenchant" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
+-- (In the .toc's order: Data/Client.lua, the recipes and threshold corrections read from the client, after Sources;
+-- Data/Fixes.lua, the learn skills and fees put right, after it.)
+for _, f in ipairs({ "Recipes", "Sources", "Client", "Fixes", "Npcs", "Polestar", "Corrections", "Disenchant" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
 
 -- A recipe's thresholds as the plugin has them (orange from, yellow from, green from, gray from):
 -- the data's, with Calc.lua's corrections. (Calc is loaded below; asked only in the cases.)

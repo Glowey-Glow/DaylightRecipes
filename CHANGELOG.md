@@ -30,6 +30,7 @@
 - New in Help: Credits and Licenses, naming the data addon and where its data comes from: ForeverRecipes by Ismail, Polestar, QuestieDB, Professionally Lost's GPL data files (made from CMaNGOS classic-db, with GatherLite's herb and ore spots in Forever's new zones) and ForeverDB.net (https://foreverdb.net).
 - Without the data addon (not installed or turned off), Glowey's Recipes still opens and crafts your recipes; one chat line at login, and the Missing, Leveling Guide and Materials tabs, say "Glowey's Recipes: Data is missing or turned off".
 - Money shows in Daylight UI's own coins (its colorblind setting followed), or without Daylight UI the game's money text, the same in every Glowey's plugin.
+- Learn levels and trainer costs corrected for WoW Forever: 114 recipes now show the skill Forever's trainers teach them at (most 25 to 45 points earlier than before, the same at every trainer), and 80 trainer costs are corrected. Costs are now the full price, before any reputation discount (some showed a price that was already 10% off). At the trainer, the game's own price, with your discount, is used as before.
 
 ## 3.4.0
 - Tracking spells (Find Herbs, Find Minerals) can be dragged to your action bars: from the Tracking icons behind the three dots, and from the Tracking page in Blizzard Layout. A click still turns them on or off.

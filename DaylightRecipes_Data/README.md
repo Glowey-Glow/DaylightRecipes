@@ -24,6 +24,7 @@ is missing or turned off".
 | --- | --- | --- |
 | `Data/Recipes.lua`, `Data/Sources.lua`, `Data/Npcs.lua`, `Data/Disenchant.lua` | ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB; ForeverDB.net for missing places and prices | copied unchanged from a ForeverRecipes release |
 | `Data/Client.lua` | the game client's tables (through wago.tools) and ForeverDB.app | `Tools/client.py` |
+| `Data/Fixes.lua` | forever.warcraftdb.com's trainer pages and wow-professions.com's Forever leveling guides (facts: learn skills and trainer fees) | `Tools/fixes.py` |
 | `Data/Polestar.lua` | Polestar's `Polestar_Codex` (GPL-3.0-only) | `Tools/polestar.py` |
 | `Data/Corrections.lua` | QuestieDB's baked Forever store (the Questie team's GPLv3 terms) | `Tools/questie.py` |
 | `Data/GatherItems.lua`, `DaylightRecipes_GatherData/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
@@ -71,6 +72,10 @@ own are shown where it has them).
 
 - `ClientRanges`: recipe -> `{ yellow, gray }` where the client has them otherwise than `Recipes`.
 - (`ClientRecipes`, `ClientMeta`, `ClientNames`, `ClientItemNames`, `ClientTrainers` are merged into `Recipes`, `RecipeMeta`, `RecipeNames`, `ItemNames` and `Trainers` and removed.)
+
+### `Data/Fixes.lua` (after `Data/Client.lua`)
+
+- (`TrainerFixes`: recipe -> `{ learn skill or false, fee in copper or false }`, set at every row of `Trainers[recipe]` as it loads, then removed.) Fees are full prices, before reputation discounts. Each row's comment names its source: `warcraftdb`, `wow-professions guide` or `pattern -25`.
 
 ### `Data/Polestar.lua`
 
