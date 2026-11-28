@@ -1,6 +1,7 @@
 # Glowey's Recipes
 
 ## 4.0.0
+- Cooldowns: the list shows only recipes with a cooldown of their own again (Mooncloth, transmutes and the like). Right after a craft, every recipe you knew could be added to it; that list is cleared once, keeping any cooldown still running.
 - Mastercraft is no longer supported (it was deemed predatory); if it's installed you'll be told once per login to remove it.
 - Tooltips in the Recipes window and its docked pane (recipe rows, Missing rows, reagents, menus and buttons) open beside the window, never over it: to its right, else its left, below or above, wherever they fit on your screen at any UI scale, lined up with the row you point at. With Glowey's Gear, room is kept beside them for its comparison, which goes on the side away from the window and, with Daylight UI, now has Daylight UI's tooltip look.
 - New: the gathering profession pages (Herbalism and Skinning, from their chips) have a Leveling section: the next train stop (Mining's nearest trainer, Fishing's book and quest) and the zones to gather in now for your skill, picked by the spawns there that still give points (orange, yellow, green), your faction's leveling path and the gathering guides' zone bands, never the other faction's home zones first. Press a zone for a waypoint on its busiest spot.

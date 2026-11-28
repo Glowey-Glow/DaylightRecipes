@@ -24,6 +24,9 @@ ns.Cooldowns = Cooldowns
 
 Cooldowns.NAMES = { "^Transmute", "^Mooncloth$", "^Cured Rugged Hide$" }
 Cooldowns.GCD = 2      -- a spell cooldown this short or shorter is the global cooldown, not the recipe's
+-- A recipe's own cooldown is hours or days long; one a minute or shorter is the global cooldown or a
+-- cast just made, which the game reports on every recipe at once (every recipe was once listed).
+Cooldowns.MIN = 60
 local SHARED = 120     -- transmutes ready within two minutes of each other share a tile
 
 local secret = _G.issecretvalue
@@ -45,6 +48,12 @@ local function Seen()
 	if not db then return {} end
 	db.account = type(db.account) == "table" and db.account or {}
 	db.account.cooldownRecipes = type(db.account.cooldownRecipes) == "table" and db.account.cooldownRecipes or {}
+	-- (Once: the list made before Cooldowns.MIN held every recipe read right after a craft. It starts
+	-- again; a real cooldown is found again the next time it runs, and the named ones never leave.)
+	if db.account.cooldownRecipesV ~= 2 then
+		wipe(db.account.cooldownRecipes)
+		db.account.cooldownRecipesV = 2
+	end
 	return db.account.cooldownRecipes
 end
 
@@ -53,6 +62,20 @@ local function Mine()
 	local c = ns.Store and ns.Store.Char()
 	if not c then return nil end
 	c.cooldowns = type(c.cooldowns) == "table" and c.cooldowns or {}
+	-- (Once per character, as the account's list above: what was saved from that list goes, but a
+	-- cooldown still running for longer than Cooldowns.MIN is a real one and is kept, and seen again.)
+	if c.cooldownsV ~= 2 then
+		c.cooldownsV = 2
+		local now, seen = time(), Seen()
+		for spell, e in pairs(c.cooldowns) do
+			local at = type(e) == "table" and tonumber(e.at) or tonumber(e) or 0
+			if at - now > Cooldowns.MIN then
+				seen[spell] = true
+			elseif not Cooldowns.IsCooldownRecipe(spell) then
+				c.cooldowns[spell] = nil
+			end
+		end
+	end
 	return c.cooldowns
 end
 
@@ -120,7 +143,7 @@ local function ReadRecipe(spell, line, mine, seen, now)
 	local data = ns.Recipes and ns.Recipes[spell]
 	if type(data) == "table" and type(data[1]) == "number" then line = data[1] end
 	-- (As the game's own window reads it: a cooldown left and no charge to spend.)
-	if type(cd) == "number" and cd > 0 and not (type(charges) == "number" and charges > 0) then
+	if type(cd) == "number" and cd > Cooldowns.MIN and not (type(charges) == "number" and charges > 0) then
 		seen[spell] = true
 		Save(mine, spell, now + math.floor(cd + 0.5), line)
 	elseif Cooldowns.IsCooldownRecipe(spell) then
