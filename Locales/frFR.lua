@@ -898,3 +898,11 @@ L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the gathering data, Core.lua)
 L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead). Its guide files credit GUIDZ by Martin Pipal (MIT)."] = "Ses données de collecte, de pêche et de tissu viennent des fichiers de données GPL-3.0 de Professionally Lost par PinnoWasHere, tirés de CMaNGOS classic-db (GPL-3.0) et de ForeverDB.net, avec les emplacements d'herbes et de minerais des nouvelles zones de Forever tirés de GatherLite par Wuild (MIT, positions de Wowhead). Ses fichiers de guides citent GUIDZ par Martin Pipal (MIT)."
+
+-- 2026-11-27 additions (gathering: loot lines on creatures and nodes, Farm In; Gathering.lua, GatherTips.lua, Core.lua)
+L["Gathering Loot in Tooltips"] = "Butin de collecte dans les infobulles"
+L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in your skill's color."] = "Sur les créatures, herbes, filons et bancs de poissons : ce que vos métiers de collecte obtiennent, dans la couleur de votre compétence."
+L["Farm in Zone"] = "Zone de récolte"
+L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "La meilleure zone où récolter une matière première, dans son infobulle et sous les lignes de l'onglet Composants."
+L["Farm In"] = "Récolter à"
+L["%s, needs %s"] = "%s, requiert %s"

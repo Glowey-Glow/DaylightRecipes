@@ -42,6 +42,8 @@ Queue.lua
 Libs\GloweyLib\TipFallback.lua
 Tips.lua
 NodeTips.lua
+Gathering.lua
+GatherTips.lua
 Learn.lua
 Doc.lua
 Pages.lua

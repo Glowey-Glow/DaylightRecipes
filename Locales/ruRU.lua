@@ -909,3 +909,11 @@ L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the gathering data, Core.lua)
 L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead). Its guide files credit GUIDZ by Martin Pipal (MIT)."] = "Данные о сборе, рыбалке и ткани взяты из файлов данных Professionally Lost от PinnoWasHere (GPL-3.0), собранных из CMaNGOS classic-db (GPL-3.0) и ForeverDB.net; точки трав и руды в новых зонах Forever — из GatherLite от Wuild (MIT, позиции с Wowhead). Его файлы руководств ссылаются на GUIDZ от Martin Pipal (MIT)."
+
+-- 2026-11-27 additions (gathering: loot lines on creatures and nodes, Farm In; Gathering.lua, GatherTips.lua, Core.lua)
+L["Gathering Loot in Tooltips"] = "Добыча сбора в подсказках"
+L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in your skill's color."] = "На существах, травах, рудных жилах и косяках рыбы: что получают ваши профессии сбора, в цвете вашего навыка."
+L["Farm in Zone"] = "Зона добычи"
+L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "Лучшая зона для добычи сырья — в подсказке и под строками вкладки «Материалы»."
+L["Farm In"] = "Добывать в"
+L["%s, needs %s"] = "%s, нужно: %s"

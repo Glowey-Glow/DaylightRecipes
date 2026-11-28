@@ -1,6 +1,8 @@
 # Glowey's Recipes
 
 ## 3.4.1
+- New: gathering loot on tooltips. A creature you can skin, a herb, an ore vein or a fishing pool says what your own gathering professions get from it, each item with its chance, in the color of your skill (red until you can, then orange, yellow, green and gray). Only your own professions; switch it off with Gathering Loot in Tooltips (Plugins > Recipes > Help Around the Game).
+- New: Farm In on a raw material's tooltip: the best zone to farm it for your level and skills, by how thick it is on the ground there (with the skill it needs when you can't gather it yet). Switch: Farm in Zone.
 - Prices come only from the Auction House addon you use (or DaylightMogul), or from Glowey's Recipes' own browsing and scan: Professionally Lost's scanned prices are no longer read. Its Scanned Prices switch is gone from the options and the Professionally Lost window; the other five switches stay as you set them.
 - Scroll bars can be dragged: grab the thumb of the Missing tab, the recipe list, the detail column, the pane, the shopping panels or the alts menu and drag it, or click its track to jump there. The mouse wheel still scrolls as before. In Blizzard Style the game's own scroll bar was already draggable and stays as it was.
 - The Glowey's plugins settings window (without Daylight UI): its scroll bar can be dragged too.

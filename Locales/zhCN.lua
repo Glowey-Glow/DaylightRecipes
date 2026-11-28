@@ -898,3 +898,11 @@ L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the gathering data, Core.lua)
 L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead). Its guide files credit GUIDZ by Martin Pipal (MIT)."] = "其采集、钓鱼和布料数据来自PinnoWasHere的Professionally Lost的GPL-3.0数据文件，由CMaNGOS classic-db（GPL-3.0）和ForeverDB.net制作而成，Forever新区域的草药和矿点位置来自Wuild的GatherLite（MIT，位置来自Wowhead）。其指南文件注明了Martin Pipal的GUIDZ（MIT）。"
+
+-- 2026-11-27 additions (gathering: loot lines on creatures and nodes, Farm In; Gathering.lua, GatherTips.lua, Core.lua)
+L["Gathering Loot in Tooltips"] = "提示中的采集战利品"
+L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in your skill's color."] = "在生物、草药、矿脉和鱼群上：你的采集专业能获得什么，以你的技能颜色显示。"
+L["Farm in Zone"] = "采集区域"
+L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "在物品提示和材料标签的各行下方，显示获取原材料的最佳区域。"
+L["Farm In"] = "采集地点"
+L["%s, needs %s"] = "%s，需要%s"

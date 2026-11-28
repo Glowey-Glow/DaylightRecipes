@@ -898,3 +898,11 @@ L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the gathering data, Core.lua)
 L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead). Its guide files credit GUIDZ by Martin Pipal (MIT)."] = "채집, 낚시, 옷감 데이터는 PinnoWasHere의 Professionally Lost GPL-3.0 데이터 파일에서 가져왔으며, CMaNGOS classic-db(GPL-3.0)와 ForeverDB.net으로 만들어졌고, Forever 새 지역의 약초와 광석 위치는 Wuild의 GatherLite(MIT, Wowhead의 위치)에서 가져왔습니다. 그 안내서 파일은 Martin Pipal의 GUIDZ(MIT)를 밝힙니다."
+
+-- 2026-11-27 additions (gathering: loot lines on creatures and nodes, Farm In; Gathering.lua, GatherTips.lua, Core.lua)
+L["Gathering Loot in Tooltips"] = "툴팁에 채집 전리품"
+L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in your skill's color."] = "생물, 약초, 광맥, 물고기 떼에서 채집 전문 기술로 얻는 것을 숙련도 색으로 보여 줍니다."
+L["Farm in Zone"] = "파밍 지역"
+L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "원재료를 얻기 가장 좋은 지역을 툴팁과 재료 탭의 줄 아래에 보여 줍니다."
+L["Farm In"] = "파밍 지역"
+L["%s, needs %s"] = "%s, 필요: %s"

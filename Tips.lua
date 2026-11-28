@@ -181,6 +181,8 @@ local function RecipeLines(itemID, spell, recipe)
 end
 
 local function ItemLines(lines, data)
+	-- (Farm In has its own switch: GatherTips.lua.)
+	if ns.GatherTips then ns.GatherTips.FarmLine(lines, data) end
 	if not ns.Get("tooltips") then return end
 	local itemID = type(data) == "table" and data.itemID
 	if type(itemID) ~= "number" then return end

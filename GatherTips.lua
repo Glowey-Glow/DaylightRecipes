@@ -1,0 +1,218 @@
+-- Gathering lines on tooltips:
+--   * a creature you can skin, and a herb, an ore vein or a fishing pool in the world: what it gives
+--     your own gathering professions, with each item's chance, in the color of your skill (red
+--     before you can, then the game's orange, yellow, green and gray). Only professions you have;
+--     setting "gatherTips". Daylight UI's own card already shows the "Skinnable" tag and a node's
+--     skill bar (DaylightUI_Tooltip\Rich\World.lua), never its loot, so nothing is said twice.
+--   * an item you can farm: "Farm In" the best zone for it (setting "farmTips"; Tips.lua adds it
+--     with its own item lines).
+-- With Daylight UI drawing the tooltips the lines go through it (me.AddTooltipLines "unit" and
+-- "world", DaylightUI\API.md "Tooltips"); otherwise (its tooltips off, another addon styling them,
+-- or no Daylight UI) they are written into the game's own tooltip from the game's own post-calls
+-- (TooltipDataProcessor.AddTooltipPostCall for Unit and Object data, as GloweyLib's TipFallback
+-- does for items), and never both: Daylight UI is asked for each tooltip (API.TooltipStyle).
+-- Item and zone names are the game's (C_Item, C_Map); nothing English from the data is shown.
+-- luacheck: read globals TooltipDataProcessor
+local _, ns = ...
+if not ns.ok then return end
+local L = ns.L
+local API, me = ns.API, ns.me
+local G = ns.Gathering
+
+local GT = {}
+ns.GatherTips = GT
+
+local secret = rawget(_G, "issecretvalue")
+local function plain(v)
+	if secret and secret(v) then return nil end
+	return v
+end
+
+-- The game's gathering colors: red (not yet), then its own orange, yellow, green and gray.
+local DIFF = { "optimal", "medium", "easy", "trivial" }
+local FALLBACK = { { 1, 0.5, 0.25 }, { 1, 1, 0 }, { 0.25, 0.75, 0.25 }, { 0.5, 0.5, 0.5 } }
+function GT.Color(difficulty)
+	if difficulty == nil then return { 1, 1, 1 } end
+	if difficulty == 0 then
+		local c = API and API.Colors and API.Colors()
+		local bad = type(c) == "table" and c.BAD
+		if type(bad) == "table" then return { bad[1], bad[2], bad[3] } end
+		return { 1, 0.25, 0.25 }
+	end
+	local game = rawget(_G, "TradeSkillTypeColor")
+	local t = type(game) == "table" and game[DIFF[difficulty]]
+	if type(t) == "table" and t.r then return { t.r, t.g, t.b } end
+	return FALLBACK[difficulty]
+end
+
+local function Chance(pct)
+	if pct >= 9.5 then return L["%d%%"]:format(pct + 0.5) end
+	return L["%.1f%%"]:format(pct)
+end
+
+local function ItemName(item)
+	local name = ns.ItemNameOf and ns.ItemNameOf(item)
+	if not name and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
+	return name
+end
+
+-- The words of one profession's line: "Skinning 75" and "Light Leather 61%, Ruined Leather Scraps
+-- 39%" (up to three items, then how many more), and its color. nil while no item name is known yet
+-- (the next refill of the tooltip has them).
+function GT.Line(e)
+	local label = ns.Tips and ns.Tips.LineName(e.line) or tostring(e.line)
+	if e.need then label = L["%s %d"]:format(label, e.need) end
+	local parts, more = {}, 0
+	local loot = e.loot
+	for i = 1, #loot, 3 do
+		if #parts < 3 then
+			local name = ItemName(loot[i])
+			if name then parts[#parts + 1] = name .. " " .. Chance(loot[i + 1]) end
+		else
+			more = more + 1
+		end
+	end
+	if #parts == 0 then return nil end
+	local value = table.concat(parts, ", ")
+	if more > 0 then value = value .. " " .. L["+%d more"]:format(more) end
+	return label, value, GT.Color(e.difficulty)
+end
+
+local function Write(lines, list)
+	if not list then return end
+	for _, e in ipairs(list) do
+		local label, value, color = GT.Line(e)
+		if label then lines.Row(label, value, color) end
+	end
+end
+
+-- What a unit gives (its GUID read only when the game lets us: never a secret one).
+function GT.ForUnit(unit)
+	if not (ns.Get("gatherTips") and G.Has()) then return nil end
+	unit = plain(unit)
+	if type(unit) ~= "string" or type(UnitGUID) ~= "function" then return nil end
+	local ok, guid = pcall(UnitGUID, unit)
+	local npc = ok and G.NpcOf(guid) or nil
+	if not npc then return nil end
+	local level = type(UnitLevel) == "function" and plain(UnitLevel(unit)) or nil
+	return G.UnitLoot(npc, nil, type(level) == "number" and level > 0 and level or nil)
+end
+
+-- What a node gives, by its entry (from the game's GUID) or else by the name its tooltip shows.
+function GT.ForNode(entry, name)
+	if not (ns.Get("gatherTips") and G.Has()) then return nil end
+	entry = entry or G.NodeByName(name)
+	return entry and G.NodeLoot(entry) or nil
+end
+
+local function UnitLines(lines, data)
+	Write(lines, GT.ForUnit(type(data) == "table" and data.unit))
+end
+local function WorldLines(lines, data)
+	Write(lines, GT.ForNode(nil, type(data) == "table" and data.name))
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The game's own tooltip, when Daylight UI doesn't draw it
+-- ---------------------------------------------------------------------------------------------
+
+local function DuiDraws()
+	if type(API) ~= "table" or type(API.TooltipStyle) ~= "function" then return true end
+	local ok, style = pcall(API.TooltipStyle)
+	return not ok or style ~= nil
+end
+
+local function HasLine(tip, left)
+	local name = type(tip.GetName) == "function" and tip:GetName() or nil
+	local n = type(tip.NumLines) == "function" and plain(tip:NumLines()) or nil
+	if type(name) ~= "string" or type(n) ~= "number" then return false end
+	for i = 1, n do
+		local fs = _G[name .. "TextLeft" .. i]
+		if fs and fs.GetText and plain(fs:GetText()) == left then return true end
+	end
+	return false
+end
+
+local LABEL = { 1, 0.82, 0 }
+local function Plain(tip, list)
+	if not list then return end
+	local added = false
+	for _, e in ipairs(list) do
+		local label, value, color = GT.Line(e)
+		if label and not HasLine(tip, label) then
+			tip:AddDoubleLine(label, value, LABEL[1], LABEL[2], LABEL[3], color[1], color[2], color[3])
+			added = true
+		end
+	end
+	if added and type(tip.IsShown) == "function" and tip:IsShown() then tip:Show() end
+end
+
+local function Usable(tip)
+	return type(tip) == "table" and type(tip.AddDoubleLine) == "function"
+		and not (type(tip.IsForbidden) == "function" and tip:IsForbidden())
+end
+
+local function OnUnit(tip)
+	if DuiDraws() or not Usable(tip) or type(tip.GetUnit) ~= "function" then return end
+	local _, unit = tip:GetUnit()
+	Plain(tip, GT.ForUnit(unit))
+end
+
+-- (A node's entry from its tooltip data's GUID, when the game gives one; else its name.)
+local function OnObject(tip, data)
+	if DuiDraws() or not Usable(tip) then return end
+	local entry = type(data) == "table" and G.ObjectOf(data.guid) or nil
+	local name
+	local tipName = type(tip.GetName) == "function" and tip:GetName() or nil
+	local first = tipName and _G[tipName .. "TextLeft1"]
+	if first and first.GetText then name = plain(first:GetText()) end
+	Plain(tip, GT.ForNode(entry, name))
+end
+
+local function Hook()
+	local TDP = rawget(_G, "TooltipDataProcessor")
+	local E = rawget(_G, "Enum")
+	local kinds = type(E) == "table" and E.TooltipDataType
+	if type(TDP) ~= "table" or type(TDP.AddTooltipPostCall) ~= "function" or type(kinds) ~= "table" then return end
+	local function Safe(fn)
+		return function(tip, data)
+			local ok, err = pcall(fn, tip, data)
+			if not ok and geterrorhandler then geterrorhandler()(err) end
+		end
+	end
+	if kinds.Unit then TDP.AddTooltipPostCall(kinds.Unit, Safe(OnUnit)) end
+	if kinds.Object then TDP.AddTooltipPostCall(kinds.Object, Safe(OnObject)) end
+end
+
+me.On("Login", function()
+	if type(me.AddTooltipLines) == "function" then
+		pcall(me.AddTooltipLines, "unit", UnitLines)
+		pcall(me.AddTooltipLines, "world", WorldLines)
+	end
+	Hook()
+end)
+
+-- ---------------------------------------------------------------------------------------------
+-- The item line: Farm In
+-- ---------------------------------------------------------------------------------------------
+
+-- The best zone to farm an item (its name from the game), and whether you can take it there now;
+-- nil when it isn't a raw material we know a place for.
+function GT.FarmText(itemID)
+	local list = G.Farm(itemID)
+	local top = list and list[1]
+	if not top then return nil end
+	local zone = G.ZoneName(top.zone)
+	if not zone then return nil end
+	if top.can or not top.need or not top.need[2] then return zone, top.can end
+	local what = ns.Tips and ns.Tips.LineName(top.need[1]) or ""
+	return L["%s, needs %s"]:format(zone, L["%s %d"]:format(what, top.need[2])), false
+end
+
+function GT.FarmLine(lines, data)
+	if not ns.Get("farmTips") then return end
+	local itemID = type(data) == "table" and data.itemID
+	if type(itemID) ~= "number" then return end
+	local text, can = GT.FarmText(itemID)
+	if text then lines.Line(L["Farm In"], text, not can and { 0.6, 0.6, 0.6 } or nil) end
+end

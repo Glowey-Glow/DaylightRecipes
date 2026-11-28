@@ -52,6 +52,10 @@ local DEFAULTS = {
 	guideGlow = true,
 	vendorMarks = true,
 	mastercraftTips = true,
+	-- Gathering (Gathering.lua, GatherTips.lua): loot lines on creatures and nodes, Farm In on
+	-- item tooltips and under the Materials tab's rows.
+	gatherTips = true,
+	farmTips = true,
 	duiProfit = true,
 	duiOpacity = true,
 	opacity = 0.85,
@@ -589,6 +593,10 @@ local pages = {
 			  hidden = function() return not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Mastercraft")) end,
 			  disabled = function(get) return get("tooltips") == false end,
 			  desc = L["Mastercraft's list of who knows a recipe item stays off while ours shows."] },
+			{ type = "toggle", key = "gatherTips", label = L["Gathering Loot in Tooltips"],
+			  desc = L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in your skill's color."] },
+			{ type = "toggle", key = "farmTips", label = L["Farm in Zone"],
+			  desc = L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] },
 			{ type = "toggle", key = "reminders", label = L["Trainer Reminders"],
 			  desc = L["A chat line when a skill-up opens new recipes at a trainer, or a profession reaches its cap."] },
 			{ type = "toggle", key = "marks", label = L["Mark the Best Recipe"],
@@ -717,6 +725,12 @@ me.On("SettingChanged", function(scope, path)
 	end
 	if path == "vendorMarks" then
 		if ns.Learn then ns.Learn.Refresh() end
+		return
+	end
+	-- (Tooltips read it as they fill; the Materials tab's Farm in lines are drawn again.)
+	if path == "gatherTips" then return end
+	if path == "farmTips" then
+		ns.Changed()
 		return
 	end
 	if path == "tooltips" or path == "mastercraftTips" then

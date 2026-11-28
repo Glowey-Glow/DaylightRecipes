@@ -1,0 +1,152 @@
+-- Gathering.lua's reads of the gathering data and GatherTips.lua's tooltip lines, on the real data
+-- files (DaylightRecipes_Data/Data/Gather.lua): the skill a creature asks for, the game's colors,
+-- what a creature and a node give your own gathering professions only, the GUIDs and names that
+-- find them, and the words a line says (the game's item names, never the data's English).
+-- luacheck: globals ADDON_ROOT C_Item UnitGUID GetProfessions GetProfessionInfo UnitLevel TradeSkillTypeColor issecretvalue
+-- luacheck: read globals T
+local ROOT = rawget(_G, "ADDON_ROOT") or "."
+local function load(file, ns)
+	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
+	local src = f:read("*a")
+	f:close()
+	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
+end
+
+local ns = { ok = true }
+load("DaylightRecipes_Data/Data/Gather.lua", ns)
+-- (The game's own item names, as C_Item would give them in a German client.)
+local GAME_NAMES = { [2318] = "Leichtes Leder", [2934] = "Ruinierte Lederfetzen", [2447] = "Friedensblume",
+	[765] = "Silberblatt", [785] = "Maguskönigskraut" }
+ns.ItemNameOf = function(id) return GAME_NAMES[id] end
+-- (Data/Recipes.lua's English names: what a herb node is matched by.)
+ns.ItemNames = { [2447] = "Peacebloom", [765] = "Silverleaf", [785] = "Mageroyal" }
+ns.Faction = function() return "A" end
+local settings = { gatherTips = true, farmTips = true }
+ns.Get = function(k) return settings[k] end
+local L = setmetatable({}, { __index = function(_, k) return k end })
+ns.L = L
+ns.Tips = { LineName = function(line) return ({ [393] = "Kürschnerei", [182] = "Kräuterkunde", [186] = "Bergbau", [356] = "Angeln" })[line] end }
+local registered = {}
+ns.me = { On = function(event, fn) registered[event] = fn end,
+	AddTooltipLines = function(kind, fn) registered[kind] = fn return true end }
+ns.API = { Colors = function() return { BAD = { 0.9, 0.2, 0.2 } } end, TooltipStyle = function() return "rich" end }
+load("Gathering.lua", ns)
+load("GatherTips.lua", ns)
+local G, GT = ns.Gathering, ns.GatherTips
+
+-- ---- the rules -------------------------------------------------------------------------------------
+T.case("the Skinning a creature asks for, and the game's gathering colors", function()
+	T.eq(G.SkinNeed(5), 1, "level 5: 1")
+	T.eq(G.SkinNeed(10), 1, "level 10: 1")
+	T.eq(G.SkinNeed(15), 50, "level 15: 50")
+	T.eq(G.SkinNeed(20), 100, "level 20: 100")
+	T.eq(G.SkinNeed(30), 150, "level 30: 150")
+	T.eq(G.SkinNeed(60), 300, "level 60: 300")
+	T.eq(G.Difficulty(nil, 1), 0, "no skill: red")
+	T.eq(G.Difficulty(49, 50), 0, "short of it: red")
+	T.eq(G.Difficulty(50, 50), 1, "at it: orange")
+	T.eq(G.Difficulty(74, 50), 1, "24 over: orange")
+	T.eq(G.Difficulty(75, 50), 2, "25 over: yellow")
+	T.eq(G.Difficulty(100, 50), 3, "50 over: green")
+	T.eq(G.Difficulty(150, 50), 4, "100 over: gray")
+	TradeSkillTypeColor = { optimal = { r = 1, g = 0.5, b = 0.25 }, medium = { r = 1, g = 1, b = 0 },
+		easy = { r = 0.25, g = 0.75, b = 0.25 }, trivial = { r = 0.5, g = 0.5, b = 0.5 } }
+	T.eq(GT.Color(0)[1], 0.9, "red is Daylight UI's bad ink")
+	T.eq(GT.Color(1)[2], 0.5, "orange is the game's")
+	T.eq(GT.Color(4)[1], 0.5, "gray is the game's")
+	T.eq(GT.Color(nil)[1], 1, "no skill to color (a pool): white")
+	TradeSkillTypeColor = nil
+	T.eq(GT.Color(2)[3], 0, "the game's colors missing: yellow all the same")
+end)
+
+T.case("GUIDs: a creature's id and a node's entry, never from a secret or another kind", function()
+	T.eq(G.NpcOf("Creature-0-5250-0-36-113-0000ABCDEF"), 113, "a creature")
+	T.eq(G.NpcOf("Vehicle-0-5250-0-36-3000-0000ABCDEF"), 3000, "a vehicle")
+	T.eq(G.NpcOf("Player-5250-0ABCDEF1"), nil, "a player")
+	T.eq(G.NpcOf("Pet-0-5250-0-36-113-0100ABCDEF"), nil, "a pet")
+	T.eq(G.NpcOf(nil), nil, "none")
+	T.eq(G.ObjectOf("GameObject-0-5250-0-36-1618-0000ABCDEF"), 1618, "a node")
+	T.eq(G.ObjectOf("Creature-0-5250-0-36-1618-0000ABCDEF"), nil, "a creature is not a node")
+	issecretvalue = function(v) return v == "SECRET" end
+	-- (Gathering.lua reads issecretvalue as it loads: a fresh copy sees it.)
+	local ns2 = { ok = true }
+	load("Gathering.lua", ns2)
+	T.eq(ns2.Gathering.NpcOf("SECRET"), nil, "a secret GUID is never read")
+	issecretvalue = nil
+end)
+
+-- ---- what they give ---------------------------------------------------------------------------------
+T.case("a creature: only your own gathering professions, in your skill's color", function()
+	local boar = G.UnitLoot(113, { [393] = 1 })
+	T.ok(boar ~= nil and #boar == 1, "Stonetusk Boar: one line, Skinning (its Cooking meat is not a gathering line)")
+	T.eq(boar[1].line, 393, "Skinning")
+	T.eq(boar[1].need, 1, "level 5: skill 1")
+	T.eq(boar[1].difficulty, 1, "at skill 1: orange")
+	T.eq(G.UnitLoot(113, { [393] = 120 })[1].difficulty, 4, "at 120: gray")
+	T.eq(G.UnitLoot(113, { [182] = 200 }), nil, "no Skinning: nothing")
+	T.eq(G.UnitLoot(113, {}), nil, "no gathering profession: nothing")
+	T.eq(G.UnitLoot(999999, { [393] = 300 }), nil, "a creature the data doesn't know: nothing")
+	local items = {}
+	for i = 1, #boar[1].loot, 3 do items[boar[1].loot[i]] = boar[1].loot[i + 1] end
+	T.ok(items[2318] and items[2934], "Light Leather and Ruined Leather Scraps")
+	local prowler = G.UnitLoot(118, { [393] = 1 })
+	T.eq(prowler[1].difficulty, 1, "Prowler (level 9-10) needs 1: orange at 1")
+end)
+
+T.case("a node: its profession only, by entry or by the name on its tooltip", function()
+	local p = G.NodeLoot(1618, { [182] = 1 })
+	T.ok(p ~= nil and p[1].line == 182 and p[1].need == 1 and p[1].difficulty == 1, "Peacebloom at Herbalism 1: orange")
+	T.eq(G.NodeLoot(1618, { [186] = 300 }), nil, "no Herbalism: nothing")
+	T.eq(G.NodeLoot(2040, { [186] = 100 })[1].difficulty, 0, "Mithril at Mining 100: red")
+	T.eq(G.NodeByName("Peacebloom"), 1618, "an English client's name")
+	T.eq(G.NodeByName("Friedensblume"), 1618, "a herb by its own name in the client's language")
+	T.eq(G.NodeByName("Copper Vein"), 1731, "an English vein")
+	T.eq(G.NodeByName("Kupferader"), nil, "a vein in another language: not guessed")
+	T.eq(G.NodeByName(""), nil, "no name")
+end)
+
+-- ---- the words ----------------------------------------------------------------------------------------
+T.case("the line: profession and skill, the game's item names with chances, the color", function()
+	local label, value, color = GT.Line(G.UnitLoot(113, { [393] = 1 })[1])
+	T.eq(label, "Kürschnerei 1", "the profession's name from the game, and the skill it asks for")
+	T.ok(value:find("Leichtes Leder", 1, true) and value:find("Ruinierte Lederfetzen", 1, true), "the game's item names: " .. value)
+	T.ok(value:find("%%") ~= nil, "with chances")
+	T.ok(not value:find("Light Leather", 1, true), "never the data's English")
+	T.ok(type(color) == "table" and #color == 3, "and a color")
+	-- More than three items: three, then how many more.
+	local many = { line = 393, need = 1, difficulty = 1, loot = { 2318, 50, 1, 2934, 30, 1, 2447, 10, 1, 765, 5, 1, 785, 0.5, 1 } }
+	local _, v = GT.Line(many)
+	T.ok(v:find("+2 more", 1, true) ~= nil, "three, then +N more: " .. v)
+	T.ok(v:find("10%", 1, true) ~= nil, "10% as a whole number")
+	-- No name known yet: no line (the tooltip fills again).
+	T.eq(GT.Line({ line = 393, need = 1, difficulty = 1, loot = { 4304, 50, 1 } }), nil, "no item name yet: no line")
+end)
+
+T.case("through Daylight UI's unit and world lines, with the switch", function()
+	registered.Login()
+	T.ok(type(registered.unit) == "function" and type(registered.world) == "function", "unit and world lines registered")
+	GetProfessions = function() return 1, 2 end
+	GetProfessionInfo = function(i) if i == 1 then return "Skinning", nil, 30, 300, 0, 0, 393 end return "Herbalism", nil, 1, 75, 0, 0, 182 end
+	G.Forget()
+	UnitGUID = function(u) return u == "mouseover" and "Creature-0-1-0-1-113-0000000001" or nil end
+	local rows = {}
+	local lines = { Row = function(l, v, c) rows[#rows + 1] = { l, v, c } end }
+	registered.unit(lines, { unit = "mouseover" })
+	T.eq(#rows, 1, "the boar: its Skinning line")
+	T.eq(rows[1][1], "Kürschnerei 1", "labelled")
+	rows = {}
+	registered.world(lines, { name = "Friedensblume" })
+	T.eq(#rows, 1, "a herb by its German name: its Herbalism line")
+	rows = {}
+	settings.gatherTips = false
+	registered.unit(lines, { unit = "mouseover" })
+	registered.world(lines, { name = "Friedensblume" })
+	T.eq(#rows, 0, "switched off: nothing")
+	settings.gatherTips = true
+	registered.unit(lines, { unit = nil })
+	T.eq(#rows, 0, "no unit (a secret one comes as nil): nothing")
+	GetProfessions, GetProfessionInfo, UnitGUID = nil, nil, nil
+	G.Forget()
+end)
+
+return T.done()
