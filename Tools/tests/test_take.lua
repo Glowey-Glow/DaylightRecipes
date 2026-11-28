@@ -19,8 +19,8 @@ local frame = { parent = UIParent, shown = false }
 function frame:SetParent(p) if FIGHT and protected then error("blocked: protected") end self.parent = p end
 function frame:GetParent() return self.parent end
 function frame:IsShown() return self.shown end
-function frame:IsProtected() return protected, protected end
-function frame:HookScript() end
+function frame.IsProtected() return protected, protected end
+function frame.HookScript() end
 ProfessionsFrame = frame
 
 assert(loadfile(ROOT .. "/Take.lua"))("DaylightRecipes", ns)
