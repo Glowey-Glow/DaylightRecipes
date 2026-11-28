@@ -272,6 +272,8 @@ local function Build()
 	root:Hide()
 	-- Drawn while its window was shut: draw again once it shows.
 	root:SetScript("OnShow", function() ns.Changed() end)
+	-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
+	root:SetScript("OnHide", function() if ns.SecureOver then ns.SecureOver.Hide() end end)
 	root.tabs = {}
 	for i, spec in ipairs({ { "recipe", L["Recipe"] }, { "plan", L["Guide"] }, { "missing", L["Missing"] } }) do
 		local b = CreateFrame("Button", nil, root)

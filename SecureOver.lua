@@ -8,9 +8,16 @@
 -- quoted there): the secure button is UIParent's child, anchored to the screen alone at the plain
 -- button's place, and placed, sized, given its action, shown and hidden out of a fight only. So
 -- nothing of ours is ever its parent or anchor, and our windows stay free to move in a fight. It is
--- placed when the mouse comes onto the plain button (a page that scrolls or a window that moves
--- needs nothing to follow it), put away when the mouse leaves it, and put away as a fight starts
--- (PLAYER_REGEN_DISABLED, the last moment that is allowed).
+-- placed when the mouse comes onto the plain button, put away when the mouse leaves it, and put away
+-- as a fight starts (PLAYER_REGEN_DISABLED, the last moment that is allowed). It never follows the
+-- button it covers, so it is also put away whenever that button could move or go from under it: the
+-- page scrolling or being drawn again (Doc.lua), its window or pane hiding, the button hiding. It is
+-- only ever over the part of the button its page shows (its scroll frame's rect), and not at all
+-- when most of the button is scrolled out of sight.
+-- It takes the left button only ("LeftButtonUp", and its action as the left button's: "type1",
+-- "spell1"...), and a press does nothing unless the mouse is on the covered button, shown, right
+-- then: its PreClick reads the action again from the button (an item that moved: nothing) and
+-- clears it otherwise (always out of a fight: it is never shown in one).
 -- The game's source (wow-ui-source, branch "forever"): SECURE_ACTIONS.spell casts by ID
 -- (CastSpellByID) and, for a spell that wants an item, the button's "target-bag" and "target-slot"
 -- then pick the bag item (C_Container.UseContainerItem: Blizzard_FrameXML/SecureTemplates.lua:396-
@@ -25,6 +32,47 @@ local SecureOver = {}
 ns.SecureOver = SecureOver
 
 local over
+
+-- A secure action's attributes as the left button's own: { type = "spell", spell = 13262 } ->
+-- { type1 = "spell", spell1 = 13262 } (SecureButton_GetModifiedAttribute reads "name" .. button
+-- number before "name": SecureTemplates.lua). So a right click finds no action at all.
+local KEEP = { useOnKeyDown = true }
+local function Left(attrs)
+	local out = {}
+	for k, v in pairs(attrs) do
+		if KEEP[k] or type(k) ~= "string" or k:find("%d$") then out[k] = v else out[k .. "1"] = v end
+	end
+	return out
+end
+
+local function Clear(s)
+	for k in pairs(s.action or {}) do s:SetAttribute(k, nil) end
+	s.action = nil
+end
+
+-- The part of `b` its page shows: its rect cut to every scroll frame it sits in (left, bottom,
+-- right, top), or nil when none of it shows.
+local function Shown(b)
+	local l, bt, w, h = b:GetLeft(), b:GetBottom(), b:GetWidth(), b:GetHeight()
+	if not (l and bt and w and h) then return nil end
+	local r, t = l + w, bt + h
+	local scale = b:GetEffectiveScale()
+	local p = b.GetParent and b:GetParent()
+	while p do
+		if p.GetObjectType and p:GetObjectType() == "ScrollFrame" then
+			local pl, pb, pw, ph = p:GetLeft(), p:GetBottom(), p:GetWidth(), p:GetHeight()
+			if pl and pb and pw and ph then
+				-- (Its rect in b's own units: the two may be scaled apart.)
+				local k = p:GetEffectiveScale() / scale
+				l, bt = math.max(l, pl * k), math.max(bt, pb * k)
+				r, t = math.min(r, (pl + pw) * k), math.min(t, (pb + ph) * k)
+			end
+		end
+		p = p.GetParent and p:GetParent() or nil
+	end
+	if r <= l or t <= bt then return nil end
+	return l, bt, r, t
+end
 
 -- The covered button's own look follows the mouse being on the secure button (which took the mouse
 -- from it): its hover paint, and its tooltip.
@@ -46,10 +94,23 @@ function SecureOver.Hide()
 	if not over or InCombatLockdown() then return end
 	local b = over.button
 	over.button = nil
-	for k in pairs(over.action or {}) do over:SetAttribute(k, nil) end
-	over.action = nil
+	Clear(over)
 	if over:IsShown() then over:Hide() end
 	if b then Covered(b, false) end
+end
+
+-- Away when it's over a button inside `frame` (a page's scroll frame: one that scrolls, hides or
+-- is drawn again).
+function SecureOver.HideIn(frame)
+	if not (over and over.button) or InCombatLockdown() then return end
+	local p = over.button
+	while p do
+		if p == frame then
+			SecureOver.Hide()
+			return
+		end
+		p = p.GetParent and p:GetParent() or nil
+	end
 end
 
 local function Make()
@@ -57,11 +118,31 @@ local function Make()
 	over = CreateFrame("Button", "DaylightRecipesSecureAction", UIParent, "SecureActionButtonTemplate")
 	-- (On the release, whatever the player's "cast on key down" setting: SecureActionButton_OnClick
 	-- reads useOnKeyDown first, SecureTemplates.lua:802-811.)
-	over:RegisterForClicks("AnyUp")
+	over:RegisterForClicks("LeftButtonUp")
 	over:SetAttribute("useOnKeyDown", false)
 	over:Hide()
 	over:SetScript("OnEnter", function(self) Covered(self.button, true) end)
 	over:SetScript("OnLeave", function() SecureOver.Hide() end)
+	-- (Before the game's own click handler: the action again, from the button it covers, while the
+	-- mouse is on that button and it shows; else none, and away. Never in a fight: it isn't shown in
+	-- one, and attributes can't change there.)
+	over:SetScript("PreClick", function(self, button)
+		if InCombatLockdown() then return end
+		local b = self.button
+		local a
+		if button == "LeftButton" and b and b.IsVisible and b:IsVisible() and b.IsMouseOver and b:IsMouseOver()
+			and type(b.padSecure) == "function" then
+			local ok, v = pcall(b.padSecure)
+			a = ok and type(v) == "table" and Left(v) or nil
+		end
+		Clear(self)
+		if not a then
+			SecureOver.Hide()
+			return
+		end
+		for k, v in pairs(a) do self:SetAttribute(k, v) end
+		self.action = a
+	end)
 	-- (After the game's own click handler, which cast the spell or used the item: the page's own
 	-- follow-up, such as drawing it again once the bag changes.)
 	over:HookScript("PostClick", function(self, button)
@@ -72,8 +153,7 @@ local function Make()
 	over:SetScript("OnEvent", function(self)
 		local b = self.button
 		self.button = nil
-		for k in pairs(self.action or {}) do self:SetAttribute(k, nil) end
-		self.action = nil
+		Clear(self)
 		self:Hide()
 		if b then Covered(b, false) end
 	end)
@@ -91,22 +171,29 @@ function SecureOver.Place(b, attrs)
 	end
 	local s = Make()
 	if not s then return false end
-	local left, bottom, w, h = b:GetLeft(), b:GetBottom(), b:GetWidth(), b:GetHeight()
-	if not (left and bottom and w and h) or w < 4 or h < 4 then
+	local w, h = b:GetWidth(), b:GetHeight()
+	if not (w and h) or w < 4 or h < 4 then
+		SecureOver.Hide()
+		return false
+	end
+	-- (Only over what its page shows of it; none when most of it is scrolled out of sight.)
+	local left, bottom, right, top = Shown(b)
+	if not left or (right - left) < w * 0.5 or (top - bottom) < h * 0.5 then
 		SecureOver.Hide()
 		return false
 	end
 	if s.button and s.button ~= b then Covered(s.button, false) end
-	for k in pairs(s.action or {}) do s:SetAttribute(k, nil) end
+	Clear(s)
 	local scale = b:GetEffectiveScale() / UIParent:GetEffectiveScale()
 	s:ClearAllPoints()
 	s:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
-	s:SetSize(w * scale, h * scale)
+	s:SetSize((right - left) * scale, (top - bottom) * scale)
 	-- (Over the button in its own layer, as the menu's caster is over its row.)
 	s:SetFrameStrata(b:GetFrameStrata())
 	s:SetFrameLevel(b:GetFrameLevel() + 5)
-	for k, v in pairs(attrs) do s:SetAttribute(k, v) end
-	s.action, s.button = attrs, b
+	local a = Left(attrs)
+	for k, v in pairs(a) do s:SetAttribute(k, v) end
+	s.action, s.button = a, b
 	s:Show()
 	return true
 end
@@ -114,11 +201,14 @@ end
 -- Whether the secure button is out over `b` now (for the tests, and a page drawn again under it).
 function SecureOver.Over(b) return over ~= nil and over:IsShown() and over.button == b end
 
+-- The secure button itself (for the tests): nil until first placed.
+function SecureOver.Frame() return over end
+
 -- A plain button made a secure one's stand-in (D:Buttons' spec.secure): attrs() gives the action
 -- now (nil: none, the button's own click stands), after() runs once the game has done it, tip(t)
 -- fills its tooltip. The mouse coming onto it places the secure button; a controller's A asks
 -- b.padSecure() (Window.lua's padKeys). Hooked once per button; a button drawn again for something
--- else (a pooled one) drops it: Arm(b, nil).
+-- else (a pooled one) drops it: Arm(b, nil). The button hiding puts the secure button away.
 function SecureOver.Arm(b, attrs, after, tip)
 	if not b then return end
 	b.padSecure = attrs
@@ -130,15 +220,18 @@ function SecureOver.Arm(b, attrs, after, tip)
 			local ok, a = pcall(self.padSecure)
 			if ok and a then SecureOver.Place(self, a) end
 		end)
+		b:HookScript("OnHide", function(self)
+			if over and over.button == self then SecureOver.Hide() end
+		end)
 	end
-	-- (Drawn again with the secure button over it: placed again with what the button does now, or
-	-- put away when it does nothing secure any more.)
-	if over and over.button == b and not InCombatLockdown() then
-		local a
-		if type(attrs) == "function" then
-			local ok, v = pcall(attrs)
-			a = ok and v or nil
-		end
-		SecureOver.Place(b, a)
+	-- (Drawn again: a draw puts the secure button away (Doc.lua's D:Begin), so with the mouse resting
+	-- on the button drawn there now, placed again with what it does now; put away when it does
+	-- nothing secure any more.)
+	if InCombatLockdown() then return end
+	if over and over.button == b and type(attrs) ~= "function" then
+		SecureOver.Hide()
+	elseif type(attrs) == "function" and b.IsMouseOver and b:IsVisible() and b:IsMouseOver() then
+		local ok, v = pcall(attrs)
+		SecureOver.Place(b, ok and v or nil)
 	end
 end

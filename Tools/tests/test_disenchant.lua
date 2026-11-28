@@ -27,6 +27,10 @@ C_Container = {
 		return { itemID = id, hyperlink = "|Hitem:" .. id .. "|h", iconFileID = 1, isBound = G.bound and G.bound[slot] or false }
 	end,
 	GetContainerItemID = function(bag, slot) return bag == 0 and G.bags[slot] or nil end,
+	GetContainerItemEquipmentSetInfo = function(bag, slot)
+		local inSet = bag == 0 and G.sets and G.sets[slot] == true or false
+		return inSet, inSet and "PvP" or ""
+	end,
 }
 -- name, link, quality, item level, req, type, subtype, stack, equip slot, icon, sell, class
 function GetItemInfo(id)
@@ -126,6 +130,19 @@ T.case("which bag items count, and what they give", function()
 	for _, r in pairs(ns.DisenchantRules) do if r[1] == 4 and r[3] == 2 and r[4] <= 10 and r[5] >= 10 then rule = r end end
 	T.ok(rule ~= nil, "(the data has a rule for green armor of item level 10)")
 	T.eq(#de.mats, #ns.DisenchantProfiles[rule[6]], "its rule's profile")
+end)
+
+T.case("gear in one of your equipment sets is never offered", function()
+	Reset()
+	G.bags = { 2300, 900001 }
+	G.info = { [2300] = { q = 2, lvl = 12, sell = 50 }, [900001] = { q = 2, lvl = 10, sell = 20 } }
+	G.sets = { [1] = true }
+	local list = DE.Bag()
+	T.eq(#list, 1, "one left")
+	T.eq(list[1].itemID, 900001, "the one in no set")
+	G.sets = nil
+	DE.Forget()
+	T.eq(#DE.Bag(), 2, "out of the set: offered again")
 end)
 
 T.case("best first: what disenchanting gets over selling it", function()

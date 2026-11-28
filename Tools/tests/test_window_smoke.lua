@@ -83,7 +83,8 @@ local PROTECTED = { SetPoint = true, ClearAllPoints = true, SetSize = true, SetW
 -- Simple*APIDocumentation.lua). A method not on this list raises: a new call is looked up there
 -- first, then added here. (The tooltip's methods are the ones 2.5.2 already used. The Blizzard
 -- Layout's: CreateMaskTexture and SetClampRectInsets, SimpleFrameAPIDocumentation.lua:113, 1193;
--- AddMaskTexture, SimpleTextureAPIDocumentation.lua:10.)
+-- AddMaskTexture, SimpleTextureAPIDocumentation.lua:10. GetObjectType, the secure stand-in's page
+-- rect: SimpleFrameScriptObjectAPIDocumentation.lua.)
 local VERIFIED = {}
 for name in ([[
 ClearAllPoints Click CreateTexture EnableMouse EnableMouseWheel GetBottom GetEffectiveScale
@@ -97,6 +98,7 @@ SetPoint SetScale SetScript SetScrollChild SetShown SetSize SetTexCoord SetText 
 SetTexture SetToplevel SetUserPlaced SetValue SetVerticalScroll SetWidth SetWordWrap Show
 StartMoving StopMovingOrSizing UnregisterEvent
 CreateMaskTexture AddMaskTexture SetClampRectInsets
+GetObjectType
 ]]):gmatch("%S+") do VERIFIED[name] = true end
 local IMPL = {}
 local MT = {}
@@ -920,6 +922,11 @@ do
 	ok(button ~= nil and type(button.padSecure) == "function", "its Disenchant button stands in for the secure one")
 	local attrs = button and button.padSecure()
 	eq(attrs and attrs["target-slot"], 2, "the controller's A: Disenchant on that bag slot")
+	-- (Its page's scroll frame as tall as the window's body, which this mock doesn't lay out: the
+	-- secure button only goes over what the page shows of the button.)
+	local o = button and button.parent
+	while o and o.kind ~= "ScrollFrame" do o = o.parent end
+	if o then o.h = 600 end
 	if button then button.scripts.OnEnter(button) end
 	eq(ns.SecureOver.Over(button), true, "the mouse on it: the secure button over it")
 	ns.SecureOver.Hide()

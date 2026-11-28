@@ -82,6 +82,15 @@ end
 local version, keptAt, kept = 0, -1, nil
 local waiting = {}      -- itemID -> true: its info hadn't come when the bags were read
 
+-- Whether the item in this bag slot is in one of your equipment sets (false when the client can't say).
+local function InSet(bag, slot)
+	local C = C_Container
+	local fn = C and C.GetContainerItemEquipmentSetInfo
+	if type(fn) ~= "function" then return false end
+	local ok, inSet = pcall(fn, bag, slot)
+	return ok and inSet == true
+end
+
 -- Every item in your bags you can disenchant, the best to disenchant first: { { bag, slot, itemID,
 -- link, name, icon, quality, de (Calc.Disenchant's), deValue, vendor, ah (after the cut; nil when
 -- bound or unpriced), best ("Disenchant", "Vendor" or "Auction House"), gain (what disenchanting
@@ -97,6 +106,9 @@ function DE.Bag()
 			for slot = 1, slots do
 				local info = C.GetContainerItemInfo(bag, slot)
 				local id = type(info) == "table" and info.itemID or nil
+				-- (Never gear in one of your equipment sets: C_Container.GetContainerItemEquipmentSetInfo,
+				-- ContainerDocumentation.lua, where the client has it.)
+				if id and InSet(bag, slot) then id = nil end
 				if id then
 					local name, _, q, icon, sell = Calc.ItemInfo(id)
 					if not name then waiting[id] = true end
@@ -307,6 +319,8 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
 f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+-- (An item put in or taken out of an equipment set: EquipmentManagerDocumentation.lua.)
+pcall(f.RegisterEvent, f, "EQUIPMENT_SETS_CHANGED")
 f:RegisterEvent("PLAYER_REGEN_DISABLED")
 f:RegisterEvent("PLAYER_REGEN_ENABLED")
 f:SetScript("OnEvent", function(_, event, itemID)

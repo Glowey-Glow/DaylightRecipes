@@ -295,8 +295,13 @@ function Doc.New(parent, opts)
 	child:SetSize(200, 1)
 	scroll:SetScrollChild(child)
 	scroll:EnableMouseWheel(not d.still)
+	-- (A page that moves, hides or is drawn again puts away the secure button over one of its
+	-- buttons (SecureOver.lua): it doesn't follow what it covers.)
+	local function Unarm() if ns.SecureOver then ns.SecureOver.HideIn(scroll) end end
+	d.unarm = Unarm
 	scroll:SetScript("OnMouseWheel", function(self, delta)
 		if d.still then return end
+		Unarm()
 		local range = self:GetVerticalScrollRange() or 0
 		local to = math.max(0, math.min(range, self:GetVerticalScroll() - delta * 48))
 		self:SetVerticalScroll(to)
@@ -304,7 +309,11 @@ function Doc.New(parent, opts)
 	end)
 	scroll:SetScript("OnScrollRangeChanged", function() FitThumb(d) end)
 	-- (Scrolled by a controller: its right stick, or its cursor moving to a row out of sight.)
-	scroll:SetScript("OnVerticalScroll", function() FitThumb(d) end)
+	scroll:SetScript("OnVerticalScroll", function()
+		Unarm()
+		FitThumb(d)
+	end)
+	scroll:HookScript("OnHide", Unarm)
 	-- (Wider or narrower than the page was drawn at: drawn again, so its text wraps to the new width.)
 	scroll:SetScript("OnSizeChanged", function(_, w)
 		if not w or w <= 0 then return end
@@ -341,6 +350,7 @@ function D:Take(kind, make)
 end
 
 function D:Begin()
+	if self.unarm then self.unarm() end
 	wipe(self.waiting)
 	wipe(self.marks)
 	for _, p in pairs(self.pools) do

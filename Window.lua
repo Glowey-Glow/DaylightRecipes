@@ -992,6 +992,8 @@ local function Build()
 	-- game's own list only without Host (the offline tests).
 	if not (ns.Host and ns.Host.Window) and type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DaylightRecipesWindow") end
 	win:HookScript("OnHide", function()
+		-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
+		if ns.SecureOver then ns.SecureOver.Hide() end
 		Menu.Close()
 		-- (Also with the menu shut: the caster a Blizzard Layout side tab put under the mouse is
 		-- see-through, and would take a click where the window was.)
