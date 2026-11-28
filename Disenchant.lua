@@ -216,15 +216,32 @@ DE.Button = Button
 -- The Leveling Guide's Disenchant step, above the route's first step on Enchanting's guide: while
 -- disenchanting still gives points and your bags hold something to disenchant. ctx.page() opens
 -- the Disenchant page (nil: no window to open it in). True when it was drawn.
-function DE.StepCard(d, ctx)
-	if S.line ~= DE.LINE or S.linked or not DE.Known() or ns.Get("deskillStep") == false then return false end
+-- What the step offers now: points, used, top, list; nil when it isn't drawn.
+local function Step()
+	if S.line ~= DE.LINE or S.linked or not DE.Known() or ns.Get("deskillStep") == false then return nil end
 	local skill, cap = S.skill or 0, S.max or 0
-	if DE.Chance(skill) < DE.RARE or (cap > 0 and skill >= cap) then return false end
+	if DE.Chance(skill) < DE.RARE or (cap > 0 and skill >= cap) then return nil end
 	local list = DE.Bag()
-	if #list == 0 then return false end
+	if #list == 0 then return nil end
 	local points, used = DE.Points(skill, #list, cap)
-	if used == 0 then return false end
-	local top = min(DE.GRAY, cap > 0 and cap or DE.GRAY)
+	if used == 0 then return nil end
+	return points, used, min(DE.GRAY, cap > 0 and cap or DE.GRAY), list
+end
+
+-- The skill the Leveling Guide's route starts from after the Disenchant step: your skill and the
+-- whole points the step expects (Plan.Get trims the route there), so the two never plan the same
+-- points. Your skill when there is no step.
+function DE.RouteFrom()
+	local skill = S.skill or 0
+	local points, _, top = Step()
+	if not points then return skill end
+	return min(top, skill + floor(points + 0.5))
+end
+
+function DE.StepCard(d, ctx)
+	local points, used, top, list = Step()
+	if not points then return false end
+	local skill = S.skill or 0
 	local whole = floor(points + 0.5)
 	d:Heading(L["Disenchant · Skill %d to %d"]:format(skill, min(top, skill + max(1, whole))))
 	local first = list[1]

@@ -179,6 +179,7 @@ T.case("the Leveling Guide's Disenchant step: Enchanting under 60 with gear in t
 	T.ok(Has(d.lines, "Skill 10 to 12"), "its heading: from your skill, the points it gives")
 	T.eq(d.rows[1].left, "Disenchant 2 Items", "how many")
 	T.eq(d.rows[1].right, "about 2 points", "and about how many points")
+	T.eq(DE.RouteFrom(), 12, "the Leveling Guide's route goes on from 12, after the step's two points")
 	T.eq(#d.buttons, 2, "Disenchant and the page")
 	local attrs = d.buttons[1].secure()
 	T.eq(attrs.type, "spell", "a secure spell")
@@ -190,6 +191,7 @@ T.case("the Leveling Guide's Disenchant step: Enchanting under 60 with gear in t
 	-- Not drawn: at 60, another profession, Disenchant unknown, nothing to disenchant, the option off.
 	S.skill = 60
 	T.eq(DE.StepCard(NewDoc(), {}), false, "60: no more points")
+	T.eq(DE.RouteFrom(), 60, "no step: the route from your skill")
 	S.skill, S.line = 10, 197
 	T.eq(DE.StepCard(NewDoc(), {}), false, "Tailoring: no")
 	S.line = 333

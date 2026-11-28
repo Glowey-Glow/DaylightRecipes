@@ -961,7 +961,11 @@ function Plan.Get()
 	if not full or fullKey ~= routeKey or skill < full.from then
 		full, fullKey = Build(skill, target, goal), routeKey
 	end
-	local key = routeKey .. ":" .. skill .. ":" .. ns.Store.version
+	-- (Enchanting: the Leveling Guide's Disenchant step comes first and gives its points, so the
+	-- route goes on from where that leaves you: Disenchant.lua's DE.RouteFrom.)
+	local from = skill
+	if ns.Disenchant and ns.Disenchant.RouteFrom then from = math.max(skill, ns.Disenchant.RouteFrom()) end
+	local key = routeKey .. ":" .. skill .. ":" .. from .. ":" .. ns.Store.version
 	if kept and keptKey == key then
 		-- (Worked out for exactly this: the one saved with the character is current, so it rests
 		-- no longer. ProfLost.RestPlan marks one that was not kept up; a new one, below, has no mark.)
@@ -976,7 +980,7 @@ function Plan.Get()
 	if skill > full.from and GameDisagrees(full, skill) then
 		full = Build(skill, target, goal)
 	end
-	local route = Trim(full, skill)
+	local route = Trim(full, from)
 	Offered(route, skill)
 	Repriced(route)
 	local shopping = Shopping(route)
