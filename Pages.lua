@@ -533,7 +533,7 @@ function Pages.Route(d, ctx, plan)
 	end
 end
 
-function Pages.Shopping(d, plan)
+function Pages.Shopping(d, plan, ctx)
 	local shop = plan.shopping
 	if #shop.rows == 0 then
 		d:Line(L["The route needs no materials."], "small", "OFF")
@@ -568,9 +568,95 @@ function Pages.Shopping(d, plan)
 			right, rightInk = L["have"], "GOOD"
 		end
 		d:Row({ icon = icon, left = name, right = right, rightInk = rightInk,
-			sub = table.concat(parts, " · "), subInk = "TEXT", tip = ItemTip(r.itemID) })
+			sub = table.concat(parts, " · "), subInk = "TEXT", tip = ItemTip(r.itemID),
+			marked = ctx ~= nil and ctx.farmItem == r.itemID })
 		if #more > 0 then d:Line(table.concat(more, " · "), "small", "OFF", 26) end
+		if r.short > 0 then Pages.FarmLine(d, ctx, r.itemID) end
 	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Farm in Zone (Gathering.lua's scorer, GatherTips.lua's words)
+-- ---------------------------------------------------------------------------------------------
+
+-- A raw material's "Farm in <zone>" under its row: a press shows the best zones in the detail
+-- column (ctx.farm), or under the row when there is no detail column (ctx.redraw).
+function Pages.FarmLine(d, ctx, itemID)
+	local GT = ns.GatherTips
+	if not (GT and ns.Get("farmTips")) then return end
+	local text, can = GT.FarmText(itemID)
+	if not text then return end
+	local st = d.state
+	st.farmOpen = st.farmOpen or {}
+	local inline = not (ctx and ctx.farm)
+	d:Row({ left = L["Farm in %s"]:format(text), leftInk = can and "ACCENT" or "OFF", indent = 26,
+		marked = ctx ~= nil and ctx.farmItem == itemID,
+		tip = function(tip)
+			tip:SetText(L["Farm in Zone"])
+			tip:AddLine(L["The zones with the most of it for their size, for your level and skills."], 1, 1, 1, true)
+			tip:AddLine(L["Click for the best zones and a waypoint."], Color("LABEL"))
+		end,
+		onClick = function()
+			if not inline then
+				ctx.farm(itemID)
+				return
+			end
+			st.farmOpen[itemID] = not st.farmOpen[itemID] or nil
+			if ctx and ctx.redraw then ctx.redraw() end
+		end })
+	if inline and st.farmOpen[itemID] then Pages.FarmZones(d, itemID, 38) end
+end
+
+-- The zones to farm an item, best first: each a row, a press puts a waypoint on its busiest spot
+-- (Where.Go: the game's own map pin, or TomTom's with Waypoints with TomTom on).
+function Pages.FarmZones(d, itemID, indent)
+	local G = ns.Gathering
+	local list = G and G.Farm(itemID)
+	if not list then
+		d:Line(L["No zone to farm it is known."], "small", "OFF", indent)
+		return
+	end
+	for _, z in ipairs(list) do
+		local name = G.ZoneName(z.zone)
+		if name then
+			local info = ns.GatherZones and ns.GatherZones[z.zone]
+			-- (What it asks for: a profession and its skill, a fishing pool's profession alone, or
+			-- nothing for what creatures drop.)
+			local sub = L["Dropped by creatures"]
+			if z.need and z.need[1] then
+				local what = ns.Tips.LineName(z.need[1])
+				sub = z.need[2] and L["%s %d"]:format(what, z.need[2]) or what
+			end
+			d:Row({ left = name, leftInk = z.can and "VALUE" or "OFF",
+				right = info and L["Levels %d to %d"]:format(info.lo, info.hi) or "", rightInk = "TEXT",
+				sub = sub, subInk = z.can and "ACCENT" or "OFF", indent = indent,
+				tip = function(tip)
+					tip:SetText(name)
+					tip:AddLine(sub, 1, 1, 1)
+					tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
+				end,
+				onClick = function() Pages.FarmWaypoint(z.zone, itemID) end })
+		end
+	end
+end
+
+function Pages.FarmWaypoint(zone, itemID)
+	local G = ns.Gathering
+	local x, y = G.Spot(zone, itemID)
+	local name = G.ZoneName(zone)
+	if not (x and name) then return false end
+	local item = ns.ItemNameOf(itemID) or L["Item %d"]:format(itemID)
+	return Where.Go(item, { mapID = zone, x = x * 100, y = y * 100, zone = name })
+end
+
+-- The window's detail column on the Materials tab after a press on a Farm in line.
+function Pages.FarmDetail(d, itemID)
+	local name, icon = ItemName(itemID, d)
+	d:Row({ icon = icon, left = name, tip = ItemTip(itemID) })
+	d:Heading(L["Best Zones to Farm"])
+	Pages.FarmZones(d, itemID, 0)
+	d:Gap(4)
+	d:Line(L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."], "small", "OFF")
 end
 
 -- Why a plan can't be drawn now, or nil.
@@ -1029,8 +1115,9 @@ function Pages.Queue(d, ctx)
 	for _, it in ipairs(items) do MaterialRow(d, it.itemID, it.n, 0) end
 end
 
--- The window's Materials tab: what the route needs, and where it comes from.
-function Pages.Materials(d)
+-- The window's Materials tab: what the route needs, and where it comes from. ctx (the window's):
+-- farm(itemID) shows a material's best zones in the detail column, farmItem the one shown there.
+function Pages.Materials(d, ctx)
 	if not S.linked and Pages.NoData(d) then return end
 	local why = NoPlan()
 	if why then
@@ -1048,5 +1135,5 @@ function Pages.Materials(d)
 		d:Line(L["You've reached your target."], "small", "GOOD")
 		return
 	end
-	Pages.Shopping(d, plan)
+	Pages.Shopping(d, plan, ctx)
 end

@@ -1661,6 +1661,7 @@ local function DetailPage(P)
 	return function(d)
 		if S.mode ~= "win" then return P.NoSession(d) end
 		if W.tab == "missing" then return Pages.MissingDetail(d, P.GetPick()) end
+		if W.tab == "materials" and P.GetFarm and P.GetFarm() then return Pages.FarmDetail(d, P.GetFarm()) end
 		-- (The Leveling Guide: the recipe its current step makes, not the one last picked in the
 		-- list; that one again when the guide has no step to make: trained out, or a rank to learn.)
 		if W.tab == "guide" then
@@ -1840,7 +1841,13 @@ function Lay.Shape(P)
 	elseif W.tab == "queue" then
 		P.Draw(pageDoc, Pages.Queue, ctx)
 	elseif W.tab == "materials" then
-		P.Draw(pageDoc, Pages.Materials)
+		ctx.farmItem = P.GetFarm and P.GetFarm() or nil
+		ctx.farm = P.SetFarm and function(item)
+			P.SetFarm(item)
+			P.detail:Top()
+			if ns.Window then ns.Window.Render() end
+		end or nil
+		P.Draw(pageDoc, Pages.Materials, ctx)
 	elseif ns.ExtraTabs and ns.ExtraTabs[W.tab] then
 		P.Draw(pageDoc, ns.ExtraTabs[W.tab].draw, ctx)
 	else

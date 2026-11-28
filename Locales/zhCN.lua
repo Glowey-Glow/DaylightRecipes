@@ -906,3 +906,13 @@ L["Farm in Zone"] = "采集区域"
 L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "在物品提示和材料标签的各行下方，显示获取原材料的最佳区域。"
 L["Farm In"] = "采集地点"
 L["%s, needs %s"] = "%s，需要%s"
+
+-- 2026-11-27 additions (Farm in Zone on the Materials tab and in its detail column: Pages.lua)
+L["Farm in %s"] = "采集地点：%s"
+L["The zones with the most of it for their size, for your level and skills."] = "按面积计数量最多的区域，依你的等级和技能而定。"
+L["Click for the best zones and a waypoint."] = "点击查看最佳区域并设置路径点。"
+L["No zone to farm it is known."] = "没有已知的采集区域。"
+L["Dropped by creatures"] = "由生物掉落"
+L["Levels %d to %d"] = "等级%d到%d"
+L["Best Zones to Farm"] = "最佳采集区域"
+L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "按区域面积计的数量排序，依你的等级和技能而定。点击区域可在最密集处设置路径点。"

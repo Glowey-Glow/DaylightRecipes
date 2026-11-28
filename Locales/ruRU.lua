@@ -917,3 +917,13 @@ L["Farm in Zone"] = "Зона добычи"
 L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "Лучшая зона для добычи сырья — в подсказке и под строками вкладки «Материалы»."
 L["Farm In"] = "Добывать в"
 L["%s, needs %s"] = "%s, нужно: %s"
+
+-- 2026-11-27 additions (Farm in Zone on the Materials tab and in its detail column: Pages.lua)
+L["Farm in %s"] = "Добывать в: %s"
+L["The zones with the most of it for their size, for your level and skills."] = "Зоны, где его больше всего для их размера, с учётом вашего уровня и навыков."
+L["Click for the best zones and a waypoint."] = "Щёлкните, чтобы увидеть лучшие зоны и поставить путевую точку."
+L["No zone to farm it is known."] = "Зона для добычи неизвестна."
+L["Dropped by creatures"] = "Добывается с существ"
+L["Levels %d to %d"] = "Уровни %d–%d"
+L["Best Zones to Farm"] = "Лучшие зоны для добычи"
+L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "По тому, сколько его в зоне на её размер, с учётом вашего уровня и навыков. Щёлкните зону, чтобы поставить путевую точку в самом богатом месте."

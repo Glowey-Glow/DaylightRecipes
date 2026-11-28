@@ -760,6 +760,51 @@ PLAN.target = 225
 Window.SetTab("materials")
 Flush()
 Hover("materials")
+-- Farm in Zone: a material still short gets its Farm in line; a press opens the detail column on
+-- its best zones (Pages.FarmDetail), a press on a zone sets a waypoint; another tab gives the
+-- detail column back to the recipe. (Gathering.lua's own rules: test_farm.lua.)
+do
+	local wasG, wasGT = ns.Gathering, ns.GatherTips
+	local pins = {}
+	SETTINGS.farmTips = true
+	ns.GatherTips = { FarmText = function(id) if id == 2321 then return "Littlewood", true end end }
+	ns.Gathering = { ZoneName = function(z) return z == 100 and "Littlewood" or nil end,
+		Farm = function(id) if id == 2321 then return { { zone = 100, score = 5, can = true, need = { 182, 50 } } } end end,
+		Spot = function() return 0.5, 0.25 end }
+	ns.Tips = ns.Tips or { LineName = function() return "Herbalism" end }
+	local wasGo = ns.Where.Go
+	ns.Where.Go = function(name, place) pins[#pins + 1] = { name, place } return true end
+	Window.Render()
+	Flush()
+	local farm = DocRow("Farm in Littlewood")
+	ok(farm ~= nil, "a short material gets its Farm in line")
+	ok(not DocRow("Farm in Littlewood") or #pins == 0, "nothing set before a press")
+	farm.onClick("LeftButton")
+	for _ = 1, 10 do Tick(0.05) end
+	Flush()
+	eq(Window.Mode(), "expanded", "a press opens the detail column")
+	local zone = DocRow("Littlewood")
+	ok(zone and zone.parent.parent.parent == W.side, "its zones show there")
+	zone.onClick("LeftButton")
+	eq(#pins, 1, "a press on a zone sets a waypoint")
+	eq(pins[1][2].mapID, 100, "in that zone")
+	eq(pins[1][2].x, 50, "on its busiest spot")
+	Hover("materials, farm zones")
+	Window.SetTab("queue")
+	Flush()
+	Window.SetTab("materials")
+	Flush()
+	ok(not DocRow("Littlewood") or DocRow("Littlewood").parent.parent.parent ~= W.side, "back on Materials: the recipe's page again")
+	SETTINGS.farmTips = false
+	Window.Render()
+	Flush()
+	ok(not DocRow("Farm in Littlewood"), "Farm in Zone off: no line")
+	Window.SetDetails(false)
+	for _ = 1, 10 do Tick(0.05) end
+	Flush()
+	ns.Gathering, ns.GatherTips, ns.Where.Go = wasG, wasGT, wasGo
+	SETTINGS.farmTips = nil
+end
 Window.SetTab("queue")
 Flush()
 Hover("the queue")

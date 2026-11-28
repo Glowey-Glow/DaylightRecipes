@@ -906,3 +906,13 @@ L["Farm in Zone"] = "Farmgebiet"
 L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "Das beste Gebiet, um ein Rohmaterial zu farmen, im Tooltip und unter den Zeilen des Reiters Materialien."
 L["Farm In"] = "Farmen in"
 L["%s, needs %s"] = "%s, benötigt %s"
+
+-- 2026-11-27 additions (Farm in Zone on the Materials tab and in its detail column: Pages.lua)
+L["Farm in %s"] = "Farmen in: %s"
+L["The zones with the most of it for their size, for your level and skills."] = "Die Gebiete, in denen es für ihre Größe am meisten davon gibt, für Eure Stufe und Fertigkeiten."
+L["Click for the best zones and a waypoint."] = "Klicken für die besten Gebiete und einen Wegpunkt."
+L["No zone to farm it is known."] = "Kein Gebiet zum Farmen bekannt."
+L["Dropped by creatures"] = "Von Kreaturen fallen gelassen"
+L["Levels %d to %d"] = "Stufe %d bis %d"
+L["Best Zones to Farm"] = "Beste Farmgebiete"
+L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "Geordnet danach, wie viel davon ein Gebiet für seine Größe bietet, für Eure Stufe und Fertigkeiten. Klickt auf ein Gebiet für einen Wegpunkt an der ergiebigsten Stelle."

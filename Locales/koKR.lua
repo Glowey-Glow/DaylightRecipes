@@ -906,3 +906,13 @@ L["Farm in Zone"] = "파밍 지역"
 L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] = "원재료를 얻기 가장 좋은 지역을 툴팁과 재료 탭의 줄 아래에 보여 줍니다."
 L["Farm In"] = "파밍 지역"
 L["%s, needs %s"] = "%s, 필요: %s"
+
+-- 2026-11-27 additions (Farm in Zone on the Materials tab and in its detail column: Pages.lua)
+L["Farm in %s"] = "파밍 지역: %s"
+L["The zones with the most of it for their size, for your level and skills."] = "크기에 비해 가장 많이 나오는 지역(레벨과 숙련도 기준)입니다."
+L["Click for the best zones and a waypoint."] = "클릭하면 가장 좋은 지역과 웨이포인트를 봅니다."
+L["No zone to farm it is known."] = "파밍할 지역을 알 수 없습니다."
+L["Dropped by creatures"] = "생물에게서 획득"
+L["Levels %d to %d"] = "레벨 %d~%d"
+L["Best Zones to Farm"] = "가장 좋은 파밍 지역"
+L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."] = "지역 크기에 비해 얼마나 많은지로 순위를 매깁니다(레벨과 숙련도 기준). 지역을 클릭하면 가장 많은 곳에 웨이포인트를 찍습니다."

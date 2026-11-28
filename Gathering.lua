@@ -29,7 +29,8 @@
 -- Only sources you can gather now count (your profession and skill; a creature at most a few
 -- levels over yours; cloth droppers your faction may fight), and a zone well over your level counts
 -- for less. With none you can gather anywhere, every source counts, so the tooltip still says where
--- it comes from. Instances are left out (a run is not farming the zone).
+-- it comes from. Instances and the capital cities are left out (a run is not farming the zone,
+-- and a city's map holds only a few of the zone around it's points).
 -- No polling: everything here is worked out when asked and kept until your level or skills change.
 local _, ns = ...
 
@@ -43,6 +44,9 @@ local GATHER = { [HERB] = true, [MINE] = true, [SKIN] = true, [FISH] = true }
 local FISH_KM2 = 6          -- open water counted as this many items a square kilometer at a sure catch
 local OVER_LEVEL = 3        -- a creature this many levels over yours still counts
 local TOP = 5               -- zones kept per item
+-- (A capital city's map is small and its edges hold a few of the zone around it's points, which
+-- per square kilometer would rank it first: a zone this small is not a place to farm.)
+local MIN_KM2 = 1.5
 
 local secret = rawget(_G, "issecretvalue")
 local function plain(v)
@@ -308,7 +312,7 @@ function G.Farm(item, who)
 	local function Score(allowAll)
 		local out = {}
 		for zone, z in pairs(ns.GatherZones) do
-			if not z.inst then
+			if not z.inst and (z.w or 0) * (z.h or 0) / 1e6 >= MIN_KM2 then
 				local total, best, bestAmount, any = 0, nil, 0, false
 				for _, src in ipairs(sources) do
 					local amount, can = Worth(src, z, zone, who)

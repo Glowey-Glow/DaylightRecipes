@@ -44,6 +44,7 @@ local want = "recipes"     -- the tab asked for (the one shown is W.tab: a hande
 local liveHeight           -- the height while its edge is dragged
 local slideW               -- the width while the detail column slides
 local missingPick          -- the missing recipe shown in the detail column (its spell)
+local farmPick             -- the material whose farming zones the detail column shows (Materials tab)
 
 local function TS(name, ...)
 	return Craft.TS(name, ...)
@@ -1024,6 +1025,7 @@ end
 local function DetailPage(d)
 	if S.mode ~= "win" then return NoSession(d) end
 	if W.tab == "missing" then return Pages.MissingDetail(d, missingPick) end
+	if W.tab == "materials" and farmPick then return Pages.FarmDetail(d, farmPick) end
 	return List.DetailPage(d)
 end
 
@@ -1176,7 +1178,14 @@ Render = function()
 	elseif W.tab == "queue" then
 		Draw(pageDoc, Pages.Queue, pageCtx)
 	elseif W.tab == "materials" then
-		Draw(pageDoc, Pages.Materials)
+		-- (A press on a material's Farm in line: its zones in the detail column, opened for it.)
+		pageCtx.farmItem = farmPick
+		pageCtx.farm = function(item)
+			farmPick = item
+			if detail then detail:Top() end
+			if mode == "expanded" then Window.Render() else Window.SetDetails(true) end
+		end
+		Draw(pageDoc, Pages.Materials, pageCtx)
 	elseif ns.ExtraTabs and ns.ExtraTabs[W.tab] then
 		-- (A plugin's tab: its own page, drawn on our doc. API.lua.)
 		Draw(pageDoc, ns.ExtraTabs[W.tab].draw, pageCtx)
@@ -1205,7 +1214,8 @@ function Window.Parts()
 	parts = { win = win, header = header, col = col, tabRow = tabRow, body = body, side = side, detail = detail,
 		pageDoc = pageDoc, pageSearch = pageSearch, altDoc = altDoc, pageCtx = pageCtx,
 		Draw = Draw, NoSession = NoSession, Size = Size, Height = Height, DrawRoll = DrawRoll,
-		GetPick = function() return missingPick end, SetPick = function(spell) missingPick = spell end }
+		GetPick = function() return missingPick end, SetPick = function(spell) missingPick = spell end,
+		GetFarm = function() return farmPick end, SetFarm = function(item) farmPick = item end }
 	return parts
 end
 
@@ -1301,6 +1311,8 @@ function Window.SetTab(key)
 	if W.tab == key and want == key and not Other() then return end
 	want = key
 	W.alt, W.gather = nil, nil
+	-- (Another tab: the Materials tab's detail column is the picked recipe's again.)
+	farmPick = nil
 	if win then DB().tab = key end
 	if pageDoc then pageDoc:Top() end
 	Window.Render()
