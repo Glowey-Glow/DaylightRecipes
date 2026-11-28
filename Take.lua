@@ -29,7 +29,6 @@ local open = false    -- a trade skill is open (TRADE_SKILL_SHOW until TRADE_SKI
 local ours = false    -- this session shows in our window
 local fightStart = false   -- in the moment a fight starts (PLAYER_REGEN_DISABLED, one frame)
 local ParkForFight, ShownInFight   -- (below: the game's window under our holder for a fight)
-local fightLog = {}   -- what /recipes why says of the last fight's start
 
 local function Game()
 	local f = _G.ProfessionsFrame
@@ -227,70 +226,9 @@ local function ReleaseAfter()
 	end)
 end
 
--- /recipes why: what happened to the game's window at the last profession opened (a diagnostic
--- for the window that showed beside ours in a fight). English only, like /xpdock.
-local last = {}
-local function NameOf(fr)
-	if not fr then return "none" end
-	local ok, n = pcall(fr.GetName, fr)
-	if ok and type(n) == "string" then return n end
-	if fr == veil then return "our holder" end
-	return tostring(fr)
-end
-local function Snap(label)
-	local f = Game()
-	local p, e = "?", "?"
-	if f and f.IsProtected then
-		local ok, a, b = pcall(f.IsProtected, f)
-		if ok then p, e = tostring(a), tostring(b) end
-	end
-	local shown = f and f.IsShown and select(2, pcall(f.IsShown, f))
-	last[#last + 1] = ("%s: fight %s, window %s, protected %s/%s, parent %s, shown %s, held %s, ours %s"):format(
-		label, tostring(InCombatLockdown()), f and "yes" or "no", p, e, f and NameOf(f:GetParent()) or "-",
-		tostring(shown), tostring(holding), tostring(ours))
-end
--- The frames inside the game's window that are protected in their own right (what makes the
--- whole window protected), with the addon that made each when the game says.
-local function Culprits()
-	local out, seen = {}, 0
-	local function walk(fr, path, depth)
-		if depth > 12 or seen > 4000 or #out >= 8 then return end
-		local okK, kids = pcall(function() return { fr:GetChildren() } end)
-		if not okK then return end
-		for _, k in ipairs(kids) do
-			seen = seen + 1
-			local name = NameOf(k)
-			local okP, _, explicit = pcall(k.IsProtected, k)
-			if okP and explicit == true then
-				local src = ""
-				if k.GetSourceLocation then
-					local okS, loc = pcall(k.GetSourceLocation, k)
-					if okS and loc then src = " made at " .. tostring(loc) end
-				end
-				local okT, kind = pcall(k.GetObjectType, k)
-				out[#out + 1] = ("protected: %s (%s) in %s%s"):format(name, okT and kind or "?", path, src)
-			end
-			walk(k, path .. " > " .. name, depth + 1)
-		end
-	end
-	local f = Game()
-	if f then walk(f, NameOf(f), 1) end
-	if #out == 0 then out[1] = "protected: none found inside the window" end
-	return out
-end
-
-function Take.Why()
-	if #last == 0 then return { "No profession opened since the last /reload." } end
-	local lines = {}
-	for _, l in ipairs(fightLog) do lines[#lines + 1] = l end
-	for i = 1, #last do lines[#lines + 1] = last[i] end
-	for _, l in ipairs(Culprits()) do lines[#lines + 1] = l end
-	return lines
-end
-
 -- A fight starts. On Forever the game's profession window holds the professions book, whose
 -- spell buttons are secure (Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBookTemplates.xml:41,
--- :54, :152-191: /recipes why found them), so the whole window is protected: once the fight is on it
+-- :54, :152-191: found in game), so the whole window is protected: once the fight is on it
 -- can't be moved, and a profession opened then showed the game's window beside ours (2026-11-28).
 -- The game still lets a closed window be moved as the fight starts (PLAYER_REGEN_DISABLED, as
 -- Daylight UI hands its windows back then), so with our window in use it goes under our holder now:
@@ -305,28 +243,15 @@ ParkForFight = function(f)
 		holding = true
 	end
 end
-local function FightNote(label)
-	local f = Game()
-	fightLog[#fightLog + 1] = ("fight start, %s: window %s, parent %s, shown %s, lockdown %s"):format(label,
-		f and "yes" or "not loaded", f and NameOf(f:GetParent()) or "-", f and tostring(f:IsShown()) or "-",
-		tostring(InCombatLockdown()))
-end
 function Take.FightStarts()
-	for i = #fightLog, 1, -1 do fightLog[i] = nil end
 	local f = Game()
-	FightNote("before")
 	if not f then return end
 	-- (The hand-back watch set up now if no profession was opened yet this session.)
 	HookWatch()
 	fightStart = true
 	ParkForFight(f)
-	FightNote("after ours")
-	C_Timer.After(0, function()
-		fightStart = false
-		FightNote("a frame later")
-	end)
+	C_Timer.After(0, function() fightStart = false end)
 end
-Take.FightLog = fightLog
 
 -- The professions book opened in a fight (the micro menu) while the window is held out of sight:
 -- our window shows instead, with your professions (Toggle without asking the game).
@@ -365,19 +290,14 @@ events:SetScript("OnEvent", function(_, event, name)
 	end
 	if event == "TRADE_SKILL_SHOW" then
 		open = true
-		for i = #last, 1, -1 do last[i] = nil end
-		Snap("opened")
 		Start()
 		HookWatch()
 		Keep()
-		Snap("after taking")
 		-- (The game's window can load with this very event: looked at once more a frame later.)
 		C_Timer.After(0, function()
 			HookWatch()
 			Keep()
-			Snap("a frame later")
 		end)
-		C_Timer.After(0.5, function() Snap("half a second later") end)
 	elseif event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
 		-- (Another profession, or a link opened with the window up: whose list it is may change.)
 		if open then Start() end

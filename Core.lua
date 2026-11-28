@@ -818,12 +818,7 @@ end)
 -- /recipes (or /dr): the window, on the open profession or the last one you had open.
 SLASH_DAYLIGHTRECIPES1 = "/recipes"
 SLASH_DAYLIGHTRECIPES2 = "/dr"
-SlashCmdList.DAYLIGHTRECIPES = function(msg)
-	-- (/recipes why: what happened to the game's window at the last profession opened.)
-	if type(msg) == "string" and msg:lower():match("^%s*why%s*$") and ns.Take and ns.Take.Why then
-		for _, line in ipairs(ns.Take.Why()) do ns.Print(line) end
-		return
-	end
+SlashCmdList.DAYLIGHTRECIPES = function()
 	if ns.Get("window") ~= "recipes" then
 		ns.Print(L["The pane beside the profession window is in use: pick Glowey's Recipes' window in its options."])
 		return
