@@ -134,5 +134,50 @@ T.case("Can Learn: two-word names in full, long lists folded into +N more", func
 	T.eq(got["Can Learn"], "|cff3fc7ebAria Brightwater|r, |cff3fc7ebAria Stonefield|r, |cff3fc7ebAnn Lee|r", "three colored names fit")
 end)
 
+-- ROW OR SENTENCE (Tips.Put). Daylight UI's Rich card keeps a row's value whole at its right edge
+-- and cuts the label: a loot list wider than a node's 210-wide card ran out past its left edge (a
+-- Tin Vein, in play). Too long for the row: the label alone, the value as a wrapped sentence.
+T.case("a value too wide for the card's row goes under its label as a sentence", function()
+	DaylightRecipesDB = Profile()
+	local ns = Ns()
+	LoadStore(ns)
+	local setting
+	Lines(ns, plainLearn({}))
+	ns.API.GetSetting = function(scope, key) if scope == "Tooltip" and key == "cardWidth" then return setting end end
+	local Tips = ns.Tips
+	local rows, texts
+	local lines = {
+		Row = function(l, v, c) rows[#rows + 1] = { l, v, c } end,
+		Text = function(t, c) texts[#texts + 1] = { t, c } end,
+	}
+	local function put(kind, label, value)
+		rows, texts = {}, {}
+		Tips.Put(lines, kind, label, value, { 1, 0, 0 })
+	end
+	put("world", "Mining 1", "Tin Ore 100%")
+	T.eq(#rows, 1, "short: one row"); T.eq(rows[1][2], "Tin Ore 100%", "the value beside its label"); T.eq(#texts, 0, "no sentence")
+	put("world", "Mining 75", "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0% +3 more")
+	T.eq(#rows, 1, "the Tin Vein: the label's row"); T.eq(rows[1][2], "", "with no value beside it")
+	T.eq(texts[1][1], "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0% +3 more", "the list as a sentence")
+	T.eq(texts[1][2][1], 1, "in the value's color")
+	-- The card's own width: an item card is wider than a node's.
+	local mid = "Blacksmithing 12, Engineering 8"
+	T.ok(Tips.Fits("item", "Used In", mid), "fits an item card")
+	T.ok(not Tips.Fits("world", "Used In", mid), "not a node's")
+	-- The player's Card Width: turned down, less fits; up, more.
+	local edge = "Bartholomew Longfellow, Aria"
+	setting = 1
+	T.ok(Tips.Fits("item", "Can Learn", edge), "fits at 1.0")
+	setting = 0.8
+	T.ok(not Tips.Fits("item", "Can Learn", edge), "not at 0.8")
+	setting = 0.5
+	T.ok(not Tips.Fits("item", "Can Learn", edge), "below 0.8 is read as 0.8")
+	setting = nil
+	-- An older Daylight UI with no lines.Text: the row, as before.
+	rows = {}
+	Tips.Put({ Row = function(l, v) rows[#rows + 1] = { l, v } end }, "world", "Mining 75", "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0%")
+	T.eq(rows[1][2], "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0%", "no Text: kept in the row")
+end)
+
 DaylightRecipesDB = nil
 return T.done()

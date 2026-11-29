@@ -1,5 +1,8 @@
 # Glowey's Recipes
 
+## 4.0.1
+- Tooltip lines no longer run past the tooltip's edge. On Daylight UI's card, a value too long to sit beside its label (a node's or a creature's gathering loot, Farm In, Known By, Can Learn, Used In, Your Guide) goes on a line of its own under the label, wrapped to the card, in the same color: before, it ran out past the card's left edge and covered its label. The room follows Daylight UI's Card Width setting. On the game's own tooltip (Daylight UI's tooltips off, or in a fight) the gathering loot is wrapped under its profession instead of stretching the tooltip across the screen.
+
 ## 4.0.0
 - No "Interface action failed because of an AddOn" when the Recipes window, its shop panels, its menus or the tour open or change during a fight: what they tell the game's controller cursor waits until the fight is over, then the cursor goes to the window if it's still open.
 - No "Interface action failed because of an AddOn" when the game's profession window or an Auction House window first comes during a fight: they're watched once the fight is over.

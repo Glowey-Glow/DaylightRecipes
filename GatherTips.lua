@@ -78,11 +78,19 @@ function GT.Line(e)
 	return label, value, GT.Color(e.difficulty)
 end
 
-local function Write(lines, list)
+-- (Through Tips.Put: the loot list is longer than a creature's or a node's card is wide, so it
+-- goes as a wrapped sentence under its profession's row when the two don't fit side by side.)
+local function Write(lines, list, kind)
 	if not list then return end
 	for _, e in ipairs(list) do
 		local label, value, color = GT.Line(e)
-		if label then lines.Row(label, value, color) end
+		if label then
+			if ns.Tips and ns.Tips.Put then
+				ns.Tips.Put(lines, kind, label, value, color)
+			else
+				lines.Row(label, value, color)
+			end
+		end
 	end
 end
 
@@ -112,7 +120,7 @@ function GT.ForNode(entry, name)
 end
 
 local function UnitLines(lines, data)
-	Write(lines, GT.ForUnit(type(data) == "table" and data.unit))
+	Write(lines, GT.ForUnit(type(data) == "table" and data.unit), "unit")
 end
 -- (Daylight UI's world lines are told the name only: the node's entry from its GUID comes from our
 -- pre-call on the same tooltip data (Hook, below), which runs before every post-call.)
@@ -120,7 +128,7 @@ local seenEntry
 local function WorldLines(lines, data)
 	local entry = seenEntry
 	seenEntry = nil
-	Write(lines, GT.ForNode(entry, type(data) == "table" and data.name))
+	Write(lines, GT.ForNode(entry, type(data) == "table" and data.name), "world")
 end
 local function NoteObject(_, data)
 	seenEntry = type(data) == "table" and G.ObjectOf(data.guid) or nil
@@ -153,8 +161,11 @@ local function Plain(tip, list)
 	local added = false
 	for _, e in ipairs(list) do
 		local label, value, color = GT.Line(e)
+		-- (The profession on its line, the loot wrapped under it: as one double line it widened the
+		-- game's tooltip to the whole list.)
 		if label and not HasLine(tip, label) then
-			tip:AddDoubleLine(label, value, LABEL[1], LABEL[2], LABEL[3], color[1], color[2], color[3])
+			tip:AddLine(label, LABEL[1], LABEL[2], LABEL[3])
+			tip:AddLine(value, color[1], color[2], color[3], true)
 			added = true
 		end
 	end
@@ -238,5 +249,12 @@ function GT.FarmLine(lines, data)
 	local itemID = type(data) == "table" and data.itemID
 	if type(itemID) ~= "number" then return end
 	local text, can = GT.FarmText(itemID)
-	if text then lines.Line(L["Farm In"], text, not can and { 0.6, 0.6, 0.6 } or nil) end
+	if text then
+		local color = not can and { 0.6, 0.6, 0.6 } or nil
+		if ns.Tips and ns.Tips.Put then
+			ns.Tips.Put(lines, "item", L["Farm In"], text, color)
+		else
+			lines.Line(L["Farm In"], text, color)
+		end
+	end
 end

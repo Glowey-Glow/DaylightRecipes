@@ -151,6 +151,78 @@ local function Short(names)
 	return table.concat(names, ", ", 1, shown) .. " " .. L["+%d more"]:format(#names - shown)
 end
 
+-- ROW OR SENTENCE. Daylight UI's Rich card keeps a row's value whole at its right edge and cuts
+-- only the label to what is left (DaylightUI_Tooltip\Rich\Panel.lua place.row): a value wider than
+-- the card ran out past its left edge, over the label (seen on a Tin Vein's loot line). A sentence
+-- (lines.Text, API.md "Tooltips") wraps to the card instead, in both looks and in a fight (where
+-- the card may be only a frame around the game's own lines, Panel.Chrome). So a label and value
+-- that don't fit side by side go as the label alone on its row and the value as a sentence under
+-- it, in the value's color. Room: the card's width (Panel.WIDTH: node 210, mob 260, item 290)
+-- times the player's Card Width (Tooltip "cardWidth", 0.8 to 1.3, Panel.WidthScale; read through
+-- the public API.GetSetting), less its padding (2 x 16, PAD_X), the row's gap (16, ROW_GAP_X) and
+-- a little for rounding.
+local CARD = { item = 290, unit = 260, world = 210 }
+local function Room(kind)
+	local k = API and type(API.GetSetting) == "function" and tonumber((API.GetSetting("Tooltip", "cardWidth"))) or 1
+	k = math.max(0.8, math.min(1.3, k))
+	return (CARD[kind] or CARD.world) * k - 54
+end
+
+-- A text's width in Daylight UI's body text (API.Text), else estimated per character (5.8 px
+-- Latin, 7 other alphabets, 12 Chinese and Korean). Kept per text.
+local measurer, measured = nil, {}
+local function Estimate(text)
+	local w = 0
+	for i = 1, #text do
+		local b = text:byte(i)
+		if b < 128 then w = w + 5.8
+		elseif b >= 0xE3 and b < 0xF0 then w = w + 12
+		elseif b >= 0xC0 then w = w + 7 end
+	end
+	return w
+end
+function Tips.Width(text)
+	text = tostring(text or "")
+	local known = measured[text]
+	if known then return known end
+	if measurer == nil then
+		measurer = false
+		if API and type(API.Text) == "function" then
+			local ok, fs = pcall(API.Text, CreateFrame("Frame"), "body", "LEFT")
+			if ok and type(fs) == "table" and type(fs.GetStringWidth) == "function" then measurer = fs end
+		end
+	end
+	local w
+	if measurer then
+		local ok, got = pcall(function()
+			measurer:SetText(text)
+			return measurer:GetStringWidth()
+		end)
+		if ok and type(got) == "number" and got > 0 then w = got end
+	end
+	w = w or Estimate(text)
+	measured[text] = w
+	return w
+end
+
+-- Whether a label and its value fit side by side on a `kind` card ("item", "unit", "world").
+function Tips.Fits(kind, label, value)
+	return Tips.Width(label) + Tips.Width(value) <= Room(kind)
+end
+
+-- A label and its value on a tooltip of `kind`: one row when they fit, else the label's row and
+-- the value as a wrapped sentence under it.
+function Tips.Put(lines, kind, label, value, color)
+	local row = lines.Row or lines.Line
+	if type(row) ~= "function" then return end
+	if type(lines.Text) ~= "function" or Tips.Fits(kind, label, value) then
+		row(label, value, color)
+		return
+	end
+	row(label, "")
+	lines.Text(value, color)
+end
+
 -- Text in DaylightUI's dim ink.
 local function Dim(text)
 	local c = API.Colors and API.Colors()
@@ -206,11 +278,11 @@ local function ItemLines(lines, data)
 	local recipe = spell and ns.Recipes and ns.Recipes[spell]
 	if spell and recipe then
 		local known, can = RecipeLines(itemID, spell, recipe)
-		if known then lines.Line(L["Known By"], known) end
-		if can then lines.Line(L["Can Learn"], can) end
+		if known then Tips.Put(lines, "item", L["Known By"], known) end
+		if can then Tips.Put(lines, "item", L["Can Learn"], can) end
 	end
 	local used = UsedText(itemID)
-	if used then lines.Line(L["Used In"], used) end
+	if used then Tips.Put(lines, "item", L["Used In"], used) end
 	-- Guides: this character's own, for the professions it has learned (alts' guides aren't shown).
 	-- Not for a profession whose guide line is handed to Professionally Lost (its own tooltip block
 	-- says what its guide needs), or whose plan of ours is no longer kept up (ProfLost.lua), or was
@@ -223,7 +295,7 @@ local function ItemLines(lines, data)
 			local n = type(plan) == "table" and plan.need and plan.need[itemID]
 			local theirs = P ~= nil and (P.Handed("tooltip", line) or P.PlanQuiet(line))
 			if n and n > 0 and have[line] and not theirs and not plan.rested then
-				lines.Line(L["Your %s Guide"]:format(LineName(line) or ""), L["%d (to %d)"]:format(n, plan.target or 0))
+				Tips.Put(lines, "item", L["Your %s Guide"]:format(LineName(line) or ""), L["%d (to %d)"]:format(n, plan.target or 0))
 			end
 		end
 	end

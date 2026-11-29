@@ -6,26 +6,8 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 4.0.0
-- **Gathering Pages:** Herbalism, Mining, Skinning and Fishing each get a page with where to level now for your skill and faction, **In This Zone** (what you can gather here, and what your guides still need from it), **Plan Another Zone** and a gathering **Leveling Guide**. The **Gather** chip puts them all on one page.
-- **Pin to Minimap:** right-click a zone or a material for the game's map pin on its busiest spot. **Clear Pin** takes it away.
-- **Gathering Loot in Tooltips:** creatures you can skin, herbs, ore veins and fishing pools show what your professions get from them, in the color of your skill.
-- **Farm In:** raw materials name their best zone to farm, on their tooltip and on the Materials tab.
-- **Gather It Yourself** (an option, off to start): the Leveling Guide prefers recipes whose materials you can gather.
-- **Disenchant Page:** every piece of gear in your bags you can disenchant, with what it's worth disenchanted, at a vendor and on the Auction House. Enchanting's Leveling Guide gets a **Disenchant** step while it still gives points. Gear in an equipment set is never listed.
-- **Enchant Next:** a key binding that puts the guide's current enchant on the item in the slot. The slot's picker now lists the gear you wear too.
-- **Learn Pattern:** a recipe already in your bags is learned right from the guide's step.
-- **Shared With** on the Materials tab, and **Sold in This Zone** on the Missing tab.
-- **Full Character Names:** recipe tooltips name your characters in full in Known By and Can Learn, so alts who share a first name are told apart.
-- **Corrected for WoW Forever:** 114 recipes now show the skill Forever's trainers teach them at, and 80 trainer costs are fixed.
-- **Works in Combat:** a profession opened in a fight shows in the Recipes window, with no "Interface action failed" errors.
-- **Fixes:** the Cooldowns list shows only recipes with a cooldown again; /recipes opens on the page you last had, for each character; the Professions key closes the window again after you switch professions.
-- Tooltips open beside the window, never over it. Scroll bars can be dragged, and money shows in Daylight UI's coins.
-- **Professionally Lost:** Glowey's Recipes now does gathering loot and Farm In itself, and a short tour shows what moved. Prices now come only from your Auction House addon or Glowey's Recipes' own scan.
-- **Faster Login:** the data is now two addons in the same download, **Glowey's Recipes: Data** and **Glowey's Recipes: Gathering Data**. Keep all three folders ticked.
-- In the AddOns list, Glowey's Recipes and its data addons sit under one **Glowey's Addons** heading.
-- **Mastercraft is no longer supported:** it was deemed predatory and should be removed. If it's installed, you're told once per login.
-- **License:** from 4.0.0, Glowey's Recipes is All Rights Reserved (free to download and play). Versions up to 3.4.0 stay GPL-3.0, and the data addons stay GPL-3.0. Help > Credits and Licenses names where the data comes from.
+## New in 4.0.1
+- **Tooltips Fit:** a gathering node's or a creature's loot, Farm In, Known By, Can Learn and Used In no longer run past the tooltip's edge, in or out of combat. A line too long to sit beside its label is wrapped under it, and follows Daylight UI's Card Width setting.
 
 ---
 
