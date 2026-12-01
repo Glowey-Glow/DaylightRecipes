@@ -11,7 +11,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 - **Daylight UI 2.5.4 and Auctionator:** with Daylight UI working out profit from Auctionator's prices, the Recipe tab no longer shows cost and profit twice.
 - **Instant Window Swap:** picking Glowey's Recipes' window holds Daylight UI's profession window off without changing its saved setting, and they swap at once, no reload.
 - **Professionally Lost 1.9:** its herb, ore and fishing pool tooltip lines join the Gathering Loot and Farm In hand-off, so a node no longer lists its items twice.
-- **New: Overlaps With Other Addons:** at login, Glowey's addons look for other addons doing the same job (Professionally Lost's jobs, DaylightMogul's profession window), sharing a command or key, or moving their windows. One window (`/glowey overlaps` or `/dui overlaps`) lists them with **Use Glowey's Recipes** / **Use <the addon>** buttons.
+- **New: Overlaps With Other Addons:** at login, Glowey's addons look for other addons doing the same job (Professionally Lost's jobs, DaylightMogul's profession window), sharing a command or key, or moving their windows. One window (`/glowey overlaps` or `/dui overlaps`) lists them with **Use Glowey's Recipes** / **Use Professionally Lost** buttons.
 
 ---
 
