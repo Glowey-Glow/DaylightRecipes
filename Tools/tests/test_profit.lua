@@ -23,6 +23,10 @@ local DAY = 86400
 local clock = 100 * DAY + 3600
 function time() return clock end
 local AHP, AGE, QTY, VENDOR, LOWS = {}, {}, {}, {}, {}
+local BIND = {}       -- itemID -> the game's bind type (1: bound on pickup, as made)
+local NODATA = {}     -- itemID -> true: the game hasn't the item's data yet (GetItemInfo answers nothing)
+local WAITED = {}     -- itemID -> true: the page asked for it (R.ItemName with the doc: Recipes' d:Wait)
+local SHOWING = {}    -- tab key -> on show in Glowey's Recipes' window (R.Showing, when the case gives it)
 local KNOWN = { [100] = true, [101] = true, [103] = true }
 local RECIPES = {
 	[100] = { 197, nil, { 1000, 2 }, { 2000, 1 } },             -- a bolt: 2 cloth
@@ -61,7 +65,10 @@ local R = {
 		return out
 	end,
 	Output = function(spell) local o = RECIPES[spell][4] return o[1], o[2] end,
-	ItemInfo = function() return "x" end,
+	ItemInfo = function(id)
+		if NODATA[id] then return nil end
+		return "x", nil, nil, nil, nil, BIND[id]
+	end,
 	Recipes = function() return RECIPES end,
 	Cooldown = function() return false end,
 	Known = function() return KNOWN end,
@@ -84,7 +91,10 @@ local R = {
 	Redraw = function() end,
 	OnPrices = function(fn) heard[#heard + 1] = fn end,
 	Money = function(c) return tostring(math.floor(c)) end,
-	ItemName = function(id) return "Item " .. id end,
+	ItemName = function(id, d)
+		if d and NODATA[id] then WAITED[id] = true end
+		return "Item " .. id
+	end,
 	RecipeName = function(spell) return "Recipe " .. spell end,
 	Color = function() return 1, 1, 1 end,
 	PricesNote = function() end,
@@ -93,6 +103,17 @@ local R = {
 }
 DaylightRecipes = { API = R }
 DaylightRecipesProfitDB = nil
+
+-- (Every frame the plugin makes, and the one-shot timers it asks for: the cases below play them as
+-- the game would, to see that nothing keeps running.)
+local FRAMES, TIMERS = {}, {}
+local makeFrame = CreateFrame
+function CreateFrame(...)
+	local f = makeFrame(...)
+	FRAMES[#FRAMES + 1] = f
+	return f
+end
+C_Timer.After = function(delay, fn) TIMERS[#TIMERS + 1] = { delay = delay, fn = fn } end
 
 local ns = {}
 for _, file in ipairs({ "Core.lua", "Market.lua", "Profit.lua", "Page.lua" }) do
@@ -164,6 +185,69 @@ T.case("Queue the Plan: what it makes on the way first, then each pick", functio
 	T.eq(queue[1].count, 20, "five to sell and fifteen for the shirts, in one entry")
 	T.eq(queue[2].spell, 101, "then the shirts")
 	T.eq(queue[2].count, 5, "five of them")
+end)
+
+-- A vendor sells bolts at 150, under the 200 of making one: the shirt buys its bolts, and the bolt
+-- pick makes bolts to sell. Queued, the queue's own bolts cover the shirt's (Recipes' Queue.Needs),
+-- so they'd be counted sold and used. Each is counted once: the bolts the shirt would buy come from
+-- the bolt pick (not sold, not bought); and as making them for the shirt only costs more than buying
+-- them, the bolt pick leaves the plan.
+T.case("the plan: a pick's product another pick buys is counted once, never sold and used", function()
+	Prices()
+	VENDOR[2000] = 150
+	version = version + 1
+	local found = Profit._Search(197, "known")
+	T.eq(Row(found, 101).cost, 3 * 150 + 50, "the shirt's bolts are bought (150 each)")
+	local plan = Profit.Plan(found, nil)
+	T.eq(#plan.picks, 1, "only the shirt: bolts made to sell would all go into the shirts")
+	T.eq(plan.picks[1].row.spell, 101, "the shirt")
+	T.eq(plan.picks[1].n, 5, "five of them")
+	T.eq(plan.cost, 15 * 150 + 5 * 50, "fifteen bolts bought and five threads")
+	T.eq(plan.profit, 5 * 950 - (15 * 150 + 5 * 50), "what the queue really makes of it")
+	-- (Every bolt sold or used, never both: what the queue buys and sells is the plan's own sum.)
+	for i = #queue, 1, -1 do queue[i] = nil end
+	Profit.QueuePlan(plan)
+	local made, need = {}, {}
+	for _, e in ipairs(queue) do
+		local id, each = R.Output(e.spell)
+		made[id] = (made[id] or 0) + each * e.count
+		for _, m in ipairs(R.Materials(e.spell)) do need[m[1]] = (need[m[1]] or 0) + m[2] * e.count end
+	end
+	local spent, got = 0, 0
+	for id, n in pairs(need) do
+		local net = n - math.min(n, made[id] or 0)
+		if net > 0 then spent = spent + R.BuyCost(id, net) end
+	end
+	for id, n in pairs(made) do
+		local left = n - math.min(n, need[id] or 0)
+		if left > 0 then got = got + left * (AHP[id] * 0.95) end
+	end
+	T.eq(got - spent, plan.profit, "the queue's buys and sales come to the plan's profit")
+	VENDOR[2000] = nil
+end)
+
+T.case("the plan: a pick's product another pick buys, partly: the rest still sold", function()
+	Prices()
+	VENDOR[2000] = 150
+	-- (A bolt that sells at 1000: worth making more than the shirts use.)
+	AHP[2000] = 1000
+	-- (Ten shirts listed: the market takes one, three bolts, of the five made.)
+	QTY[3000] = 10
+	version = version + 1
+	local found = Profit._Search(197, "known")
+	local plan = Profit.Plan(found, nil)
+	local bolt, shirt
+	for _, p in ipairs(plan.picks) do
+		if p.row.spell == 100 then bolt = p elseif p.row.spell == 101 then shirt = p end
+	end
+	T.ok(bolt and shirt, "both picked")
+	local made = bolt.n
+	local bought = shirt.n * 3
+	local used = math.min(made, bought)
+	T.ok(used > 0, "some of the bolts made go into the shirts")
+	local truth = (made - used) * 950 + shirt.n * 950 - (made * 200 + (bought - used) * 150 + shirt.n * 50)
+	T.eq(plan.profit, truth, "each bolt sold or used, once")
+	VENDOR[2000] = nil
 end)
 
 T.case("the tab: registered with Glowey's Recipes, history swept after prices change", function()
@@ -307,6 +391,323 @@ T.case("the budget: a share of the gold you carry", function()
 	T.eq(#plan.picks, 0, "no gold: nothing planned")
 	GetMoney = was
 	T.eq(Profit.Spendable(), nil, "where the game doesn't say: no limit")
+end)
+
+-- The frames with an OnUpdate that are shown, played one frame each; how many frames until none is
+-- (nil: still running after `most`).
+local function PlayFrames(most)
+	for n = 0, most do
+		local any = false
+		for _, f in ipairs(FRAMES) do
+			if f.shown and f.scripts.OnUpdate then
+				any = true
+				f.scripts.OnUpdate(f, 0.016)
+			end
+		end
+		if not any then return n end
+	end
+	return nil
+end
+
+-- A doc that keeps what the page drew on it, as Glowey's Recipes' Doc.lua would show it.
+local function Recorder()
+	local d = { state = {}, items = {} }
+	local function put(kind)
+		return function(self, a, b, c) self.items[#self.items + 1] = { kind = kind, a = a, b = b, c = c } end
+	end
+	d.Line, d.Heading, d.Row, d.Buttons, d.Pickers, d.Gap = put("line"), put("heading"), put("row"), put("buttons"), put("pickers"), put("gap")
+	return d
+end
+local function Drawn(d, kind, text)
+	for _, it in ipairs(d.items) do
+		if it.kind == kind and (text == nil or it.a == text or (type(it.a) == "table" and it.a.left == text)) then return it end
+	end
+end
+
+T.case("the page: its two choices in plain sight, the plan and Queue the Plan, the list", function()
+	Prices()
+	local redraws, tab = 0, nil
+	local wasRedraw, wasSetTab = R.Redraw, R.SetTab
+	R.Redraw = function() redraws = redraws + 1 end
+	R.SetTab = function(k) tab = k end
+	GetMoney = function() return 100 * 10000 end   -- 100 gold
+	DaylightRecipesProfitDB = {}
+	local d = Recorder()
+	ns.Page.Draw(d, { pick = function() end })
+	T.ok(Drawn(d, "line", "Working out what sells..."), "first: the search is under way, said so")
+	T.ok(Drawn(d, "pickers"), "the choices are there before any answer")
+	-- (The search, a slice a frame: it stops by itself, then asks once for the page again.)
+	local frames = PlayFrames(50)
+	T.ok(frames and frames >= 1, "the search ran over frames and stopped")
+	T.eq(redraws, 1, "and asked for one redraw when done")
+	d = Recorder()
+	ns.Page.Draw(d, { pick = function() end })
+	local pickers = Drawn(d, "pickers").a
+	T.eq(pickers[1].label, "Recipes", "the first choice: Recipes")
+	T.eq(pickers[1].values[pickers[1].keys[1]], "Known", "Known")
+	T.eq(pickers[1].values[pickers[1].keys[2]], "Learnable Too", "or Learnable Too")
+	T.eq(pickers[1].current, "known", "Known to start")
+	T.eq(pickers[2].label, "Budget", "the second: Budget")
+	local shown = {}
+	for _, k in ipairs(pickers[2].keys) do shown[#shown + 1] = pickers[2].values[k] end
+	T.eq(table.concat(shown, ","), "10%,25%,50%,75%,100%", "a share of your gold")
+	T.eq(pickers[2].current, "50", "half to start")
+	T.ok(Drawn(d, "heading", "Plan"), "the plan's heading")
+	T.ok(Drawn(d, "line", "Up to 500000: 50% of your 1000000."), "what it may spend, in plain words")
+	local buttons = Drawn(d, "buttons").a
+	T.eq(buttons[1].text, "Queue the Plan", "its button")
+	for i = #queue, 1, -1 do queue[i] = nil end
+	buttons[1].onClick()
+	T.ok(#queue > 0, "the button queues the plan")
+	T.eq(tab, "queue", "and shows the queue")
+	T.ok(Drawn(d, "heading", "Recipes That Sell for More"), "the list's heading")
+	local shirt = Drawn(d, "row", "Item 3000")
+	T.ok(shirt and shirt.a.right == "+300 a craft", "a recipe's row: its profit a craft")
+	T.ok(shirt.a.shift and shirt.a.shift.text == "Queue 1", "Shift-click queues one")
+	-- The choices, picked: kept, and the page drawn again.
+	redraws = 0
+	pickers[1].onPick("all")
+	T.eq(Profit.Scope(), "all", "Learnable Too is kept")
+	pickers[2].onPick("25")
+	T.eq(Profit.Share(), 25, "25% is kept")
+	T.eq(redraws, 2, "each pick draws the page again")
+	Profit.SetScope("known")
+	PlayFrames(50)
+	R.Redraw, R.SetTab, GetMoney = wasRedraw, wasSetTab, nil
+end)
+
+T.case("no live polling: every frame and timer of the plugin stops by itself", function()
+	Prices()
+	local redraws = 0
+	local wasRedraw = R.Redraw
+	R.Redraw = function() redraws = redraws + 1 end
+	-- Gold changing in a run (a stack of purchases): one timer, one redraw.
+	local watch
+	for _, f in ipairs(FRAMES) do if f.scripts.OnEvent and not f.scripts.OnUpdate then watch = f end end
+	T.ok(watch, "the gold watch")
+	for i = #TIMERS, 1, -1 do TIMERS[i] = nil end
+	for _ = 1, 20 do watch.scripts.OnEvent(watch, "PLAYER_MONEY") end
+	T.eq(#TIMERS, 1, "twenty changes: one one-shot timer")
+	T.eq(TIMERS[1].delay, 0.5, "half a second on")
+	TIMERS[1].fn()
+	T.eq(redraws, 1, "then one redraw")
+	watch.scripts.OnEvent(watch, "PLAYER_MONEY")
+	T.eq(#TIMERS, 2, "a later change: another")
+	TIMERS[2].fn()
+	-- The sweep after prices change: a few hundred items a frame, then it stops.
+	local book = Market.Book()
+	for id = 1, 700 do AHP[id] = 100 end
+	for id = 1, 700 do Market.Record(id, book) end
+	Market.Soon()
+	local frames = PlayFrames(50)
+	T.eq(frames, 3, "700 items: three frames, then nothing runs")
+	Market.Soon()
+	T.eq(PlayFrames(50), 0, "prices again within the hour: no sweep")
+	R.Redraw = wasRedraw
+end)
+
+-- The page as it stands once its search is done (the search played over frames first).
+local function DrawDone()
+	local wasRedraw = R.Redraw
+	R.Redraw = function() end
+	ns.Page.Draw(Recorder(), { pick = function() end })
+	PlayFrames(50)
+	local d = Recorder()
+	ns.Page.Draw(d, { pick = function() end })
+	R.Redraw = wasRedraw
+	return d
+end
+local function Lines(d)
+	local out = {}
+	for _, it in ipairs(d.items) do if it.kind == "line" then out[#out + 1] = it.a end end
+	return out
+end
+local function Says(d, text)
+	for _, t in ipairs(Lines(d)) do if t == text then return true end end
+	return false
+end
+
+-- 2026-11-30 (owner): what's bound when made can't be sold, so Profit disregards it entirely: no
+-- row, no pick, not counted among the recipes priced (the page hid the row but still counted it,
+-- and the search, the stats and the plan's input all carried it).
+T.case("bound when made: no row, no plan, not counted", function()
+	Prices()
+	BIND[3000] = 1   -- the shirt binds when made
+	local found = Profit._Search(197, "known")
+	T.eq(Row(found, 101), nil, "the shirt isn't a row")
+	for _, r in ipairs(found.rows) do T.ok(r.itemID ~= 3000, "no row of the shirt's anywhere") end
+	T.eq(found.stats.checked, 2, "searched: the bolt and the dear item, not the shirt")
+	T.eq(found.stats.priced, 2, "priced: those two")
+	T.eq(found.stats.costed, 2, "costed: those two")
+	local plan = Profit.Plan(found, nil)
+	for _, p in ipairs(plan.picks) do T.ok(p.row.itemID ~= 3000, "the shirt isn't planned") end
+	T.eq(#plan.picks, 1, "the bolt alone")
+	T.eq(plan.cost, 5 * 200, "the plan's totals: the bolts' cloth alone")
+	BIND = {}
+end)
+
+T.case("bound when made: the empty list says what's true of the sellable ones", function()
+	Prices()
+	DaylightRecipesProfitDB = {}
+	GetMoney = function() return 100 * 10000 end
+	-- Every profitable one binds when made; the bolt, the one sellable, sells for less than its cloth.
+	BIND[3000], BIND[3002] = 1, 1
+	AHP[2000] = 150
+	version = version + 1
+	local d = DrawDone()
+	T.ok(Says(d, "1 recipe has a price: it doesn't sell for more than its materials cost right now."),
+		"one sellable recipe priced, said in the singular: " .. table.concat(Lines(d), " | "))
+	-- Two sellable ones, neither paying.
+	BIND[3002] = nil
+	AHP[3002] = 10
+	version = version + 1
+	d = DrawDone()
+	T.ok(Says(d, "2 recipes have a price: none sells for more than its materials cost right now."),
+		"two, in the plural: " .. table.concat(Lines(d), " | "))
+	-- Everything they make binds when made: nothing to sell at all.
+	BIND[2000], BIND[3000], BIND[3002] = 1, 1, 1
+	version = version + 1
+	d = DrawDone()
+	T.ok(Says(d, "Nothing these recipes make can be sold on the Auction House."),
+		"all bound: said so, not \"scan the Auction House\": " .. table.concat(Lines(d), " | "))
+	BIND = {}
+	GetMoney = nil
+end)
+
+-- 2026-11-30 (fact check): an item the game hadn't sent yet when the search ran was taken as
+-- sellable (its bind type unknown), and when it came in bound the plan kept it: the plan is kept
+-- per search (Page.lua PlanFor), and the search per prices, so the bound pick stayed in the plan and
+-- its totals, and the empty list's line still counted it, until the next price change.
+T.case("bound when made, its data in late: out of the plan and the counts once it comes", function()
+	Prices()
+	DaylightRecipesProfitDB = {}
+	GetMoney = function() return 100 * 10000 end
+	for k in pairs(WAITED) do WAITED[k] = nil end
+	-- The shirt's data isn't in yet: taken as sellable for now, the page asks for it.
+	NODATA[3000] = true
+	BIND[3000] = 1
+	version = version + 1
+	local d = DrawDone()
+	T.ok(Drawn(d, "row", "Item 3000"), "not known yet: listed meanwhile")
+	T.ok(WAITED[3000], "the page waits for its data (drawn again when it comes)")
+	-- It comes, bound: the next draw (the one its arrival asks for) has it nowhere.
+	NODATA[3000] = nil
+	d = DrawDone()
+	for _, it in ipairs(d.items) do
+		T.ok(not (it.kind == "row" and type(it.a) == "table" and tostring(it.a.left):find("Item 3000", 1, true)),
+			"the shirt is no row and no pick of the plan once it's known bound")
+	end
+	local plan = Profit.Plan(Profit.Peek(), nil)
+	for _, p in ipairs(plan.picks) do T.ok(p.row.itemID ~= 3000, "nor in the plan worked out again") end
+	T.ok(Says(d, "Put in 1000, about 900 profit after the 5% cut."), "the plan's totals without it: " .. table.concat(Lines(d), " | "))
+	-- Only the late one made anything sellable: the empty list says what's true once it comes.
+	BIND[2000], BIND[3002] = 1, 1
+	NODATA[3000] = true
+	version = version + 1
+	DrawDone()
+	NODATA[3000] = nil
+	d = DrawDone()
+	T.ok(Says(d, "Nothing these recipes make can be sold on the Auction House."),
+		"all bound, one known late: said so: " .. table.concat(Lines(d), " | "))
+	-- One that comes in sellable changes nothing.
+	BIND = {}
+	NODATA[3000] = true
+	version = version + 1
+	DrawDone()
+	NODATA[3000] = nil
+	d = DrawDone()
+	T.ok(Drawn(d, "row", "Item 3000"), "sellable when it came: still listed")
+	-- One not listed (the bolt, priced under its cloth) is asked for too: it counts in the line.
+	AHP[2000] = 150
+	NODATA[2000] = true
+	version = version + 1
+	DrawDone()
+	for k in pairs(WAITED) do WAITED[k] = nil end
+	d = Recorder()
+	ns.Page.Draw(d, { pick = function() end })
+	T.eq(Drawn(d, "row", "Item 2000"), nil, "the bolt isn't listed")
+	T.ok(WAITED[2000], "but the page waits for its data all the same")
+	BIND, NODATA, GetMoney = {}, {}, nil
+end)
+
+-- The gold watch: with Glowey's Recipes' API.Showing, PLAYER_MONEY draws again only while the
+-- Profit tab is on show; shown later, the page is drawn then, with the gold of that moment.
+T.case("your gold changes: a redraw only while the Profit tab shows", function()
+	Prices()
+	DaylightRecipesProfitDB = {}
+	local redraws = 0
+	local wasRedraw = R.Redraw
+	R.Redraw = function() redraws = redraws + 1 end
+	R.Showing = function(key) return SHOWING[key] == true end
+	local watch
+	for _, f in ipairs(FRAMES) do if f.scripts.OnEvent and not f.scripts.OnUpdate then watch = f end end
+	for i = #TIMERS, 1, -1 do TIMERS[i] = nil end
+	-- Another tab (or the window shut): nothing asked of Glowey's Recipes, no timer.
+	SHOWING.profit = false
+	for _ = 1, 5 do watch.scripts.OnEvent(watch, "PLAYER_MONEY") end
+	for _, t in ipairs(TIMERS) do t.fn() end
+	T.eq(redraws, 0, "the Profit tab not showing: no redraw")
+	T.eq(#TIMERS, 0, "and no timer")
+	-- On show: one redraw for a run of changes.
+	SHOWING.profit = true
+	for _ = 1, 5 do watch.scripts.OnEvent(watch, "PLAYER_MONEY") end
+	T.eq(#TIMERS, 1, "showing: one one-shot timer")
+	TIMERS[1].fn()
+	T.eq(redraws, 1, "then one redraw")
+	-- Gone between the change and the timer: no redraw.
+	watch.scripts.OnEvent(watch, "PLAYER_MONEY")
+	SHOWING.profit = false
+	TIMERS[2].fn()
+	T.eq(redraws, 1, "the tab left before the timer: no redraw")
+	-- The next draw (the tab shown again) has the gold of that moment.
+	GetMoney = function() return 100 * 10000 end
+	local d = DrawDone()
+	T.ok(Says(d, "Up to 500000: 50% of your 1000000."), "100 gold: half of it")
+	GetMoney = function() return 40 * 10000 end
+	watch.scripts.OnEvent(watch, "PLAYER_MONEY")
+	d = Recorder()
+	ns.Page.Draw(d, { pick = function() end })
+	T.ok(Says(d, "Up to 200000: 50% of your 400000."), "shown again at 40 gold: the gold of now, not before")
+	R.Showing, R.Redraw, GetMoney = nil, wasRedraw, nil
+	SHOWING = {}
+end)
+
+-- Labels are Title Case (title-case-labels: minor words lower unless first or last).
+local MINOR = { a = 1, an = 1, the = 1, ["and"] = 1, but = 1, ["or"] = 1, nor = 1, ["for"] = 1, of = 1,
+	on = 1, ["in"] = 1, at = 1, to = 1, by = 1, as = 1, per = 1, via = 1, vs = 1, with = 1 }
+local function TitleCase(label)
+	local words = {}
+	for w in label:gmatch("%S+") do words[#words + 1] = w end
+	for i, w in ipairs(words) do
+		local bare = w:gsub("^[%(%[\"']+", ""):gsub("[%)%]\"',.:;]+$", "")
+		local first = bare:sub(1, 1)
+		if first:match("%l") then
+			if not MINOR[bare] or i == 1 or i == #words then return false, w end
+		elseif MINOR[bare:lower()] and i ~= 1 and i ~= #words then
+			return false, w   -- (a minor word inside stays lowercase: "Recipes That Sell for More")
+		end
+	end
+	return true
+end
+
+T.case("a recipe's tooltip: its labels in Title Case", function()
+	Prices()
+	local labels = {}
+	local tip = {
+		SetItemByID = function() end,
+		AddLine = function() end,
+		AddDoubleLine = function(_, left) labels[#labels + 1] = left end,
+	}
+	local r = { spell = 101, itemID = 3000, each = 2, cost = 650, sale = 1900, profit = 1250, known = true,
+		signal = { usual = 1000, listed = 12 } }
+	ns.Page._RowTip(r)(tip)
+	local want = { "Materials", "Sells for, After the 5% Cut (Makes 2)", "Profit", "Usual Price (the Week's Median)",
+		"Listed at Your Last Scan" }
+	T.eq(table.concat(labels, " | "), table.concat(want, " | "), "the labels")
+	for _, l in ipairs(labels) do
+		local good, word = TitleCase(l)
+		T.ok(good, "'" .. l .. "' is Title Case (" .. tostring(word) .. ")")
+	end
 end)
 
 return T.done()

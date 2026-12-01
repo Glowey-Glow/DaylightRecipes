@@ -1,6 +1,10 @@
 # Glowey's Recipes: Profit
 
 ## 1.0.0 (in testing)
+- Changed: what binds when it's made (bind on pickup) can't be sold, so Profit leaves it out entirely: it's no longer a row, a pick of the plan, or counted among the recipes with a price. The line under an empty list counts only what can be sold, says "1 recipe has a price" in the singular, and says so when nothing a profession makes can be sold on the Auction House (it said none of the recipes "sells for more than its materials" when the only ones that did were bound). An item the game hadn't sent yet when the list was worked out is looked at again when it comes: bound, the list, the plan and that line are worked out again without it (they kept it until the next price change).
+- Changed: when your gold changes, the page is drawn again only while the Profit tab is on show (with Glowey's Recipes 4.1.1 or later: its API.Showing); when you open the tab later it's drawn then, with the gold you have at that moment. With an older Glowey's Recipes it redraws as before.
+- Changed: the recipe tooltip's labels are in Title Case: "Sells for, After the 5% Cut (Makes 2)", "Usual Price (the Week's Median)", "Listed at Your Last Scan".
+- Fixed: the plan no longer counts an item both as sold and as used. When one pick makes an item to sell and another pick would buy that item, the crafting queue uses the ones you make instead of buying them, so they aren't sold either: the plan's cost and profit now say so, and a pick whose items would only replace cheaper ones you could buy leaves the plan.
 - License change: Glowey's Recipes: Profit is now All Rights Reserved (free to download and play), like Glowey's Recipes from 4.0.0. The beta zips handed out so far were GPL 3.0 and stay so.
 - Beta 5: the budget is a share of the gold you carry (10%, 25%, 50%, 75% or all of it; half to start), so a plan never asks for gold you don't have. The plan says what it may spend. It's worked out again when your gold changes.
 - Beta 4: Learnable Too lists only the recipes you could learn now, your profession skill at or past what each asks (not ones whose requirement isn't known).

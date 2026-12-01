@@ -57,25 +57,20 @@ local function LearnText(r)
 	return at and L["learn it from a trainer (%s) at %d"]:format(cost, at) or L["learn it from a trainer (%s)"]:format(cost)
 end
 
-local function Bound(itemID)
-	local _, _, _, _, _, bind = R.ItemInfo(itemID)
-	return bind == 1
-end
-
 -- The tooltip of a recipe's row: what it makes, its numbers, and what the market says.
 local function RowTip(r)
 	return function(tip)
 		if tip.SetItemByID then tip:SetItemByID(r.itemID) else tip:SetSpellByID(r.spell) end
 		tip:AddLine(" ")
-		local each = r.each ~= 1 and (" " .. L["(makes %s)"]:format(r.each)) or ""
+		local each = r.each ~= 1 and (" " .. L["(Makes %s)"]:format(r.each)) or ""
 		tip:AddDoubleLine(L["Materials"], Money(r.cost), 1, 1, 1, 1, 1, 1)
-		tip:AddDoubleLine(L["Sells for, after the 5% cut"] .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine(L["Sells for, After the 5% Cut"] .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
 		tip:AddDoubleLine(L["Profit"], Money(r.profit), 1, 1, 1, Color("GOOD"))
 		local s = r.signal
 		if s and s.usual then
-			tip:AddDoubleLine(L["Usual price (the week's median)"], Money(s.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+			tip:AddDoubleLine(L["Usual Price (the Week's Median)"], Money(s.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
 		end
-		if s and s.listed then tip:AddDoubleLine(L["Listed at your last scan"], tostring(s.listed), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8) end
+		if s and s.listed then tip:AddDoubleLine(L["Listed at Your Last Scan"], tostring(s.listed), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8) end
 		if r.matTrend and math.abs(r.matTrend) >= 0.05 then
 			tip:AddLine((r.matTrend < 0 and L["Its materials are %s under their usual price: a good time to buy."]
 				or L["Its materials are %s over their usual price."]):format(Pct(r.matTrend)), Color(r.matTrend < 0 and "GOOD" or "WARN"))
@@ -146,15 +141,19 @@ local function PlanPart(d, ctx, found)
 	end
 end
 
--- Why the list is empty.
+-- Why the list is empty. (The stats count only what can be sold: what's bound when made is no
+-- part of the search, Profit.lua's Search.)
 local function Empty(d, found)
 	local st = found.stats
-	if st.priced == 0 then
+	if st.checked == 0 then
+		d:Line(L["Nothing these recipes make can be sold on the Auction House."], "small", "OFF")
+	elseif st.priced == 0 then
 		d:Line(L["None of what these recipes make has an Auction House price yet: scan the Auction House, then look again."], "small", "OFF")
 	elseif st.costed == 0 then
 		d:Line(L["Some of what they make has a price, but their materials don't all have one yet."], "small", "OFF")
 	else
-		d:Line(L["%d recipes are priced: none sells for more than its materials cost right now."]:format(st.costed), "small", "OFF")
+		d:Line(Plural(st.costed, "%d recipe has a price: it doesn't sell for more than its materials cost right now.",
+			"%d recipes have a price: none sells for more than its materials cost right now."):format(st.costed), "small", "OFF")
 	end
 end
 
@@ -180,11 +179,16 @@ function Page.Draw(d, ctx)
 		return
 	end
 	if working then d:Line(L["Updating with the latest prices..."], "tiny", "OFF") end
+	-- (What the search took as sellable before the game had its data: asked for with the doc, so the
+	-- page is drawn again when it comes, and Profit.Peek looks at its bind type then.)
+	for _, id in ipairs(found.unsure or {}) do ItemName(id, d) end
 	PlanPart(d, ctx, found)
 	d:Heading(L["Recipes That Sell for More"])
+	-- (What's bound when made isn't among them: Profit.lua's Search leaves it out. One whose data
+	-- came in since the search is left out here too.)
 	local rows = {}
 	for _, r in ipairs(found.rows) do
-		if not Bound(r.itemID) then rows[#rows + 1] = r end
+		if not Profit.Bound(r.itemID) then rows[#rows + 1] = r end
 	end
 	if #rows == 0 then
 		Empty(d, found)
@@ -225,3 +229,4 @@ R.RegisterTab("profit", L["Profit"], Page.Draw)
 
 -- (For the tests.)
 Page._MarketText = MarketText
+Page._RowTip = RowTip
