@@ -1,5 +1,9 @@
 # Glowey's Recipes
 
+## 4.1.1
+- New for plugins: API.Showing(key) says whether a tab is on show right now, ours or a plugin's in the Recipes window (open, not rolled up, not an alt's or a gathering page), or one of the docked pane's tabs (not folded away). Glowey's Recipes: Profit uses it to redraw its page when your gold changes only while the Profit tab is open.
+- Glowey's Recipes: Profit's words: the line under an empty Profit list now says "1 recipe has a price" in the singular (it said "1 recipes are priced"), with a new line for when nothing a profession makes can be sold, and the Profit tooltip's labels are in Title Case. All in the six languages.
+
 ## 4.1.0
 - Fixed: the Leveling Guide no longer counts what it makes for a later step twice. With the Vendor, Disenchant or Auction House goal, a craft whose item a later step uses (a bolt for a shirt, a bar for a tool) was counted as sold and also as saved from buying, while the later step paid for the same item again, so the total showed far more profit (or a far lower cost) than the route makes. Now each item the route makes is counted once: the ones a later step uses are worth what that step is charged for them, and only the rest is sold, vendored or disenchanted. The Cheapest goal had the same mix-up between buying and making the item and is set right too. A route can pick different recipes because of this.
 - Fixed: with Daylight UI 2.5.4 set to work out profit from Auctionator's prices (its Professions option for where prices come from), the docked pane knew Daylight UI's window shows cost and profit, so the Recipe tab no longer shows them twice, and the "Leave Cost and Profit to Daylight UI" option shows again. It follows that option at once when it changes.

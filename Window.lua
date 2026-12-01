@@ -1487,6 +1487,12 @@ function Window.ShowingMissing()
 	return Window.Shown() and not Other() and W.tab == "missing"
 end
 
+-- Whether this tab's page is on show now (API.Showing): the window open, not rolled up (no page
+-- then), not an alt's or a gathering page, and the tab the one shown.
+function Window.Showing(key)
+	return Window.Shown() and not Other() and not W.Rolled() and W.tab == key
+end
+
 -- A craft of ours started, moved on or ended (Craft.lua); afterFight: a fight just ended, and a
 -- secure Stop left where it was through it goes where it belongs now, or away.
 function Window.CraftChanged(afterFight)

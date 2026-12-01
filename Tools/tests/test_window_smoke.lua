@@ -2884,6 +2884,64 @@ Case("a plugin's tab: after ours, its page drawn on our doc, the column within 5
 	Flush()
 end)
 
+-- API.Showing(key) (4.1.1): whether a tab is on show now, so a plugin redraws only its own page
+-- while it's up (Profit's gold watch). Its tab in our window, open, not rolled up, not someone
+-- else's page; or one of the docked pane's tabs while the pane shows and isn't folded.
+Case("API.Showing: a tab on show now, in the window or the docked pane", function()
+	local R = DaylightRecipes and DaylightRecipes.API
+	ok(type(R.Showing) == "function", "the API has Showing")
+	S.mode = "win"
+	if not Window.Shown() then Window.Toggle() end
+	Window.SetTab("plugin")
+	Flush()
+	eq(R.Showing("plugin"), true, "the plugin's tab picked: showing")
+	eq(R.Showing("recipes"), false, "ours isn't, meanwhile")
+	Window.SetTab("recipes")
+	Flush()
+	eq(R.Showing("plugin"), false, "another tab picked: not showing")
+	eq(R.Showing("recipes"), true, "the Recipes tab is")
+	Window.SetTab("plugin")
+	Flush()
+	Window.ShowAlt("Player-1", 171)
+	Flush()
+	eq(R.Showing("plugin"), false, "an alt's page over it: not showing")
+	Window.SetTab("plugin")
+	Flush()
+	S.recipe = S.recipe or 8762
+	Window.SetRolled(true)
+	Flush()
+	ok(W.Rolled(), "rolled up (a recipe picked: a craft bar to roll up to)")
+	eq(R.Showing("plugin"), false, "rolled up: no page, not showing")
+	Window.SetRolled(false)
+	Flush()
+	eq(R.Showing("plugin"), true, "unrolled: showing again")
+	Window.Toggle()
+	Flush()
+	ok(not Window.Shown(), "the window shut")
+	eq(R.Showing("plugin"), false, "the window shut: not showing")
+	eq(R.Showing(nil), false, "no key: false")
+	eq(R.Showing(42), false, "not a key: false")
+	-- The docked pane (beside Daylight UI's window): its own tabs, Recipe to start.
+	local Pane = ns.Pane
+	S.mode = "dui"
+	Pane.Render()
+	Flush()
+	ok(Pane.Shown(), "the pane shows")
+	eq(R.Showing("recipe"), true, "the pane's Recipe tab: showing")
+	eq(R.Showing("plan"), false, "its Plan tab isn't")
+	eq(R.Showing("plugin"), false, "nor a plugin's tab (the pane has none)")
+	Pane.SetFolded(true)
+	for _ = 1, 10 do Tick(0.05) end
+	eq(R.Showing("recipe"), false, "folded away: not showing")
+	Pane.SetFolded(false)
+	for _ = 1, 10 do Tick(0.05) end
+end, function()
+	S.mode = "win"
+	if not Window.Shown() then Window.Toggle() end
+	Window.SetTab("recipes")
+	Flush()
+end)
+
 -- /recipes opened on Cooking or Fishing instead of the page last open (2026-11-28): the last page
 -- was kept for the whole account, so an alt without that profession fell to the first in the list,
 -- and a gathering page was never kept at all. Now each character keeps its own.

@@ -593,6 +593,11 @@ function Pane.ShowingMissing()
 	return Pane.Shown() and tab == "missing" and not Folded()
 end
 
+-- Whether this one of the pane's tabs ("recipe", "plan", "missing") is on show (API.Showing).
+function Pane.Showing(key)
+	return Pane.Shown() and tab == key and not Folded()
+end
+
 function Pane.Render()
 	if not InUse() then return end
 	local host = Host()

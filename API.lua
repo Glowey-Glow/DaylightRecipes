@@ -40,6 +40,10 @@
 --                             d:Pickers, d:Gap, d.state); ctx.pick(spell) shows a recipe,
 --                             ctx.redraw() draws the page again
 --   SetTab(key)               shows a tab
+--   Showing(key)              whether that tab is on show right now: ours or a plugin's in our
+--                             window (open, not rolled up, not an alt's page), or one of the docked
+--                             pane's ("recipe", "plan", "missing"; not folded away). true or false.
+--                             (4.1.1: check it's there before calling it on an older Recipes)
 --   Redraw()                  draws what's open again (on the next frame)
 --   OnPrices(fn)              fn() after prices change (once things are quiet), never in a burst
 --   Money(copper), ItemName(itemID, d), RecipeName(spell), Color(ink), PricesNote(d), Print(msg),
@@ -131,6 +135,11 @@ function API.RegisterTab(key, label, draw)
 	return true
 end
 function API.SetTab(key) if ns.Window and ns.Window.SetTab then ns.Window.SetTab(key) end end
+function API.Showing(key)
+	if type(key) ~= "string" then return false end
+	if ns.Window and ns.Window.Showing and ns.Window.Showing(key) then return true end
+	return (ns.Pane and ns.Pane.Showing and ns.Pane.Showing(key)) and true or false
+end
 function API.Redraw() if ns.Changed then ns.Changed() end end
 
 local heard = {}
