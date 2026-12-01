@@ -34,6 +34,7 @@ Libs\GloweyLib\Items.lua
 Libs\GloweyLib\Settings.lua
 Libs\GloweyLib\AH.lua
 Libs\GloweyLib\Notices.lua
+Libs\GloweyLib\Clash.lua
 Guide.lua
 RecipesGuide.lua
 PriceSources.lua
@@ -75,3 +76,4 @@ Shop.lua
 Swap.lua
 Key.lua
 API.lua
+Clashes.lua

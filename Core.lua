@@ -574,7 +574,7 @@ local pages = {
 		{ label = L["Profession Window"], items = {
 			{ type = "dropdown", key = "window", label = L["Profession Window"], values = WINDOWS,
 			  order = ns.CanDock() and { "recipes", "game", "pane" } or { "recipes", "game" },
-			  desc = ns.CanDock() and L["Recipes Window: Glowey's Recipes' own (Daylight UI's profession window is switched off for it). Default Skill Window: Blizzard's own, as the swap button beside the X picks. Docked Pane: Daylight UI's or DaylightMogul's window with a pane beside it (Daylight UI's comes back after a reload)."]
+			  desc = ns.CanDock() and L["Recipes Window: Glowey's Recipes' own (Daylight UI's profession window is switched off for it). Default Skill Window: Blizzard's own, as the swap button beside the X picks. Docked Pane: Daylight UI's or DaylightMogul's window with a pane beside it."]
 				or L["Recipes Window: Glowey's Recipes' own. Default Skill Window: Blizzard's own, as the swap button beside the X picks."] },
 			{ type = "slider", key = "winScale", label = L["Window Size"], min = 0.7, max = 1.2, step = 0.05,
 			  desc = L["How large Glowey's Recipes' window is."], disabled = WindowOff },
@@ -660,7 +660,7 @@ local pages = {
 			{ type = "toggle", key = "plTips", label = L["Guide Line in Item Tooltips"], hidden = NoProfLost,
 			  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
 			{ type = "toggle", key = "plGather", label = L["Gathering Loot and Farm In"], hidden = NoProfLost,
-			  desc = L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] },
+			  desc = L["While Professionally Lost's own creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins and fishing pools) show there, and Glowey's Recipes leaves out its own."] },
 			{ type = "toggle", key = "plStep", label = L["Light Up Its Step"], hidden = NoProfLost, disabled = NoGuideHandOff,
 			  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
 			{ type = "button", label = L["Open Professionally Lost"], text = L["Open"],
@@ -697,6 +697,8 @@ for _, group in ipairs(pages[1] and pages[1].groups or {}) do
 	end
 end
 if ns.UpdateGroup and pages[1] then table.insert(pages[1].groups, ns.UpdateGroup()) end
+-- "Overlaps With Other Addons" (GloweyLib Clash.lua: the window of other addons doing the same jobs), there too.
+if ns.ClashGroup and pages[1] then table.insert(pages[1].groups, ns.ClashGroup()) end
 -- Help: Retake Tour, What's new, Revert to the profession window you had (Guide.lua, RecipesGuide.lua).
 if ns.Guide and ns.Guide.HelpGroup and pages[1] then table.insert(pages[1].groups, ns.Guide.HelpGroup()) end
 -- Credits and Licenses, last in Help: this addon's license, and whose the data is (Glowey's Recipes:
@@ -756,8 +758,9 @@ me.On("SettingChanged", function(scope, path)
 		return
 	end
 	-- Daylight UI's own Profit switch for its profession window: the pane beside it shows its cost
-	-- and profit again, or leaves them to it (Pane.lua's ProfitHanded).
-	if scope == "Professions" and path == "profit" then
+	-- and profit again, or leaves them to it (Pane.lua's ProfitHanded). Its "profitPrices" (2.5.4:
+	-- its Auction House's or Auctionator's prices) decides whether it has any to show.
+	if scope == "Professions" and (path == "profit" or path == "profitPrices") then
 		ns.Changed()
 		return
 	end
@@ -803,7 +806,8 @@ me.On("SettingChanged", function(scope, path)
 		return
 	end
 	-- (Read where they're used: nothing is drawn from these.)
-	if path == "askBuyAll" or path == "winHeight" or path == "detailsDefault" or path == "blizzardLayout" then return end
+	if path == "askBuyAll" or path == "winHeight" or path == "detailsDefault" or path == "blizzardLayout"
+		or path == "duiCraftChecked" then return end
 	if ns.Calc then ns.Calc.Forget() end
 	if PaneShown() then ns.Changed() end
 end)

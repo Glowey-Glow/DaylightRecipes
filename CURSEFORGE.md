@@ -6,8 +6,12 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 4.0.1
-- **Tooltips Fit:** a gathering node's or a creature's loot, Farm In, Known By, Can Learn and Used In no longer run past the tooltip's edge, in or out of combat. A line too long to sit beside its label is wrapped under it, and follows Daylight UI's Card Width setting.
+## New in 4.1.0
+- **Leveling Guide Fix:** an item a route makes and then uses in a later step (a bolt for a shirt, a bar for a tool) is counted once. With the Vendor, Disenchant or Auction House goal the total no longer shows far more profit than the route makes, so the guide may now pick different recipes.
+- **Daylight UI 2.5.4 and Auctionator:** with Daylight UI working out profit from Auctionator's prices, the Recipe tab no longer shows cost and profit twice.
+- **Instant Window Swap:** picking Glowey's Recipes' window holds Daylight UI's profession window off without changing its saved setting, and they swap at once, no reload.
+- **Professionally Lost 1.9:** its herb, ore and fishing pool tooltip lines join the Gathering Loot and Farm In hand-off, so a node no longer lists its items twice.
+- **New: Overlaps With Other Addons:** at login, Glowey's addons look for other addons doing the same job (Professionally Lost's jobs, DaylightMogul's profession window), sharing a command or key, or moving their windows. One window (`/glowey overlaps` or `/dui overlaps`) lists them with **Use Glowey's Recipes** / **Use <the addon>** buttons.
 
 ---
 

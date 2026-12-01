@@ -465,14 +465,29 @@ local function DaylightAtLeast(a, b, c)
 	return z >= c
 end
 
+-- Whether Daylight UI's window has prices to work profit out from: the same test as its own
+-- (DaylightUI/Craft/Profit.lua's source(), 2.5.4): with its Professions setting "profitPrices" on
+-- "auctionator" (2.5.4 and later) and Auctionator's API.v1.GetAuctionPriceByItemID there,
+-- Auctionator's prices; else its Auction House's (DaylightUI.AuctionPrices, absent while that
+-- module is off or DaylightMogul owns the house).
+local function DaylightPrices()
+	local ok, from = pcall(API.GetSetting, "Professions", "profitPrices")
+	if ok and from == "auctionator" then
+		local a = rawget(_G, "Auctionator")
+		local v1 = type(a) == "table" and type(a.API) == "table" and a.API.v1
+		if type(v1) == "table" and type(v1.GetAuctionPriceByItemID) == "function" then return true end
+	end
+	local prices = DUI.AuctionPrices
+	return type(prices) == "table" and type(prices.Item) == "function"
+end
+
 -- Whether Daylight UI's profession window can show a recipe's cost and profit at all: 2.1.2 or
--- later, its Professions module on, not handed to DaylightMogul, and its Auction House's prices
--- published. (For the option: there's nothing to choose without it.)
+-- later, its Professions module on, not handed to DaylightMogul, and prices to read (above).
+-- (For the option: there's nothing to choose without it.)
 function Pane.ProfitCould()
 	if type(DUI) ~= "table" or DUI.craftMogul == true then return false end
 	if not DaylightAtLeast(2, 1, 2) then return false end
-	local prices = DUI.AuctionPrices
-	if type(prices) ~= "table" or type(prices.Item) ~= "function" then return false end
+	if not DaylightPrices() then return false end
 	local ok, on = pcall(API.IsModuleEnabled, "Professions")
 	return ok and on == true
 end

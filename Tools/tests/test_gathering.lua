@@ -230,7 +230,10 @@ T.case("with Professionally Lost's own creature and item tooltips on: ours step 
 	T.ok(GT.ForUnit("mouseover") ~= nil, "its creature tooltip off: our loot lines")
 	handed.unit = true
 	T.eq(GT.ForUnit("mouseover"), nil, "its creature tooltip on: none of ours (it shows its own)")
-	T.ok(GT.ForNode(nil, "Friedensblume") ~= nil, "a herb keeps ours (it has no node tooltip)")
+	T.ok(GT.ForNode(nil, "Friedensblume") ~= nil, "its node lines off (or before its 1.9): a herb keeps ours")
+	handed.node = true
+	T.eq(GT.ForNode(nil, "Friedensblume"), nil, "its 1.9 node lines on: none of ours on a herb")
+	handed.node = nil
 	local said = {}
 	local lines = { Line = function(l, v) said[#said + 1] = { l, v } end }
 	GT.FarmText = function() return "Elwynn", true end

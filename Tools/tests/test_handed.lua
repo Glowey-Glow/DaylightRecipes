@@ -156,7 +156,15 @@ T.eq(PL.Handed("gather", "unit"), true, "its switches unknown: on, its default")
 ProfLostDB = { unitTooltip = false, itemTooltip = true }
 T.eq(PL.Handed("gather", "unit"), false, "its creature tooltip off: our loot lines")
 T.eq(PL.Handed("gather", "item"), true, "its item tooltip on: its Farm in line")
-T.eq(PL.Handed("gather", "node"), false, "anything else is ours")
+T.eq(PL.Handed("gather", "node"), true, "its 1.9 node lines follow its item tooltip: on")
+local worldTips = ProfLost.WorldTips
+ProfLost.WorldTips = nil
+T.eq(PL.Handed("gather", "node"), false, "before its 1.9 (no WorldTips): herbs, veins and pools are ours")
+ProfLost.WorldTips = worldTips
+ProfLostDB = { unitTooltip = true, itemTooltip = false }
+T.eq(PL.Handed("gather", "node"), false, "its item tooltip off: no node lines of its, ours")
+ProfLostDB = { unitTooltip = false, itemTooltip = true }
+T.eq(PL.Handed("gather", "shrub"), false, "anything else is ours")
 GAME.settings.plGather = false
 T.eq(PL.Handed("gather", "item"), false, "our switch off: ours, doubled or not")
 ProfLostDB = savedDB

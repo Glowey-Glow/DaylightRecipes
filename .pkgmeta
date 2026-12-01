@@ -5,7 +5,7 @@ package-as: DaylightRecipes
 externals:
   Libs/GloweyLib:
     url: https://github.com/Glowey-Glow/GloweyLib.git
-    tag: v1.0.0
+    tag: v1.0.2
 
 # The download holds three addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved),
 # DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md) and

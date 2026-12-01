@@ -13,11 +13,15 @@ local function Loaded(name)
 end
 
 -- DaylightUI's own profession window is the one to go back to: it's on, or Glowey's Recipes
--- switched it off (Swap.lua records that). Read after login, when DaylightUI's modules are up.
+-- holds it off (Swap.lua: Swap.Holding, db.duiCraftHeld; db.duiCraftWas up to 4.0.1, until given
+-- back). Read after login, when DaylightUI's modules are up.
 local function DaylightHasCraft()
+	if ns.standalone then return false end
+	if ns.Swap and ns.Swap.Holding and ns.Swap.Holding() then return true end
 	local db = _G.DaylightRecipesDB
-	if type(db) == "table" and db.duiCraftWas then return true end
-	local ok, on = pcall(DUI.Get, DUI, "Professions", "enabled")
+	if type(db) == "table" and (db.duiCraftHeld or db.duiCraftWas) then return true end
+	local API = ns.API
+	local ok, on = pcall(API.GetSetting, "Professions", "enabled")
 	return ok and on ~= false and on ~= nil
 end
 
@@ -104,7 +108,7 @@ Guide.Setup({
 			L["Recipe tooltips: who knows the recipe and who can still learn it."],
 		}
 		if DaylightHasCraft() and not Loaded("DaylightMogul") then
-			list[#list + 1] = L["Daylight UI's profession window is switched off while ours is in use (back after a reload when you revert)."]
+			list[#list + 1] = L["Daylight UI's profession window is switched off while ours is in use."]
 		end
 		-- (Nothing is handed over before the player answers that window: ProfLost.lua.)
 		if ns.ProfLost and ns.ProfLost.Loaded() then

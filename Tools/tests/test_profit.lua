@@ -4,7 +4,7 @@
 -- or What's New and after Professionally Lost's window, never over either), and what the Recipe
 -- tab draws with and without it (Pages.lua), on the plugin's real Pane.lua and Pages.lua over a
 -- mocked game. (As the released copy's own decision test, with the face lift's waiting added.)
--- luacheck: globals GAME NS ADDON_ROOT DaylightRecipesDB DaylightUI DaylightGuides DaylightUIAsk DaylightUIInstaller
+-- luacheck: globals GAME NS ADDON_ROOT DaylightRecipesDB DaylightUI DaylightGuides DaylightUIAsk DaylightUIInstaller Auctionator
 -- luacheck: globals C_AddOns StaticPopupDialogs StaticPopup_Show InCombatLockdown wipe GameTooltip
 -- luacheck: read globals T NewObj
 local ROOT
@@ -175,6 +175,29 @@ T.case("applies: only beside Daylight UI's own window, 2.1.2 or later, with its 
 end)
 
 -- ---- the question ---------------------------------------------------------------------------------
+-- Daylight UI 2.5.4's Professions "profitPrices": with "auctionator" its window works profit out from
+-- Auctionator's prices (Craft/Profit.lua's source()), its own Auction House's table or not.
+T.case("applies with Auctionator's prices picked in Daylight UI, without its Auction House's", function()
+	world()
+	DaylightUI.AuctionPrices = nil
+	Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return 100 end } } }
+	T.ok(not Pane.ProfitCould(), "Auctionator there but not picked: no prices for its window")
+	W.dui.profitPrices = "auctionator"
+	T.ok(Pane.ProfitCould() and Pane.ProfitApplies() and Pane.ProfitHanded(), "picked and there: it shows them, ours hands over")
+	Auctionator.API.v1.GetAuctionPriceByItemID = nil
+	T.ok(not Pane.ProfitCould(), "picked, its API.v1 call missing: none (Daylight UI falls back to its own, absent)")
+	Auctionator = nil
+	T.ok(not Pane.ProfitCould(), "picked, Auctionator off: none")
+	DaylightUI.AuctionPrices = { Item = function() end }
+	T.ok(Pane.ProfitCould(), "picked, Auctionator off, its Auction House's there: those")
+	W.dui.profitPrices = "daylight"
+	T.ok(Pane.ProfitCould(), "its Auction House's picked: those")
+	W.settingRaises = true
+	T.ok(not Pane.ProfitApplies(), "the setting read raising: no error")
+	W.settingRaises = false
+	W.dui.profitPrices = nil
+end)
+
 T.case("asked once, with both answers", function()
 	world()
 	Pane.AskProfit()

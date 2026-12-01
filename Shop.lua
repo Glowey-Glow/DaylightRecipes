@@ -1378,14 +1378,28 @@ function Level(s, host)
 end
 Shop.Stack = Stack
 
--- WHEN A STRIP LOOKS AGAIN at its host (its Check). No polling: the host's own calls and scripts
--- say it changed. Daylight UI steps its windows by hand with SetAlpha and SetPoint
--- (DaylightUI/Windows/Feel.lua), drags them with StartMoving / StopMovingOrSizing
--- (Windows/Frame.lua Win.Drag) and scales them with SetScale; the game's panels are placed with SetPoint; a window
--- clicked is raised; Daylight UI's NPC window changes size between pages (OnSizeChanged). Each is
--- hooked once per host; Glowey's Gear's window, which docks against the same edge, the same way.
+-- WHEN A STRIP LOOKS AGAIN at its host (its Check). No polling: events and the host's own scripts
+-- say it changed. A strip hangs from its host by its anchor, so it goes wherever the host goes on its
+-- own; a look is only for what comes after (the room where it stands now, its layer, a width).
+--   * Daylight UI's windows and the game's are never hooked by method (DaylightUI/API.md: never
+--     hooksecurefunc on Daylight UI's frames or the game's frames' methods). Their scripts are:
+--     OnShow, OnHide (looked at at once, so the strip goes with it on the same frame),
+--     OnSizeChanged (Daylight UI's NPC window between its pages), OnMouseDown (a click raises it).
+--   * A drag ends, and a window clicked is raised, on a mouse button let go: GLOBAL_MOUSE_UP, heard
+--     only while a strip is up. (Daylight UI drags with StartMoving / StopMovingOrSizing,
+--     Windows/Frame.lua Win.Drag.)
+--   * A scale: Daylight UI's settings (a module's "scale", its General scale: StyleChanged) and
+--     the game's UI scale (UI_SCALE_CHANGED, DISPLAY_SIZE_CHANGED).
+--   * As it shows: a few one-shot looks (BURST), for Daylight UI's fade in and slide.
+--   * Frames of Glowey's own and DaylightMogul's (Glowey's Gear's window, which docks against the
+--     same edge) are hooked by method as before: SetPoint, SetAlpha, SetScale, StopMovingOrSizing,
+--     the layer calls, Raise and Lower.
+-- What no longer wakes a strip: Daylight UI moving one of its windows by itself (its slide-aside
+-- as another window opens); the strip still goes with it, and its list's room is looked at again
+-- at the next of the above.
 local BURST = { 0, 0.5, 1, 2, 3 }   -- seconds after a strip shows
 local watched = setmetatable({}, { __mode = "k" })
+local OURS = { "GloweyGear", "DaylightMogul", "DaylightRecipes" }   -- frame name starts: hooked by method
 
 local function Wake()
 	for _, s in ipairs(strips) do
@@ -1420,7 +1434,14 @@ local function WatchHost(f)
 	if HookLocked(f) then return end
 	watched[f] = true
 	local hook = rawget(_G, "hooksecurefunc")
-	if hook then
+	local name = type(f.GetName) == "function" and select(2, pcall(f.GetName, f)) or nil
+	local ours = false
+	if type(name) == "string" then
+		for _, start in ipairs(OURS) do
+			if name:sub(1, #start) == start then ours = true end
+		end
+	end
+	if hook and ours then
 		for _, method in ipairs({ "SetPoint", "SetAlpha", "SetScale", "StopMovingOrSizing", "SetFrameStrata",
 			"SetFrameLevel", "Raise", "Lower" }) do
 			if type(f[method]) == "function" then pcall(hook, f, method, WakeSoon) end
@@ -1436,6 +1457,29 @@ local function WatchHost(f)
 end
 Shop.WatchHost = WatchHost
 Shop.Wake = Wake
+
+-- The events above: a mouse button let go only while a strip is up (StripsShown, from each strip's
+-- OnShow and OnHide); the scale ones always (rare).
+local wakeEvents = CreateFrame("Frame")
+for _, e in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do pcall(wakeEvents.RegisterEvent, wakeEvents, e) end
+wakeEvents:SetScript("OnEvent", WakeSoon)
+local function StripsShown()
+	local any = false
+	for _, s in ipairs(strips) do
+		if s:IsShown() then any = true end
+	end
+	if any then
+		pcall(wakeEvents.RegisterEvent, wakeEvents, "GLOBAL_MOUSE_UP")
+	else
+		pcall(wakeEvents.UnregisterEvent, wakeEvents, "GLOBAL_MOUSE_UP")
+	end
+end
+if ns.me and ns.me.On then
+	ns.me.On("StyleChanged", WakeSoon)
+	ns.me.On("SettingChanged", function(_, path)
+		if type(path) == "string" and path:find("scale", 1, true) then WakeSoon() end
+	end)
+end
 
 local function NewStrip(name, key)
 	local s = CreateFrame("Frame", name, UIParent)
@@ -1573,7 +1617,9 @@ local function NewStrip(name, key)
 	end
 	-- (As it shows: its place is not known on that very frame, and the host's tabs and Gear's
 	-- window can come a moment later. A few one-shot looks, then nothing until something changes.)
+	s:HookScript("OnHide", StripsShown)
 	s:HookScript("OnShow", function(self)
+		StripsShown()
 		local shown = (self.shownAt or 0) + 1
 		self.shownAt = shown
 		for _, t in ipairs(BURST) do

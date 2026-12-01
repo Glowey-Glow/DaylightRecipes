@@ -113,8 +113,11 @@ function GT.ForUnit(unit)
 end
 
 -- What a node gives, by its entry (from the game's GUID) or else by the name its tooltip shows.
+-- Nothing while Professionally Lost 1.9's own herb, ore and fishing pool lines show (its item
+-- tooltip switch; ProfLost.lua: Handed "gather" "node").
 function GT.ForNode(entry, name)
 	if not (ns.Get("gatherTips") and Gatherer() and G.Has()) then return nil end
+	if ns.ProfLost and ns.ProfLost.Handed("gather", "node") then return nil end
 	entry = entry or G.NodeByName(name)
 	return entry and G.NodeLoot(entry) or nil
 end

@@ -4,10 +4,10 @@
 -- "Profession window" choice, so the window picked stays picked, and reopens the profession that
 -- was open so it shows in the other window at once.
 -- The first time Glowey's Recipes loads it asks once: "Use Glowey's Recipes' profession window?"
--- Yes makes ours the one, and switches DaylightUI's own profession window off (its Professions
--- module's "enabled", which it reads at login: one reload), so a swap shows the game's window.
--- What DaylightUI's switch was is recorded; picking "Docked pane" (theirs with our pane) in our
--- options turns it back on. No keeps the window in use now, with our pane beside it.
+-- Yes makes ours the one, and holds DaylightUI's own profession window off (its Professions
+-- module's "enabled", through me.Override: never saved, and it swaps at once), so a swap shows the
+-- game's window. Picking "Docked pane" (theirs with our pane) in our options lets it go. No keeps
+-- the window in use now, with our pane beside it.
 -- The icon is ours (Media\ui-swap.png), drawn in the line style of DaylightUI's icons; the button
 -- behaves like DaylightUI's small icon buttons: label ink at rest, the accent under the mouse, its
 -- name after the mouse rests a moment.
@@ -68,53 +68,110 @@ local function TipWords(b)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- DaylightUI's own profession window, off while ours is the one (recorded, given back)
+-- DaylightUI's own profession window, held off while ours is the one (given back)
 -- ---------------------------------------------------------------------------------------------
+-- While Glowey's Recipes' window is picked (and the game's, after the swap button left ours), Daylight
+-- UI's own profession window is held off with me.Override("Professions", "enabled", false)
+-- (DaylightUI/API.md "Fitting in around Daylight UI", 1.7): never saved, so the player's own value
+-- comes back on API.Off, at logout, or the moment they switch it themself (they win). Daylight UI
+-- trades its window and the game's at once when that setting changes (Craft/Module.lua's
+-- OnSettingChanged runs Win.Swap's Apply, Windows/Swap.lua), so there is no reload. db.duiCraftHeld
+-- notes that we hold it, so it's held again at each login; picking "Docked pane" lets it go.
+-- Up to 4.0.1 the setting itself was written off (and db.duiCraftWas kept): given back once (Migrate).
 
 local function DB()
 	DaylightRecipesDB = type(DaylightRecipesDB) == "table" and DaylightRecipesDB or {}
 	return DaylightRecipesDB
 end
 
-local function AskReload(text)
-	if ns.Guide and ns.Guide.Running and ns.Guide.Running() then
-		C_Timer.After(1, function() AskReload(text) end)
-		return
-	end
-	StaticPopupDialogs.DAYLIGHTRECIPES_RELOAD = {
-		text = text, button1 = L["Reload Now"], button2 = L["Later"],
-		OnAccept = function() ReloadUI() end,
-		timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	}
-	StaticPopup_Show("DAYLIGHTRECIPES_RELOAD")
-end
+local held              -- Daylight UI's handle for our hold, while we have it
+local writing = false   -- our own hold, let-go or give-back is writing the setting now
 
 local function DuiCraftOn()
 	if ns.standalone then return false end   -- no Daylight UI: no window of its own to switch (Host.lua)
-	local ok, on = pcall(DUI.Get, DUI, "Professions", "enabled")
-	return ok and on ~= false
+	local ok, on = pcall(API.GetSetting, "Professions", "enabled")
+	return ok and on == true
 end
 
--- Ours is the one: DaylightUI's profession window goes off (after a reload).
+local function Hold()
+	if held or ns.standalone or not DuiCraftOn() then return end
+	local me = ns.me
+	if type(me) ~= "table" or type(me.Override) ~= "function" then return end
+	writing = true
+	local ok, handle = pcall(me.Override, "Professions", "enabled", false)
+	writing = false
+	if ok and handle then held = handle end
+end
+
+local function LetGo()
+	if not held then return end
+	local handle = held
+	held = nil
+	writing = true
+	if type(API.Off) == "function" then pcall(API.Off, handle) end
+	writing = false
+end
+
+-- Whether Daylight UI's profession window is ours to give back: held off by us now.
+function Swap.Holding() return held ~= nil end
+
+-- Ours is the one: DaylightUI's profession window goes off (at once).
 local function TakeFromDaylightUI()
 	if not DuiCraftOn() then return end
-	DB().duiCraftWas = true
-	if pcall(DUI.Set, DUI, "Professions", "enabled", false) then
-		AskReload(L["Daylight UI's profession window turns off after a reload, so the swap button shows the game's window. Reload now?"])
-	end
+	DB().duiCraftHeld = true
+	Hold()
 end
 
 -- Theirs again ("Docked pane" picked): DaylightUI's profession window back as it was.
 local function GiveToDaylightUI()
 	local db = DB()
-	if not db.duiCraftWas then return end
-	db.duiCraftWas = nil
-	if not DuiCraftOn() and pcall(DUI.Set, DUI, "Professions", "enabled", true) then
-		AskReload(L["Daylight UI's profession window comes back after a reload. Reload now?"])
-	end
+	db.duiCraftHeld = nil
+	LetGo()
 end
 
-local swapping = false   -- the swap button is changing the choice (no reload asked for that)
+-- 4.0.1 and before switched Daylight UI's window off in its saved settings, in whichever Daylight UI
+-- profile was active, and kept an account-wide note (db.duiCraftWas). Each profile is looked at once:
+-- off there is put back (written as it was) and held from then on; on there is left as it is (never
+-- written there, or the player switched it back). Either way the profile is marked done in Recipes'
+-- own settings, which Daylight UI keeps inside the active profile (DB.lua: profileData[active]
+-- .modules.DaylightRecipes), so a profile is never touched again: a player who switches it off later
+-- keeps it off. (The owner's saved data, 2026-11-30: eight of eleven characters on a profile 4.0.1
+-- never wrote.) Not done while it can't be read or written (its Professions module off: GetSetting
+-- nil, DUI:Set false): tried at the next login.
+local MIGRATED = "duiCraftChecked"
+local function Migrate()
+	local db = DB()
+	if not db.duiCraftWas or ns.standalone then return end
+	if ns.Get(MIGRATED) == true then return end
+	local ok, on = pcall(API.GetSetting, "Professions", "enabled")
+	if not ok or on == nil then return end
+	if on == false then
+		writing = true
+		local set, done = pcall(DUI.Set, DUI, "Professions", "enabled", true)
+		writing = false
+		if not (set and done == true) then return end
+		if ns.Get("window") ~= "pane" then db.duiCraftHeld = true end
+	end
+	ns.Set(MIGRATED, true)
+end
+
+ns.me.On("Login", function()
+	Migrate()
+	if DB().duiCraftHeld and ns.Get("window") ~= "pane" then Hold() end
+end)
+
+-- The player switched Daylight UI's window themself (its options, its swap icon or link): Daylight UI
+-- has dropped our hold, and it stays as they set it. (A frame later: at logout Daylight UI puts the
+-- held setting back the same way, and no timer runs after logout, so the note survives that.)
+ns.me.On("SettingChanged", function(scope, path)
+	if writing or scope ~= "Professions" or path ~= "enabled" or not held then return end
+	held = nil
+	C_Timer.After(0, function()
+		if not held then DB().duiCraftHeld = nil end
+	end)
+end)
+
+local swapping = false   -- the swap button is changing the choice (Daylight UI's window left as it is)
 
 -- The "Profession window" choice changed (Core.lua's settings handler).
 function Swap.Picked(value)
@@ -239,6 +296,37 @@ local function BesideClose(host, close, mine)
 	return nil
 end
 
+-- Whether `host` keeps the header row Daylight UI's windows keep (DaylightUI/Windows/Frame.lua's
+-- Win.HeaderIcon and Win.Tabs, 1.8.4 and later: headerRight, the leftmost icon beside the X;
+-- headerRoom, the room those icons take; tabs, hung leftward from headerRight; title and sub, kept
+-- clear of them). Glowey's Recipes' own window (Window.lua) and DaylightMogul's keep the same fields
+-- and need no Daylight UI version.
+local function HeaderKit(host)
+	local own = host == _G.DaylightRecipesWindow or host == _G.DaylightMogulCraft
+	if not own and not DaylightAtLeast184() then return false end
+	if host.headerRight ~= nil and (type(host.headerRight) ~= "table" or type(host.headerRight.GetPoint) ~= "function") then
+		return false
+	end
+	if host.headerRoom ~= nil and type(host.headerRoom) ~= "number" then return false end
+	if host.tabs ~= nil and type(host.tabs) ~= "table" then return false end
+	return type(host.title) == "table" and type(host.title.SetPoint) == "function"
+end
+
+-- Ours takes the leftmost place in that row: tabs made later start left of it, and the ones there
+-- now (and the title's right end) move over.
+local function JoinHeader(host, b)
+	local tabs = type(host.tabs) == "table" and host.tabs or nil
+	local gap = 14
+	local room = 40 + (tonumber(host.headerRoom) or 0)
+	host.headerRight = b
+	if tabs and tabs[#tabs] and tabs[#tabs].SetPoint then
+		tabs[#tabs]:SetPoint("RIGHT", b, "LEFT", -gap, 0)
+		for _, t in ipairs(tabs) do room = room + (t:GetWidth() or 0) + gap end
+	end
+	host.title:SetPoint("RIGHT", host, "RIGHT", -room, 0)
+	if host.sub and host.sub.SetPoint then host.sub:SetPoint("RIGHT", host, "RIGHT", -room, 0) end
+end
+
 -- The button left of `close` on `host` (made once per host).
 local onHost = setmetatable({}, { __mode = "k" })
 local headerAnchor = setmetatable({}, { __mode = "k" })   -- [DaylightUI window] = what ours sits beside
@@ -252,7 +340,10 @@ local function Place(host, close)
 	-- A DaylightUI window's header keeps the icons beside its X in a row (headerRight: the
 	-- leftmost, 1.8.4's own swap icon among them): ours joins the row on its left, once, and
 	-- keeps that place. Any other window: left of whatever shows beside its X right now.
-	local header = host.title ~= nil and host.close == close
+	-- (A window of Daylight UI's own: its header fields are not part of its API, so only from 1.8.4,
+	-- which made them, and only while they read as such. Anything else: beside its X like any other
+	-- window, never written to.)
+	local header = host.title ~= nil and host.close == close and HeaderKit(host)
 	local anchor
 	if header then
 		anchor = headerAnchor[host]
@@ -260,7 +351,7 @@ local function Place(host, close)
 			local right = host.headerRight
 			anchor = (right ~= nil and right ~= b) and right or close
 			headerAnchor[host] = anchor
-			host.headerRoom = (anchor == close and 0 or (host.headerRoom or 0)) + SIZE + GAP
+			host.headerRoom = (anchor == close and 0 or (tonumber(host.headerRoom) or 0)) + SIZE + GAP
 		end
 	else
 		anchor = BesideClose(host, close, b) or close
@@ -283,17 +374,10 @@ local function Place(host, close)
 	-- A DaylightUI window's header tabs run leftward from its X (or from the icons its header
 	-- keeps beside the X: headerRight, headerRoom). Ours takes the leftmost place, so tabs made
 	-- later start left of it, and the ones there now (and the title's right end) move over.
+	-- (Guarded as a whole: a later Daylight UI may lay its header out another way. A failure leaves
+	-- ours where it was placed above, and the header as Daylight UI made it.)
 	if header and (host.headerRight == nil or host.headerRight == b or host.headerRight == anchor) then
-		host.headerRight = b
-		local tabs = type(host.tabs) == "table" and host.tabs or nil
-		local gap = 14
-		local room = 40 + host.headerRoom
-		if tabs and tabs[#tabs] and tabs[#tabs].SetPoint then
-			tabs[#tabs]:SetPoint("RIGHT", b, "LEFT", -gap, 0)
-			for _, t in ipairs(tabs) do room = room + (t:GetWidth() or 0) + gap end
-		end
-		host.title:SetPoint("RIGHT", host, "RIGHT", -room, 0)
-		if host.sub and host.sub.SetPoint then host.sub:SetPoint("RIGHT", host, "RIGHT", -room, 0) end
+		pcall(JoinHeader, host, b)
 	end
 	return b
 end

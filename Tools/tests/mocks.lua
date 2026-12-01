@@ -535,6 +535,8 @@ function InstallProfLost(o)
 		Open = function() CP.calls[#CP.calls + 1] = "Open" end,
 	}
 	CP.GatherPanel = { Open = function() CP.calls[#CP.calls + 1] = "Gather" end }
+	-- Its 1.9 herb, ore and fishing pool tooltip lines (UI/WorldTips.lua); o.noWorldTips: older.
+	if not o.noWorldTips then CP.WorldTips = { Add = function() return false end } end
 	CP.Panel = { OpenSettings = function(self)
 		if self ~= CP.Panel then error("OpenSettings is a method") end
 		CP.calls[#CP.calls + 1] = "Settings"

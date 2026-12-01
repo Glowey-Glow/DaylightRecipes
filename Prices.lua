@@ -132,20 +132,31 @@ local Touched             -- (below) prices changed: what's drawn from them is d
 -- here with none (and the guide then rated every recipe using it as unpriced). Its prices are read
 -- here, and one wins over ours when it was seen later. Read only: nothing of its is written, and
 -- nothing of its is scanned from here.
--- Daylight UI has no public call for prices (nothing in its API.md), so this goes through its
--- module's own tables, which a later Daylight UI may change without notice; every step is checked
--- and wrapped, and when one is missing our own prices are used as before:
---   DaylightUI:GetModule("AuctionHouse") (Core.lua:721), registered with ns = ns
---     (DaylightUI_AuctionHouse\Module.lua:5-8), .enabled once it runs (Core.lua:773);
---   ns.Ruleset.Key() (Ruleset.lua:54) names the price book of this realm's rules;
---   ns.Store.Min / SeenAt / Seen / Count / LastAt (Store.lua:80-131): the lowest unit buyout of the
---     last sighting, when (the server's clock), how many were up (0 when it wasn't told), how many
---     items it knows, when anything was last seen. Keys are the item's ID as text.
---   ns.On("PricesChanged", fn) (Base.lua:21; fired once a batch, Scan.lua:155).
--- (GloweyLib's AH.Store: every step above checked and wrapped, nil while DaylightMogul owns the
--- house or Daylight UI's module isn't on.)
+-- Read through its public DaylightUI.AuctionPrices (DaylightUI/API.md "Auction House prices", 1.15;
+-- Shown 1.18), absent while its Auction House module is off or DaylightMogul owns the house:
+--   AuctionPrices.Shown(id): the last sighting's lowest unit buyout however old, and when (the
+--     server's clock) (DaylightUI_AuctionHouse/Bridge.lua: Store.Min and Store.SeenAt of the item's
+--     key, its ID as text); Offer(id)'s third answer: how many were up then (Store.Qty, 0 when it
+--     wasn't told); ScannedAt(): when anything was last seen (Store.LastAt);
+--   DaylightUI.On("AuctionPricesChanged", fn): a number moved (after each batch of a scan, a search
+--     or a browse; also when it learns a vendor's price, and as the table is published at login).
+-- Not in its API, so read through its module's own tables (GloweyLib's AH.Store: every step checked
+-- and wrapped, nil while DaylightMogul owns the house or the module isn't on): its daily lows
+-- (Store.Lows), how many items it knows (Store.Count), and the same reads as above for a Daylight
+-- UI before 1.18 (Store.Min / SeenAt / Seen / LastAt), and its own "PricesChanged" (Base.lua:21)
+-- when DaylightUI.On isn't there. When any step is missing our own prices are used as before.
 local function DaylightBook()
 	return ns.AH.Store()
+end
+
+-- Daylight UI's published prices, when it has Shown (1.18); nil otherwise (then DaylightBook).
+local function Published()
+	if ns.standalone then return nil end
+	local D = rawget(_G, "DaylightUI")
+	if type(D) ~= "table" or D.ahMogul == true then return nil end
+	local P = D.AuctionPrices
+	if type(P) == "table" and type(P.Shown) == "function" then return P end
+	return nil
 end
 
 local function Now() return _G.GetServerTime and _G.GetServerTime() or time() end
@@ -153,13 +164,22 @@ local function Now() return _G.GetServerTime and _G.GetServerTime() or time() en
 -- Daylight UI's price for an item: copper and how old it is, or nil (none, or over our two weeks).
 local function Daylight(itemID)
 	if not ns.Get("useAH") then return nil end
-	local store, rkey = DaylightBook()
-	if not store then return nil end
-	local key = tostring(itemID)
-	local ok, copper = pcall(store.Min, rkey, key)
-	if not ok or type(copper) ~= "number" or copper <= 0 then return nil end
-	local got, at = pcall(store.SeenAt, rkey, key)
-	if not got or type(at) ~= "number" then return nil end
+	local copper, at
+	local P = Published()
+	if P then
+		local ok, p, t = pcall(P.Shown, itemID)
+		if not ok then return nil end
+		copper, at = p, t
+	else
+		local store, rkey = DaylightBook()
+		if not store then return nil end
+		local key = tostring(itemID)
+		local ok, p = pcall(store.Min, rkey, key)
+		if not ok then return nil end
+		local got, t = pcall(store.SeenAt, rkey, key)
+		copper, at = p, got and t or nil
+	end
+	if type(copper) ~= "number" or copper <= 0 or type(at) ~= "number" then return nil end
 	local age = Now() - at
 	if age > STALE then return nil end
 	return copper, age
@@ -176,13 +196,19 @@ end
 
 -- Whether Daylight UI's prices are being read, and when it last saw anything (on this clock).
 function Prices.Daylight()
-	return ns.Get("useAH") and DaylightBook() ~= nil or false
+	return ns.Get("useAH") and (Published() ~= nil or DaylightBook() ~= nil) or false
 end
 
 function Prices.DaylightAt()
-	local store, rkey = DaylightBook()
-	if not store or type(store.LastAt) ~= "function" then return nil end
-	local ok, at = pcall(store.LastAt, rkey)
+	local ok, at
+	local P = Published()
+	if P and type(P.ScannedAt) == "function" then
+		ok, at = pcall(P.ScannedAt)
+	else
+		local store, rkey = DaylightBook()
+		if not store or type(store.LastAt) ~= "function" then return nil end
+		ok, at = pcall(store.LastAt, rkey)
+	end
 	if not ok or type(at) ~= "number" then return nil end
 	return time() - math.max(0, Now() - at)
 end
@@ -205,13 +231,18 @@ end
 
 function Prices.Quantity(itemID)
 	if DaylightWins(itemID) then
-		local store, rkey = DaylightBook()
-		local seen
-		if type(store.Seen) == "function" then
-			local ok, v = pcall(store.Seen, rkey, tostring(itemID))
-			if ok then seen = v end
+		local q
+		local P = Published()
+		if P and type(P.Offer) == "function" then
+			local ok, _, _, n = pcall(P.Offer, itemID)
+			if ok then q = n end
+		else
+			local store, rkey = DaylightBook()
+			if store and type(store.Seen) == "function" then
+				local ok, v = pcall(store.Seen, rkey, tostring(itemID))
+				if ok and type(v) == "table" then q = v.q end
+			end
 		end
-		local q = type(seen) == "table" and seen.q or nil
 		-- (Its 0 is "not told how many", never "none": an item it saw had at least one up.)
 		return type(q) == "number" and q > 0 and q or nil
 	end
@@ -242,7 +273,13 @@ end
 function Prices.Has()
 	if OwnHas() then return true end
 	local store, rkey = DaylightBook()
-	if not store or type(store.Count) ~= "function" then return false end
+	if not store or type(store.Count) ~= "function" then
+		-- (Its count is not in its API: without it, whether it has seen anything at all.)
+		local P = Published()
+		if not (P and type(P.ScannedAt) == "function") then return false end
+		local ok, at = pcall(P.ScannedAt)
+		return ok and type(at) == "number" or false
+	end
 	local ok, n = pcall(store.Count, rkey)
 	return ok and type(n) == "number" and n > 0 or false
 end
@@ -287,7 +324,17 @@ function Prices.Changed() Touched() end
 
 local function HearDaylight()
 	local D = _G.DaylightUI
-	if type(D) ~= "table" or type(D.GetModule) ~= "function" then return end
+	if type(D) ~= "table" or ns.standalone then return end
+	-- (Its public event, API.md "Auction House prices", from API 1.15; its module's own before that.
+	-- DaylightUI.On takes any name without a word, so the version is what says it will ever fire.)
+	local A = rawget(D, "API")
+	local major = type(A) == "table" and tonumber(A.major) or 0
+	local minor = type(A) == "table" and tonumber(A.minor) or 0
+	if (major > 1 or (major == 1 and minor >= 15)) and type(D.On) == "function"
+		and pcall(D.On, "AuctionPricesChanged", DaylightChanged) then
+		return
+	end
+	if type(D.GetModule) ~= "function" then return end
 	local ok, mod = pcall(D.GetModule, D, "AuctionHouse")
 	local m = ok and type(mod) == "table" and mod.ns or nil
 	if type(m) == "table" and type(m.On) == "function" then pcall(m.On, "PricesChanged", DaylightChanged) end
@@ -534,6 +581,21 @@ function Next()
 		end)
 		if not ok then Advance(token, 0) end
 		return
+	end
+	-- (Its search not where it was read, but its public Request there, API.md 1.18: asked through
+	-- that, in its line. Its answer is only the lowest price and the count, so the steps come from
+	-- the game's own result events below, as for anyone's search. Whichever comes first moves on,
+	-- Answered or its callback, once (the token); the wait below when neither does.)
+	local P = Published()
+	if P and type(P.Request) == "function" then
+		local ok, started = pcall(P.Request, itemID, function(_, price)
+			Advance(token, price ~= nil and GAP or 0)
+		end)
+		if ok and started then
+			run.waiting = itemID
+			C_Timer.After(ANSWER, function() Advance(token, 0) end)
+			return
+		end
 	end
 	-- The game asked directly. (Daylight UI's line there but not its search: only while it's idle.)
 	if m and type(m.AH) == "table" and type(m.AH.Busy) == "function" then

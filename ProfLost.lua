@@ -8,16 +8,20 @@
 -- What other files use (the interface; the window's files code against these names):
 --   ns.ProfLost.Loaded()             -> bool    Professionally Lost is loaded and its handle is there.
 --   ns.ProfLost.Handed(key, line)    -> bool    key: "guide", "buy", "trainer", "tooltip", "step",
---                                               "gather" (line: "unit" or "item", see below).
+--                                               "gather" (line: "unit", "item" or "node", see
+--                                               below).
 --                                               line: a profession's skill line, or nil for
 --                                               "any profession". True when that job is handed off
 --                                               (and, for a line, Professionally Lost has a guide for
 --                                               it). "buy", "trainer" and "step" follow "guide": they
 --                                               are false while the Leveling Guide is not handed off.
 --                                               "gather": our gathering loot lines on creatures
---                                               (line "unit") or Farm In on items ("item") step
---                                               aside: its own creature tooltip (unitTooltip) or
---                                               item tooltip (itemTooltip) is on and shows them.
+--                                               (line "unit"), Farm In on items ("item") or the
+--                                               loot lines on herbs, ore veins and fishing pools
+--                                               ("node") step aside: its own creature tooltip
+--                                               (unitTooltip) or item tooltip (itemTooltip; from
+--                                               its 1.9 it gates its node lines too) is on and
+--                                               shows them. "node" only with its WorldTips there.
 --   ns.ProfLost.Covers(line)         -> bool    It has a crafting guide for that profession.
 --   ns.ProfLost.Due()                -> bool    its first-load window is still to come at this login
 --   ns.ProfLost.PlanQuiet(line)      -> bool    Nothing of ours reads that profession's own plan any
@@ -70,7 +74,11 @@
 --                       among it) only with itemTooltip on; both read from CP.db, which is its
 --                       saved ProfLostDB (Core/Init.lua:366-373), set from its Daylight UI
 --                       module's settings at load (UI/Plugin.lua:121-122). Both default on
---                       (Core/Init.lua:27-28). It has no herb, ore or fishing pool tooltip.
+--                       (Core/Init.lua:27-28).
+--   its node lines      PL 1.9: UI/WorldTips.lua: herbs, ore veins and fishing pools, added to
+--                       GameTooltip by a TooltipDataProcessor post-call on Object data (WT.OnObject,
+--                       registered at login: WT.Register) only with itemTooltip on (WT.Add:
+--                       CP.db.itemTooltip); its table CP.WorldTips (none before 1.9: ours stay).
 
 local ADDON, ns = ...
 
@@ -172,7 +180,8 @@ local function ItsSwitchOn(name)
 	end
 	return true
 end
-local GATHER_SWITCH = { unit = "unitTooltip", item = "itemTooltip" }
+-- (Its herb, ore and fishing pool lines follow its item tooltip switch: PL 1.9 UI/WorldTips.lua WT.Add.)
+local GATHER_SWITCH = { unit = "unitTooltip", item = "itemTooltip", node = "itemTooltip" }
 
 function PL.Handed(key, line)
 	local setting = SETTING[key]
@@ -183,6 +192,8 @@ function PL.Handed(key, line)
 	if key == "gather" then
 		local switch = GATHER_SWITCH[line]
 		if line == nil then return ItsSwitchOn("unitTooltip") or ItsSwitchOn("itemTooltip") end
+		-- (Node lines only from its 1.9, which has them: before, ours are the only ones.)
+		if line == "node" and not Part("WorldTips") then return false end
 		return switch ~= nil and ItsSwitchOn(switch)
 	end
 	if line == nil then return CoversAny() end
@@ -415,7 +426,7 @@ local ROWS = {
 	{ key = "tooltip", label = L["Guide Line in Item Tooltips"],
 	  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
 	{ key = "gather", label = L["Gathering Loot and Farm In"],
-	  desc = L["While Professionally Lost's own creature and item tooltips are on, its skinning loot and Farm in lines show there, and Glowey's Recipes leaves out its own (herbs, ore veins and fishing pools keep Glowey's Recipes' lines)."] },
+	  desc = L["While Professionally Lost's own creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins and fishing pools) show there, and Glowey's Recipes leaves out its own."] },
 	{ key = "step", label = L["Light Up Its Step"],
 	  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
 }

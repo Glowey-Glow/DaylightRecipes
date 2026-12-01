@@ -304,8 +304,10 @@ end
 
 -- { spell, t (thresholds), cost (per craft, after its value), mats (its materials' cost), complete,
 -- known, learnAt, learnCost, source ("trainer", "vendor", "auction", "unknown"), ups, tool, live } for every
--- recipe of the open profession the plan can use. credit: itemID -> price, for what the route itself
--- needs (a recipe making one is worth what it saves buying). For a recipe you know, the game's own
+-- recipe of the open profession the plan can use, plus sale (one craft's value for the goal), made
+-- and each (what it makes, how many). credit: itemID -> price, for what the route itself needs (a
+-- recipe making one is worth what the route's crafts are charged for it, MatUnit; in place of its
+-- sale value, never on top of it). For a recipe you know, the game's own
 -- word at your skill now, nil when the game doesn't say: liveStep (its color, Calc.Step) and live
 -- (its chance of a point by that color, Calc.Chance).
 -- With Gather It Yourself on: what says you can gather a material yourself (G.Self), else nil.
@@ -359,14 +361,20 @@ local function Candidates(goal, credit)
 					end
 					local value = Value(spell, goal)
 					local made, each = Calc.Output(spell)
-					if credit and made and credit[made] then value = value + credit[made] * (each or 1) end
 					-- (A value far beyond what goes in is a bad price, not a bargain: the recipe counts
 					-- for its materials alone. It still gives its points.)
 					if goal ~= "cost" and value > 0 and (mats <= 0 or value > mats * WILD_MARGIN) then value = 0 end
+					-- What it makes is either sold (the goal's value) or used by the route's later
+					-- crafts (credit: what those are charged for it), never both: a credited recipe
+					-- is ranked by what it saves alone. (Trim splits a step's crafts between the two
+					-- once the route says how many are used.)
+					local sale = value
+					if credit and made and credit[made] then value = credit[made] * (each or 1) end
 					local learnAt = ns.Where.Required(spell) or t[1] or 0
 					local liveStep = isKnown and not capped and Calc.Step(spell) or nil
 					local live = liveStep and Calc.Chance(spell, S.skill or 0) or nil
 					out[#out + 1] = { spell = spell, t = t, cost = mats - value, mats = mats, complete = complete,
+						sale = sale, made = made, each = each or 1,
 						pick = own and (picked - value) or nil,
 						known = isKnown or auto and true or false, learnAt = learnAt,
 						learnCost = learnCost, source = source, ups = isKnown and Calc.SkillUps(spell) or 1,
@@ -671,7 +679,8 @@ local function Route(from, target, cap, goal, credit)
 				if not (last and last.kind == "craft" and last.spell == best.spell and (last.low or false) == low) then
 					local have = best.known or learned[best.spell]
 					last = { kind = "craft", spell = best.spell, from = k, to = k, exp = {}, alts = {}, low = low or nil,
-						unit = best.cost, complete = best.complete,
+						unit = best.cost, complete = best.complete, mats = best.mats, sale = best.sale,
+						made = best.made, each = best.each,
 						learn = (not have) and (best.learnCost or 0) or nil, source = (not have) and best.source or nil }
 					steps[#steps + 1] = last
 					if not have then learned[best.spell] = true end
@@ -694,9 +703,41 @@ local function Route(from, target, cap, goal, credit)
 	return { steps = steps, from = from }
 end
 
+-- What the route makes and uses itself is valued once: of a step's crafts, the share the route's
+-- own crafts use (as Shopping nets them out) is worth what those crafts are charged for it (MatUnit,
+-- the price in their materials' cost), and only the rest the goal's value (sold, vendored,
+-- disenchanted; nothing for "cheapest materials"). Each step's cost is set to that; the change to
+-- the route's total is returned.
+local function Settle(steps)
+	local use, makes = {}, {}
+	for _, s in ipairs(steps) do
+		if s.kind == "craft" or s.kind == "tool" then
+			for _, m in ipairs(Calc.Materials(s.spell)) do use[m[1]] = (use[m[1]] or 0) + m[2] * s.count end
+			if s.kind == "craft" and s.made and s.mats then makes[s.made] = (makes[s.made] or 0) + s.each * s.count end
+		end
+	end
+	local known, delta = nil, 0
+	for _, s in ipairs(steps) do
+		if s.kind == "craft" and s.complete and s.made and s.mats and s.sale then
+			local made = makes[s.made] or 0
+			local share = made > 0 and min(1, (use[s.made] or 0) / made) or 0
+			local inUnit = 0
+			if share > 0 then
+				known = known or ns.Where.KnownSet()
+				inUnit = MatUnit(s.made, known, 1) or 0
+			end
+			local unit = s.mats - (share * s.each * inUnit + (1 - share) * s.sale)
+			local cost = s.count * unit
+			delta = delta + cost - s.cost
+			s.unit, s.cost = unit, cost
+		end
+	end
+	return delta
+end
+
 -- The route from `skill` on: the steps already behind you dropped, the one you're in cut to the
--- points left (its crafts are the sum of those points' own), then counted and priced. A tool you've
--- made since is dropped too.
+-- points left (its crafts are the sum of those points' own), then counted and priced (Settle). A
+-- tool you've made since is dropped too.
 local function Trim(full, skill)
 	local steps, total, complete, crafts = {}, 0, true, 0
 	for _, s in ipairs(full.steps) do
@@ -708,7 +749,7 @@ local function Trim(full, skill)
 				local count = ceil(expect - 0.05)
 				local step = { kind = "craft", spell = s.spell, from = from, to = s.to, crafts = expect, count = count,
 					unit = s.unit, cost = count * s.unit, complete = s.complete, learn = s.learn, source = s.source,
-					low = s.low, alts = s.alts[from] or {} }
+					low = s.low, alts = s.alts[from] or {}, mats = s.mats, sale = s.sale, made = s.made, each = s.each }
 				steps[#steps + 1] = step
 				total = total + step.cost + (step.learn or 0)
 				crafts = crafts + count
@@ -731,6 +772,7 @@ local function Trim(full, skill)
 			steps[#steps + 1] = { kind = "gap", at = skill, to = s.to, rare = s.rare }
 		end
 	end
+	total = total + Settle(steps)
 	return { steps = steps, total = total, complete = complete, crafts = crafts }
 end
 
@@ -870,15 +912,18 @@ local function Repriced(route)
 end
 
 -- The whole route from `skill`. Twice: the first route says what it uses of things a recipe makes
--- (bolts, bars, vials); the second counts a recipe making one of those as worth what it saves buying it.
+-- (bolts, bars, vials); the second counts a recipe making one of those as worth what the crafts
+-- using it are charged for one (MatUnit: the cheaper of buying and making it, as their materials'
+-- cost has it), so the two cancel and the item is paid for once.
 local function Build(skill, target, goal)
 	local first = Route(skill, target, S.max or 0, goal, nil)
 	local credit
+	local known = ns.Where.KnownSet()
 	for _, st in ipairs(first.steps) do
 		if st.kind == "craft" or st.kind == "tool" then
 			for _, m in ipairs(Calc.Materials(st.spell)) do
 				if Makers(m[1]) then
-					local unit = Calc.Unit(m[1])
+					local unit = MatUnit(m[1], known, 1)
 					if unit then
 						credit = credit or {}
 						credit[m[1]] = unit

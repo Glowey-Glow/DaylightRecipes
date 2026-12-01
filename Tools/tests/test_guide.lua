@@ -404,4 +404,91 @@ T.case("Gather It Yourself: what you can gather counts at a quarter when picking
 	W.ah[2592], W.ah[2453] = nil, nil
 end)
 
+-- ---- What the route makes for itself is valued once -------------------------------------------------
+-- Tailoring 1 to 75: the route makes Bolts of Linen Cloth and uses them in later steps. A bolt the
+-- route uses is a material of that later craft (paid for there, at what making or buying one costs),
+-- so it is never also sold, vendored or credited a second time: the total is the materials of every
+-- craft, less what the route's own crafts use of what it makes (at the price they're charged), less
+-- the goal's value of the rest. (Before the fix a bolt step counted its vendor value AND the bolt's
+-- Auction House price as saved, while the later step paid for the bolt again.)
+T.case("an item the route makes and uses is valued once, whatever the goal", function()
+	local TAILORING, BOLT = 197, 2996
+	W.sell[BOLT] = 60
+	W.ah[BOLT] = 400              -- dearer to buy than to make from two Linen Cloth (2s)
+	for _, goal in ipairs({ "cost", "vendor", "auction" }) do
+		at(TAILORING, 1, 75, 75, goal)
+		local known = ns.Where.KnownSet()
+		-- One of an item for a craft that uses it: the cheaper of buying it and making it (a recipe of
+		-- yours, one level down), as the step's materials are costed.
+		local function P(itemID, depth)
+			local best = Calc.Unit(itemID)
+			if depth > 0 then
+				for spell, data in pairs(ns.Recipes) do
+					if known[spell] and data[1] == TAILORING and type(data[4]) == "table" and data[4][1] == itemID then
+						local total, ok = 0, true
+						for _, m in ipairs(Calc.Materials(spell)) do
+							local u = P(m[1], depth - 1)
+							if not u then ok = false break end
+							total = total + u * m[2]
+						end
+						local _, each = Calc.Output(spell)
+						if ok and (not best or total / (each or 1) < best) then best = total / (each or 1) end
+					end
+				end
+			end
+			return best
+		end
+		local function Sale(itemID, each)
+			if goal == "vendor" then return (W.sell[itemID] or 0) * each end
+			if goal == "auction" then return math.floor((W.ah[itemID] or 100) * each * 0.95 + 0.5) end
+			return 0
+		end
+		local plan = Plan.Get()
+		local steps = crafts(plan.route)
+		local use, makes = {}, {}
+		local expect, complete = 0, true
+		for _, s in ipairs(steps) do
+			for _, m in ipairs(Calc.Materials(s.spell)) do
+				use[m[1]] = (use[m[1]] or 0) + m[2] * s.count
+				expect = expect + P(m[1], 1) * m[2] * s.count
+			end
+			local out, each = Calc.Output(s.spell)
+			if out then makes[out] = (makes[out] or 0) + (each or 1) * s.count end
+			if not s.complete then complete = false end
+			expect = expect + (s.learn or 0)
+		end
+		T.ok(complete, goal .. ": every step priced")
+		T.ok((makes[BOLT] or 0) > 0 and (use[BOLT] or 0) > 0, goal .. ": the route makes bolts and uses them ("
+			.. tostring(makes[BOLT]) .. " made, " .. tostring(use[BOLT]) .. " used)")
+		for _, s in ipairs(steps) do
+			local out, each = Calc.Output(s.spell)
+			each = each or 1
+			if out then
+				local made = makes[out]
+				local used = math.min(made, use[out] or 0)
+				local share = used / made
+				local units = each * s.count
+				local sale, mats = Sale(out, each), 0
+				for _, m in ipairs(Calc.Materials(s.spell)) do mats = mats + P(m[1], 1) * m[2] end
+				-- (A bad price, over six times the materials: the recipe counts for its materials alone.)
+				if goal ~= "cost" and sale > mats * 6 then sale = 0 end
+				expect = expect - units * share * P(out, 1) - s.count * (1 - share) * sale
+			end
+		end
+		T.ok(math.abs(plan.route.total - expect) < 0.01, ("%s: the total %.2f is the materials less each made item valued once (%.2f)")
+			:format(goal, plan.route.total, expect))
+		-- (A step making bolts the route uses is never worth more than its bolts sold or saved.)
+		for _, s in ipairs(steps) do
+			if Calc.Output(s.spell) == BOLT then
+				local _, each = Calc.Output(s.spell)
+				local most = math.max(Sale(BOLT, each), P(BOLT, 1) * each)
+				local mats = 0
+				for _, m in ipairs(Calc.Materials(s.spell)) do mats = mats + P(m[1], 1) * m[2] end
+				T.ok(mats - s.unit <= most + 0.01, goal .. ": a bolt craft's value is its bolt's, once")
+			end
+		end
+	end
+	W.sell[BOLT], W.ah[BOLT] = nil, nil
+end)
+
 return T.done()
