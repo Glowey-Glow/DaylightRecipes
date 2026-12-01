@@ -6,12 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 4.1.0
-- **Leveling Guide Fix:** an item a route makes and then uses in a later step (a bolt for a shirt, a bar for a tool) is counted once. With the Vendor, Disenchant or Auction House goal the total no longer shows far more profit than the route makes, so the guide may now pick different recipes.
-- **Daylight UI 2.5.4 and Auctionator:** with Daylight UI working out profit from Auctionator's prices, the Recipe tab no longer shows cost and profit twice.
-- **Instant Window Swap:** picking Glowey's Recipes' window holds Daylight UI's profession window off without changing its saved setting, and they swap at once, no reload.
-- **Professionally Lost 1.9:** its herb, ore and fishing pool tooltip lines join the Gathering Loot and Farm In hand-off, so a node no longer lists its items twice.
-- **New: Overlaps With Other Addons:** at login, Glowey's addons look for other addons doing the same job (Professionally Lost's jobs, DaylightMogul's profession window), sharing a command or key, or moving their windows. One window (`/glowey overlaps` or `/dui overlaps`) lists them with **Use Glowey's Recipes** / **Use Professionally Lost** buttons.
+## New in 4.1.1
+- **For Plugins:** a small update for addons built on Glowey's Recipes: they can now tell whether their tab is on show, and get new translated lines (singular and plural counts, Title Case labels) in all six languages.
+- Everything from 4.1.0 is still here: the Leveling Guide counts an item a route makes and reuses once, no double cost and profit with Daylight UI's Auctionator prices, instant window swap, and the Overlaps With Other Addons window (`/glowey overlaps`).
 
 ---
 
