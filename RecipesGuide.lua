@@ -256,7 +256,7 @@ Guide.AddTour("window", {
 		  end,
 		  enter = OnTab("guide"), part = TabPage("guide"), when = OwnGuide },
 		{ title = L["Each Step"],
-		  text = string.format(L["%s crafts it, %s adds it to your queue, and %s picks the recipe in the list. %s lists other recipes that give points right now."], Pop(L["Make"]), Pop(L["Queue"]), Pop(L["Show Recipe"]), Pop(L["Alternates"])),
+		  text = string.format(L["%s crafts it, %s adds it to your queue, and %s picks the recipe in the list. %s lists other recipes that give points right now."], Pop(L["Make"]), Pop(L["Queue"]), Pop(L["Show Recipe"]), Pop(L["Other Choices"])),
 		  enter = OnTab("guide"), part = TabPage("guide"), when = OwnGuide },
 		-- Materials
 		{ title = L["Materials"],

@@ -50,7 +50,11 @@ local Pages = ns.Pages
 local function NewDoc()
 	local d = { rows = {}, lines = {}, buttons = {}, state = {}, waiting = {}, y = 0 }
 	function d:Heading(t) self.lines[#self.lines + 1] = t end
-	function d:Line(t) self.lines[#self.lines + 1] = t end
+	function d:Line(t, _, ink)
+		self.lines[#self.lines + 1] = t
+		self.inks = self.inks or {}
+		self.inks[t] = ink
+	end
 	function d:Row(o) self.rows[#self.rows + 1] = o end
 	function d:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
 	function d.Gap() end
@@ -63,6 +67,20 @@ local function Has(list, text)
 	for _, l in ipairs(list) do if type(l) == "string" and l:find(text, 1, true) then return true end end
 	return false
 end
+-- (Any row's line under it holding the text.)
+local function HasSub(d, text)
+	for _, o in ipairs(d.rows) do if type(o.sub) == "string" and o.sub:find(text, 1, true) then return true end end
+	return false
+end
+-- Nothing on a row's right wraps: it holds an amount or a count, short enough for one line (the words
+-- for what it is go on the left or in the line under it).
+local function RightsShort(d)
+	for _, o in ipairs(d.rows) do
+		local r = o.right
+		if type(r) == "string" and #r > 12 then return false, r end
+	end
+	return true
+end
 local function Button(d, text)
 	for _, b in ipairs(d.buttons) do if b.text == text then return b end end
 end
@@ -72,13 +90,13 @@ T.case("Learn Pattern: the step's recipe item in your bags, used from there", fu
 	BAGS = {}
 	local d = NewDoc()
 	Pages.Guide(d, {})
-	T.ok(Has(d.lines, "First buy the recipe from a vendor"), "not in your bags: where to buy it")
+	T.ok(HasSub(d, "Buy it from a vendor"), "not in your bags: where to buy it, under the Learn line")
 	T.eq(Button(d, "Learn Pattern"), nil, "and no Learn Pattern")
 	BAGS[PATTERN] = 1
 	d = NewDoc()
 	Pages.Guide(d, {})
-	T.ok(Has(d.lines, "Its recipe is in your bags"), "in your bags: said")
-	T.ok(not Has(d.lines, "First buy the recipe from a vendor"), "and no trip to the vendor")
+	T.ok(HasSub(d, "Its recipe is in your bags"), "in your bags: said")
+	T.ok(not HasSub(d, "Buy it from a vendor"), "and no trip to the vendor")
 	local b = Button(d, "Learn Pattern")
 	T.ok(b ~= nil, "a Learn Pattern button")
 	local attrs = b.secure()
@@ -129,6 +147,225 @@ T.case("Shared With: a material your other professions' guides need too", functi
 	ns.ProfLost = plWas
 	CHAR.plans[165].rested = nil
 	ns.Store = was
+end)
+
+-- Prices Outdated on the Leveling Guide (as Glowey's Gear's list): the route resting on an Auction
+-- House price seen over a day ago says so under the total in the warning ink, with how old; the
+-- total, each step and alternate resting on one are grayed; a stale material says so in You Need.
+-- (Plan.RouteStale / StaleAge: test_guide.lua, on the real Plan.lua.)
+T.case("Prices Outdated: said, with its age, and what rests on it grayed", function()
+	S.line, S.skill, S.max, S.linked, S.name = 333, 10, 75, false, "Enchanting"
+	BAGS = {}
+	local DAY, MAT, ALT = 24 * 3600, 777, 999
+	local first = PLAN.route.steps[1]
+	local saved = { RouteStale = rawget(ns.Plan, "RouteStale"), StaleAge = rawget(ns.Plan, "StaleAge"),
+		Materials = rawget(ns.Calc, "Materials"), Unit = rawget(ns.Calc, "Unit"), Stale = rawget(ns.Calc, "Stale"),
+		Ago = rawget(ns.Doc, "Ago"), Store = rawget(ns, "Store"), alts = first.alts }
+	local staleAt = { [MAT] = 2 * DAY }
+	ns.Doc.Ago = function(stamp) return math.floor((time() - stamp) / DAY + 0.5) .. " days ago" end
+	ns.Calc.Materials = function() return { { MAT, 2 } } end
+	ns.Calc.Unit = function() return 100, "ah" end
+	ns.Calc.Stale = function(id) local a = staleAt[id] return a ~= nil and a > DAY, a end
+	ns.Store = { Count = function() return { mine = 0, bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0 } end }
+	first.alts = { { spell = ALT, perPoint = 50, complete = true } }
+	ns.Plan.StaleAge = function(spell) return spell == ALT and 3 * DAY or nil end
+	ns.Plan.RouteStale = function(route) return 2 * DAY, { [route.steps[2]] = 2 * DAY } end
+	local function row(d, text)
+		for _, o in ipairs(d.rows) do if type(o.left) == "string" and o.left:find(text, 1, true) then return o end end
+	end
+	local d = NewDoc()
+	Pages.Guide(d, {})
+	T.ok(Has(d.lines, "Prices Outdated"), "Prices Outdated: said")
+	T.eq(d.inks["Prices Outdated"], "WARN", "in the warning ink")
+	T.ok(Has(d.lines, "were seen 2 days ago, so its recipes and cost may change. Scan the Auction House again"),
+		"with how old, and what to do")
+	T.eq(row(d, "Whole Route Cost").rightInk, "OFF", "the whole route's cost grayed")
+	T.eq(row(d, "2.  Make 9 x").rightInk, "OFF", "the step resting on it grayed")
+	T.ok(row(d, "Make 4 x"
+		).rightInk ~= "OFF", "the step that doesn't: not")
+	T.eq(row(d, "Recipe " .. ALT).rightInk, "OFF", "an alternate resting on one: grayed")
+	local m = row(d, "Item " .. MAT)
+	T.ok(m and m.sub and m.sub:find("Stale, seen 2 days ago", 1, true), "You Need: the stale material says so")
+	-- all fresh: none of it
+	staleAt[MAT] = 3600
+	ns.Plan.StaleAge = function() return nil end
+	ns.Plan.RouteStale = function() return nil, {} end
+	d = NewDoc()
+	Pages.Guide(d, {})
+	T.ok(not Has(d.lines, "Prices Outdated"), "fresh: no Prices Outdated")
+	T.eq(row(d, "Whole Route Cost").rightInk, "VALUE", "the whole route's cost as ever")
+	T.ok(row(d, "2.  Make 9 x").rightInk ~= "OFF", "the step as ever")
+	T.ok(row(d, "Recipe " .. ALT).rightInk ~= "OFF", "the alternate as ever")
+	m = row(d, "Item " .. MAT)
+	T.ok(m and not (m.sub or ""):find("Stale", 1, true), "no stale word")
+	ns.Plan.RouteStale, ns.Plan.StaleAge = saved.RouteStale, saved.StaleAge
+	ns.Calc.Materials, ns.Calc.Unit, ns.Calc.Stale = saved.Materials, saved.Unit, saved.Stale
+	ns.Doc.Ago, ns.Store, first.alts = saved.Ago, saved.Store, saved.alts
+	BAGS = {}
+end)
+
+-- Checklist cards (option A of the task-board designs): the step you're on is a checklist of what it
+-- needs, each line with the game's ready-check mark, in color when done and grayed while not; its
+-- title says how many are ready. The steps after it are short cards under Up Next saying what each
+-- needs; a prep step (made first, no skill points) shows under the step it's for, with its number.
+T.case("Checklist cards: what the step needs, checked; Up Next says what the rest need", function()
+	S.line, S.skill, S.max, S.linked, S.name = 333, 12, 75, false, "Enchanting"
+	BAGS = {}
+	local MAT, BOLT, PREP = 777, 888, 4001
+	local saved = { Materials = rawget(ns.Calc, "Materials"), Store = rawget(ns, "Store"), Peek = rawget(ns.Plan, "Peek"),
+		RouteStale = rawget(ns.Plan, "RouteStale") }
+	local held = { [MAT] = 0, [BOLT] = 0 }
+	local mats = { [KNOWN] = { { MAT, 1 }, { BOLT, 2 } }, [PREP] = { { MAT, 3 } } }
+	ns.Calc.Materials = function(spell) return mats[spell] or {} end
+	saved.Unit = rawget(ns.Calc, "Unit")
+	ns.Calc.Unit = function() return 100, "ah" end
+	ns.Store = { Count = function(id) return { mine = held[id] or 0, bags = held[id] or 0, bank = 0, mail = 0, alts = {}, altTotal = 0 } end }
+	ns.Plan.RouteStale = function() return nil, {} end
+	local craft = { kind = "craft", spell = KNOWN, from = 12, to = 20, count = 9, cost = 900, complete = true, alts = {} }
+	local later = { kind = "craft", spell = RECIPE, from = 20, to = 30, count = 5, cost = 700, complete = true, learn = 500, source = "vendor", alts = {} }
+	local route = { target = 75, route = { crafts = 14, total = 1400, complete = true, steps = { craft, later } } }
+	ns.Plan.Peek = function() return route end
+	local function rows(d, text)
+		local out = {}
+		for _, o in ipairs(d.rows) do if type(o.left) == "string" and o.left:find(text, 1, true) then out[#out + 1] = o end end
+		return out
+	end
+	local function row(d, text) return rows(d, text)[1] end
+	-- 1. on a craft step: its recipe and each material, checked or not, and how many are ready
+	local d = NewDoc()
+	Pages.Guide(d, {})
+	T.ok(Has(d.lines, "Now: Step 1 · Skill 12 to 20"), "the card says Now, its number and skill")
+	local title = row(d, "Make 9 x Recipe " .. KNOWN)
+	T.ok(title ~= nil, "what to make")
+	T.eq(title and title.sub, "1 of 3 Ready", "how many of what it needs are ready (the recipe, not the two materials)")
+	T.eq(title and title.right, nil, "the title alone on its row: nothing beside it to wrap")
+	local all, each = row(d, "Cost in All"), row(d, "Cost per Craft")
+	T.eq(all and all.right, "900c", "the whole step's cost: a label row, the amount alone on the right")
+	T.eq(each and each.right, "100c", "one craft's: its own label row")
+	local at
+	for i, o in ipairs(d.rows) do if o == title then at = i end end
+	T.eq(at and d.rows[at + 1] == all and d.rows[at + 2] == each, true, "right under the title, the whole step first")
+	-- the route, as label rows
+	T.eq(row(d, "Crafts Left") and row(d, "Crafts Left").right, "about 14", "Crafts Left: about 14")
+	T.eq(row(d, "Whole Route Cost") and row(d, "Whole Route Cost").right, "1400c", "the whole route's cost")
+	local ok, long = RightsShort(d)
+	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
+	T.eq(title and title.subInk, "WARN", "in the warning ink")
+	local known = row(d, "Recipe Known")
+	T.ok(known and known.icon == Pages.CHECK, "Recipe Known: checked")
+	local m = row(d, "Item " .. MAT)
+	T.ok(m and m.icon == Pages.BOX and Pages.BOX ~= Pages.CHECK, "a material you lack: an empty box, not a check")
+	T.eq(m and m.right, "0 / 9", "with what you hold of what it needs")
+	T.eq(m and m.sub, "Auction House", "and where the rest comes from: not the count again, it's on the right")
+	held[MAT], held[BOLT] = 9, 18
+	d = NewDoc()
+	Pages.Guide(d, {})
+	title = row(d, "Make 9 x Recipe " .. KNOWN)
+	T.eq(title and title.sub, "Ready", "all of it in hand: Ready")
+	T.eq(title and title.subInk, "GOOD", "in the done ink")
+	m = row(d, "Item " .. MAT)
+	T.ok(m and m.icon == Pages.CHECK, "a material you hold enough of: checked")
+	-- 1b. a material from a vendor: the vendor by name, and "Map Marker" where the data says where they
+	-- stand; a click on the line sets a waypoint there
+	local was = { Unit = ns.Calc.Unit, Vendor = rawget(ns.Calc, "Vendor"), Npc = rawget(ns.Where, "Npc"), Go = rawget(ns.Where, "Go") }
+	local went
+	ns.Calc.Unit = function(id) if id == BOLT then return 4, "vendor" end return 100, "ah" end
+	ns.Calc.Vendor = function(id) if id == BOLT then return 4, "Tharynn Bouden", 99 end end
+	ns.Where.Npc = function(id) if id == 99 then return "Tharynn Bouden", { zone = "Undercity", mapID = 1458, x = 50, y = 60 } end end
+	ns.Where.Go = function(name, place) went = { name, place } return true end
+	held[MAT], held[BOLT] = 0, 0
+	d = NewDoc()
+	Pages.Guide(d, {})
+	local v = row(d, "Item " .. BOLT)
+	T.ok(v and v.sub and v.sub:find("Tharynn Bouden", 1, true), "the vendor by name, not just Vendor")
+	T.ok(v and v.sub and v.sub:find("Map Marker", 1, true), "and Map Marker")
+	T.ok(v and type(v.onClick) == "function", "a click on the line")
+	if v and v.onClick then v.onClick() end
+	T.ok(went and went[1] == "Tharynn Bouden" and went[2].mapID == 1458 and went[2].x == 50, "sets a waypoint to the vendor")
+	-- no place in the data: the name alone, nothing to click
+	ns.Where.Npc = function() return "Tharynn Bouden", { zone = "Undercity" } end
+	d = NewDoc()
+	Pages.Guide(d, {})
+	v = row(d, "Item " .. BOLT)
+	T.ok(v and v.sub == "Tharynn Bouden" and v.onClick == nil, "no spot on the map: the name alone, no Map Marker")
+	ns.Calc.Unit, ns.Calc.Vendor, ns.Where.Npc, ns.Where.Go = was.Unit, was.Vendor, was.Npc, was.Go
+	held[MAT], held[BOLT] = 9, 18
+	-- 2. Up Next: the later step's card says what it needs
+	T.ok(Has(d.lines, "Up Next"), "Up Next under the card")
+	local nxt = row(d, "2.  Make 5 x Recipe " .. RECIPE)
+	T.ok(nxt ~= nil, "the next step: its number and what it makes")
+	T.eq(nxt and nxt.sub, "Cost in all · 20 to 30 · buy the recipe first", "what its amount is, its skill range, its recipe to learn")
+	T.eq(nxt and nxt.right, "700c", "the amount alone on the right")
+	-- short enough for one line: a recipe from the Auction House says only to buy it first (where is on
+	-- its own card), and the route says what it counts without naming the picker's choice again
+	later.source = "auction"
+	local goal = ns.Plan.Goal
+	ns.Plan.Goal = function() return "auction" end
+	d = NewDoc()
+	Pages.Guide(d, {})
+	nxt = row(d, "2.  Make 5 x Recipe " .. RECIPE)
+	T.eq(nxt and nxt.sub, "Cost in all · 20 to 30 · buy the recipe first", "an Auction House recipe: buy the recipe first")
+	local whole = row(d, "Whole Route Cost")
+	T.eq(whole and whole.sub, "After selling what you make", "the route: what it counts, in one short line")
+	ns.Plan.Goal = goal
+	later.source = "vendor"
+	-- 3. a learn step on the card: its recipe to learn is the first line, unchecked
+	route.route.steps = { later }
+	d = NewDoc()
+	Pages.Guide(d, {})
+	local learn = row(d, "Learn Recipe " .. RECIPE .. " First")
+	T.ok(learn and learn.icon == Pages.BOX, "a recipe to learn: an empty box")
+	title = row(d, "Make 5 x Recipe " .. RECIPE)
+	T.eq(title and title.left, "Make 5 x Recipe " .. RECIPE, "the title says Make, never Then: the learn line is under it")
+	T.eq(title and title.sub, "0 of 1 Ready", "and counted as not ready")
+	T.eq(row(d, "Then Make"), nil, "no Then Make anywhere on the card")
+	-- the recipe's price said once: on its Learn line, not again in how to learn it or by the vendor
+	local priced = 0
+	for _, o in ipairs(d.rows) do if o.right == "500c" then priced = priced + 1 end end
+	T.eq(priced, 1, "the recipe's price on one line only")
+	T.ok(not Has(d.lines, "500c"), "not in the words under it")
+	T.eq(learn and learn.sub, "Buy it from a vendor: see the Missing tab.", "how to learn it: the Learn line's own line, without the price")
+	ok, long = RightsShort(d)
+	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
+	-- 4. a prep step first: made first, no skill points, for the step after it; under Up Next, that
+	-- step keeps its number
+	held[MAT], held[BOLT] = 0, 0
+	local prep = { kind = "prep", spell = PREP, item = BOLT, count = 18, each = 1, of = 20, forStep = craft, unit = 300, complete = true, cost = 0 }
+	route.route.steps = { prep, craft, later }
+	d = NewDoc()
+	Pages.Guide(d, {})
+	T.ok(Has(d.lines, "Now"), "a prep step: Now")
+	title = row(d, "Craft 18 of 20 Recipe " .. PREP .. " for Step 1")
+	T.ok(title ~= nil, "Craft x of n for Step n")
+	T.eq(title and title.sub, "No skill points · 0 of 1 Ready", "no skill points, and how ready (the step isn't said again)")
+	T.eq(title and title.right, nil, "its cost is the step's")
+	T.eq(row(d, "Cost in All"), nil, "no money rows of its own")
+	T.eq(row(d, "Recipe Known"), nil, "no recipe line: a prep step's recipe is known")
+	T.ok(row(d, "1.  Make 9 x Recipe " .. KNOWN) ~= nil, "the step it's for: Up Next, number 1")
+	T.ok(row(d, "2.  Make 5 x Recipe " .. RECIPE) ~= nil, "and the one after, number 2")
+	-- 5. a prep step under Up Next: indented, no number, under the step it's for
+	local mid = { kind = "craft", spell = 4002, from = 10, to = 12, count = 2, cost = 100, complete = true, alts = {} }
+	route.route.steps = { mid, prep, craft }
+	d = NewDoc()
+	Pages.Guide(d, {})
+	local p = row(d, "Craft 18 of 20 Recipe " .. PREP .. " for Step 2")
+	T.ok(p and p.indent == 18, "under Up Next: Craft x of n for Step 2, indented")
+	T.eq(p and p.sub, "No skill points", "and only that under it")
+	-- 6. a step whose crafts a later step uses: "4 of 26 for Step 2", on its card and under Up Next
+	mid.feeds = { { step = craft, item = BOLT, n = 2, of = 20 } }
+	d = NewDoc()
+	Pages.Guide(d, {})
+	title = row(d, "Make 2 x Recipe 4002")
+	T.ok(title and title.sub:find("2 of 20 for Step 2", 1, true), "the card: 2 of 20 for Step 2")
+	route.route.steps = { later, mid, craft }
+	d = NewDoc()
+	Pages.Guide(d, {})
+	local fed = row(d, "2.  Make 2 x Recipe 4002")
+	T.ok(fed and fed.sub:find("2 of 20 for Step 3", 1, true), "Up Next: 2 of 20 for Step 3")
+	mid.feeds = nil
+	ns.Calc.Materials, ns.Store, ns.Plan.Peek, ns.Plan.RouteStale = saved.Materials, saved.Store, saved.Peek, saved.RouteStale
+	ns.Calc.Unit = saved.Unit
+	BAGS = {}
 end)
 
 return T.done()

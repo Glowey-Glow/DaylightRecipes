@@ -132,6 +132,8 @@ local function Excluded(spell)
 	excluded[spell] = v
 	return v
 end
+-- (For the tests and the pages: whether a recipe is left out of routes.)
+Plan.Excluded = Excluded
 
 -- ---------------------------------------------------------------------------------------------
 -- Tools the recipes need (Enchanting's rods, Engineering's tools)
@@ -256,26 +258,44 @@ end
 -- One material's price for the route: the cheaper of buying it and making it with a recipe of this
 -- profession you know (a bolt from cloth, a bar from ore), one level down. own(itemID): you can
 -- gather it yourself (Gather It Yourself): then its price counts at OWN_SHARE.
-local function MatUnit(itemID, known, depth, own)
-	local best = Calc.Unit(itemID)
+-- aged: also return how old the oldest stale Auction House price (Calc.Stale: over a day) is that
+-- the price picked rests on, in seconds (nil: none is). Asked only when a page is drawn, never while
+-- a route is worked out.
+local function Older(a, b)
+	if a and (not b or a > b) then return a end
+	return b
+end
+local function StaleAH(itemID)
+	local stale, age = Calc.Stale(itemID)
+	if stale == true then return age end
+	return nil
+end
+-- Also returns via: the recipe the price is made with, when making it is the cheaper way (nil:
+-- bought). A recipe on a cooldown or left out of routes (Excluded: Mooncloth, transmutes) is never
+-- one: it can't be made a few dozen at a time.
+local function MatUnit(itemID, known, depth, own, aged)
+	local best, kind = Calc.Unit(itemID)
+	local old = aged and best and kind == "ah" and StaleAH(itemID) or nil
+	local via
 	if best and own and own(itemID) then best = best * OWN_SHARE end
 	if depth > 0 then
 		for _, spell in ipairs(Makers(itemID) or {}) do
 			local data = ns.Recipes[spell]
-			if known[spell] and data and data[1] == S.line then
-				local total, ok = 0, true
+			if known[spell] and data and data[1] == S.line and not Excluded(spell) then
+				local total, ok, worst = 0, true, nil
 				for _, m in ipairs(Calc.Materials(spell)) do
-					local u = MatUnit(m[1], known, depth - 1, own)
+					local u, a = MatUnit(m[1], known, depth - 1, own, aged)
 					if not u then ok = false break end
 					total = total + u * m[2]
+					worst = Older(a, worst)
 				end
 				local _, each = Calc.Output(spell)
 				local unit = total / max(1, each or 1)
-				if ok and (not best or unit < best) then best = unit end
+				if ok and (not best or unit < best) then best, old, via = unit, worst, spell end
 			end
 		end
 	end
-	return best
+	return best, old, via
 end
 
 -- What one craft is worth for the route's goal (nothing for "cheapest materials"); a disenchant
@@ -703,24 +723,129 @@ local function Route(from, target, cap, goal, credit)
 	return { steps = steps, from = from }
 end
 
--- What the route makes and uses itself is valued once: of a step's crafts, the share the route's
--- own crafts use (as Shopping nets them out) is worth what those crafts are charged for it (MatUnit,
--- the price in their materials' cost), and only the rest the goal's value (sold, vendored,
--- disenchanted; nothing for "cheapest materials"). Each step's cost is set to that; the change to
--- the route's total is returned.
-local function Settle(steps)
-	local use, makes = {}, {}
+-- ---------------------------------------------------------------------------------------------
+-- What each step takes, in the route's order
+-- ---------------------------------------------------------------------------------------------
+-- The route is walked step by step, as it is played: each step's materials come first from what
+-- earlier steps made (bolts a step made at 75 for capes at 77; never what a later step will make),
+-- and the rest is bought, or made in a step of its own put right before it when making is the
+-- cheaper way (MatUnit's via: the price the route was worked out with). A "prep" step gives no skill
+-- points to count on, and its cost is in the step it's for, which was charged for the item at the
+-- price of making it.
+--   prep step: { kind = "prep", spell, item, count, each, forStep, of (all forStep needs of the
+--                item), unit (one craft's materials), complete, cost = 0 }, put right before forStep.
+-- What you already hold of such an item counts first, so a prep step makes only the rest.
+-- Returns, per step that makes something, how many of what it made later steps use (used[step]),
+-- and per item how many are bought (buy[item]).
+local PREP_DEPTH = 1   -- (MatUnit's depth for a material: made from what is bought, one level down)
+local function Ledger(steps)
+	local known = ns.Where.KnownSet()
+	local stock = {}         -- itemID -> { { step, left }, ... } what earlier steps made, oldest first
+	local used, buy = {}, {}
+	local out = {}
+	-- (What you hold of an item a prep step would make counts first: a prep step makes only the
+	-- rest, so it counts down as you make them and is gone once you have them all.)
+	local heldLeft = {}
+	local function UseHeld(itemID, n)
+		local left = heldLeft[itemID]
+		if left == nil then
+			local have = ns.Store and ns.Store.Count and ns.Store.Count(itemID)
+			left = type(have) == "table" and tonumber(have.mine) or 0
+		end
+		local take = min(left, n)
+		heldLeft[itemID] = left - take
+		return take
+	end
+	-- (by: the step taking them. What a step makes for later ones is noted on it, for the guide to say
+	-- "4 of 26 for Step 2": step.feeds = { { step = by, n = taken, of = all by needs of the item } }.)
+	local function Take(itemID, n, by, of)
+		local list = stock[itemID]
+		local got = 0
+		while list and list[1] and got < n do
+			local lot = list[1]
+			local take = min(lot.left, n - got)
+			lot.left = lot.left - take
+			got = got + take
+			if lot.step.kind ~= "prep" then used[lot.step] = (used[lot.step] or 0) + take end
+			if by and take > 0 then
+				local feeds = lot.step.feeds or {}
+				lot.step.feeds = feeds
+				local f = feeds[#feeds]
+				if f and f.step == by and f.item == itemID then
+					f.n = f.n + take
+				else
+					feeds[#feeds + 1] = { step = by, item = itemID, n = take, of = of or n }
+				end
+			end
+			if lot.left <= 0 then table.remove(list, 1) end
+		end
+		return got
+	end
+	local function Put(step, itemID, n)
+		if not itemID or n <= 0 then return end
+		stock[itemID] = stock[itemID] or {}
+		local list = stock[itemID]
+		list[#list + 1] = { step = step, left = n }
+	end
+	local function Bought(itemID, n) if n > 0 then buy[itemID] = (buy[itemID] or 0) + n end end
+	-- A step's materials: from stock, else made right before it (allowPrep), else bought.
+	local function Supply(s, allowPrep)
+		local preps = {}
+		for _, m in ipairs(Calc.Materials(s.spell)) do
+			local itemID, n = m[1], m[2] * (s.count or 1)
+			local short = n - Take(itemID, n, s, n)
+			if short > 0 and allowPrep then
+				local unit, _, via = MatUnit(itemID, known, PREP_DEPTH)
+				local item, each = nil, 1
+				if via and unit then item, each = Calc.Output(via) end
+				each = max(1, floor(each or 1))
+				if item == itemID then short = short - UseHeld(itemID, short) end
+				if item == itemID and short > 0 then
+					local count = ceil(short / each)
+					local mats, complete = 0, true
+					for _, pm in ipairs(Calc.Materials(via)) do
+						local u = Calc.Unit(pm[1])
+						if u then mats = mats + u * pm[2] else complete = false end
+					end
+					local prep = { kind = "prep", spell = via, item = itemID, count = count, each = each, forStep = s,
+						unit = mats, complete = complete, cost = 0 }
+					-- (Its own materials: from stock, else bought; nothing made a level further down.)
+					Supply(prep, false)
+					preps[#preps + 1] = prep
+					prep.of = n                -- (all the step it's for needs of the item)
+					Put(prep, itemID, count * each)
+					Take(itemID, short, s, n)
+					short = 0
+				end
+			end
+			Bought(itemID, short)
+		end
+		return preps
+	end
 	for _, s in ipairs(steps) do
 		if s.kind == "craft" or s.kind == "tool" then
-			for _, m in ipairs(Calc.Materials(s.spell)) do use[m[1]] = (use[m[1]] or 0) + m[2] * s.count end
-			if s.kind == "craft" and s.made and s.mats then makes[s.made] = (makes[s.made] or 0) + s.each * s.count end
+			for _, prep in ipairs(Supply(s, true)) do out[#out + 1] = prep end
+			out[#out + 1] = s
+			local made, each = Calc.Output(s.spell)
+			if made then Put(s, made, floor((each or 1) * s.count)) end
+		else
+			out[#out + 1] = s
 		end
 	end
+	for i = 1, max(#steps, #out) do steps[i] = out[i] end
+	return used, buy
+end
+
+-- What the route makes and uses itself is valued once: of a step's crafts, the share later steps
+-- use (Ledger) is worth what those steps are charged for it (MatUnit, the price in their materials'
+-- cost), and only the rest the goal's value (sold, vendored, disenchanted; nothing for "cheapest
+-- materials"). Each step's cost is set to that; the change to the route's total is returned.
+local function Settle(steps, usedOf)
 	local known, delta = nil, 0
 	for _, s in ipairs(steps) do
 		if s.kind == "craft" and s.complete and s.made and s.mats and s.sale then
-			local made = makes[s.made] or 0
-			local share = made > 0 and min(1, (use[s.made] or 0) / made) or 0
+			local made = s.each * s.count
+			local share = made > 0 and min(1, (usedOf[s] or 0) / made) or 0
 			local inUnit = 0
 			if share > 0 then
 				known = known or ns.Where.KnownSet()
@@ -772,8 +897,15 @@ local function Trim(full, skill)
 			steps[#steps + 1] = { kind = "gap", at = skill, to = s.to, rare = s.rare }
 		end
 	end
-	total = total + Settle(steps)
-	return { steps = steps, total = total, complete = complete, crafts = crafts }
+	local usedOf, buy = Ledger(steps)
+	total = total + Settle(steps, usedOf)
+	for _, s in ipairs(steps) do
+		if s.kind == "prep" then
+			crafts = crafts + s.count
+			if not s.complete then complete = false end
+		end
+	end
+	return { steps = steps, total = total, complete = complete, crafts = crafts, buy = buy }
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -797,21 +929,12 @@ function Plan.MadeBy(itemID)
 end
 
 -- rows: { itemID, need, have (Store.Count), short (after your own), buy (after alts too), unit,
--- kind, cost } most expensive first; plus buyTotal, complete.
+-- kind, cost } most expensive first; plus buyTotal, complete. What to get is what the route's steps
+-- don't make for themselves by then (Ledger: route.buy), with the materials of its prep steps in
+-- place of what those make.
 local function Shopping(route)
-	local need, made = {}, {}
-	for _, s in ipairs(route.steps) do
-		if s.kind == "craft" or s.kind == "tool" then
-			for _, m in ipairs(Calc.Materials(s.spell)) do
-				need[m[1]] = (need[m[1]] or 0) + m[2] * s.count
-			end
-			local out, each = Calc.Output(s.spell)
-			if out then made[out] = (made[out] or 0) + floor((each or 1) * s.count) end
-		end
-	end
 	local rows, buyTotal, complete = {}, 0, true
-	for itemID, n in pairs(need) do
-		local net = n - (made[itemID] or 0)
+	for itemID, net in pairs(route.buy or {}) do
 		if net > 0 then
 			local have = ns.Store.Count(itemID)
 			local short = max(0, net - have.mine)
@@ -839,7 +962,7 @@ local function Shopping(route)
 		if ac ~= bc then return ac > bc end
 		return a.itemID < b.itemID
 	end)
-	return { rows = rows, buyTotal = buyTotal, complete = complete, need = need, made = made }
+	return { rows = rows, buyTotal = buyTotal, complete = complete }
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -869,9 +992,94 @@ function Plan.CurrentSpell()
 	if not ok or type(plan) ~= "table" or (S.skill or 0) >= plan.target then return nil end
 	for _, s in ipairs(plan.route.steps) do
 		if s.kind == "rank" then return nil end
-		if s.kind == "craft" or s.kind == "tool" then return s.spell end
+		if s.kind == "craft" or s.kind == "tool" or s.kind == "prep" then return s.spell end
 	end
 	return nil
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Stale prices under the route (Calc.Stale: an Auction House price seen over a day ago)
+-- ---------------------------------------------------------------------------------------------
+
+-- How old the oldest stale price is that what one craft is worth for the goal rests on: the
+-- Auction House's price of what it makes (goal "auction"), or of the disenchant materials (goal
+-- "disenchant", when its value is the one Value takes); nil for "vendor" and "cost".
+local function ValueAge(spell, goal)
+	if goal ~= "auction" and goal ~= "disenchant" then return nil end
+	local w = Calc.Worth(spell)
+	if not w then return nil end
+	if goal == "auction" then
+		return w.ah and StaleAH(w.itemID) or nil
+	end
+	if not (w.de and w.de.value > 0) then return nil end
+	local old
+	for _, m in ipairs(w.de.mats) do
+		if m.price then old = Older(StaleAH(m.itemID), old) end
+	end
+	return old
+end
+
+-- The oldest stale price (seconds) one recipe's figure in the guide rests on, or nil: its
+-- materials, each at the price the route charges for it (MatUnit: bought, or made from what is
+-- bought), what it is worth for the goal unless sale is 0 (a step whose value the route doesn't
+-- count, a tool), and, used: what it makes is used by the route's later crafts, at its MatUnit
+-- price.
+function Plan.StaleAge(spell, sale, used)
+	if not ns.Get("useAH") or not spell then return nil end
+	local known = ns.Where.KnownSet()
+	local own = Plan.OwnGather()
+	local old
+	for _, m in ipairs(Calc.Materials(spell)) do
+		old = Older(select(2, MatUnit(m[1], known, 1, nil, true)), old)
+		if own then old = Older(select(2, MatUnit(m[1], known, 1, own, true)), old) end
+	end
+	if sale == nil or sale > 0 then old = Older(ValueAge(spell, Plan.Goal()), old) end
+	if used then
+		local made = Calc.Output(spell)
+		if made then old = Older(select(2, MatUnit(made, known, 1, nil, true)), old) end
+	end
+	return old
+end
+
+-- The oldest stale price a recipe's cost as Craft Next ranks it rests on (Calc.Cost: each material
+-- at Calc.Unit), or nil.
+function Plan.CostStale(spell)
+	if not ns.Get("useAH") or not spell then return nil end
+	local old
+	for _, row in ipairs(Calc.Cost(spell).rows) do
+		if row.unit and row.kind == "ah" then old = Older(StaleAH(row.itemID), old) end
+	end
+	return old
+end
+
+-- The route's stale prices: the oldest (seconds, nil when none is stale) and step -> its own
+-- oldest, for each step resting on one (its materials, its value, what the route uses of what it
+-- makes, a recipe bought on the Auction House to learn it). Worked out when the page is drawn: a
+-- price goes stale with time, with nothing to say so.
+function Plan.RouteStale(route)
+	local by, oldest = {}, nil
+	if not (route and route.steps) or not ns.Get("useAH") then return nil, by end
+	local use = {}
+	for _, s in ipairs(route.steps) do
+		if s.kind == "craft" or s.kind == "tool" or s.kind == "prep" then
+			for _, m in ipairs(Calc.Materials(s.spell)) do use[m[1]] = true end
+		end
+	end
+	for _, s in ipairs(route.steps) do
+		if s.kind == "craft" or s.kind == "tool" or s.kind == "prep" then
+			local made = Calc.Output(s.spell)
+			local age = Plan.StaleAge(s.spell, s.kind ~= "craft" and 0 or s.sale, s.kind ~= "prep" and made and use[made] or false)
+			if s.learn and s.source == "auction" then
+				local data = ns.Recipes and ns.Recipes[s.spell]
+				if data and data[5] then age = Older(StaleAH(data[5]), age) end
+			end
+			if age then
+				by[s] = age
+				oldest = Older(age, oldest)
+			end
+		end
+	end
+	return oldest, by
 end
 
 -- The route's choice of recipes is made on one price an item (Calc.Unit). Its steps' costs and
@@ -883,14 +1091,16 @@ end
 local function Repriced(route)
 	local made = {}
 	for _, s in ipairs(route.steps) do
-		if s.kind == "craft" or s.kind == "tool" then
+		if s.kind == "craft" or s.kind == "tool" or s.kind == "prep" then
 			local out = Calc.Output(s.spell)
 			if out then made[out] = true end
 		end
 	end
+	-- (A prep step's materials are in the cost of the step it's for: what their steps change is
+	-- that step's.)
 	local taken = {}       -- itemID -> how many the steps so far use
 	for _, s in ipairs(route.steps) do
-		if (s.kind == "craft" or s.kind == "tool") and s.complete then
+		if (s.kind == "craft" or s.kind == "tool" or s.kind == "prep") and s.complete then
 			local delta = 0
 			for _, m in ipairs(Calc.Materials(s.spell)) do
 				local itemID, n = m[1], m[2] * s.count
@@ -904,7 +1114,8 @@ local function Repriced(route)
 				end
 			end
 			if delta ~= 0 then
-				s.cost = s.cost + delta
+				local into = s.kind == "prep" and s.forStep or s
+				into.cost = into.cost + delta
 				route.total = route.total + delta
 			end
 		end

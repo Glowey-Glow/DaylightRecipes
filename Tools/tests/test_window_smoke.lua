@@ -535,6 +535,7 @@ ns.Calc = {
 	Vendor = function() return nil end,
 	AH = function() return 100 end,
 	Stale = function() return false end,
+	Unit = function() return 100, "ah" end,
 }
 local MISSING = {
 	{ spell = 8791, name = "Crimson Silk Vest", required = 185, reachable = true, summary = "Trainer",
@@ -589,6 +590,10 @@ ns.Plan = {
 	SetGoal = function(g) PLAN.goalPicked = g end,
 	SetTarget = function(v) PLAN.target = v end,
 	CraftNext = function() return { { spell = 8772, chance = 0.4, perPoint = 800, can = 2 } } end,
+	-- (Every price fresh: the guide's Prices Outdated is test_guidesteps.lua's.)
+	RouteStale = function() return nil, {} end,
+	StaleAge = function() return nil end,
+	CostStale = function() return nil end,
 	RankName = function() return "Expert" end,
 	RankLevel = function() return 20 end,
 	Forget = function() end,

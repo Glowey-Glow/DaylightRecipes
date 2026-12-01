@@ -223,7 +223,7 @@ T.ok(words(titles["Your Professions"]):find("Show Your Alts' Professions", 1, tr
 T.ok(words(titles["Roll Up"]):find("Craft Next", 1, true) and words(titles["Roll Up"]):find("queue", 1, true),
 	"Roll Up's step says the rolled-up bar is the queue's next, with Craft Next")
 T.ok(words(titles["Leveling Guide"]):find("orange or yellow", 1, true), "the guide's step says a step only uses recipes that give points")
-T.ok(words(titles["Each Step"]):find("Alternates", 1, true), "and names Alternates")
+T.ok(words(titles["Each Step"]):find("Other Choices", 1, true), "and names Other Choices")
 T.ok(words(titles["Queue"]):find("Queue List", 1, true), "the queue's step names the Queue List")
 T.ok(words(titles["Missing Recipes"]):find("pin on your map", 1, true), "the Missing step says how to find a source")
 -- A missing part is no error: the card stands alone (a part of a window that is not open).

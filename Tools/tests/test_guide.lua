@@ -19,7 +19,7 @@ end
 assert(ROOT, "Plan.lua not found")
 
 -- ---- the game ----------------------------------------------------------------------------------
-local W = { known = {}, color = {}, ah = {}, sell = {} }   -- the world now
+local W = { known = {}, color = {}, ah = {}, sell = {}, age = {} }   -- the world now (age: how long ago a price was seen)
 function UnitFactionGroup() return "Alliance" end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 bit = nil
@@ -94,6 +94,8 @@ ns.Prices = {
 	Mogul = function() return false end,
 	Has = function() return true end,
 	Get = function(id) return W.ah[id] or 100 end,
+	-- (Seen an hour ago, unless the case says otherwise.)
+	Age = function(id) return W.age[id] or 3600 end,
 }
 load("Calc.lua")
 load("Zone.lua")
@@ -445,28 +447,39 @@ T.case("an item the route makes and uses is valued once, whatever the goal", fun
 		end
 		local plan = Plan.Get()
 		local steps = crafts(plan.route)
-		local use, makes = {}, {}
+		-- (In the route's order: a step uses what the steps before it made, never what a later one
+		-- makes. usedOf[step]: how many of what it made later steps use.)
+		local stock, usedOf, makes, useBolt = {}, {}, {}, 0
 		local expect, complete = 0, true
 		for _, s in ipairs(steps) do
 			for _, m in ipairs(Calc.Materials(s.spell)) do
-				use[m[1]] = (use[m[1]] or 0) + m[2] * s.count
-				expect = expect + P(m[1], 1) * m[2] * s.count
+				local need = m[2] * s.count
+				expect = expect + P(m[1], 1) * need
+				for _, lot in ipairs(stock[m[1]] or {}) do
+					local take = math.min(lot.left, need)
+					lot.left, need = lot.left - take, need - take
+					usedOf[lot.step] = (usedOf[lot.step] or 0) + take
+					if m[1] == BOLT then useBolt = useBolt + take end
+				end
 			end
 			local out, each = Calc.Output(s.spell)
-			if out then makes[out] = (makes[out] or 0) + (each or 1) * s.count end
+			if out then
+				makes[out] = (makes[out] or 0) + (each or 1) * s.count
+				stock[out] = stock[out] or {}
+				table.insert(stock[out], { step = s, left = math.floor((each or 1) * s.count) })
+			end
 			if not s.complete then complete = false end
 			expect = expect + (s.learn or 0)
 		end
 		T.ok(complete, goal .. ": every step priced")
-		T.ok((makes[BOLT] or 0) > 0 and (use[BOLT] or 0) > 0, goal .. ": the route makes bolts and uses them ("
-			.. tostring(makes[BOLT]) .. " made, " .. tostring(use[BOLT]) .. " used)")
+		T.ok((makes[BOLT] or 0) > 0 and useBolt > 0, goal .. ": the route makes bolts and uses them ("
+			.. tostring(makes[BOLT]) .. " made, " .. tostring(useBolt) .. " used)")
 		for _, s in ipairs(steps) do
 			local out, each = Calc.Output(s.spell)
 			each = each or 1
 			if out then
-				local made = makes[out]
-				local used = math.min(made, use[out] or 0)
-				local share = used / made
+				local made = each * s.count
+				local share = math.min(1, (usedOf[s] or 0) / made)
 				local units = each * s.count
 				local sale, mats = Sale(out, each), 0
 				for _, m in ipairs(Calc.Materials(s.spell)) do mats = mats + P(m[1], 1) * m[2] end
@@ -489,6 +502,291 @@ T.case("an item the route makes and uses is valued once, whatever the goal", fun
 		end
 	end
 	W.sell[BOLT], W.ah[BOLT] = nil, nil
+end)
+
+-- ---- Prices Outdated: the stale prices under the route (Plan.RouteStale) -----------------------------
+-- Tailoring 75 to 110, cheapest: Woolen Cape steps (a Bolt of Woolen Cloth and Fine Thread each), then
+-- Bolt of Silk Cloth. A price seen over a day ago (Calc.STALE) under a step marks that step and the
+-- route with its age; one an hour old, or one the route doesn't pay (the bolt it makes, not buys),
+-- marks nothing.
+T.case("a stale price under the route marks the step it is under, with its age", function()
+	local TAILORING, WBOLT, WOOL, THREAD, SILK = 197, 2997, 2592, 2321, 4306
+	local DAY = 24 * 3600
+	-- (Tailoring opened at this skill: its known recipes read again, as the game's opening does.)
+	local function open(goal)
+		at(TAILORING, 75, 150, 110, goal)
+		ns.Where.ForgetKnown()
+		Plan.Forget()
+	end
+	local function step(route, mat)
+		for _, s in ipairs(route.steps) do
+			if s.kind == "craft" then
+				for _, m in ipairs(Calc.Materials(s.spell)) do if m[1] == mat then return s end end
+			end
+		end
+	end
+	open("cost")
+	local route = Plan.Get().route
+	local cape, silk = step(route, WBOLT), step(route, SILK)
+	T.ok(cape ~= nil and silk ~= nil, "(the route: Woolen Cape steps, then Bolt of Silk Cloth)")
+	if not (cape and silk) then return end
+	local old, by = Plan.RouteStale(route)
+	T.eq(old, nil, "every price an hour old: nothing stale")
+	T.eq(next(by), nil, "no step marked")
+	-- the bolt the capes use, bought on the Auction House, seen two days ago
+	W.age[WBOLT] = 2 * DAY
+	old, by = Plan.RouteStale(route)
+	T.eq(old, 2 * DAY, "the route: stale, two days")
+	T.eq(by[cape], 2 * DAY, "the cape step rests on it")
+	T.eq(by[silk], nil, "the silk step doesn't")
+	-- exactly a day: not yet (Calc.STALE is "over a day")
+	W.age[WBOLT] = DAY
+	T.eq((Plan.RouteStale(route)), nil, "a day to the second: not stale yet")
+	-- what a step's materials rest on is the price the route charges for them (bought, or made from
+	-- what is bought: MatUnit), on Woolen Cape (a Bolt of Woolen Cloth and Fine Thread)
+	local CAPE = cape.spell
+	W.age[WBOLT], W.age[WOOL] = 5 * DAY, 3 * DAY
+	open("cost")
+	T.eq(Plan.StaleAge(CAPE, 0, false), 5 * DAY, "a bolt bought (1s, under making it from 3 wool): its own price")
+	W.ah[WBOLT] = 1000
+	open("cost")
+	T.eq(Plan.StaleAge(CAPE, 0, false), 3 * DAY, "a bolt made (10s to buy): the wool's price, not the bolt's")
+	W.age[WOOL] = nil
+	T.eq(Plan.StaleAge(CAPE, 0, false), nil, "the wool fresh: nothing, however old the bolt's unpaid price")
+	W.age[WBOLT], W.ah[WBOLT] = nil, nil
+	-- the Auction House goal: what a step makes is sold there, so its price counts too
+	open("auction")
+	route = Plan.Get().route
+	silk = step(route, SILK)
+	T.ok(silk ~= nil and (silk.sale or 0) > 0, "(the silk bolts are sold for the goal)")
+	if not silk then return end
+	W.age[Calc.Output(silk.spell)] = 4 * DAY
+	old, by = Plan.RouteStale(route)
+	T.eq(by[silk], 4 * DAY, "Auction House goal: the stale price of what it sells")
+	T.eq(old, 4 * DAY, "and the route says so")
+	open("cost")
+	route = Plan.Get().route
+	silk = step(route, SILK)
+	old, by = Plan.RouteStale(route)
+	T.eq(by[silk], nil, "cheapest goal: nothing is sold, so that price is not under it")
+	T.eq(old, nil, "nor under the route")
+	W.age[Calc.Output(silk.spell)] = nil
+	-- Craft Next's own figure (Calc.Cost: each material at Calc.Unit)
+	-- (Fine Thread is a vendor's: never an Auction House price, however old one seen there is.)
+	W.age[THREAD] = 9 * DAY
+	T.eq(Plan.CostStale(CAPE), nil, "Craft Next: a vendor's thread is never stale")
+	W.age[WBOLT] = 2 * DAY
+	T.eq(Plan.CostStale(CAPE), 2 * DAY, "Craft Next: the bolt's stale price")
+	W.age[WBOLT], W.age[THREAD] = nil, nil
+	T.eq(Plan.CostStale(CAPE), nil, "and none once it is fresh")
+	ns.Where.ForgetKnown()
+end)
+
+-- ---- Made, not bought: prep steps (Ledger) ------------------------------------------------------------
+-- The route prices a material at the cheaper of buying it and making it from what is bought (MatUnit).
+-- Where it is made, the route says so: a "prep" step right before the step that needs it, making what
+-- the steps before it haven't (no skill points counted on), and the shopping list buys what that is
+-- made from. (Before: the route was priced on making the bolts, the list bought them at their price.)
+local TAILORING, WBOLT, WOOL = 197, 2997, 2592
+local function open(line, skill, target, goal, known)
+	at(line, skill, 300, target, goal, known)
+	ns.Where.ForgetKnown()
+	Plan.Forget()
+end
+local function row(plan, item)
+	for _, r in ipairs(plan.shopping.rows) do if r.itemID == item then return r end end
+end
+local function needOf(s, item)
+	for _, m in ipairs(Calc.Materials(s.spell)) do if m[1] == item then return m[2] * s.count end end
+	return 0
+end
+
+T.case("a bolt cheaper to make than to buy: made in a prep step, its cloth on the list", function()
+	W.ah[WBOLT] = 1000            -- 10s to buy; three Wool Cloth at 1s make one
+	open(TAILORING, 75, 110, "cost")
+	local plan = Plan.Get()
+	local steps = plan.route.steps
+	local prep, at_
+	for i, s in ipairs(steps) do if s.kind == "prep" and s.item == WBOLT then prep, at_ = s, i break end end
+	T.ok(prep ~= nil, "a prep step makes Bolts of Woolen Cloth")
+	if not prep then W.ah[WBOLT] = nil return end
+	T.eq(Calc.Output(prep.spell), WBOLT, "with the recipe that makes them")
+	T.eq(steps[at_ + 1], prep.forStep, "right before the step that needs them")
+	-- as many as that step needs past what earlier steps made: no fewer, and not a craft more
+	local before = 0
+	for i = 1, at_ - 1 do
+		local s = steps[i]
+		if (s.kind == "craft" or s.kind == "tool") and Calc.Output(s.spell) == WBOLT then
+			local _, each = Calc.Output(s.spell)
+			before = before + math.floor((each or 1) * s.count)
+		end
+	end
+	local short = needOf(prep.forStep, WBOLT) - before
+	T.ok(prep.count * prep.each >= short, ("enough: %d made for %d short"):format(prep.count * prep.each, short))
+	T.ok((prep.count - 1) * prep.each < short, "and not a craft more")
+	T.eq(prep.cost, 0, "its cost is in the step it's for")
+	T.eq(prep.of, needOf(prep.forStep, WBOLT), "of: all the step it's for needs (Craft x of n for Step n)")
+	-- an earlier step's bolts used by it: noted on that step, how many of how many
+	if before > 0 then
+		local maker
+		for i = 1, at_ - 1 do
+			if steps[i].kind == "craft" and Calc.Output(steps[i].spell) == WBOLT then maker = steps[i] end
+		end
+		local f = maker and maker.feeds and maker.feeds[1]
+		T.ok(f and f.step == prep.forStep and f.n == before and f.of == needOf(prep.forStep, WBOLT),
+			("the bolt step feeds it: %s of %s"):format(tostring(f and f.n), tostring(f and f.of)))
+	end
+	T.eq(row(plan, WBOLT), nil, "no bolt on the shopping list")
+	-- the list's Wool Cloth: every woolen bolt the route makes, prep steps' too
+	local boltCrafts = 0
+	for _, s in ipairs(steps) do
+		if (s.kind == "craft" or s.kind == "prep") and Calc.Output(s.spell) == WBOLT then boltCrafts = boltCrafts + s.count end
+	end
+	local wool = row(plan, WOOL)
+	T.eq(wool and wool.need, 3 * boltCrafts, "Wool Cloth for every woolen bolt made, " .. boltCrafts .. " crafts")
+	-- what the list costs is what the route says, but for what the prep steps make over (one craft's
+	-- worth at most, each) and what is learned
+	local over, learn = 0, 0
+	for _, s in ipairs(steps) do
+		if s.kind == "prep" then over = over + s.unit end
+		learn = learn + (s.learn or 0)
+	end
+	T.ok(plan.shopping.buyTotal + learn >= plan.route.total - 0.01 and plan.shopping.buyTotal + learn <= plan.route.total + over + 0.01,
+		("the list (%d) and the route (%d) agree"):format(plan.shopping.buyTotal + learn, plan.route.total))
+	T.eq(plan.route.crafts >= prep.count, true, "the prep crafts count in the crafts to go")
+	-- what you hold counts first: the prep step makes only the rest, and is gone once you have them all
+	local count = ns.Store.Count
+	local function holding(n)
+		ns.Store.Count = function(id)
+			return { mine = id == WBOLT and n or 0, bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0 }
+		end
+		ns.Store.version = ns.Store.version + 1
+		Plan.Forget()
+		local p2 = Plan.Get()
+		for _, st in ipairs(p2.route.steps) do if st.kind == "prep" and st.item == WBOLT then return st, p2 end end
+		return nil, p2
+	end
+	local less = holding(10)
+	T.ok(less ~= nil and less.count * less.each >= short - 10 and (less.count - 1) * less.each < short - 10,
+		("holding 10: the prep step makes the rest (%s)"):format(tostring(less and less.count)))
+	local none, p3 = holding(short)
+	T.eq(none, nil, "holding them all: no prep step")
+	T.eq(row(p3, WBOLT), nil, "and none bought")
+	ns.Store.Count = count
+	ns.Store.version = ns.Store.version + 1
+	-- cheaper to buy (1s): no prep step, the bolts on the list
+	W.ah[WBOLT] = nil
+	open(TAILORING, 75, 110, "cost")
+	plan = Plan.Get()
+	local any = false
+	for _, s in ipairs(plan.route.steps) do if s.kind == "prep" and s.item == WBOLT then any = true end end
+	T.ok(not any, "cheaper to buy: no prep step")
+	T.ok(row(plan, WBOLT) ~= nil, "and the bolts on the list")
+	ns.Where.ForgetKnown()
+end)
+
+T.case("every profession: nothing on the list is cheaper made from what it is made of", function()
+	-- Every crafted item dear on the Auction House (5x its parts at 1s): wherever a recipe you know
+	-- (not one left out of routes: a cooldown, a transmute) makes one from bought materials for less,
+	-- the list must not buy it.
+	local outs, lines = {}, {}
+	for spell, d in pairs(ns.Recipes) do
+		if type(d[2]) == "table" then lines[d[1]] = true end
+		if type(d[4]) == "table" and d[4][1] then outs[d[4][1]] = outs[d[4][1]] or {}; table.insert(outs[d[4][1]], spell) end
+	end
+	local was = {}
+	for item, makers in pairs(outs) do
+		local mats = 0
+		for _, m in ipairs(Calc.Materials(makers[1])) do mats = mats + m[2] end
+		local _, each = Calc.Output(makers[1])
+		was[item] = W.ah[item]
+		W.ah[item] = math.max(200, math.floor(500 * mats / math.max(1, each or 1)))
+	end
+	local order = {}
+	for l in pairs(lines) do order[#order + 1] = l end
+	table.sort(order)
+	local routes, bad, preps, cooldownPrep, short = 0, 0, 0, 0, 0
+	-- (Three times: with crafted items dear; then at the world's 1s, where buying them is cheaper;
+	-- then so, for a character who knows no recipe yet and learns each on the way, whose route
+	-- will need something before a later step of its own makes it.)
+	for pass = 1, 3 do
+	if pass == 2 then for item in pairs(outs) do W.ah[item] = was[item] end end
+	local knowsNone = nil
+	if pass == 3 then knowsNone = false end
+	for _, line in ipairs(order) do
+		for _, skill in ipairs({ 1, 50, 100, 150, 200, 250 }) do
+			open(line, skill, math.min(300, skill + 75), "cost", knowsNone)
+			local plan = Plan.Get()
+			routes = routes + 1
+			local known = ns.Where.KnownSet()
+			for _, s in ipairs(plan.route.steps) do
+				if s.kind == "prep" then
+					preps = preps + 1
+					if Plan.Excluded(s.spell) then cooldownPrep = cooldownPrep + 1 end
+				end
+			end
+			-- Played in order with what the list buys: no step ever short (a step uses what the steps
+			-- before it made, never what a later one makes).
+			local stock = {}
+			for _, r in ipairs(plan.shopping.rows) do stock[r.itemID] = r.need end
+			for _, s in ipairs(plan.route.steps) do
+				if s.kind == "craft" or s.kind == "tool" or s.kind == "prep" then
+					for _, m in ipairs(Calc.Materials(s.spell)) do
+						local need = m[2] * s.count
+						if (stock[m[1]] or 0) < need then
+							short = short + 1
+							T.ok(false, ("line %d, %d to %d: %s needs %d of item %d, has %d by then"):format(line, skill, plan.target,
+								ns.SpellName(s.spell), need, m[1], stock[m[1]] or 0))
+						end
+						stock[m[1]] = (stock[m[1]] or 0) - need
+					end
+					local out, each = Calc.Output(s.spell)
+					if out then stock[out] = (stock[out] or 0) + math.floor((each or 1) * s.count) end
+				end
+			end
+			for _, r in ipairs(plan.shopping.rows) do
+				if r.buy > 0 and r.unit then
+					for _, spell in ipairs(outs[r.itemID] or {}) do
+						if known[spell] and ns.Recipes[spell][1] == line and not Plan.Excluded(spell) then
+							local t, ok = 0, true
+							for _, m in ipairs(Calc.Materials(spell)) do
+								local u = Calc.Unit(m[1])
+								if not u then ok = false break end
+								t = t + u * m[2]
+							end
+							local _, each = Calc.Output(spell)
+							if ok and t / math.max(1, each or 1) < r.unit then
+								bad = bad + 1
+								T.ok(false, ("line %d, %d to %d: buys %d of item %d at %d, made for %.0f"):format(line, skill,
+									plan.target, r.buy, r.itemID, r.unit, t / math.max(1, each or 1)))
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	end
+	T.ok(routes >= 150, ("(%d routes, %d prep steps)"):format(routes, preps))
+	T.ok(preps > 0, "prep steps were made")
+	T.eq(bad, 0, "no list buys what is cheaper made")
+	T.eq(short, 0, "played in order, no step runs short of what the list buys and earlier steps make")
+	T.eq(cooldownPrep, 0, "no prep step uses a recipe left out of routes (Mooncloth, transmutes)")
+	for item in pairs(outs) do W.ah[item] = was[item] end
+	ns.Where.ForgetKnown()
+end)
+
+-- ---- A vendor's map marker: which vendor sells a material, and where they stand -----------------------
+-- Calc.Vendor names the data's NPC of the vendor it picked, so the guide's checklist can set a
+-- waypoint to them (Pages: "Map Marker"). On the real data: Fine Thread, a trade supplies vendor's.
+T.case("the vendor Calc.Vendor picks: its NPC in the data, with a place on the map", function()
+	at(197, 75, 150, 110, "cost")
+	local price, who, npc = Calc.Vendor(2321)
+	T.ok(type(price) == "number" and price > 0, "Fine Thread: a vendor's price")
+	T.ok(type(npc) == "number", "and the vendor's NPC (" .. tostring(npc) .. ")")
+	local name, place = ns.Where.Npc(npc)
+	T.eq(name, who, "the same vendor by name: " .. tostring(who))
+	T.ok(place and place.mapID and type(place.x) == "number", "standing somewhere on the map: a waypoint can go there")
 end)
 
 return T.done()

@@ -332,7 +332,7 @@ function Calc.Vendor(itemID)
 	local v = Kept("vendor:" .. itemID, function()
 		local _, bartering = Calc.Talents()
 		local mine = ns.Faction()
-		local best, who
+		local best, who, npcID
 		for _, seller in ipairs(ns.VendorSellers and ns.VendorSellers[itemID] or {}) do
 			if seller.price and seller.price > 0 and SellerAllowed(seller, mine) then
 				local stack = max(1, seller.stack or 1)
@@ -344,19 +344,21 @@ function Calc.Vendor(itemID)
 				end
 				if not best or unit < best then
 					local npc = ns.Npcs and ns.Npcs[seller.npc]
-					best, who = unit, seller.name or (npc and npc[1]) or L["Vendor"]
+					best, who, npcID = unit, seller.name or (npc and npc[1]) or L["Vendor"], seller.npc
 				end
 			end
 		end
 		local seen = Mogul(itemID, "vendorbuy")
-		if seen and (not best or seen < best) then best, who = seen, L["Vendor"] end
+		if seen and (not best or seen < best) then best, who, npcID = seen, L["Vendor"], nil end
 		-- A vendor you've been to yourself (your discounts already in its price).
 		local visited, name
 		if ns.Store then visited, name = ns.Store.SeenVendor(itemID) end
-		if visited and (not best or visited < best) then best, who = visited, name or L["Vendor"] end
-		if best then return { unit = best, who = who } end
+		if visited and (not best or visited < best) then best, who, npcID = visited, name or L["Vendor"], nil end
+		if best then return { unit = best, who = who, npc = npcID } end
 	end)
-	if v then return v.unit, v.who end
+	-- (npc: the data's NPC for the vendor picked, for a map marker: Where.Npc. nil for one you've
+	-- been to or DaylightMogul's price, which name no NPC.)
+	if v then return v.unit, v.who, v.npc end
 end
 
 -- An item's price steps on the Auction House as last read, while they're fresh (Prices.Steps):
