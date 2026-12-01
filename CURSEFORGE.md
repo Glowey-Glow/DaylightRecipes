@@ -6,9 +6,12 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 4.1.1
-- **For Plugins:** a small update for addons built on Glowey's Recipes: they can now tell whether their tab is on show, and get new translated lines (singular and plural counts, Title Case labels) in all six languages.
-- Everything from 4.1.0 is still here: the Leveling Guide counts an item a route makes and reuses once, no double cost and profit with Daylight UI's Auctionator prices, instant window swap, and the Overlaps With Other Addons window (`/glowey overlaps`).
+## New in 4.2.0
+- **A Checklist for Every Step:** the Leveling Guide's current step is a card listing what it needs (the recipe, then each material) with an empty box that turns into a check once you have it, and "2 of 4 Ready" at the top. The steps after it are short cards under Up Next.
+- **Made, Not Bought:** when making a material is cheaper than buying it (bolts from cloth, grinding stones, blasting powder, bars), the guide adds a step for it, such as "Craft 22 of 26 Bolt of Woolen Cloth for Step 2", and the shopping list buys the cloth. Fixed in Tailoring, Blacksmithing, Engineering, Leatherworking, Alchemy and Mining.
+- **Money in Plain Words:** every amount says what it covers: per craft, in all, per skill point, or the whole route. The recipe page's Auction House value says it's after the 5% cut.
+- **Prices Outdated:** the guide warns when its route uses Auction House prices more than a day old, so you know to scan again.
+- **Map Marker:** a material sold by a vendor names the vendor, and a click sets a waypoint to them.
 
 ---
 
