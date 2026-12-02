@@ -1,8 +1,5 @@
 -- Disenchanting: what the gear in your bags disenchants into, what that is worth beside selling it,
 -- and Enchanting's skill from disenchanting.
---   The Leveling Guide's Disenchant step (Enchanting only, DE.StepCard, drawn by Pages.Guide): while
---   disenchanting still gives Enchanting points, how many of the items in your bags to disenchant
---   and about how many points that gives, with a Disenchant button for the first of them.
 --   The Disenchant page (the window's part page "disenchant": WindowMenu.lua), DE.Page: every bag
 --   item you can disenchant, what each gives (the data's yields), its value against the vendor and
 --   the Auction House, and a Disenchant button, one item a press.
@@ -18,8 +15,8 @@
 --     weapon or armor (not a shirt or a tabard) count.
 --   * Disenchanting gives Enchanting points by the Disenchant spell's own skill-up range: the
 --     client's SkillLineAbility row for Disenchant (spell 13262, row 7316, the same build) has
---     TrivialSkillLineRankLow 20 and TrivialSkillLineRankHigh 60. So, as for any recipe (Plan.lua's
---     ChanceAt): a sure point under 20, then a chance that runs down to none at 60, whatever the item.
+--     TrivialSkillLineRankLow 20 and TrivialSkillLineRankHigh 60. So, as for any recipe: a sure
+--     point under 20, then a chance that runs down to none at 60, whatever the item.
 --   * What an item gives: ForeverRecipes' disenchant tables in Glowey's Recipes: Data (GPL-3.0), read
 --     through Calc.Disenchant: the item's own row, else the rule for its class, quality and item level.
 --     Classic yields, not yet checked on Forever (the page says so).
@@ -38,12 +35,9 @@ ns.Disenchant = DE
 DE.SPELL = 13262        -- Disenchant
 DE.LINE = 333           -- Enchanting
 DE.YELLOW, DE.GRAY = 20, 60   -- its skill-up range (the client's SkillLineAbility, above)
--- A disenchant is only counted for the step while it gives a point one time in five at least, as
--- the route only plans a recipe that often (Plan.lua's RARE): from 52 on, the step says no more.
-DE.RARE = 0.2
 DE.ICON = "Interface\\Icons\\INV_Enchant_Disenchant"
 
-local floor, max, min = math.floor, math.max, math.min
+local floor, max = math.floor, math.max
 
 function DE.Known()
 	return type(IsPlayerSpell) == "function" and IsPlayerSpell(DE.SPELL) == true
@@ -55,24 +49,6 @@ function DE.Chance(k)
 	if k >= DE.GRAY then return 0 end
 	if k < DE.YELLOW then return 1 end
 	return (DE.GRAY - k) / (DE.GRAY - DE.YELLOW)
-end
-
--- Disenchanting up to n items from skill `skill` (capped at `cap`, your rank's, when it's set):
--- the points you can expect, and how many of the items it takes to get them (the ones past where
--- it stops giving points are left out).
-function DE.Points(skill, n, cap)
-	local k, points, used = skill or 0, 0, 0
-	local top = DE.GRAY
-	if type(cap) == "number" and cap > 0 then top = min(top, cap) end
-	for _ = 1, n or 0 do
-		if k >= top then break end
-		local c = DE.Chance(k)
-		if c < DE.RARE then break end
-		used = used + 1
-		points = points + c
-		k = k + c
-	end
-	return points, used
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -221,54 +197,6 @@ local function Button(e, text)
 end
 DE.Button = Button
 
--- The Leveling Guide's Disenchant step, above the route's first step on Enchanting's guide: while
--- disenchanting still gives points and your bags hold something to disenchant. ctx.page() opens
--- the Disenchant page (nil: no window to open it in). True when it was drawn.
--- What the step offers now: points, used, top, list; nil when it isn't drawn.
-local function Step()
-	if S.line ~= DE.LINE or S.linked or not DE.Known() or ns.Get("deskillStep") == false then return nil end
-	local skill, cap = S.skill or 0, S.max or 0
-	if DE.Chance(skill) < DE.RARE or (cap > 0 and skill >= cap) then return nil end
-	local list = DE.Bag()
-	if #list == 0 then return nil end
-	local points, used = DE.Points(skill, #list, cap)
-	if used == 0 then return nil end
-	return points, used, min(DE.GRAY, cap > 0 and cap or DE.GRAY), list
-end
-
--- The skill the Leveling Guide's route starts from after the Disenchant step: your skill and the
--- whole points the step expects (Plan.Get trims the route there), so the two never plan the same
--- points. Your skill when there is no step.
-function DE.RouteFrom()
-	local skill = S.skill or 0
-	local points, _, top = Step()
-	if not points then return skill end
-	return min(top, skill + floor(points + 0.5))
-end
-
-function DE.StepCard(d, ctx)
-	local points, used, top, list = Step()
-	if not points then return false end
-	local skill = S.skill or 0
-	local whole = floor(points + 0.5)
-	d:Heading(L["Disenchant · Skill %d to %d"]:format(skill, min(top, skill + max(1, whole))))
-	local first = list[1]
-	-- (Under half a point to expect: said as the chance of one.)
-	local right = whole >= 1 and Plural(whole, "about %d point", "about %d points"):format(whole)
-		or L["%s chance"]:format(ns.Doc.Pct(points))
-	d:Row({ icon = DE.ICON, left = Plural(used, "Disenchant %d Item", "Disenchant %d Items"):format(used),
-		leftInk = "VALUE", right = right, rightInk = "GOOD" })
-	d:Line(L["Disenchanting gives Enchanting points up to skill %s: a sure point under %s, then fewer. Any green, blue or purple weapon or armor counts."]
-		:format(ns.Gold(DE.GRAY), ns.Gold(DE.YELLOW)), "small", "TEXT")
-	d:Row({ icon = first.icon, left = first.name, leftInk = "TEXT", right = first.de.complete and Calc.Money(first.deValue) or "",
-		rightInk = "VALUE", sub = ValueText(first), subInk = "OFF", tip = Tip(first) })
-	local buttons = { Button(first) }
-	if ctx and ctx.page then buttons[#buttons + 1] = { text = L["Disenchant Page"], onClick = ctx.page } end
-	d:Gap(2)
-	d:Buttons(buttons)
-	return true
-end
-
 -- The Disenchant page: what your bags hold to disenchant, best first; a click picks one (marked),
 -- and the button disenchants it. What the picked one gives, under the list.
 function DE.Page(d, ctx)
@@ -329,12 +257,10 @@ end
 -- Events: the bags read again when they change (only drawn when a page showing them is up)
 -- ---------------------------------------------------------------------------------------------
 
--- Whether a page that shows your bags' disenchants is up: the Disenchant page, or Enchanting's
--- Leveling Guide (its Disenchant step).
+-- Whether a page that shows your bags' disenchants is up: the Disenchant page.
 local function Showing()
 	local W = ns.Win
-	if ns.Window and ns.Window.Shown() and W and W.gather == "disenchant" then return true end
-	return S.line == DE.LINE and ns.ShowingPlan and ns.ShowingPlan() or false
+	return ns.Window ~= nil and ns.Window.Shown() and W ~= nil and W.gather == "disenchant" or false
 end
 DE.Showing = Showing
 

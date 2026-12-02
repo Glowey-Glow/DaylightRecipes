@@ -393,19 +393,19 @@ function D:Finish()
 	FitThumb(self)
 end
 
--- The Leveling Guide's glow (its current step's card, and its recipe in the recipe list): DaylightUI's
+-- The recipe list's glow round Professionally Lost's guide step (Light Up Its Step): DaylightUI's
 -- own glow (API.GlowAround, DaylightUI 1.8.4 and later) in the style the player picked for its main
--- buttons. False while it's off: our option, that style set to None, or a DaylightUI without it.
+-- buttons. False while it's off: that style set to None, or a DaylightUI without it.
 -- (DaylightUI keeps it away by itself while the player has its motion off.)
 function Doc.GlowStyle()
-	if ns.Get("guideGlow") == false or type(API.GlowAround) ~= "function" then return false end
+	if type(API.GlowAround) ~= "function" then return false end
 	local ok, style = pcall(API.GetSetting, "general", "buttonGlow")
 	if not ok or style == "none" then return false end
 	return type(style) == "string" and style or "circle"
 end
 
--- A frame's glow on or off; r, g, b: in that color (the recipe's skill-up color: the best craft's
--- box in the list and round the guide's step, as its arrow), else the look's. Called again only
+-- A frame's glow on or off; r, g, b: in that color (the recipe's skill-up color, as its arrow),
+-- else the look's. Called again only
 -- when that changes (or the style or color does), so a page drawn again doesn't start its light over.
 local glowing = setmetatable({}, { __mode = "k" })
 function Doc.Glow(frame, on, r, g, b)
@@ -419,21 +419,6 @@ function Doc.Glow(frame, on, r, g, b)
 	else
 		API.GlowAround(frame, false)
 	end
-end
-
--- A light round the part of the page from `top` (a d.y taken before it was drawn) down to here.
-function D:GlowFrom(top, r, g, b)
-	if not Doc.GlowStyle() then return end
-	local child = self.child
-	local box = self:Take("glow", function()
-		local f = CreateFrame("Frame", nil, child)
-		f:EnableMouse(false)
-		return f
-	end)
-	box:SetFrameLevel(child:GetFrameLevel() + 20)
-	box:SetPoint("TOPLEFT", child, "TOPLEFT", self.pad - 8, -top)
-	box:SetSize(math.max(1, self.width - self.pad * 2 + 16), math.max(1, self.y - top))
-	Doc.Glow(box, true, r, g, b)
 end
 
 function D:Top()

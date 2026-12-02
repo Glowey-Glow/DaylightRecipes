@@ -92,17 +92,6 @@ T.case("Enchanting's points from disenchanting: the spell's own range, 20 to 60"
 	T.eq(DE.Chance(20), 1, "20: yellow, still sure")
 	T.eq(DE.Chance(40), 0.5, "40: half")
 	T.eq(DE.Chance(60), 0, "60: none")
-	local p, used = DE.Points(1, 5)
-	T.eq(used, 5, "five items at 1: all give points")
-	T.eq(p, 5, "five points")
-	p, used = DE.Points(51, 30)
-	T.ok(used >= 1 and p < 1.5, "at 51 a few still count")
-	T.eq(select(2, DE.Points(53, 30)), 0, "from 52 a point comes under one time in five: none counted")
-	local _, capped = DE.Points(1, 200, 75)
-	T.ok(capped < 200, "toward 60 nothing more is counted")
-	local _, rank = DE.Points(48, 30, 50)
-	T.ok(rank > 0, "under a cap of 50")
-	T.eq(select(2, DE.Points(50, 30, 50)), 0, "at the cap: none")
 end)
 
 T.case("which bag items count, and what they give", function()
@@ -169,56 +158,29 @@ T.case("best first: what disenchanting gets over selling it", function()
 	ns.Prices.Get = function(id) return AH[id] end
 end)
 
-T.case("the Leveling Guide's Disenchant step: Enchanting under 60 with gear in the bags", function()
+T.case("the Disenchant button: a secure cast on the item's own bag slot, never in a fight", function()
 	Reset()
 	G.bags = { 2300, 900001 }
 	G.info = { [2300] = { q = 2, lvl = 12, sell = 50 }, [900001] = { q = 2, lvl = 10, sell = 20 } }
 	S.line, S.skill, S.max, S.linked = 333, 10, 75, false
-	local d = NewDoc()
-	local opened = 0
-	T.eq(DE.StepCard(d, { page = function() opened = opened + 1 end }), true, "drawn")
-	T.ok(Has(d.lines, "Skill 10 to 12"), "its heading: from your skill, the points it gives")
-	T.eq(d.rows[1].left, "Disenchant 2 Items", "how many")
-	T.eq(d.rows[1].right, "about 2 points", "and about how many points")
-	T.eq(DE.RouteFrom(), 12, "the Leveling Guide's route goes on from 12, after the step's two points")
-	T.eq(#d.buttons, 2, "Disenchant and the page")
-	local attrs = d.buttons[1].secure()
+	local button = DE.Button(DE.Bag()[1])
+	local attrs = button.secure()
 	T.eq(attrs.type, "spell", "a secure spell")
 	T.eq(attrs.spell, 13262, "Disenchant")
 	T.eq(attrs["target-bag"], 0, "on its bag")
 	T.ok(attrs["target-slot"] == 1 or attrs["target-slot"] == 2, "and its slot")
-	d.buttons[2].onClick()
-	T.eq(opened, 1, "the page opens")
-	-- Not drawn: at 60, another profession, Disenchant unknown, nothing to disenchant, the option off.
-	S.skill = 60
-	T.eq(DE.StepCard(NewDoc(), {}), false, "60: no more points")
-	T.eq(DE.RouteFrom(), 60, "no step: the route from your skill")
-	S.skill, S.line = 10, 197
-	T.eq(DE.StepCard(NewDoc(), {}), false, "Tailoring: no")
-	S.line = 333
-	SETTINGS.deskillStep = false
-	T.eq(DE.StepCard(NewDoc(), {}), false, "the option off")
-	SETTINGS.deskillStep = nil
-	G.known[13262] = nil
-	T.eq(DE.StepCard(NewDoc(), {}), false, "Disenchant unknown")
-	G.known[13262] = true
-	G.bags = {}
-	DE.Forget()
-	T.eq(DE.StepCard(NewDoc(), {}), false, "empty bags")
 	-- In a fight: the button is off and carries nothing.
 	G.bags = { 2300 }
 	DE.Forget()
 	G.fight = true
-	d = NewDoc()
-	DE.StepCard(d, {})
-	T.eq(d.buttons[1].off, true, "off in a fight")
-	T.eq(d.buttons[1].secure(), nil, "and no secure action")
+	button = DE.Button(DE.Bag()[1])
+	T.eq(button.off, true, "off in a fight")
+	T.eq(button.secure(), nil, "and no secure action")
 	G.fight = false
 	-- The slot holds something else by the time it's pressed: nothing is cast on it.
-	d = NewDoc()
-	DE.StepCard(d, {})
+	button = DE.Button(DE.Bag()[1])
 	G.bags = { 900001 }
-	T.eq(d.buttons[1].secure(), nil, "another item in the slot now: no cast")
+	T.eq(button.secure(), nil, "another item in the slot now: no cast")
 end)
 
 T.case("the Disenchant page: a row an item, a pick, what it gives", function()

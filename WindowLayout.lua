@@ -58,7 +58,7 @@
 --                  a fight; ProfessionsLargeRightTabMixin:CastProfessionSpell, Blizzard_Professions
 --                  Templates.lua:958-964). Camping, "+N" and the three dots (alts, Cooldowns,
 --                  Tracking) are tabs too, as they were chips
---   page tabs      Recipes, Leveling Guide, Materials, Queue and Missing under the window, as the
+--   page tabs      Recipes, Queue and Missing under the window, as the
 --                  mainline profession window hangs its own pages' tabs (Blizzard_Professions/Mainline/
 --                  Blizzard_ProfessionsFrame.xml:12-20: TabSystemTemplate at 22, 2 under its foot,
 --                  tabs at least 100 wide; TabSystemButtonArtTemplate, Blizzard_SharedXML/Shared/
@@ -1026,11 +1026,7 @@ local function BottomTab(i)
 	t:SetScript("OnEnter", TabInk)
 	t:SetScript("OnLeave", TabInk)
 	t:SetScript("OnClick", function(self)
-		if self.pl then
-			if W.plButton then W.plButton:Click() end
-		elseif self.key and ns.Window then
-			ns.Window.SetTab(self.key)
-		end
+		if self.key and ns.Window then ns.Window.SetTab(self.key) end
 	end)
 	bottomTabs[i] = t
 	return t
@@ -1042,16 +1038,13 @@ local function HideTabs()
 	shownTabs.bottom = {}
 end
 
--- The page tabs, from the compact window's own (their words as they read now: "Queue (3)"), and
--- "Open Professionally Lost" where the Leveling Guide is handed to it. Returns how far they hang
--- below the frame's art.
+-- The page tabs, from the compact window's own (their words as they read now: "Queue (3)").
+-- Returns how far they hang below the frame's art.
 local function PaintTabs(win, bz, outL, outB)
 	local pieces = {}
 	for _, b in ipairs(W.tabButtons or {}) do
 		if b:IsShown() then pieces[#pieces + 1] = { key = b.key, text = b.text:GetText() } end
 	end
-	local pl = W.plButton
-	if pl and pl:IsShown() then pieces[#pieces + 1] = { pl = true, text = pl.text:GetText() } end
 	wipe(tabOf)
 	local list = {}
 	if #pieces == 0 then
@@ -1071,7 +1064,7 @@ local function PaintTabs(win, bz, outL, outB)
 	local y0 = bz and (Lay.TAB_Y - outB) or 0
 	for i, p in ipairs(pieces) do
 		local t = BottomTab(i)
-		t.key, t.pl = p.key, p.pl
+		t.key = p.key
 		t.bzOn = bz
 		t:SetSize(widths[i], tabH)
 		t:ClearAllPoints()
@@ -1258,7 +1251,7 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 -- A list row (e nil: put away). The arrow before the name, the count after it ("[10]") in the
--- name's white (PROFESSION_RECIPE_COLOR), the guide's square at the row's right end; the compact
+-- name's white (PROFESSION_RECIPE_COLOR), Professionally Lost's step square at the row's right end; the compact
 -- window's look comes back when the layout is off.
 function Lay.Row(r, e)
 	local on = e ~= nil and not e.cat and Lay.Active()
@@ -1300,7 +1293,7 @@ function Lay.Row(r, e)
 	else
 		a.ups:Hide()
 	end
-	-- The right end: the gear arrow, then the guide's square.
+	-- The right end: the gear arrow, then Professionally Lost's step square.
 	local edge, gap = r, -10
 	local point = "RIGHT"
 	if r.up:IsShown() then
@@ -1652,23 +1645,10 @@ local function HideAll()
 end
 
 -- The details' page: no profession open, a missing recipe's sources on Missing, else the recipe.
--- Whether the game knows a recipe as one of the open profession's (its info has a name).
-local function Ask(spell)
-	local info = TS("GetRecipeInfo", spell)
-	return type(info) == "table" and info.name ~= nil
-end
-
 local function DetailPage(P)
 	return function(d)
 		if S.mode ~= "win" then return P.NoSession(d) end
 		if W.tab == "missing" then return Pages.MissingDetail(d, P.GetPick()) end
-		if W.tab == "materials" and P.GetFarm and P.GetFarm() then return Pages.FarmDetail(d, P.GetFarm()) end
-		-- (The Leveling Guide: the recipe its current step makes, not the one last picked in the
-		-- list; that one again when the guide has no step to make: trained out, or a rank to learn.)
-		if W.tab == "guide" then
-			local step = List.StepSpell and List.StepSpell() or nil
-			if step and Ask(step) then return Schematic(d, step) end
-		end
 		return Schematic(d)
 	end
 end
@@ -1837,18 +1817,8 @@ function Lay.Shape(P)
 	local ctx = P.pageCtx
 	if not open then
 		P.Draw(pageDoc, P.NoSession)
-	elseif W.tab == "guide" then
-		P.Draw(pageDoc, Pages.Guide, ctx)
 	elseif W.tab == "queue" then
 		P.Draw(pageDoc, Pages.Queue, ctx)
-	elseif W.tab == "materials" then
-		ctx.farmItem = P.GetFarm and P.GetFarm() or nil
-		ctx.farm = P.SetFarm and function(item)
-			P.SetFarm(item)
-			P.detail:Top()
-			if ns.Window then ns.Window.Render() end
-		end or nil
-		P.Draw(pageDoc, Pages.Materials, ctx)
 	elseif ns.ExtraTabs and ns.ExtraTabs[W.tab] then
 		P.Draw(pageDoc, ns.ExtraTabs[W.tab].draw, ctx)
 	else

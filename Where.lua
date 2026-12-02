@@ -64,7 +64,7 @@ local function ReadKnown()
 			count = count + 1
 		end
 	end
-	-- Your own recipes (not a linked list), kept for the plan, tooltips and your alts.
+	-- Your own recipes (not a linked list), kept for Craft Next, tooltips and your alts.
 	local S = ns.state
 	if count > 0 and S.line and not S.linked and ns.Store then ns.Store.SaveKnown(S.line, set) end
 	return set, count
@@ -590,7 +590,7 @@ function Where.NpcGroup(kind, title, list, note)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- The nearest one (for the Leveling Guide: where to learn a recipe, where to train a rank)
+-- The nearest one (where to train a rank: Where.RankInfo)
 -- ---------------------------------------------------------------------------------------------
 
 -- Of a list of the data's NPCs (ids, or records whose first field is one), the nearest your
@@ -621,169 +621,6 @@ local function NearestOf(list)
 		end
 	end
 	return best
-end
-
--- The nearest trainer that teaches a recipe: { name, place, copper, needs }, or nil.
--- skill: the skill you'll have when you go (left out: any trainer). Trainers of one recipe don't
--- all ask the same skill (86 of the data's 470 trained recipes: Coarse Weightstone is taught at
--- 40 by some and at 65 by others), so only those who would teach you at that skill are looked
--- at: the nearest of them, even when another who asks more stands closer. Where none of yours
--- would yet, the nearest of those who ask the least, with `needs` = that skill (said on its row).
--- (The rows are Where.TrainerRows': what a trainer was seen asking in game wins over the data.)
-function Where.NearestTrainer(spell, skill)
-	local list = Where.TrainerRows(spell)
-	if type(list) ~= "table" then return nil end
-	local line
-	if type(skill) == "number" then
-		local ready = {}
-		for _, rec in ipairs(list) do
-			local req = type(rec) == "table" and rec[3]
-			if type(req) ~= "number" or req <= skill then ready[#ready + 1] = rec end
-		end
-		line = NearestOf(ready)
-	end
-	if not line and type(skill) == "number" then
-		-- (None would teach you yet: of your faction's, those who ask the least.)
-		local least
-		for _, rec in ipairs(list) do
-			local req = type(rec) == "table" and rec[3]
-			if type(req) == "number" and (not least or req < least) and Where.Npc(rec[1]) then least = req end
-		end
-		if least then
-			local soonest = {}
-			for _, rec in ipairs(list) do
-				if type(rec) == "table" and rec[3] == least then soonest[#soonest + 1] = rec end
-			end
-			line = NearestOf(soonest)
-			if line and least > skill then line.needs = least end
-		end
-	end
-	if not line then line = NearestOf(list) end
-	if line then line.copper = type(line.rec) == "table" and type(line.rec[2]) == "number" and line.rec[2] or nil end
-	return line
-end
-
--- A recipe item's price at a vendor in copper, from the data's text ("180 copper"), or nil: one
--- asked in something else (Merchant's Favor) is no gold price.
-local function CopperOf(text)
-	local n = type(text) == "string" and text:match("^%s*(%d+) copper%s*$")
-	return n and tonumber(n) or nil
-end
-
--- The vendors that sell a recipe's item for gold: { { npc, copper }, ... }, any faction's, and the
--- vendors of it the data names at all (ids or records, gold or not). ForeverRecipes' sellers (with
--- QuestieDB's corrections) at RecipeVendorCosts' prices; for an item it has no source for,
--- Polestar's vendors (Polestar.lua's { "v", npc, copper }).
-local function Sellers(spell)
-	local data = ns.Recipes and ns.Recipes[spell]
-	local teach = Where.Teach(spell)
-	if not teach then return nil end
-	local gold, all = {}, {}
-	if data and data[5] == teach and AnySource(spell, teach) then
-		local costs = ns.RecipeVendorCosts and ns.RecipeVendorCosts[teach]
-		for _, rec in ipairs(Fixed(ns.Sellers and ns.Sellers[teach], "v", teach) or {}) do
-			local id = type(rec) == "table" and rec[1] or rec
-			all[#all + 1] = rec
-			local copper = costs and CopperOf(costs[id])
-			if copper then gold[#gold + 1] = { id, copper } end
-		end
-	else
-		for _, rec in ipairs(Merged(teach, ns.PolestarSources and ns.PolestarSources[teach]) or {}) do
-			if rec[1] == "v" then
-				all[#all + 1] = rec[2]
-				if type(rec[3]) == "number" and rec[3] > 0 then gold[#gold + 1] = { rec[2], rec[3] } end
-			end
-		end
-	end
-	return gold, all
-end
-
--- The cheapest vendor your faction can reach that sells a recipe's item for gold: copper, the
--- vendor's NPC id; nil when none does. (A reputation the item asks for is the Leveling Guide's to
--- check: Plan.lua.)
-function Where.RecipeVendor(spell)
-	local gold = Sellers(spell)
-	local best, who
-	for _, rec in ipairs(gold or {}) do
-		if (not best or rec[2] < best) and Where.Npc(rec[1]) then best, who = rec[2], rec[1] end
-	end
-	return best, who
-end
-
--- Whether a recipe's item drops (ForeverRecipes' drops, or Polestar's drops, world drops and
--- containers for an item it has no source for).
-function Where.Dropped(spell)
-	local data = ns.Recipes and ns.Recipes[spell]
-	local teach = Where.Teach(spell)
-	if not teach then return false end
-	if data and data[5] == teach and AnySource(spell, teach) then
-		for _, t in ipairs({ ns.Drops, ns.OtherDrops }) do
-			local list = t and t[teach]
-			if type(list) == "table" and #list > 0 then return true end
-		end
-		local fix = Fix(teach)
-		for _, add in ipairs(fix and fix.add or {}) do
-			if add[1] == "d" or add[1] == "o" or add[1] == "n" then return true end
-		end
-		return false
-	end
-	for _, rec in ipairs(Merged(teach, ns.PolestarSources and ns.PolestarSources[teach]) or {}) do
-		local k = rec[1]
-		if k == "d" or k == "w" or k == "o" or k == "n" then return true end
-	end
-	return false
-end
-
--- The nearest vendor of a recipe's item: { name, place }, or nil. Of the ones that sell it for
--- gold, when any does.
-function Where.NearestSeller(spell)
-	local gold, all = Sellers(spell)
-	if not gold then return nil end
-	if #gold > 0 then
-		local ids = {}
-		for i, rec in ipairs(gold) do ids[i] = rec[1] end
-		local near = NearestOf(ids)
-		if near then return near end
-	end
-	return NearestOf(all)
-end
-
--- The fallback for a rank Ranks.lua names no one for (Journeyman Cooking and First Aid: any
--- trainer of the profession): the nearest trainer that teaches a recipe asking MORE than `cap`
--- (75, 150, 225), so one that serves people of the next rank. For Cooking and First Aid only the
--- first rank is answered (past it they use a book and a quest). Trainers with under FEW recipes
--- are no profession trainers (a quest giver, a foe). nil when the data shows none.
--- (An earlier guess, that a trainer whose recipes reach to within 50 of the cap trains the rank,
--- was wrong on this game version: Magar's recipes stop at 150 and she trains Journeyman only.)
-local BOOK_LINES = { [185] = true, [129] = true }
-local FEW = 5
-local rankTrainers = {}   -- line .. ":" .. cap -> { npc id, ... } (the data never changes)
-function Where.NearestRankTrainer(line, cap)
-	if not line or type(cap) ~= "number" then return nil end
-	local key = line .. ":" .. cap
-	local list = rankTrainers[key]
-	if not list then
-		local top, count = {}, {}
-		for spell, trainers in pairs(ns.Trainers or {}) do
-			local data = ns.Recipes and ns.Recipes[spell]
-			if data and data[1] == line and type(trainers) == "table" then
-				for _, rec in ipairs(trainers) do
-					if type(rec) == "table" and type(rec[3]) == "number" then
-						local id = rec[1]
-						count[id] = (count[id] or 0) + 1
-						if not top[id] or rec[3] > top[id] then top[id] = rec[3] end
-					end
-				end
-			end
-		end
-		list = {}
-		local book = BOOK_LINES[line]
-		for id, most in pairs(top) do
-			if count[id] >= FEW and ((book and cap <= 75) or (not book and most > cap)) then list[#list + 1] = id end
-		end
-		rankTrainers[key] = list
-	end
-	return NearestOf(list)
 end
 
 -- How the rank whose cap is `newCap` (150, 225, 300) is learned, as Ranks.lua has it (looked up,

@@ -4,7 +4,7 @@
 --   Header 36: the profession's icon and name (the name is a menu: your professions, Camping, your
 --              alts, Cooldowns and Tracking; WindowMenu.lua), its skill as "187 / 225" with a 2 px
 --              skill line along the header's foot, then Details, Roll Up, the swap button and the X.
---   Tabs 28:   Recipes, Leveling Guide, Materials, Queue (3), Missing.
+--   Tabs 28:   Recipes, Queue (3), Missing.
 --   Body:      the tab's page in one column (the recipe list is WindowList.lua's; the other pages
 --              are drawn on docs, Doc.lua, from Pages.lua).
 --   Foot:      the picked recipe in one line, and the craft bar (WindowList.lua).
@@ -40,11 +40,10 @@ local HEADER, PAD = State.HEADER, State.PAD
 local win, header, col, tabRow, body, side
 local tabButtons, tabOf = {}, {}
 local detail, pageDoc, pageSearch, altDoc
-local want = "recipes"     -- the tab asked for (the one shown is W.tab: a handed-off one gives way)
+local want = "recipes"     -- the tab asked for (the one shown is W.tab)
 local liveHeight           -- the height while its edge is dragged
 local slideW               -- the width while the detail column slides
 local missingPick          -- the missing recipe shown in the detail column (its spell)
-local farmPick             -- the material whose farming zones the detail column shows (Materials tab)
 
 local function TS(name, ...)
 	return Craft.TS(name, ...)
@@ -159,14 +158,6 @@ function Hw.SaveSpot(t)
 end
 function Window.Shown() return win ~= nil and win:IsShown() end
 function Window.Mode() return Mode() end
-
--- Professionally Lost has this profession's Leveling Guide (ProfLost.lua; guarded: the file may
--- be absent, and its answer changes the moment the player flips the hand-off).
-local function Handed()
-	local PL = ns.ProfLost
-	if not (PL and PL.Handed) or not W.Own() then return false end
-	return PL.Handed("guide", S.line) == true
-end
 
 -- ---------------------------------------------------------------------------------------------
 -- Small drawn pieces (ours: bars of flat color, no art of the game's or DaylightUI's)
@@ -565,9 +556,7 @@ end
 -- The tabs
 -- ---------------------------------------------------------------------------------------------
 
-local TAB_WORDS = { recipes = L["Recipes"], guide = L["Leveling Guide"], materials = L["Materials"],
-	queue = L["Queue"], missing = L["Missing"] }
-local plButton       -- "Open Professionally Lost", where the Leveling Guide tab was
+local TAB_WORDS = { recipes = L["Recipes"], queue = L["Queue"], missing = L["Missing"] }
 
 -- A tab's words: ours, or a plugin's own tab's (ns.ExtraTabs, API.lua's RegisterTab).
 function Window.TabWord(key)
@@ -588,13 +577,12 @@ end
 -- to 520, then its padding shrinks, then it takes a second row; a label is never cut). Sets W.col
 -- and W.tab; returns the row's height (0 with no tabs: an alt's or a gathering page).
 local function PaintTabs()
-	local handed = Handed()
-	W.tab = State.TabFor(want, handed)
+	W.tab = State.TabFor(want)
 	local other = Other()
 	local shown = {}
-	for _, key in ipairs(State.Tabs(handed)) do shown[key] = true end
+	for _, key in ipairs(State.Tabs()) do shown[key] = true end
 	-- (A profession the data has no recipes for, as Fishing with its camping recipes alone: no
-	-- guide, materials, queue or missing recipes to show, so only its Recipes tab.)
+	-- queue or missing recipes to show, so only its Recipes tab.)
 	if S.mode == "win" and S.line == nil and not Linked() then
 		shown = { recipes = true }
 		W.tab = "recipes"
@@ -623,16 +611,6 @@ local function PaintTabs()
 			reserve[n] = math.max(longest, widths[n])
 		end
 	end
-	-- Where the Leveling Guide tab was: its guide's own window, a press away (ProfLost.lua).
-	local PL = ns.ProfLost
-	local offer = handed and not other and PL and PL.OpenGuide and (not PL.CanOpenGuide or PL.CanOpenGuide())
-	plButton:SetShown(offer and true or false)
-	if offer then
-		plButton.text:SetText(L["Open Professionally Lost"])
-		pieces[#pieces + 1] = plButton
-		widths[#pieces] = plButton.text:GetUnboundedStringWidth()
-		reserve[#pieces] = widths[#pieces]
-	end
 	-- A page without tabs (an alt's recipes, a gathering profession, camping) keeps the column as
 	-- wide as it was: nothing snaps narrower and back as you look at an alt.
 	if other or #pieces == 0 then return 0 end
@@ -649,17 +627,13 @@ local function PaintTabs()
 		b:ClearAllPoints()
 		b:SetSize(t.w, 26)
 		b:SetPoint("BOTTOMLEFT", tabRow, "TOPLEFT", t.x, -(t.row * State.TABS))
-		if b ~= plButton then
-			if b.key == W.tab then
-				b.text:SetTextColor(Color("VALUE"))
-				b.line:SetColorTexture(API.Accent())
-				b.line:Show()
-			else
-				b.text:SetTextColor(Color(b:IsMouseOver() and "VALUE" or "LABEL"))
-				b.line:Hide()
-			end
+		if b.key == W.tab then
+			b.text:SetTextColor(Color("VALUE"))
+			b.line:SetColorTexture(API.Accent())
+			b.line:Show()
 		else
-			b.text:SetTextColor(Color(b:IsMouseOver() and "VALUE" or "ACCENT"))
+			b.text:SetTextColor(Color(b:IsMouseOver() and "VALUE" or "LABEL"))
+			b.line:Hide()
 		end
 	end
 	return layout.rows * State.TABS
@@ -697,18 +671,6 @@ local function BuildTabs()
 	under:SetColorTexture(1, 1, 1, 0.06)
 	for i, key in ipairs(State.TAB_KEYS) do MakeTab(i, key) end
 	W.tabButtons, W.tabRow, W.tabUnder = tabButtons, tabRow, under
-	plButton = CreateFrame("Button", nil, tabRow)
-	plButton.text = Text(plButton, "small")
-	plButton.text:SetPoint("CENTER", 0, 1)
-	plButton.text:SetWordWrap(false)
-	plButton:SetScript("OnEnter", function(self) self.text:SetTextColor(Color("VALUE")) end)
-	plButton:SetScript("OnLeave", function(self) self.text:SetTextColor(Color("ACCENT")) end)
-	plButton:SetScript("OnClick", function()
-		local PL = ns.ProfLost
-		if PL and PL.OpenGuide then PL.OpenGuide(S.line) end
-	end)
-	plButton:Hide()
-	W.plButton = plButton
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -775,7 +737,7 @@ local function BuildPad()
 		-- same way (Menu.PadCast; the hint stays "Select", Daylight UI's own word for A).
 		{ key = "A", label = function(at)
 				if Menu.Shown() or Menu.PadCast(at) then return nil end
-				-- (A page's secure stand-in, SecureOver.lua: Disenchant, Learn Pattern. Its own words.)
+				-- (A page's secure stand-in, SecureOver.lua: Disenchant. Its own words.)
 				if type(at) == "table" and type(at.padSecure) == "function" and at.text then return at.text:GetText() end
 				return L["Stop"]
 			end,
@@ -1067,7 +1029,6 @@ end
 local function DetailPage(d)
 	if S.mode ~= "win" then return NoSession(d) end
 	if W.tab == "missing" then return Pages.MissingDetail(d, missingPick) end
-	if W.tab == "materials" and farmPick then return Pages.FarmDetail(d, farmPick) end
 	return List.DetailPage(d)
 end
 
@@ -1215,19 +1176,8 @@ Render = function()
 	scroll:SetPoint("BOTTOM", below, belowPoint == "TOPLEFT" and "TOP" or "BOTTOM", 0, gap)
 	if not open then
 		Draw(pageDoc, NoSession)
-	elseif W.tab == "guide" then
-		Draw(pageDoc, Pages.Guide, pageCtx)
 	elseif W.tab == "queue" then
 		Draw(pageDoc, Pages.Queue, pageCtx)
-	elseif W.tab == "materials" then
-		-- (A press on a material's Farm in line: its zones in the detail column, opened for it.)
-		pageCtx.farmItem = farmPick
-		pageCtx.farm = function(item)
-			farmPick = item
-			if detail then detail:Top() end
-			if mode == "expanded" then Window.Render() else Window.SetDetails(true) end
-		end
-		Draw(pageDoc, Pages.Materials, pageCtx)
 	elseif ns.ExtraTabs and ns.ExtraTabs[W.tab] then
 		-- (A plugin's tab: its own page, drawn on our doc. API.lua.)
 		Draw(pageDoc, ns.ExtraTabs[W.tab].draw, pageCtx)
@@ -1256,8 +1206,7 @@ function Window.Parts()
 	parts = { win = win, header = header, col = col, tabRow = tabRow, body = body, side = side, detail = detail,
 		pageDoc = pageDoc, pageSearch = pageSearch, altDoc = altDoc, pageCtx = pageCtx,
 		Draw = Draw, NoSession = NoSession, Size = Size, Height = Height, DrawRoll = DrawRoll,
-		GetPick = function() return missingPick end, SetPick = function(spell) missingPick = spell end,
-		GetFarm = function() return farmPick end, SetFarm = function(item) farmPick = item end }
+		GetPick = function() return missingPick end, SetPick = function(spell) missingPick = spell end }
 	return parts
 end
 
@@ -1337,8 +1286,8 @@ end)
 
 -- A hand-off to Professionally Lost flipped, or its guide moved to another step: ProfLost.lua calls
 -- ns.Changed() itself after each (its Changed and Soon), which draws the window again, and the
--- tabs (Handed, asked on every draw) and the list's mark (Plan.CurrentSpell, asked on every paint)
--- follow at once. The window keeps no copy of either answer, so it registers no ProfLost.OnChange.
+-- list's mark (WindowList's StepSpell, asked on every paint) follows at once. The window keeps no
+-- copy of the answer, so it registers no ProfLost.OnChange.
 
 -- ---------------------------------------------------------------------------------------------
 -- What the rest of the plugin calls
@@ -1353,8 +1302,6 @@ function Window.SetTab(key)
 	if W.tab == key and want == key and not Other() then return end
 	want = key
 	W.alt, W.gather = nil, nil
-	-- (Another tab: the Materials tab's detail column is the picked recipe's again.)
-	farmPick = nil
 	if win then DB().tab = key end
 	if pageDoc then pageDoc:Top() end
 	Window.Render()
@@ -1496,7 +1443,7 @@ function Window.Waiting(itemID)
 	return (detail and detail:Waiting(itemID)) or (pageDoc and pageDoc:Waiting(itemID)) or false
 end
 
--- Whether a page showing prices, your materials or the plan is up.
+-- Whether a page showing prices or your materials is up.
 function Window.ShowingPlan()
 	return Window.Shown() and not Other() and W.tab ~= "missing"
 end
@@ -1641,7 +1588,7 @@ function Window.OpenProfession(line, game)
 end
 
 -- Opens one of your recipes (a cooldown tile's press): its profession first when another is
--- open, then the recipe on the Recipes tab, as a pick from the Leveling Guide does.
+-- open, then the recipe on the Recipes tab.
 function Window.OpenRecipe(line, spell)
 	if not (line and type(spell) == "number") then return end
 	local function Pick()

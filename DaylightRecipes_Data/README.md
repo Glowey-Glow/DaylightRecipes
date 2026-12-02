@@ -11,11 +11,11 @@ Both are load-on-demand addons (`## LoadOnDemand: 1`): nothing loads them at log
 Recipes itself (its `DataLink.lua`). It loads this one as it loads (nearly every feature reads it,
 from the first tooltip on), and the gathering one only the first time a gathering feature needs it
 (a gathering page, a creature or node tooltip with a gathering profession, Farm In on one of the
-items `GatherItems` names, Gather It Yourself), never in a fight. Neither is in Glowey's Recipes'
+items `GatherItems` names), never in a fight. Neither is in Glowey's Recipes'
 `## OptionalDeps`: that only orders addons that load anyway, it doesn't load one on demand.
 
 Glowey's Recipes runs without it: crafting through the game's own profession window keeps working,
-and the pages that need the data (Missing, Leveling Guide, Materials) say "Glowey's Recipes: Data
+and the pages that need the data (Missing, recipe sources) say "Glowey's Recipes: Data
 is missing or turned off".
 
 ## Files

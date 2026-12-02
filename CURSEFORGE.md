@@ -1,17 +1,13 @@
 # Glowey's Recipes
 
-**A profession window that levels you up:** your recipes, a step-by-step Leveling Guide, a crafting queue, and what to buy or learn at the vendor, the Auction House and the trainer, all in the Daylight UI look.
+**A profession window that levels you up:** your recipes with their skill-up chance, cost and value, a crafting queue, every recipe you don't know yet, and what to buy or learn at the vendor, the Auction House and the trainer, all in the Daylight UI look.
 
 By Glowey. A standalone addon that **integrates with Daylight UI** when it's installed: its pages sit in Daylight UI's options window, in its look, and ride in its profiles (not part of Daylight UI itself: report its bugs here, not to Daylight UI). Without Daylight UI, its settings are in the Glowey's Plugins window (**/glowey**, or Options > AddOns). It keeps its own Auction House prices, uses **DaylightMogul**'s when Mogul is loaded, and can use Auctionator's, TSM's, AuctionMaster's, AHDB's, Auctioneer's, ForeverForge Auction's or Oribos Exchange's instead. With it installed you can turn ForeverRecipes off.
 
 ---
 
-## New in 4.2.0
-- **A Checklist for Every Step:** the Leveling Guide's current step is a card listing what it needs (the recipe, then each material) with an empty box that turns into a check once you have it, and "2 of 4 Ready" at the top. The steps after it are short cards under Up Next.
-- **Made, Not Bought:** when making a material is cheaper than buying it (bolts from cloth, grinding stones, blasting powder, bars), the guide adds a step for it, such as "Craft 22 of 26 Bolt of Woolen Cloth for Step 2", and the shopping list buys the cloth. Fixed in Tailoring, Blacksmithing, Engineering, Leatherworking, Alchemy and Mining.
-- **Money in Plain Words:** every amount says what it covers: per craft, in all, per skill point, or the whole route. The recipe page's Auction House value says it's after the 5% cut.
-- **Prices Outdated:** the guide warns when its route uses Auction House prices more than a day old, so you know to scan again.
-- **Map Marker:** a material sold by a vendor names the vendor, and a click sets a waypoint to them.
+## New in the next release
+- **The Leveling Guide is gone:** its tab and the Materials tab, the Guide List on the strips, the trainer's recommended recipes, the guide line in item tooltips and the guide's options (Gather It Yourself, Use Alts' Materials, Disenchant Step, Light Up the Guide's Step) are removed. The window, Recipes, Queue, Missing, the strips (the crafting queue's list, and the next rank at a trainer), Enchant Next (the picked enchant), the gathering pages and the tooltips stay.
 
 ---
 
@@ -23,9 +19,8 @@ Open any profession and Glowey's Recipes' window takes the place of the game's (
 - **Blizzard Layout** (an option): the window laid out like the game's own profession window instead, your professions as tabs down its left side with Alts, Cooldowns and Tracking as pages, the recipe always on the right.
 - **Swap button** beside the X: switch to the game's profession window and back any time.
 - **Recipes:** search, "Can Make" and "Skill-ups" filters, folding categories and how many you can make. The picked recipe shows its skill-up chance, what its materials cost and what you hold of them (bags, bank, mail, alts), what it's worth, and Create, Max and Queue (Max fills in all you can make).
-- **Leveling Guide:** pick your goal (150, 225, 300) and what the route aims for (cheapest materials, or after vendoring, disenchanting or selling what you make). Every step uses a recipe that is orange or yellow at that skill, whatever the goal; for recipes you know, the game's own color decides. The step you're on comes as a card: what to make and how many, its materials, and Make / Queue / Show Recipe, with other recipes that give points under Alternates. Then every next step, numbered, with when to train each rank, and the rods and tools you'll need made along the way. The step you're on glows, and so does its recipe in the list.
-- **Materials:** everything the route needs, what you hold, and what's left to buy.
-- **Queue:** queue recipes from anywhere, then "Craft Next".
+- **Mark the Best Recipe:** the recipe that gives a skill point cheapest right now is marked in the list.
+- **Queue:** queue recipes from anywhere, then "Craft Next". Its page also has the Auction House prices line and Glowey's Recipes' own scan.
 - **Missing:** every recipe you don't know yet, where to get it (checked against QuestieDB), nearest first, with waypoints, including reputation recipes ("Nightclaw Druids: Friendly (Current Rep: Neutral)", in the game's reputation colors).
 - `/recipes` opens it on your last profession, even away from a crafting station.
 
@@ -33,22 +28,22 @@ Open any profession and Glowey's Recipes' window takes the place of the game's (
 A thin strip docks flush to the window you are at, and only where there is something for you: at a vendor that sells nothing you need, nothing shows.
 - **Vendor:** how many of the items you need this vendor sells and what they cost. **List** opens the list: press a line to buy that item at once, exactly the number you need. **Buy All Needed** asks first, with the total, and buys what your gold, the vendor's stock and your bags allow.
 - **Auction House:** a compact strip at the window's bottom right corner with what is still to buy there. **Check Prices** reads how many are for sale at each price, so a line shows what the number you need really costs. Press a line to search for it. One click makes an Auctionator shopping list when Auctionator is installed.
-- **Trainer:** only the recipes your Leveling Guide recommends that you can learn here now, their cost, and **Learn All Recommended**.
-- **Each place lists what is cheapest there:** the vendor's strip leaves out what the Auction House sells for less, and the other way round, with a line saying how many and why. **Queue List** and **Guide List** keep the crafting queue's needs and the Leveling Guide's apart, profession tags narrow a list to one profession, and Shift-click removes a line.
+- **Trainer:** your profession's next rank once you're at your cap, its cost, and **Learn All Recommended**.
+- **Each place lists what is cheapest there:** the vendor's strip leaves out what the Auction House sells for less, and the other way round, with a line saying how many and why. Profession tags narrow the list to one profession, and Shift-click removes a line.
 - The lists count what this character has in bags, bank and mail, and what you just bought at the Auction House; an alt's stock is a note.
 
 ## Enchanting
 Drag a cheap item into the slot and level on it: enchant after enchant, with the game's "replace the enchant?" answered for you (Auto-replace, a switch).
 
 ## Around the game
-- **Item tooltips:** what uses a material, what your guides need of it, and for a recipe who on your account knows it and who could learn it, in class colors, with the skill still needed.
+- **Item tooltips:** what uses a material, and for a recipe who on your account knows it and who could learn it, in class colors, with the skill still needed.
 - **Recipes marked at vendors:** a small square on any recipe a vendor sells that you or an alt on this server can learn, bright when you can learn it now.
 - **Trainer reminders** in chat when a skill-up opens new recipes or you reach your rank's cap, and an update alert when a newer version is out.
 - **Controller support:** the whole window, the strips and the tours work with a controller.
-- **Docked Pane:** prefer Daylight UI's or Mogul's own profession window? The same recipe, guide and Missing pages sit in a pane beside it, with the enchanting slot too. Beside Daylight UI 2.1.2's window, which shows cost and profit itself, the pane leaves those to it.
+- **Docked Pane:** prefer Daylight UI's or Mogul's own profession window? The same recipe and Missing pages sit in a pane beside it, with the enchanting slot too. Beside Daylight UI 2.1.2's window, which shows cost and profit itself, the pane leaves those to it.
 
 ## Professionally Lost
-With Professionally Lost installed, a window asks once which of the two addons does each job: Leveling Guide, Buy Lists, Trainer Panel, the guide line in item tooltips, gathering loot and Farm In on tooltips, and lighting its step in your recipe list. Glowey's Recipes never reads Professionally Lost's scanned prices. Nothing changes until you press Apply, nothing of Professionally Lost's is ever changed, and **Put Everything Back** in the settings undoes it at once. Glowey's Recipes works fully without it.
+With Professionally Lost installed, a window asks once which of the two addons shows gathering loot and Farm In on tooltips, and whether its guide's step is lit in your recipe list. Glowey's Recipes never reads Professionally Lost's scanned prices. Nothing changes until you press Apply, nothing of Professionally Lost's is ever changed, and **Put Everything Back** in the settings undoes it at once. Glowey's Recipes works fully without it.
 
 ---
 

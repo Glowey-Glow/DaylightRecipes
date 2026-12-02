@@ -51,7 +51,7 @@
 --   SetTab(key)               shows a tab
 --   Showing(key)              whether that tab is on show right now: ours or a plugin's in our
 --                             window (open, not rolled up, not an alt's page), or one of the docked
---                             pane's ("recipe", "plan", "missing"; not folded away). true or false.
+--                             pane's ("recipe", "missing"; not folded away). true or false.
 --                             (4.1.1: check it's there before calling it on an older Recipes)
 --   Redraw()                  draws what's open again (on the next frame)
 --   OnPrices(fn)              fn() after prices change (once things are quiet), never in a burst

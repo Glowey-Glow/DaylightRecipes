@@ -5,13 +5,14 @@
 -- luacheck: read globals NS T Fire NewObj InstallProfLost
 local ns = NS
 local PL = ns.ProfLost
--- (plPrices: the old "Scanned Prices" switch, still in an old profile: nothing reads it.)
+-- (plPrices, the old "Scanned Prices" switch, and plGuide, plShop, plTrainer and plTips, the
+-- Leveling Guide's hand-offs, still in an old profile: nothing reads them.)
 local ALL = { plGuide = true, plShop = true, plTrainer = true, plTips = true, plPrices = true, plStep = true }
 for k, v in pairs(ALL) do GAME.settings[k] = v end
 
 local function quiet(what)
-	T.eq(PL.Handed("guide", 197), false, what .. ": the guide is ours")
-	T.eq(PL.Handed("buy", 197), false, what .. ": the buy list is ours")
+	T.eq(PL.Handed("step", 197), false, what .. ": no step of its is lit")
+	T.eq(PL.Handed("gather", "item"), false, what .. ": the gathering lines are ours")
 	T.eq(PL.NextStepSpell(197), nil, what .. ": no step of its")
 	T.eq(PL.OpenGuide(197), false, what .. ": its guide can't be opened")
 	T.eq(PL.OpenGathering(), false, what .. ": nor its gathering panel")
@@ -40,8 +41,8 @@ ProfLost = {}
 ProfLostCharDB = nil
 T.eq(PL.Loaded(), true, "an empty handle still counts as loaded")
 T.eq(PL.Covers(197), false, "no Guides table: it covers nothing")
-T.eq(PL.Handed("guide", 197), false, "so our own guide stays for every profession")
-T.eq(PL.Handed("guide"), false, "for any profession")
+T.eq(PL.Handed("step", 197), false, "so no step is lit for any profession")
+T.eq(PL.Handed("step"), false, "for any profession")
 T.eq(PL.Handed("prices"), false, "prices are never handed off (no such job since 4.0.0)")
 T.eq(PL.Price, nil, "and nothing reads its prices")
 T.eq(PL.HasPrices, nil, "or asks whether it has any")
@@ -68,7 +69,7 @@ T.noErrors("a raising handle")
 local boom = function() error("changed in 1.3") end
 ProfLost = { Guides = { [197] = {} }, Window = { Pick = boom, Open = boom }, GatherPanel = { Open = boom },
 	Panel = { OpenSettings = boom }, Scan = { Price = boom, HasData = boom, OnChange = boom }, On = boom }
-T.eq(PL.Handed("guide", 197), true, "its guide table is still there: the hand-off stands")
+T.eq(PL.Handed("step", 197), true, "its guide table is still there: the hand-off stands")
 T.eq(PL.OpenGuide(197), false, "a raising Open: false, no error")
 T.eq(PL.OpenGathering(), false, "a raising GatherPanel.Open")
 T.eq(PL.OpenSettings(), false, "a raising OpenSettings")
@@ -150,7 +151,7 @@ T.eq(PL.VendorButtonShown(), true, "a changed shape: taken as there")
 MerchantFrame = NewObj("Frame", "MerchantFrame")
 MerchantFrame.w, MerchantFrame.h = 336, 444
 GAME.settings.plShop = false
-GAME.plans = { [197] = { need = { [2320] = 3 } } }
+GAME.queue = { [2320] = 3 }
 GAME.merchant = true
 GAME.money = 1000
 GAME.shelf = { { id = 2320, price = 10, stack = 1, max = 20 } }

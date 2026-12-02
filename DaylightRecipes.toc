@@ -3,7 +3,7 @@
 ## Category: Glowey's Addons
 ## IconTexture: Interface\AddOns\DaylightRecipes\Media\icon.png
 ## Group: DaylightRecipes
-## Notes: Works on its own, and integrates with Daylight UI when it's installed (its options window, look and profiles). A compact profession window with your recipes, their material costs, skill-up chance and sale value, a Leveling Guide, a crafting queue and every recipe you don't know yet with where to get it, and a thin strip at vendors, trainers and the Auction House with what to buy or learn. Uses DaylightMogul's prices when it's loaded.
+## Notes: Works on its own, and integrates with Daylight UI when it's installed (its options window, look and profiles). A compact profession window with your recipes, their material costs, skill-up chance and sale value, a crafting queue and every recipe you don't know yet with where to get it, and a thin strip at vendors, trainers and the Auction House with what to buy or learn. Uses DaylightMogul's prices when it's loaded.
 ## Author: Glowey
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1801403

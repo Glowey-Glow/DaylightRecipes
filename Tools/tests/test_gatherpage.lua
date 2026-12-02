@@ -3,7 +3,7 @@
 -- over your level; Fishing by how sure a catch is), a zone's list (G.ZoneList), the zone you're in
 -- (G.Here), on a small world made for the rules and on the real data (DaylightRecipes_Data and
 -- GatherLanes.lua); and GatherPage.lua's sections drawn on a doc that keeps what was drawn: Leveling,
--- In This Zone with For Your Guides, Plan Another Zone, and their waypoints.
+-- In This Zone with Materials for the Queue, Plan Another Zone, and their waypoints.
 -- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo C_Item TomTom
 -- luacheck: read globals T Fire EVENTS
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
@@ -186,36 +186,6 @@ T.case("one zone source: In This Zone and Sold in This Zone follow Zone.lua's on
 	C_Map = nil
 end)
 
-T.case("Gather It Yourself: what you can gather now, and bars you can smelt from it", function()
-	local world = {}
-	for k, v in pairs(WORLD) do world[k] = v end
-	-- (Item 8, cloth, dropped in zone 100; recipe 900 smelts bar 50 from 2 of item 2, at Mining 75.)
-	world.GatherZones = {}
-	for k, v in pairs(WORLD.GatherZones) do world.GatherZones[k] = v end
-	world.GatherZones[600] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, cloth = { [8] = { { 5, 1, 10, 30, 0.5, P(0.5, 0.5), 7 } } } }
-	-- (Item 9: fished only in open water in zone 700, fishing level 50.)
-	world.GatherZones[700] = { map = 0, w = 2000, h = 1000, lo = 30, hi = 40, fish = { 50, "f9" } }
-	world.GatherLoot = setmetatable({ f9 = { 9, 100, 1 } }, { __index = WORLD.GatherLoot })
-	world.GatherNodes = { [10] = WORLD.GatherNodes[10], [11] = { 100, "g2", 186, "Testvein" }, [12] = WORLD.GatherNodes[12] }
-	world.Recipes = { [900] = { 186, { 75, 100, 125, 150 }, { 2, 2 }, { 50, 1 }, false, 75 } }
-	local _, G = Fresh(world)
-	local who = function(skills, level) return { level = level or 30, skills = skills } end
-	T.eq(G.Self(1, who({ [182] = 1 })), true, "a herb your Herbalism takes now")
-	T.eq(G.Self(1, who({})), false, "without Herbalism: no")
-	T.eq(G.Self(2, who({ [186] = 99 })), false, "an ore asking Mining 100, at 99: no")
-	T.eq(G.Self(2, who({ [186] = 100 })), true, "at 100: yes")
-	T.eq(G.Self(3, who({ [393] = 50 }, 5)), false, "leather from level 11 creatures at level 5: too far over yours")
-	T.eq(G.Self(3, who({ [393] = 50 }, 10)), true, "at level 10: yes")
-	T.eq(G.Self(5, who({ [356] = 1 })), true, "a fish from a pool")
-	T.eq(G.Self(8, who({ [182] = 300, [186] = 300, [393] = 300, [356] = 300 })), false, "cloth: never (any kill drops it)")
-	T.eq(G.Self(9, who({ [356] = 1 })), false, "open water at Fishing 1, fishing level 50: one cast in a hundred catches, no")
-	T.eq(G.Self(9, who({ [356] = 94 })), false, "at 94: still under half")
-	T.eq(G.Self(9, who({ [356] = 95 })), true, "at 95: half the casts catch, yes")
-	T.eq(G.Self(50, who({ [186] = 100 })), true, "a bar you can smelt from ore you mine")
-	T.eq(G.Self(50, who({ [186] = 60 })), false, "Mining 60: neither the ore nor the smelting")
-	T.eq(G.Self(999, who({ [182] = 300 })), false, "something nothing gives")
-end)
-
 -- ---- the real data -----------------------------------------------------------------------------------
 T.case("on the real data: starting zones first, the guides' picks for their bands, your faction's", function()
 	local data = {}
@@ -249,7 +219,7 @@ T.case("on the real data: starting zones first, the guides' picks for their band
 end)
 
 -- ---- the page -----------------------------------------------------------------------------------------
-T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone, and their waypoints", function()
+T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Another Zone, and their waypoints", function()
 	local Any
 	Any = setmetatable({}, { __index = function() return Any end, __call = function() return Any end })
 	local ns = Fresh(WORLD)
@@ -273,13 +243,13 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 		Pct = function(v) return tostring(v) end }, { __index = function() return Any end })
 	ns.Calc = { ItemInfo = function(id) return "Item " .. id end }
 	ns.Plan = { RankName = function(cap) return ({ [150] = "Journeyman", [225] = "Expert" })[cap] end }
-	-- Your queue needs 6 of item 1 and 2 of item 9 (no zone gives it); you hold 2 of item 1.
-	ns.Queue = { Needs = function() return { [1] = 6, [9] = 2 } end }
-	ns.Store = { Char = function() return { plans = { [171] = { need = { [3] = 4 } } } } end,
+	-- Your queue needs 6 of item 1, 4 of item 3 and 2 of item 9 (no zone gives it); you hold 2 of item 1.
+	ns.Queue = { Needs = function() return { [1] = 6, [9] = 2, [3] = 4 } end }
+	ns.Store = { Char = function() return {} end,
 		Count = function(id) return { mine = id == 1 and 2 or 0 } end }
 	ns.Ranks = {}
 	ns.PolestarNames = { quest = {} }
-	ns.ProfLost = { PlanQuiet = function() return false end }
+	ns.ProfLost = {}
 	local printed = {}
 	ns.Print = function(s) printed[#printed + 1] = s end
 	setmetatable(ns, { __index = function() return Any end })
@@ -333,11 +303,11 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	local skinRow
 	for _, r in ipairs(d.rows) do if r.left == "Item 3" and r.right == nil then skinRow = r end end
 	T.eq(skinRow, nil, "the Herbalism page: the leather is no row of its own (another profession's)")
-	-- For Your Guides: the herb (6 queued, 2 held), the leather your Alchemy guide needs; nothing for item 9.
-	T.ok(has(d.lines, "For Leveling Guides"), "For Leveling Guides")
+	-- Materials for the Queue: the herb (6 queued, 2 held), the leather; nothing for item 9.
+	T.ok(has(d.lines, "Materials for the Queue"), "Materials for the Queue")
 	local guided = {}
 	for _, r in ipairs(d.rows) do if type(r.right) == "string" and r.right:find("^need %d+ more$") then guided[#guided + 1] = r end end
-	T.eq(#guided, 2, "two of what your guides need are here")
+	T.eq(#guided, 2, "two of what your queue needs are here")
 	T.eq(GP.Needs()[1], 4, "6 queued less the 2 you hold")
 	T.eq(GP.Needs()[9], 2, "the rest is still needed")
 	-- The Leveling Guide: the guides' bands (here one, 1-70: you're in it), its zones, the train stop in it.

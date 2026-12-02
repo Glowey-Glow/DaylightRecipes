@@ -64,9 +64,7 @@ ns.Print = function(msg) said[#said + 1] = msg end
 local CHAR = {}
 ns.Store = { Char = function() return CHAR end }
 ns.API = { Button = function(parent) local b = CreateFrame("Button", nil, parent) b.text = CreateFrame("Frame") return b end }
-local STEP = { spell = BRACER, count = 3 }
-ns.Plan = { CurrentSpell = function() return STEP.spell end,
-	Peek = function() return { route = { steps = { { kind = "craft", spell = STEP.spell, count = STEP.count } } } } end }
+S.recipe = BRACER          -- the enchant picked in the window
 DaylightRecipesDB = {}
 -- (The stand-in game hears unit events as plain ones.)
 local makeFrame = CreateFrame
@@ -99,21 +97,24 @@ T.case("the picker: what you carry, then the worn gear the enchant fits", functi
 	T.eq(Names(Craft.Targets(BRACER)), "Bag bag-guid-1", "nothing worn: your bags only")
 end)
 
-T.case("Enchant Next: the guide's enchant on the item in the slot, a run going on with each press", function()
+T.case("Enchant Next: the picked enchant on the item in the slot, a run going on with each press", function()
 	S.line, S.linked = 333, false
 	G.casts = {}
 	G.worn = {}
 	Craft.KeepTarget("bag-guid-1")
-	T.eq(Craft.EnchantNext(), "make", "a press starts the step's run")
+	T.eq(Craft.EnchantNext(), "make", "a press casts the picked enchant")
 	T.eq(#G.casts, 1, "one cast asked for")
-	T.eq(G.casts[1].spell, BRACER, "the step's enchant")
+	T.eq(G.casts[1].spell, BRACER, "the picked enchant")
 	T.eq(G.casts[1].loc.where, "bag-guid-1", "on the item in the slot")
-	T.eq(Craft.Making().count, 3, "as many as the step asks")
-	-- The cast lands: the run waits on Next; the next press is the next cast.
+	T.eq(Craft.Making().count, 1, "one at a time")
+	Craft.Cancel()
+	-- A run of three started from the craft bar: the cast lands, the run waits on Next; the next
+	-- press is the next cast.
+	T.ok(Craft.Make(BRACER, 3, Craft.EnchantTarget(BRACER)), "(a run of three)")
 	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, BRACER)
 	T.eq(Craft.Making().paused, true, "waiting on Next")
 	T.eq(Craft.EnchantNext(), "next", "a press goes on")
-	T.eq(#G.casts, 2, "a second cast")
+	T.eq(#G.casts, 3, "the run's second cast (after the single press above)")
 	Craft.Cancel()
 	-- Nothing to do: said, never guessed.
 	said = {}
@@ -127,12 +128,15 @@ T.case("Enchant Next: the guide's enchant on the item in the slot, a run going o
 	G.can = 0
 	T.eq(Craft.EnchantNext(), nil, "short of materials: nothing")
 	G.can = 5
-	STEP.spell = nil
 	S.recipe = WEAPON
-	T.eq(Craft.EnchantNext(), "make", "no enchant step: the enchant picked")
+	T.eq(Craft.EnchantNext(), "make", "another enchant picked")
 	T.eq(G.casts[#G.casts].spell, WEAPON, "that one")
 	Craft.Cancel()
-	STEP.spell = BRACER
+	S.recipe = nil
+	said = {}
+	T.eq(Craft.EnchantNext(), nil, "nothing picked: nothing")
+	T.ok(said[1] and said[1]:find("pick an enchant first", 1, true), "said")
+	S.recipe = BRACER
 	T.eq(_G["BINDING_NAME_CLICK DaylightRecipesEnchantNext:LeftButton"], "Enchant Next", "its name in the game's Key Bindings")
 	T.eq(_G.BINDING_HEADER_DAYLIGHTRECIPES, "Glowey's Recipes", "under Glowey's Recipes")
 	T.eq(Craft.EnchantNextKey(), nil, "not bound")
@@ -185,7 +189,7 @@ T.case("Auto-replace: only the question our own cast raised, for our item, while
 	Fire("REPLACE_TRADESKILL_ENCHANT")
 	T.eq(G.replaced, 0, "seconds after our cast: not ours to answer")
 	Craft.Cancel()
-	Craft.EnchantNext()
+	Craft.Make(BRACER, 2, Craft.EnchantTarget(BRACER))
 	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, BRACER)
 	T.ok(Craft.Making() and Craft.Making().paused, "(a run of two: waiting on Next after the first)")
 	Fire("REPLACE_TRADESKILL_ENCHANT")
@@ -216,7 +220,7 @@ T.case("a secret spell ID from a cast event: asked first, never compared, never 
 	S.line = 333
 	G.worn = {}
 	Craft.KeepTarget("bag-guid-1")
-	T.eq(Craft.EnchantNext(), "make", "(a run of the bracer enchant)")
+	T.ok(Craft.Make(BRACER, 3, Craft.EnchantTarget(BRACER)), "(a run of the bracer enchant)")
 	secretOn = true
 	Fire("UNIT_SPELLCAST_START", "player", nil, BRACER)
 	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, BRACER)

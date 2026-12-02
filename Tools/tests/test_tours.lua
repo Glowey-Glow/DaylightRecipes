@@ -33,13 +33,13 @@ T.eq(DaylightRecipesDB.guide.tours.window, nil, "and is not marked as taken")
 
 -- Its tabs and the same window again: no second toast for the same tour.
 local before = offered()
-Guide.Offer("tab-guide")
+Guide.Offer("tab-queue")
 Guide.Offer("tab-missing")
 Guide.Offer("window")
 T.run(3)
 T.eq(Guide.Running(), false, "a tab does not start a tour either")
 T.eq(offered(), before, "one toast per tour, ever")
-T.eq(offered()["tab-guide"], nil, "a tab belongs to the window's tour")
+T.eq(offered()["tab-queue"], nil, "a tab belongs to the window's tour")
 
 -- A strip and the enchanting row have tours of their own.
 Guide.Offer("shop")
@@ -138,7 +138,7 @@ for label in guideSrc:gmatch('Pop%(L%["(.-)"%]%)') do
 end
 T.ok(popped >= 20, "the tours' labels were found (" .. popped .. ")")
 -- And every title that is a control's own name is that control's name.
-for _, title in ipairs({ "Roll Up", "Details", "Leveling Guide", "Materials", "Queue", "Recipes", "Remove", "Check Prices",
+for _, title in ipairs({ "Roll Up", "Details", "Queue", "Recipes", "Remove", "Check Prices",
 	"Professionally Lost" }) do
 	T.ok(onScreen(title), "a step titled " .. title .. ": the control of that name exists")
 end
@@ -152,7 +152,7 @@ for key in body:match("return (%b{})"):gmatch("([%a_]+) = ") do partKeys[key] = 
 for _, key in ipairs({ "menu", "tabs", "tabOf", "list", "craft", "body", "swap", "details", "roll", "summary" }) do
 	T.ok(partKeys[key], "the window still hands the tour its part: " .. key)
 end
-local TABS = { "recipes", "guide", "materials", "queue", "missing" }
+local TABS = { "recipes", "queue", "missing" }
 local stateSrc = read("WindowState.lua")
 for _, key in ipairs(TABS) do
 	T.ok(stateSrc:find('"' .. key .. '"', 1, true), "the window still has the tab: " .. key)
@@ -229,17 +229,17 @@ for i, step in ipairs(window.steps) do
 		T.ok(ok and resolves(got), ("window step %d (%s): what it points at is there"):format(i, step.title))
 	end
 end
-for _, title in ipairs({ "Professions", "Recipes", "Crafting", "Details", "Roll Up", "Leveling Guide", "Each Step",
-	"Materials", "Queue", "Missing Recipes", "The Swap Button", "Professionally Lost", "Cost and Profit", "Settings" }) do
+for _, title in ipairs({ "Professions", "Recipes", "Crafting", "Details", "Roll Up",
+	"Queue", "Missing Recipes", "The Swap Button", "Professionally Lost", "Cost and Profit", "Settings" }) do
 	T.ok(titles[title] ~= nil, "the window's tour has the step: " .. title)
 end
 -- What is new is said where it is met.
 T.ok(words(titles["Professions"]):find("Show Alts' Professions", 1, true), "the menu's step names the option that hides alts' professions")
 T.ok(words(titles["Roll Up"]):find("Craft Next", 1, true) and words(titles["Roll Up"]):find("queue", 1, true),
 	"Roll Up's step says the rolled-up bar is the queue's next, with Craft Next")
-T.ok(words(titles["Leveling Guide"]):find("orange or yellow", 1, true), "the guide's step says a step only uses recipes that give points")
-T.ok(words(titles["Each Step"]):find("Other Choices", 1, true), "and names Other Choices")
-T.ok(words(titles["Queue"]):find("Queue List", 1, true), "the queue's step names the Queue List")
+T.eq(titles["Leveling Guide"], nil, "no step about the Leveling Guide: it is gone")
+T.eq(titles["Materials"], nil, "nor about its Materials tab")
+T.ok(words(titles["Queue"]):find("strips at vendors", 1, true), "the queue's step says its materials are on the strips")
 T.ok(keyOf(titles["Missing Recipes"]):find("pin it on the map", 1, true), "the Missing step's key point says how to find a source")
 -- A missing part is no error: the card stands alone (a part of a window that is not open).
 parts.roll, parts.summary, parts.details = nil, nil, nil
@@ -278,11 +278,7 @@ GAME.settings.window = "pane"
 T.eq(runLength("window"), plain, "the Docked Pane beside a Daylight UI that shows cost and profit: its step, and not the Blizzard Layout's")
 ns.Pane.ProfitCould = function() return false end
 T.eq(runLength("window"), plain - 1, "the pane without that: no step (and no Blizzard Layout step)")
--- A profession whose guide is Professionally Lost's: the steps of the two tabs that are gone are left out.
-ns.ProfLost.Handed = function(key) return key == "guide" end
 GAME.settings.window = "recipes"
-T.eq(runLength("window"), plain - 3, "its Leveling Guide handed over: no Leveling Guide, Each Step or Materials step")
-ns.ProfLost.Handed = function() return false end
 
 -- ---- the strips' tour ------------------------------------------------------------------------------
 local shop = Guide.Tour("shop")
@@ -295,7 +291,7 @@ for i, step in ipairs(shop.steps) do
 	local ok, got = pcall(step.part)
 	T.ok(ok and got == nil, ("shop step %d: with no strip up it points at nothing, and raises nothing"):format(i))
 end
-for _, title in ipairs({ "The Strip", "Buying and Learning", "The List", "Two Lists", "The Cheapest Place", "Remove",
+for _, title in ipairs({ "The Strip", "Buying and Learning", "The List", "Profession Tags", "The Cheapest Place", "Remove",
 	"Check Prices", "What You Buy" }) do
 	T.ok(shopTitles[title] ~= nil, "the strips' tour has the step: " .. title)
 end
@@ -305,14 +301,16 @@ T.ok(words(shopTitles["Buying and Learning"]):find("Buy What I Can Afford", 1, t
 T.ok(words(shopTitles["The List"]):find("right end", 1, true) and words(shopTitles["The List"]):find("Search", 1, true)
 	and words(shopTitles["The List"]):find("A on a controller", 1, true),
 	"the list's step says where it opens and what a press does at the Auction House")
-T.ok(words(shopTitles["Two Lists"]):find("Queue List", 1, true) and words(shopTitles["Two Lists"]):find("Guide List", 1, true), "the two lists")
+T.eq(shopTitles["Two Lists"], nil, "one list: no step about two")
+T.ok(words(shopTitles["Profession Tags"]):find("All", 1, true), "the tags' step names All")
+T.ok(words(shopTitles["Buying and Learning"]):find("next rank", 1, true), "a trainer's strip: the next rank")
 T.ok(words(shopTitles["Check Prices"]):find("about", 1, true) and words(shopTitles["Check Prices"]):find("for sale", 1, true),
 	"Check Prices says what \"about\" and \"no more for sale\" mean")
 -- At a vendor with something needed: every step points at the real strip, and the list's steps at
 -- the strip and its list once the list is open.
 GAME.npc = NewObj("Frame", "FakeNpcWindow")
 GAME.npc.w, GAME.npc.h = 520, 540
-GAME.plans = { [197] = { need = { [2320] = 5 } } }
+GAME.queue = { [2320] = 5 }
 GAME.vendorPrice = { [2320] = 10 }
 GAME.money = 100000
 DaylightRecipesDB.shop = { vendor = true }

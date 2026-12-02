@@ -1,7 +1,7 @@
 -- A strip and its list on the screen: that everything they write is drawn OVER their backgrounds
 -- and over the window they hang on (the first report from the game: "the text looks like it's
--- being written behind the frame"), and that the list's head (the pair of lists, the profession
--- tags, Check Prices) stays small and never squeezes the rows (the same report: one row and a
+-- being written behind the frame"), and that the list's head (the profession tags, Check Prices)
+-- stays small and never squeezes the rows (the same report: one row and a
 -- half of eleven showing). Played on the plugin's real Doc.lua, so rows, chips and scroll frames are
 -- frames with levels, with backgrounds made the way DaylightUI's shell makes them (a child frame
 -- one level under its window when the window is dressed, its corner caps ten above:
@@ -118,14 +118,24 @@ local function openAH(bottom, level, left, width)
 	end
 	return s
 end
--- Eleven items of three professions, none with a price (all the Auction House's to list).
+-- What the queue needs of an item for a profession (GAME.queue and GAME.queueBy together).
+local function need(line, item, n)
+	GAME.queue[item] = (GAME.queue[item] or 0) + n
+	GAME.queueBy[line] = GAME.queueBy[line] or {}
+	GAME.queueBy[line][item] = n
+end
+-- Only one profession's items left in the queue.
+local function only(line)
+	local keep = GAME.queueBy[line] or {}
+	GAME.queue, GAME.queueBy = {}, {}
+	for item, n in pairs(keep) do need(line, item, n) end
+end
+-- Eleven items of three professions in the queue, none with a price (all the Auction House's to list).
 local function eleven()
-	GAME.plans = {
-		[COOKING] = { need = { [1001] = 48, [1002] = 20, [1003] = 12, [1004] = 5 } },
-		[FIRST_AID] = { need = { [2001] = 30, [2002] = 14, [2003] = 9 } },
-		[LEATHER] = { need = { [3001] = 40, [3002] = 16, [3003] = 8, [3004] = 2 } },
-	}
-	GAME.queue, GAME.bags, GAME.removed, GAME.vendorPrice = {}, {}, {}, {}
+	GAME.queue, GAME.queueBy, GAME.bags, GAME.removed, GAME.vendorPrice = {}, {}, {}, {}, {}
+	for item, n in pairs({ [1001] = 48, [1002] = 20, [1003] = 12, [1004] = 5 }) do need(COOKING, item, n) end
+	for item, n in pairs({ [2001] = 30, [2002] = 14, [2003] = 9 }) do need(FIRST_AID, item, n) end
+	for item, n in pairs({ [3001] = 40, [3002] = 16, [3003] = 8, [3004] = 2 }) do need(LEATHER, item, n) end
 	DaylightRecipesDB = { shop = { vendor = true, auction = true } }
 end
 
@@ -209,7 +219,8 @@ for _, follow in ipairs({ false, true }) do
 		Fire("BAG_UPDATE_DELAYED")
 		T.run(1)
 		sound(s, "drawn again", DaylightUIAuctionHouse)
-		GAME.plans[COOKING].need[1005], GAME.plans[COOKING].need[1006] = 3, 4
+		need(COOKING, 1005, 3)
+		need(COOKING, 1006, 4)
 		Fire("BAG_UPDATE_DELAYED")
 		T.run(1)
 		sound(s, "two rows more", DaylightUIAuctionHouse)
@@ -280,7 +291,7 @@ T.case("the report's screen: a head of two lines that never scrolls, and all ele
 	T.eq(s.rows, 1, "the strip is one row")
 	T.eq(s.main.text:GetText(), "Check Prices", "with Check Prices beside List")
 	local lines, right = headOf(s)
-	T.eq(lines, 2, "the head is two lines: the pair, the tags")
+	T.eq(lines, 1, "the head is one line: the tags")
 	T.ok(s.listHead <= 60, ("and at most 60 tall (%d): it was 126 of the list's 170"):format(s.listHead))
 	T.ok(right <= 320 - 6, "nothing in it runs past the list's edge (" .. right .. ")")
 	for _, f in ipairs(contents(s.head.scroll)) do
@@ -324,7 +335,7 @@ T.case("more rows than fit: the rows scroll, the list ends on a whole row, the h
 	closeAH()
 	-- Thirty rows and all the room in the world: sixteen at most, on a whole row.
 	eleven()
-	for i = 1, 19 do GAME.plans[COOKING].need[5000 + i] = i end
+	for i = 1, 19 do need(COOKING, 5000 + i, i) end
 	s = openAH(1100, 2)
 	T.eq(s.listAt, "below", "plenty of room")
 	T.ok(wholeRows(s), "ends at a row's foot")
@@ -452,18 +463,18 @@ T.case("long tag names (German): the tags wrap whole, the rows keep their six", 
 	local s = openAH(660, 2)
 	local lines, right = headOf(s)
 	T.ok(right <= 320 - 6, "no tag runs past the list's edge (" .. right .. ")")
-	T.ok(lines <= 4, "a tag that does not fit takes a line more, no more than that (" .. lines .. ")")
+	T.ok(lines <= 3, "a tag that does not fit takes a line more, no more than that (" .. lines .. ")")
 	T.ok(rowsVisible(s) >= 6, "and the rows still show six or more (" .. rowsVisible(s) .. ")")
 	T.eq(s.list.h, s.listHead + s.doc.y, "the head's extra line is the list's, not the rows': all eleven still show")
 	T.eq(s.head.child.h, s.listHead, "and the taller head still has nothing to scroll")
 	NAMES = { [COOKING] = "Cooking", [FIRST_AID] = "First Aid", [LEATHER] = "Leatherworking" }
 	closeAH()
-	-- One profession: no tags; the head is the pair alone.
+	-- One profession: no tags; the head is at most Check Prices.
 	eleven()
-	GAME.plans[FIRST_AID], GAME.plans[LEATHER] = nil, nil
+	only(COOKING)
 	s = openAH(464, 2)
 	lines = headOf(s)
-	T.ok(lines <= 2, "one profession: the head is the pair (and Check Prices where it can run): " .. lines)
+	T.ok(lines <= 1, "one profession: no tags in the head (Check Prices at most, where it can run): " .. lines)
 	closeAH()
 end)
 

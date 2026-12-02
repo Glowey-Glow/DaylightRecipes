@@ -54,7 +54,7 @@ local NEWS = {
 	} },
 	{ version = "3.1.0", lines = {
 		L["Works without Daylight UI: settings are in Glowey's settings (/glowey); the Blizzard Style look uses the game's own frames, tabs, bars and scroll bars. With Daylight UI it follows its language, look and scale."],
-		L["Blizzard Layout (options, off by default): laid out like the game's profession window, professions as tabs on the left, Alts, Cooldowns and Tracking as their own pages. The Leveling Guide shows its step's recipe on the right."],
+		L["Blizzard Layout (options, off by default): laid out like the game's profession window, professions as tabs on the left, Alts, Cooldowns and Tracking as their own pages."],
 		L["Chance of Skill Up shows in its own color, Also Known By lists only alts, Camping folds per profession, and Link to Chat posts to a channel or whispers."],
 	} },
 	{ version = "3.0.2", lines = {
@@ -63,7 +63,7 @@ local NEWS = {
 	{ version = "3.0.0", lines = {
 		L["A compact window: one column at the screen's left. Details slides out (Y on a controller), Roll Up folds it to one bar naming the next craft, and professions sit on the title bar, with alts, Cooldowns and Tracking behind its three dots."],
 		L["Vendors, trainers and the Auction House: the panels are now a thin strip under the window, only when there's something for you. List shows the items; press one to buy or learn it; Buy All Needed asks first."],
-		L["The strips keep all the Buy List gained in 2.6 to 2.8: Queue List and Guide List, profession tags, Shift-click Remove, and Check Prices at the Auction House."],
+		L["The strips keep all the Buy List gained in 2.6 to 2.8: profession tags, Shift-click Remove, and Check Prices at the Auction House."],
 		L["Tours no longer start on their own. Retake Tour, Shop Strip Tour and Enchanting Runs Tour are in Plugins > Recipes > Help."],
 		L["With Professionally Lost installed, a window asks once which addon does each job. Nothing changes until Apply; Put Everything Back in the options undoes it."],
 	} },
@@ -78,14 +78,10 @@ local NEWS = {
 		L["Tracking: Find Minerals and Find Herbs under the professions on the left. Click one to toggle it."],
 	} },
 	{ version = "2.2.0", lines = {
-		L["Tours: the window, Leveling Guide, Missing and Queue tabs, shopping panels and enchanting runs each explain themselves the first time. Retake Tour in the options replays the window's."],
 		L["Shift-click a profession's icon (or the profession on the left) to link it to chat."],
 		L["Recipes marked at vendors, and \"Can Learn\" in recipe tooltips with the characters who can use them."],
 		L["Says when a newer version is out (once a session; off under Updates)."],
 		L["Revert in the options restores the previous profession window."],
-	} },
-	{ version = "2.1.0", lines = {
-		L["Leveling Guide: a light runs round the current step and its recipe in the list."],
 	} },
 }
 
@@ -100,7 +96,7 @@ Guide.Setup({
 		end
 		return false
 	end,
-	intro = L["A profession window with costs, skill-up chances, a Leveling Guide, a crafting queue and missing recipes. Open a profession, or type /recipes."],
+	intro = L["A profession window with costs, skill-up chances, a crafting queue and missing recipes. Open a profession, or type /recipes."],
 	takes = function()
 		local list = {
 			string.format(L["Profession window: Glowey's Recipes' own opens in place of %s. The swap button beside its X opens the game's any time."], (Theirs())),
@@ -154,13 +150,6 @@ Guide.Setup({
 		fn = GiveBack,
 	},
 })
-
--- The Leveling Guide and Materials tabs are not there for a profession whose guide is handed to
--- Professionally Lost (ProfLost.lua): their steps are left out of a run.
-local function OwnGuide()
-	local P, S = ns.ProfLost, ns.state
-	return not (P and S and P.Handed("guide", S.line))
-end
 
 local function Settings()
 	if ns.standalone then
@@ -259,27 +248,9 @@ Guide.AddTour("window", {
 		  key = L["Press Roll Up again to unroll."],
 		  enter = OnTab("recipes"),
 		  part = function() return Parts().roll end },
-		-- Leveling Guide
-		{ title = L["Leveling Guide"],
-		  text = function()
-			local base = string.format(L["Step by step to the goal: trainers, what to buy, and recipes that still give points (orange or yellow). %s sets the skill to reach; %s, whether to spend least or get most back."], Pop(L["Goal"]), Pop(L["Route Goal"]))
-			if Layout() then return base .. " " .. L["Its recipe shows on the right."] end
-			return base
-		  end,
-		  key = L["The lit step is the current one: do it first."],
-		  enter = OnTab("guide"), part = TabPage("guide"), when = OwnGuide },
-		{ title = L["Each Step"],
-		  text = string.format(L["%s queues it instead; %s picks the recipe in the list; %s lists other recipes giving points now."], Pop(L["Queue"]), Pop(L["Show Recipe"]), Pop(L["Other Choices"])),
-		  key = L["Press Make to craft the step's recipe."],
-		  enter = OnTab("guide"), part = TabPage("guide"), when = OwnGuide },
-		-- Materials
-		{ title = L["Materials"],
-		  text = L["Everything the Leveling Guide's route needs, what you have, and what's left to get, with its price."],
-		  key = L["Buy the rest from the strips at vendors and the Auction House."],
-		  enter = OnTab("materials"), part = TabPage("materials"), when = OwnGuide },
 		-- Queue
 		{ title = L["Queue"],
-		  text = L["What you plan to craft, on this character. Its materials are the Queue List on the strips at vendors and the Auction House."],
+		  text = L["What you plan to craft, on this character. Its materials are listed on the strips at vendors and the Auction House."],
 		  key = L["Make the next one here or from the rolled-up window."],
 		  enter = OnTab("queue"), part = TabPage("queue") },
 		-- Missing
@@ -300,7 +271,7 @@ Guide.AddTour("window", {
 		-- Only where they apply: Professionally Lost installed; the Docked Pane in use beside a
 		-- Daylight UI window that shows cost and profit itself (Pane.ProfitCould).
 		{ title = L["Professionally Lost"],
-		  text = L["Professionally Lost is installed too. The switches under Professionally Lost in the options set which addon does each job (Leveling Guide, buy lists, trainer strip, tooltip guide line, its step)."],
+		  text = L["Professionally Lost is installed too. The switches under Professionally Lost in the options set which addon shows gathering loot and Farm In in tooltips, and whether its guide's step is lit in the recipe list."],
 		  key = L["Put Everything Back in the options returns every job to Glowey's Recipes."],
 		  when = function() return ns.ProfLost ~= nil and ns.ProfLost.Loaded() == true end },
 		{ title = L["Cost and Profit"],
@@ -332,20 +303,20 @@ end
 
 Guide.AddTour("shop", { steps = {
 	{ title = L["The Strip"],
-	  text = L["When a vendor, trainer or the Auction House has something for your queue or Leveling Guide, a thin strip docks under its window (Auction House: its bottom right corner) with the item count and cost."],
+	  text = L["When a vendor, trainer or the Auction House has something for your queue or your next rank, a thin strip docks under its window (Auction House: its bottom right corner) with the item count and cost."],
 	  key = L["No strip: nothing there to buy or learn."],
 	  part = Strip },
 	{ title = L["Buying and Learning"],
-	  text = string.format(L["At a vendor, %s buys everything listed there; short of gold, it reads %s and buys what you can afford. At a trainer, %s learns the recipes the Leveling Guide uses."], Pop(L["Buy All Needed"]), Pop(L["Buy What I Can Afford"]), Pop(L["Learn All Recommended"])),
+	  text = string.format(L["At a vendor, %s buys everything listed there; short of gold, it reads %s and buys what you can afford. At a trainer, %s learns your next rank."], Pop(L["Buy All Needed"]), Pop(L["Buy What I Can Afford"]), Pop(L["Learn All Recommended"])),
 	  key = L["Buy All Needed asks once, with the total, before spending."],
 	  part = Strip },
 	{ title = L["The List"],
 	  text = string.format(L["%s opens the list at the strip's right end. At the Auction House, pressing a row searches for it: the row reads %s under the mouse (A on a controller)."], Pop(L["List"]), Pop(L["Search"])),
 	  key = L["Press a row to buy or learn exactly what you need, at once."],
 	  part = StripAndList },
-	{ title = L["Two Lists"],
-	  text = string.format(L["%s: what the crafting queue needs. %s: what the Leveling Guides need. With several professions, tags under them (%s first) narrow it to one."], Pop(L["Queue List"]), Pop(L["Guide List"]), Pop(L["All"])),
-	  key = L["Press the other list's button to switch (Menu-right on a controller)."],
+	{ title = L["Profession Tags"],
+	  text = string.format(L["With several professions on the list, tags at its top (%s first) narrow it to one."], Pop(L["All"])),
+	  key = L["Press a tag to show only that profession's items."],
 	  part = StripAndList },
 	{ title = L["The Cheapest Place"],
 	  text = string.format(L["A vendor leaves out what the Auction House sells cheaper, and the reverse. The last line counts what was left out; %s brings it back for that visit."], Pop(L["Show"])),
@@ -375,7 +346,7 @@ end
 Guide.AddTour("proflost", { steps = {
 	{ title = L["Gathering in Glowey's Recipes"],
 	  text = function()
-		return string.format(L["Glowey's Recipes now does gathering: creatures, herbs, ore veins and fishing pools show what your gathering professions get, and raw materials say where to farm them, in the tooltip and as %s on the Materials tab."], Pop(L["Farm in Zone"]))
+		return string.format(L["Glowey's Recipes now does gathering: creatures, herbs, ore veins and fishing pools show what your gathering professions get, and raw materials say where to farm them in the tooltip (%s)."], Pop(L["Farm in Zone"]))
 	  end,
 	  key = L["Gathering works with or without Professionally Lost."] },
 	{ title = L["What Stays with Professionally Lost"],
@@ -383,7 +354,7 @@ Guide.AddTour("proflost", { steps = {
 	  key = L["Its guides, gathering panel and routes stay Professionally Lost's."] },
 	{ title = L["Where the Switches Are"],
 	  text = function()
-		return string.format(L["Which addon does the Leveling Guide, buy lists, trainer strip, tooltip guide line, tooltip gathering loot and Farm In, and its step: under %s in %s. %s and %s are under %s."],
+		return string.format(L["Which addon shows tooltip gathering loot and Farm In, and whether its step is lit: under %s in %s. %s and %s are under %s."],
 			Pop(L["Professionally Lost"]), SettingsPlace(), Pop(L["Gathering Loot in Tooltips"]), Pop(L["Farm in Zone"]), Pop(L["Help Around the Game"]))
 	  end,
 	  key = L["Put Everything Back returns every job to Glowey's Recipes."] },

@@ -7,14 +7,12 @@
 --
 -- What other files use (the interface; the window's files code against these names):
 --   ns.ProfLost.Loaded()             -> bool    Professionally Lost is loaded and its handle is there.
---   ns.ProfLost.Handed(key, line)    -> bool    key: "guide", "buy", "trainer", "tooltip", "step",
---                                               "gather" (line: "unit", "item" or "node", see
---                                               below).
---                                               line: a profession's skill line, or nil for
+--   ns.ProfLost.Handed(key, line)    -> bool    key: "step" or "gather" (line: "unit", "item" or
+--                                               "node", see below).
+--                                               "step": line, a profession's skill line, or nil for
 --                                               "any profession". True when that job is handed off
 --                                               (and, for a line, Professionally Lost has a guide for
---                                               it). "buy", "trainer" and "step" follow "guide": they
---                                               are false while the Leveling Guide is not handed off.
+--                                               it).
 --                                               "gather": our gathering loot lines on creatures
 --                                               (line "unit"), Farm In on items ("item") or the
 --                                               loot lines on herbs, ore veins and fishing pools
@@ -24,13 +22,6 @@
 --                                               shows them. "node" only with its WorldTips there.
 --   ns.ProfLost.Covers(line)         -> bool    It has a crafting guide for that profession.
 --   ns.ProfLost.Due()                -> bool    its first-load window is still to come at this login
---   ns.ProfLost.PlanQuiet(line)      -> bool    Nothing of ours reads that profession's own plan any
---                                               more (guide, buy list and trainer piece all handed
---                                               off): it is not worked out again, only kept.
---   ns.ProfLost.RestPlan(line)       -> bool    PlanQuiet(line), and the plan saved for that profession
---                                               marked as resting (plan.rested): it is not kept up
---                                               while it rests, so nothing may count from it until
---                                               it is worked out again (Shop.lua, Tips.lua skip it).
 --   ns.ProfLost.NextStepSpell(line)  -> spellID or nil   The recipe its guide is on. A plain guarded
 --                                               read: ask Handed("step", line) before lighting it.
 --   ns.ProfLost.OpenGuide(line)      -> bool    Its guide window, on that profession when it covers it.
@@ -67,8 +58,7 @@
 --   its vendor button   PL:UI/Buying.lua:16-17    CP.Buying; :525-526 Buying.vendor = { button = ... };
 --                       PL:UI/Buying.lua:520, 613  under the game's MerchantFrame: TOPLEFT to its
 --                                                 BOTTOMLEFT, +4, -4 (made the first time it shows)
---   its tooltip switch  PL:UI/ItemTooltip.lua:65  its item block shows only with itemTooltip on;
---                       PL:UI/Plugin.lua:15       its Daylight UI module is named "ProfLost"
+--   its Daylight UI     PL:UI/Plugin.lua:15       its Daylight UI module is named "ProfLost"
 --   its gathering lines PL 1.6.0: UI/UnitTooltip.lua:136 its creature loot block only with
 --                       unitTooltip on; UI/ItemTooltip.lua:73 its item block (its "Farm in" line
 --                       among it) only with itemTooltip on; both read from CP.db, which is its
@@ -88,14 +78,13 @@ ns.ProfLost = PL
 local FOLDER = "ProfessionallyLost"     -- its addon folder (its .toc's name)
 local HANDLE = "ProfLost"               -- its global handle, and its Daylight UI module's name
 
--- Our five switches, by the job's key. All false until the player answers the first-load dialog.
-local SETTING = { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips", step = "plStep",
-	gather = "plGather" }
+-- Our two switches, by the job's key. Light Up Its Step is off until the player answers the
+-- first-load dialog.
+-- (plGuide, plShop, plTrainer and plTips handed parts of the Leveling Guide, which is gone: a
+-- saved profile may still hold them, and nothing reads them.)
+local SETTING = { step = "plStep", gather = "plGather" }
 PL.SETTING = SETTING
-PL.ORDER = { "guide", "buy", "trainer", "tooltip", "gather", "step" }
--- These three mean nothing without the guide handed off (the dialog dims them).
-local FOLLOWS_GUIDE = { buy = true, trainer = true, step = true }
-PL.FOLLOWS_GUIDE = FOLLOWS_GUIDE
+PL.ORDER = { "gather", "step" }
 
 -- ---------------------------------------------------------------------------------------------
 -- Guarded reads
@@ -155,16 +144,6 @@ local function On(setting)
 	return ns.Get and ns.Get(setting) == true or false
 end
 
--- Its own item tooltip block is on (its switch "itemTooltip", read the sanctioned way:
--- API.GetSetting is read-only, DaylightUI/API.md "Read settings"). Unknown counts as on, its default.
-local function ItsTooltipOn()
-	local API = ns.API
-	if not API or type(API.GetSetting) ~= "function" then return true end
-	local ok, value = pcall(API.GetSetting, HANDLE, "itemTooltip")
-	if ok and value == false then return false end
-	return true
-end
-
 -- One of its own switches as it runs with it: its saved ProfLostDB (its CP.db) first, else its
 -- Daylight UI module's setting; unknown counts as on, its default. Read only.
 local function ItsSwitchOn(name)
@@ -187,8 +166,6 @@ function PL.Handed(key, line)
 	local setting = SETTING[key]
 	if not setting or not PL.Loaded() then return false end
 	if not On(setting) then return false end
-	if FOLLOWS_GUIDE[key] and not On(SETTING.guide) then return false end
-	if key == "tooltip" and not ItsTooltipOn() then return false end
 	if key == "gather" then
 		local switch = GATHER_SWITCH[line]
 		if line == nil then return ItsSwitchOn("unitTooltip") or ItsSwitchOn("itemTooltip") end
@@ -198,24 +175,6 @@ function PL.Handed(key, line)
 	end
 	if line == nil then return CoversAny() end
 	return PL.Covers(line)
-end
-
-function PL.PlanQuiet(line)
-	if type(line) ~= "number" then return false end
-	return PL.Handed("guide", line) and PL.Handed("buy", line) and PL.Handed("trainer", line)
-end
-
--- Core.lua asks this in place of working a plan out: true while the plan rests, and then the one
--- saved for the profession (Store.Char().plans[line], written by Plan.Get) carries rested = true.
--- A plan worked out again is a new table without the mark (Plan.Get), so the mark means exactly
--- "not kept up since": after a partial put-back nothing counts from a plan made for a skill you
--- have since passed.
-function PL.RestPlan(line)
-	if not PL.PlanQuiet(line) then return false end
-	local c = ns.Store and ns.Store.Char and ns.Store.Char()
-	local plan = type(c) == "table" and type(c.plans) == "table" and c.plans[line]
-	if type(plan) == "table" then plan.rested = true end
-	return true
 end
 
 function PL.NextStepSpell(line)
@@ -325,18 +284,9 @@ local function Fire(what)
 	end
 end
 
--- One of our five switches changed (Core.lua's SettingChanged), or all of them at once.
+-- One of our two switches changed (Core.lua's SettingChanged), or both at once.
 function PL.Changed()
 	if ns.Calc and ns.Calc.Forget then ns.Calc.Forget() end
-	-- A plan that rested while everything of its profession was handed off (RestPlan) is stale. For
-	-- the profession open now it is worked out again here, before the strips are drawn from it (a
-	-- fresh plan carries no mark); for the others it stays left out until they are opened
-	-- (Core.lua's ReadProfession works a resting plan out as soon as it may).
-	local S = ns.state
-	if type(S) == "table" and S.line and S.mode and not S.linked and ns.Plan and ns.Plan.Get
-		and not PL.PlanQuiet(S.line) then
-		pcall(ns.Plan.Get)
-	end
 	Fire("settings")
 	if ns.Shop then ns.Shop.Refresh() end
 	if ns.Changed then ns.Changed() end
@@ -371,12 +321,10 @@ end
 -- The switches: defaults, put back
 -- ---------------------------------------------------------------------------------------------
 
--- What the first-load dialog starts each row at: on = Professionally Lost does it. With a
--- controller in use the first three start off, since Professionally Lost has no gamepad code.
-function PL.Suggested(pad)
+-- What the first-load dialog starts each row at: on = Professionally Lost does it.
+function PL.Suggested()
 	local out = {}
 	for _, key in ipairs(PL.ORDER) do out[key] = true end
-	if pad then out.guide, out.buy, out.trainer = false, false, false end
 	return out
 end
 
@@ -388,7 +336,7 @@ local function Set(setting, value)
 	return (pcall(DUI.Set, DUI, ADDON, setting, value))
 end
 
--- picks: { guide = bool, ... }. Sets all five, then tells everyone once.
+-- picks: { gather = bool, step = bool }. Sets both, then tells everyone once.
 function PL.Apply(picks)
 	PL.applying = true
 	for _, key in ipairs(PL.ORDER) do Set(SETTING[key], picks[key] == true) end
@@ -417,14 +365,6 @@ if not ns.ok then return end
 local API, L = ns.API, ns.L
 
 local ROWS = {
-	{ key = "guide", label = L["Leveling Guide"],
-	  desc = L["Professionally Lost guides leveling; Glowey's Recipes hides its Leveling Guide and Materials tabs for the professions it covers."] },
-	{ key = "buy", label = L["Buy Lists"],
-	  desc = L["Professionally Lost's Buy for Guide button covers the guide at vendors; Glowey's Recipes lists only the crafting queue's needs."] },
-	{ key = "trainer", label = L["Trainer Panel"],
-	  desc = L["Professionally Lost's guide names recipes to train; Glowey's Recipes' trainer strip shows only the next rank."] },
-	{ key = "tooltip", label = L["Guide Line in Item Tooltips"],
-	  desc = L["Professionally Lost's tooltip shows what the guides need; Glowey's Recipes drops its guide line."] },
 	{ key = "gather", label = L["Gathering Loot and Farm In"],
 	  desc = L["While Professionally Lost's creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins, fishing pools) show there and Glowey's Recipes omits its own."] },
 	{ key = "step", label = L["Light Up Its Step"],
@@ -439,9 +379,9 @@ local function Record()
 	return db.proflost
 end
 
--- "Asked" is kept per account (DaylightRecipesDB), the five switches in Daylight UI's profile with
+-- "Asked" is kept per account (DaylightRecipesDB), the two switches in Daylight UI's profile with
 -- the plugin's other settings (DaylightUI:Set, below). A character on another profile is therefore
--- not asked again and starts with all five off, as before the window was answered: the options
+-- not asked again and starts with them at their defaults, as before the window was answered: the options
 -- group and the window's own sentence ("You can change this any time in Plugins > Recipes") are
 -- the way there. Daylight UI's API names no call for which profile is in use (API.md: settings
 -- are read and set by scope and path only), so "asked" is not kept per profile on a guess.
@@ -453,18 +393,6 @@ local dialog
 -- (Host.Ink: in the role's color again after a look change.)
 local function Ink(fs, role)
 	ns.Host.Ink(fs, role)
-end
-
--- The rows that mean nothing while the guide is not handed off are dimmed and take no press.
-local function Dim()
-	local guide = dialog.rows.guide.switch.on == true
-	for _, def in ipairs(ROWS) do
-		local row = dialog.rows[def.key]
-		local off = FOLLOWS_GUIDE[def.key] and not guide
-		row:SetAlpha(off and 0.4 or 1)
-		row.switch:SetEnabled(not off)
-		row:EnableMouse(not off)
-	end
 end
 
 local function Build()
@@ -493,7 +421,7 @@ local function Build()
 	f.lead:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -8)
 	f.lead:SetWidth(W - EDGE * 2)
 	f.lead:SetWordWrap(true)
-	f.lead:SetText(L["Both addons guide profession leveling. Pick which does each job: on means Professionally Lost. Change it any time in %s."]:format(ns.Gold(L["Plugins > Recipes"])))
+	f.lead:SetText(L["Pick which addon does each job: on means Professionally Lost. Change it any time in %s."]:format(ns.Gold(L["Plugins > Recipes"])))
 	Ink(f.lead, "TEXT")
 	local close = API.Close(f, function() f:Hide() end)
 	close:SetPoint("TOPRIGHT", -10, -10)
@@ -515,10 +443,7 @@ local function Build()
 		row.what:SetWordWrap(true)
 		row.what:SetText(def.desc)
 		Ink(row.what, "TEXT")
-		row.switch:SetScript("OnClick", function(self)
-			self.SetOn(not self.on)
-			Dim()
-		end)
+		row.switch:SetScript("OnClick", function(self) self.SetOn(not self.on) end)
 		-- The whole row flips it.
 		row:SetScript("OnMouseUp", function(self, button)
 			if button == "LeftButton" and self.switch:IsEnabled() then self.switch:Click() end
@@ -540,10 +465,6 @@ local function Build()
 	f.apply:SetScript("OnClick", function()
 		local picks = {}
 		for _, def in ipairs(ROWS) do picks[def.key] = f.rows[def.key].switch.on == true end
-		-- (A row that is dimmed is off: it has no meaning without the guide.)
-		if not picks.guide then
-			for key in pairs(FOLLOWS_GUIDE) do picks[key] = false end
-		end
 		Record().asked = true
 		f:Hide()
 		PL.Apply(picks)
@@ -566,14 +487,13 @@ local function Build()
 	dialog = f
 end
 
--- Opens the window on what it suggests (everything to Professionally Lost, except the first three
--- while a controller is in use), or on the switches as they stand when some are already on.
+-- Opens the window on what it suggests (both to Professionally Lost), or on the switches as they
+-- stand when some are already on.
 function PL.ShowDialog()
 	if not PL.Loaded() or InCombatLockdown() then return false end
 	if not dialog then Build() end
 	local f = dialog
-	local pad = ns.Pad ~= nil and ns.Pad.On() == true
-	local picks = PL.Suggested(pad)
+	local picks = PL.Suggested()
 	-- (Switches already set, in the options before this window was answered, are kept as they are.)
 	local any = false
 	for _, key in ipairs(PL.ORDER) do
@@ -582,11 +502,7 @@ function PL.ShowDialog()
 	if any then
 		for _, key in ipairs(PL.ORDER) do picks[key] = ns.Get(SETTING[key]) == true end
 	end
-	local notes = { L["The profession window stays Glowey's Recipes'; Professionally Lost's guide window stands beside it."] }
-	if pad then
-		notes[#notes + 1] = L["Professionally Lost has no controller support yet: the first three stay with Glowey's Recipes unless switched on."]
-	end
-	f.foot:SetText(table.concat(notes, "\n"))
+	f.foot:SetText(L["The profession window stays Glowey's Recipes'; Professionally Lost's guide window stands beside it."])
 	local y = EDGE + math.ceil(f.title:GetStringHeight() or 20) + 8 + math.ceil(f.lead:GetStringHeight() or 30) + 12
 	for _, def in ipairs(ROWS) do
 		local row = f.rows[def.key]
@@ -603,7 +519,6 @@ function PL.ShowDialog()
 	y = y + 8 + math.ceil(f.foot:GetStringHeight() or 14)
 	f:SetHeight(y + 16 + 26 + EDGE)
 	ns.SkinWindow(f, { solid = true })
-	Dim()
 	f:Show()
 	return true
 end

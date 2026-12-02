@@ -1,9 +1,9 @@
 -- What trainers really ask: learned in game, at the trainer's window.
 -- The recipe data (ns.Trainers: spell -> { { npc, fee, skill }, ... }, set right in part by the data
 -- addon's Data/Fixes.lua) can be wrong about the skill a trainer asks for a recipe, and some
--- recipes have trainers that disagree (80 at one, 105 at another). Where.NearestTrainer picks the
--- trainer who would teach you at your skill by that number, so a wrong one sends you to a far
--- trainer. Each time a profession trainer's window opens or changes (TRAINER_SHOW, TRAINER_UPDATE),
+-- recipes have trainers that disagree (80 at one, 105 at another): a wrong one says a recipe is
+-- learned later (the Missing tab's Learnable Now, Glowey's Recipes: Profit's plan) or dearer than
+-- it is. Each time a profession trainer's window opens or changes (TRAINER_SHOW, TRAINER_UPDATE),
 -- the skill each of its recipes asks is read from the game, and its fee when it is the full price,
 -- and kept for the whole account (DaylightRecipesDB.trainers, below). Every reader of a trainer row
 -- goes through TF.Rows: a value learned at an NPC wins over the data for that NPC.
@@ -45,8 +45,8 @@
 -- Splits: trainers of one recipe ask the same skill as a rule (53 of the data's splits were the
 -- "-25" error, Data/Fixes.lua, checked in game), so a split is most likely a wrong row, not a real
 -- difference. Once a split recipe's skill has been read at any trainer, the lowest value read stands
--- in for the trainers not read yet whose data asks more: route planning (Where.Required,
--- Where.NearestTrainer) then counts on it. It only ever lowers: a single trainer asking more never
+-- in for the trainers not read yet whose data asks more: Where.Required and Where.TrainerRows then
+-- count on it. It only ever lowers: a single trainer asking more never
 -- raises another trainer's row (that one may well teach it lower, as its data says), only its own.
 -- A recipe whose data trainers all agree is never guessed at from another trainer's reading.
 local _, ns = ...
@@ -143,7 +143,7 @@ end
 local function Changed()
 	TF.version = TF.version + 1
 	if ns.Where and ns.Where.ForgetTrainers then ns.Where.ForgetTrainers() end
-	-- (The Leveling Guide's route keys on the store's version: worked out again.)
+	-- (Craft Next keys on the store's version: worked out again.)
 	if ns.Store and type(ns.Store.version) == "number" then ns.Store.version = ns.Store.version + 1 end
 	if ns.ChangedSoon and ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 end

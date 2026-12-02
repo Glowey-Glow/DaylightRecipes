@@ -287,7 +287,7 @@ local function MakeListRow()
 	r.mark = r:CreateTexture(nil, "ARTWORK")
 	r.mark:SetSize(3, 12)
 	r.mark:SetPoint("LEFT", r, "LEFT", 2, 0)
-	-- (The guide's step, ours or Professionally Lost's: a square that stays when the glow is off.)
+	-- (Professionally Lost's guide step: a square that stays when the glow is off.)
 	r.step = r:CreateTexture(nil, "ARTWORK")
 	r.step:SetSize(6, 6)
 	r.step:SetPoint("LEFT", r, "LEFT", 11, 0)
@@ -362,13 +362,15 @@ local function MakeListRow()
 	return r
 end
 
--- The recipe the guide is on, for the list's mark and glow: Plan.CurrentSpell, which is our own
--- route's step, or, for a profession whose Leveling Guide is handed to Professionally Lost, the
--- recipe its guide is on while "Light Up Its Step" is on (ns.ProfLost.Handed("step", line) and
--- NextStepSpell(line), asked there), and nothing when that is off. Only your own open profession.
+-- The recipe Professionally Lost's guide is on, for the list's mark and glow, while "Light Up Its
+-- Step" is on (ns.ProfLost.Handed("step", line) and NextStepSpell(line)) and the recipe is one of
+-- ours; nothing when that is off. Only your own open profession.
 local function StepSpell()
 	if not W.Own() then return nil end
-	return ns.Plan and ns.Plan.CurrentSpell() or nil
+	local P = ns.ProfLost
+	if not (P and P.Handed and P.Handed("step", S.line)) then return nil end
+	local theirs = P.NextStepSpell and P.NextStepSpell(S.line) or nil
+	return theirs and ns.Recipes and ns.Recipes[theirs] and theirs or nil
 end
 List.StepSpell = StepSpell
 
@@ -389,7 +391,7 @@ PaintList = function()
 			if listFrame and listFrame:IsVisible() and not listDirty then PaintList() end
 		end)
 	end
-	-- The guide's current recipe, lit wherever its row is (rows are reused as it scrolls).
+	-- Professionally Lost's guide step, lit wherever its row is (rows are reused as it scrolls).
 	local step = StepSpell()
 	local glow = Doc.GlowStyle() and step or nil
 	local ar, ag, ab = API.Accent()
@@ -508,7 +510,7 @@ PaintList = function()
 	-- edge, the Window Height setting, a taller summary line, a second row of the craft bar or an
 	-- enchant's item row; a row left on show would lie over the summary line and the craft bar
 	-- and take their clicks. (Hidden, not clipped: SetClipsChildren on the list would also trim
-	-- the guide's light round a row at the list's edge.)
+	-- the step's light round a row at the list's edge.)
 	for i = shown + 2, #listRows do
 		local r = listRows[i]
 		r.entry = nil
@@ -535,7 +537,7 @@ function List.Count()
 	return #entries
 end
 
--- Scrolls the list so a recipe shows (after a pick from the Leveling Guide or the queue).
+-- Scrolls the list so a recipe shows (after a pick from the queue).
 function List.ShowInList(spell)
 	if listDirty then BuildList() end
 	for i, e in ipairs(entries) do
@@ -656,12 +658,6 @@ end
 
 function List.DetailPage(d)
 	local spell = S.recipe
-	-- (On the Leveling Guide: the recipe its current step makes, when the game has it.)
-	if W.tab == "guide" then
-		local step = StepSpell()
-		local info = step and TS("GetRecipeInfo", step)
-		if type(info) == "table" and info.name then spell = step end
-	end
 	if not spell then
 		d:Line(#entries == 0 and L["No recipe matches."] or L["Pick a recipe."], "body", "OFF")
 		return

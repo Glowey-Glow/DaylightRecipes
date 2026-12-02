@@ -51,7 +51,6 @@ GAME = {
 	settings = { useAH = true },   -- our own settings (ns.Get); Auction House prices on, as by default
 	dui = {},              -- Daylight UI's settings other than ours: ["scope.path"] = value
 	pad = false,           -- a controller is in use
-	plans = {},            -- this character's saved plans: line -> { need = { [itemID] = n }, learn = {} }
 	queue = {},            -- the crafting queue's needs: itemID -> n
 	queueBy = nil,         -- the same, profession by profession: line -> { itemID -> n } (nil: all of
 	                       -- GAME.queue under one profession, line 0)
@@ -342,15 +341,16 @@ local function Button(parent, text)
 end
 
 -- A doc that keeps what was drawn: d.rows[i] = the table D:Row was given; d.lines the D:Line texts;
--- d.buttons the first D:Buttons line ({ text, onClick, active }: the two lists' pair) and d.tags
--- the second (the profession tags). A strip's list has two docs: its head (strip.head: the pair,
--- the tags, the Check Prices line) and its rows (strip.doc).
+-- d.buttons the first D:Buttons line ({ text, onClick, active }) and d.tags the last (on a strip's
+-- head, the profession tags). A strip's list has two docs: its head (strip.head: the tags, the
+-- Check Prices line) and its rows (strip.doc).
 local function NewDoc(parent)
 	local d = { rows = {}, lines = {}, buttons = {}, waiting = {}, y = 0, scroll = NewObj("ScrollFrame", nil, parent) }
 	function d:Begin() self.rows, self.lines, self.buttons, self.tags, self.marks, self.y = {}, {}, {}, {}, {}, 8 end
-	-- (The first line of buttons is the two lists' pair, the second the profession tags.)
+	-- (The first line of buttons; the last, on a strip's head the profession tags.)
 	function d:Buttons(list, _, opts)
-		if #self.buttons == 0 then self.buttons = list else self.tags = list end
+		if #self.buttons == 0 then self.buttons = list end
+		self.tags = list
 		self.chips = opts
 		self.y = self.y + (opts and (opts.height + opts.gap) or 30)
 	end
@@ -440,7 +440,7 @@ function Bootstrap(ns)
 		version = GAME.version,
 		DB = function() return db end,
 		RealmKey = function() return "Realm-A" end,
-		Char = function() return { plans = GAME.plans, prof = GAME.prof or {}, known = {}, removed = GAME.removed } end,
+		Char = function() return { prof = GAME.prof or {}, known = {}, removed = GAME.removed } end,
 		Count = function(itemID)
 			local n = GAME.bags[itemID] or 0
 			local alts = GAME.alts and GAME.alts[itemID] or 0

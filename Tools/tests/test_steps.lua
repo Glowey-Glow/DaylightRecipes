@@ -80,7 +80,7 @@ local function fresh()
 	-- (Price steps are kept for the session: an hour on, every one of an earlier case is too old.)
 	GAME.clock = GAME.clock + 3600
 	GAME.bought, GAME.total, GAME.limit = {}, {}, {}
-	GAME.bags, GAME.queue, GAME.plans, GAME.prof = {}, {}, {}, {}
+	GAME.bags, GAME.queue, GAME.prof = {}, {}, {}
 	GAME.vendorPrice, GAME.removed, GAME.queueBy = {}, {}, nil
 	GAME.db.prices = {}
 	GAME.deliver = 0.3
@@ -459,7 +459,7 @@ end)
 -- ---- the Auction House's strip ---------------------------------------------------------------------
 T.case("Auction House strip: a row's cost walks the steps; short supply and none for sale are said", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 10, [CLOTH] = 100, [ORE] = 5, [VIAL] = 8 } } }
+	GAME.queue = { [THREAD] = 10, [CLOTH] = 100, [ORE] = 5, [VIAL] = 8 }
 	GAME.db.prices["Realm-A"] = { items = { [VIAL] = { p = 3, t = GAME.clock, q = 50 } } }
 	Calc.Forget()
 	openAH()
@@ -514,8 +514,8 @@ end
 
 T.case("Check Prices is the strip's button, not a line of the list; its note; what stops it", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 10, [CLOTH] = 7 } }, [171] = { need = { [VIAL] = 8 } } }
-	GAME.queue = { [ORE] = 3 }
+	GAME.queue = { [THREAD] = 10, [CLOTH] = 7, [VIAL] = 8 }
+	GAME.queueBy = { [197] = { [THREAD] = 10, [CLOTH] = 7 }, [171] = { [VIAL] = 8 } }
 	GAME.db.prices["Realm-A"] = { items = {
 		[THREAD] = { p = 100, t = GAME.clock, q = 50 }, [CLOTH] = { p = 30, t = GAME.clock, q = 50 },
 		[VIAL] = { p = 3, t = GAME.clock, q = 50 }, [ORE] = { p = 9, t = GAME.clock, q = 50 } } }
@@ -523,7 +523,7 @@ T.case("Check Prices is the strip's button, not a line of the list; its note; wh
 	openAH()
 	local a = ahStrip()
 	T.eq(checkRow(a), nil, "the list's head has no Check Prices line")
-	T.eq(#a.head.rows, 0, "nothing in the head but the pair and the tags")
+	T.eq(#a.head.rows, 0, "nothing in the head but the tags")
 	T.eq(a.main.text:GetText(), "Check Prices", "the strip's own button, beside List, is Check Prices")
 	T.ok(not a.second:IsShown(), "one button: no second")
 	T.eq(a.rows, 1, "and the strip is one row")
@@ -559,13 +559,9 @@ T.case("Check Prices is the strip's button, not a line of the list; its note; wh
 	local sent = #AH.sent
 	T.run(20)
 	T.eq(#AH.sent, sent, "nothing more is sent after Stop")
-	-- A check is for the list it was started on: the other list picked, a tag, an item removed.
+	-- A check is for the list it was started on: a tag, an item removed.
 	a.main:Click()
 	T.ok(Prices.Checking() ~= nil, "(a check runs)")
-	a.head.buttons[1].onClick()
-	T.eq(Prices.Checking(), nil, "picking the other list stops it")
-	a.head.buttons[2].onClick()
-	a.main:Click()
 	a.head.tags[2].onClick()
 	T.eq(Prices.Checking(), nil, "so does a tag")
 	a.head.tags[1].onClick()
@@ -621,7 +617,7 @@ end)
 -- 10 thread needed; 4 for sale at 100, then 51 at 120; a vendor sells it at 110.
 local function shared()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 10, [VIAL] = 5 } } }
+	GAME.queue = { [THREAD] = 10, [VIAL] = 5 }
 	GAME.vendorPrice = { [THREAD] = 110, [VIAL] = 4 }
 	Prices.SetSteps(THREAD, { { q = 4, p = 100 }, { q = 51, p = 120 } })
 end
@@ -700,7 +696,7 @@ end)
 T.case("a shared item: the share is worked out anew before every purchase", function()
 	-- The Auction House gets cheaper stock under a run: the vendor's share shrinks, and so does the run.
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 100 } } }
+	GAME.queue = { [THREAD] = 100 }
 	GAME.vendorPrice = { [THREAD] = 110 }
 	Prices.SetSteps(THREAD, { { q = 4, p = 100 }, { q = 51, p = 120 } })
 	GAME.limit[THREAD] = 40
@@ -721,7 +717,7 @@ T.case("a shared item: the share is worked out anew before every purchase", func
 	T.ok(not (PRINTS[1] or ""):find("Item " .. THREAD, 1, true), "and it is not reported as left out")
 	-- The other way: the cheap ones are sold under the run. The run does not grow past its press.
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 30 } } }
+	GAME.queue = { [THREAD] = 30 }
 	GAME.vendorPrice = { [THREAD] = 110 }
 	Prices.SetSteps(THREAD, { { q = 10, p = 100 } })
 	GAME.limit[THREAD] = 20
@@ -740,7 +736,7 @@ end)
 
 T.case("a vendor's own price no higher than the Auction House's keeps the item at the vendor", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 10 } } }
+	GAME.queue = { [THREAD] = 10 }
 	-- (The vendor known to the data asks 200; the Auction House's lowest, with no steps read, is 110.)
 	GAME.vendorPrice = { [THREAD] = 200 }
 	GAME.db.prices["Realm-A"] = { items = { [THREAD] = { p = 110, t = GAME.clock, q = 50 } } }

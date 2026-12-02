@@ -1,7 +1,6 @@
 -- Help outside the pane:
 --   * Item tooltips (DaylightUI 1.7 and later): which professions use a material and in how many
---     recipes, what your guides need of it (this character's only), and for a recipe
---     item who on your account already knows it. Read from tables made once, so a tooltip filling
+--     recipes, and for a recipe item who on your account already knows it. Read from tables made once, so a tooltip filling
 --     several times a second costs a few lookups.
 --   * Trainer reminders: a chat line when a skill-up lets you learn new recipes at a trainer, and
 --     when a profession reaches its cap and needs the next rank.
@@ -297,22 +296,6 @@ local function ItemLines(lines, data)
 	end
 	local used = UsedText(itemID)
 	if used then Tips.Put(lines, "item", L["Used In"], used) end
-	-- Guides: this character's own, for the professions it has learned (alts' guides aren't shown).
-	-- Not for a profession whose guide line is handed to Professionally Lost (its own tooltip block
-	-- says what its guide needs), or whose plan of ours is no longer kept up (ProfLost.lua), or was
-	-- not kept up and has not been worked out since (plan.rested: ProfLost.RestPlan).
-	local mine = ns.Store.Char()
-	if type(mine) == "table" and type(mine.plans) == "table" then
-		local have = Learned()
-		local P = ns.ProfLost
-		for line, plan in pairs(mine.plans) do
-			local n = type(plan) == "table" and plan.need and plan.need[itemID]
-			local theirs = P ~= nil and (P.Handed("tooltip", line) or P.PlanQuiet(line))
-			if n and n > 0 and have[line] and not theirs and not plan.rested then
-				Tips.Put(lines, "item", L["%s Guide"]:format(LineName(line) or ""), L["needs %d (to skill %d)"]:format(n, plan.target or 0))
-			end
-		end
-	end
 end
 
 -- ---------------------------------------------------------------------------------------------

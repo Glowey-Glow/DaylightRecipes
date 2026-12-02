@@ -4,8 +4,8 @@
 --                      faction's leveling path and a gathering guide's bands, GatherLanes.lua, with
 --                      the zone's spawns that still give points), a click for a waypoint;
 --   In This Zone       what you can gather where you are, a row a material in the game's gathering
---                      color for your skill, with its spawns; "For Leveling Guides": what your crafting
---                      queue and your Leveling Guides still need that this zone gives;
+--                      color for your skill, with its spawns; "Materials for the Queue": what your
+--                      crafting queue still needs that this zone gives;
 --   Plan Another Zone  a picker of every zone: the same list for the one picked;
 --   Leveling Guide     the profession's skill bands first to last, each with its zones and a
 --                      waypoint, and the train stops where they fall.
@@ -277,7 +277,7 @@ local function MaterialRow(d, zone, r, indent)
 	return row
 end
 
--- What your crafting queue and your Leveling Guides still need, less what you hold: { [item] = count }.
+-- What your crafting queue still needs, less what you hold: { [item] = count }.
 function GP.Needs()
 	local need = {}
 	local function Add(item, n)
@@ -285,10 +285,6 @@ function GP.Needs()
 	end
 	if ns.Queue and ns.Queue.Needs then
 		for item, n in pairs(ns.Queue.Needs()) do Add(item, n) end
-	end
-	-- (The plans that still count, as Shared With reads them: Pages.LivePlans.)
-	for _, plan in pairs(ns.Pages.LivePlans()) do
-		for item, n in pairs(plan) do Add(item, n) end
 	end
 	for item, n in pairs(need) do
 		local have = ns.Store and ns.Store.Count and ns.Store.Count(item)
@@ -298,9 +294,9 @@ function GP.Needs()
 	return need
 end
 
--- "For Leveling Guides": what your queue and guides need that a zone gives, a row each (how many, and
+-- "Materials for the Queue": what your queue needs that a zone gives, a row each (how many, and
 -- who gives it there); a click sets a waypoint on its busiest spot.
-function GP.ForGuides(d, zone)
+function GP.ForQueue(d, zone)
 	local G = ns.Gathering
 	local gives = G.ZoneItems(zone)
 	local rows = {}
@@ -314,7 +310,7 @@ function GP.ForGuides(d, zone)
 		return a.item < b.item
 	end)
 	d:Gap(4)
-	d:Line(L["For Leveling Guides"], "small", "LABEL")
+	d:Line(L["Materials for the Queue"], "small", "LABEL")
 	for _, r in ipairs(rows) do
 		local name, icon = Doc.ItemName(r.item, d)
 		local sub
@@ -337,7 +333,7 @@ function GP.ForGuides(d, zone)
 end
 
 -- A zone's list for some of your gathering professions (lines: { [line] = true }, all of yours when
--- left out), then what your guides need from it.
+-- left out), then what your queue needs from it.
 function GP.ZoneRows(d, zone, lines)
 	local G = ns.Gathering
 	local shown = 0
@@ -350,7 +346,7 @@ function GP.ZoneRows(d, zone, lines)
 	if shown == 0 then
 		d:Line(L["Nothing here for your gathering professions."], "small", "OFF")
 	end
-	GP.ForGuides(d, zone)
+	GP.ForQueue(d, zone)
 end
 
 -- In This Zone: what you can gather where you are.

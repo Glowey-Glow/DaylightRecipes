@@ -1,7 +1,6 @@
 -- Farm in Zone: Gathering.lua's scorer (G.Farm) and busiest spot (G.Spot), on a small world made
--- for the rules and on the real data (DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua); and the Materials
--- tab's Farm in line, its zones and its waypoint (Pages.FarmLine / FarmZones / FarmWaypoint) on a
--- doc that keeps what was drawn.
+-- for the rules and on the real data (DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua); and the
+-- waypoint, pin and Clear Pin the gathering pages use (Pages.FarmWaypoint / FarmPin / PinButtons).
 -- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo
 -- luacheck: read globals T Fire
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
@@ -212,7 +211,7 @@ T.case("on the real data: herbs, ore, leather and cloth go to zones that make se
 end)
 
 -- ---- the Materials tab -------------------------------------------------------------------------------
-T.case("the Materials tab: a Farm in line, its zones, a waypoint on the busiest spot", function()
+T.case("a waypoint and a pin on the busiest spot, and Clear Pin", function()
 	local Any
 	Any = setmetatable({}, { __index = function() return Any end, __call = function() return Any end })
 	local ns = Fresh(WORLD)
@@ -257,57 +256,25 @@ T.case("the Materials tab: a Farm in line, its zones, a waypoint on the busiest 
 		function d.Gap() end
 		return d
 	end
-	-- With the detail column: a press hands the item to it.
-	local d = NewDoc()
-	local farmed
-	Pages.FarmLine(d, { farm = function(item) farmed = item end }, 1)
-	T.eq(#d.rows, 1, "one Farm in line")
-	T.eq(d.rows[1].left, "Farm in Littlewood", "naming the best zone")
-	T.eq(d.rows[1].leftInk, "ACCENT", "in the accent: a press does something")
-	d.rows[1].onClick()
-	T.eq(farmed, 1, "a press shows its zones in the detail column")
-	-- Without one: a press opens the zones under it.
-	d = NewDoc()
-	local redraws = 0
-	local ctx = { redraw = function() redraws = redraws + 1 end }
-	Pages.FarmLine(d, ctx, 1)
-	d.rows[1].onClick()
-	T.eq(redraws, 1, "drawn again")
-	local d2 = NewDoc()
-	d2.state = d.state
-	Pages.FarmLine(d2, ctx, 1)
-	T.eq(#d2.rows, 3, "the line and its two zones under it")
-	T.eq(d2.rows[2].left, "Littlewood", "best first")
-	T.eq(d2.rows[2].sub, "Herbalism 50", "with what it asks for")
-	-- A zone's press: the game's own map pin on its busiest spot.
-	d2.rows[2].onClick()
+	-- A waypoint on a zone's busiest spot: the game's own map pin (GatherPage.lua's rows press it).
+	T.ok(Pages.FarmWaypoint(100, 1), "a waypoint set")
 	T.ok(C_Map.pin and C_Map.pin.m == 100 and math.abs(C_Map.pin.x - 0.11) < 0.02, "a map pin in Littlewood's thickest spot")
-	-- Pin to Minimap: a right-click on a zone, the game's own pin.
+	-- Pin to Minimap: the game's own pin.
 	C_Map.pin = nil
-	T.eq(d2.rows[2].rightClick, true, "a zone hears a right-click (a controller's Y)")
-	d2.rows[2].onClick("RightButton")
+	T.ok(Pages.FarmPin(100, 1), "pinned")
 	T.ok(C_Map.pin and C_Map.pin.m == 100, "Pin to Minimap: the game's pin in Littlewood")
-	-- The detail column.
-	local dd = NewDoc()
-	Pages.FarmDetail(dd, 1)
-	T.eq(dd.lines[1], "Best Zones to Farm", "its heading")
-	T.eq(#dd.rows, 3, "the item and its two zones")
-	-- Clear Pin there while the game holds a pin.
+	-- Clear Pin while the game holds a pin.
 	C_Map.HasUserWaypoint = function() return C_Map.pin ~= nil end
 	C_Map.ClearUserWaypoint = function() C_Map.pin = nil end
 	local dc = NewDoc()
 	local buttons = {}
 	function dc.Buttons(_, list) for _, b in ipairs(list) do buttons[#buttons + 1] = b end end
-	Pages.FarmDetail(dc, 1)
-	T.eq(buttons[1] and buttons[1].text, "Clear Pin", "Clear Pin in the detail column")
+	Pages.PinButtons(dc)
+	T.eq(buttons[1] and buttons[1].text, "Clear Pin", "Clear Pin under the places")
 	buttons[1].onClick()
 	T.eq(C_Map.pin, nil, "the pin cleared")
 	T.ok(printed[#printed]:find("cleared") ~= nil, "said in chat")
-	-- Switched off: nothing on the tab.
-	settings.farmTips = false
-	local off = NewDoc()
-	Pages.FarmLine(off, ctx, 1)
-	T.eq(#off.rows, 0, "Farm in Zone off: no line")
+	T.eq(Pages.FarmLine, nil, "no Farm in line on a page: the Materials tab went with the Leveling Guide")
 	C_Map, UiMapPoint, UnitLevel, GetProfessions, GetProfessionInfo = nil, nil, nil, nil, nil
 end)
 

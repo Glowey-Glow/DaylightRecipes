@@ -151,7 +151,7 @@ local unlearning        -- the profession just unlearned, until the game says it
 
 local function Abandon() return (C_SkillInfo and C_SkillInfo.AbandonSkill) or _G.AbandonSkill end
 
--- The profession is gone from your list: its saved skill, recipes, Leveling Guide, queue entries
+-- The profession is gone from your list: its saved skill, recipes, queue entries
 -- and reminders are forgotten, and the window shows another page.
 local function Forgotten(p)
 	if ns.Store then ns.Store.ForgetProfession(p.line) end
@@ -1420,12 +1420,11 @@ function Menu.GatherPage(d)
 	elseif GP then
 		GP.TrainStop(d, p)
 	end
-	-- Professionally Lost's guide window and its gathering panel, while its Leveling Guide stands
-	-- in for ours on any profession (the hand-off study, section 5: "on the gathering profession
-	-- pages"; ProfLost.lua: Handed("guide") with no profession asks "any it covers"). Each button
-	-- only while the function behind it is there (CanOpenGuide, CanOpenGathering).
+	-- Professionally Lost's guide window and its gathering panel, while it is loaded (the hand-off
+	-- study, section 5: "on the gathering profession pages"). Each button only while the function
+	-- behind it is there (CanOpenGuide, CanOpenGathering).
 	local PL = ns.ProfLost
-	if PL and PL.Handed and PL.Handed("guide") then
+	if PL and PL.Loaded and PL.Loaded() then
 		local buttons = {}
 		if PL.OpenGuide and (not PL.CanOpenGuide or PL.CanOpenGuide()) then
 			buttons[#buttons + 1] = { text = L["Open Professionally Lost"], onClick = function() PL.OpenGuide(p.game) end }
@@ -1444,12 +1443,12 @@ function Menu.GatherPage(d)
 		local spell = p.line == 186 and ns.SpellName(SMELTING) or p.name
 		d:Line(L["Cast %s from your spellbook to open its recipes here."]:format(spell or p.name), "small", "TEXT")
 	elseif ns.Camp and ns.Camp.Has(p.game) then
-		-- (Its only recipes are its camping items: no recipe list, Leveling Guide or Missing tab.)
+		-- (Its only recipes are its camping items: no recipe list or Missing tab.)
 		d:Line(L["%s's skill rises as you gather; its only recipes are its camping items, below."]:format(p.name), "small", "TEXT")
 		ns.Camp.Section(d, p.game, ns.Window.Render)
 	elseif not gathering then
 		d:Heading(L["Recipes"])
-		d:Line(L["%s has no recipes: its skill rises as you gather, so no recipe list, Leveling Guide or missing recipes."]:format(p.name),
+		d:Line(L["%s has no recipes: its skill rises as you gather, so no recipe list or missing recipes."]:format(p.name),
 			"small", "TEXT")
 	end
 	if gathering then
@@ -1470,7 +1469,7 @@ W.ALTS, W.COOLS, W.TRACK, W.GATHERING, W.DISENCHANT = "alts", "cooldowns", "trac
 -- (Gathering: every gathering profession of yours together, GatherPage.lua; opened from its entry
 -- beside Camping, not from a side tab.)
 -- (Disenchant: Disenchant.lua's page, for a character who knows Disenchant: from the professions
--- menu, a Blizzard Layout side tab, and Enchanting's Leveling Guide.)
+-- menu and a Blizzard Layout side tab.)
 local PART_PAGE = { alts = true, cooldowns = true, tracking = true, gathering = true, disenchant = true }
 function Menu.IsPartPage(gather) return gather ~= nil and PART_PAGE[gather] == true end
 

@@ -92,8 +92,7 @@ T.eq(calls[4].count, 5, "and counts as its items")
 GAME.npc = NewObj("Frame", "FakeNpcWindow")
 GAME.npc.w, GAME.npc.h = 520, 540
 GAME.settings.askBuyAll = true
-GAME.plans = { [197] = { need = { [2320] = 45, [4291] = 4, [3371] = 10, [8343] = 3 } } }
-GAME.queue = {}
+GAME.queue = { [2320] = 45, [4291] = 4, [3371] = 10, [8343] = 3 }
 -- (8343 is another vendor's: "not sold here". One with no price anywhere would be left out as
 -- the Auction House's: test_lists.lua.)
 GAME.vendorPrice = { [8343] = 50 }
@@ -198,7 +197,7 @@ Fire("MERCHANT_CLOSED")
 T.run(10)
 
 -- A row the game itself would ask about (150g or more a purchase) is asked about here too.
-GAME.plans = { [197] = { need = { [7777] = 1 } } }
+GAME.queue = { [7777] = 1 }
 GAME.money = 5000000
 GAME.bought = {}
 GAME.merchant = true
@@ -218,7 +217,7 @@ T.run(10)
 -- The shelf changes under a run (a limited item sells out and the slots move up): it stops.
 PRINTS = {}
 GAME.settings.askBuyAll = false
-GAME.plans = { [197] = { need = { [2320] = 100 } } }
+GAME.queue = { [2320] = 100 }
 GAME.bags = {}
 GAME.freeSlots = 16
 GAME.money = 100000

@@ -1,4 +1,4 @@
--- The pane: three tabs (Recipe, Plan, Missing) over one scrolling page (a doc, Doc.lua; what the
+-- The pane: two tabs (Recipe, Missing) over one scrolling page (a doc, Doc.lua; what the
 -- pages say is Pages.lua). It sits in the frame DaylightUI docks to its profession window, or in one
 -- of ours hung on DaylightMogul's window while Mogul runs the professions; the same page moves to
 -- whichever is in use. With Glowey's Recipes' own profession window in use (Window.lua) the pane
@@ -74,30 +74,16 @@ local ctx = {
 -- Frame
 -- ---------------------------------------------------------------------------------------------
 
--- Professionally Lost has the open profession's Leveling Guide (ProfLost.lua): the Guide tab is
--- left out, and its guide's own window is a press away where the tab was.
-local function Handed()
-	local PL = ns.ProfLost
-	if not (PL and PL.Handed) or S.linked then return false end
-	return PL.Handed("guide", S.line) == true
-end
-
 local function PaintTabs()
-	local handed = Handed()
-	if handed and tab == "plan" then tab = "recipe" end
 	local last
 	for _, b in ipairs(root.tabs) do
-		local shown = not (handed and b.key == "plan")
-		b:SetShown(shown)
-		if shown then
-			b:ClearAllPoints()
-			if last then
-				b:SetPoint("LEFT", last, "RIGHT", 2, 0)
-			else
-				b:SetPoint("TOPLEFT", root, "TOPLEFT", PAD - 8, -10)
-			end
-			last = b
+		b:ClearAllPoints()
+		if last then
+			b:SetPoint("LEFT", last, "RIGHT", 2, 0)
+		else
+			b:SetPoint("TOPLEFT", root, "TOPLEFT", PAD - 8, -10)
 		end
+		last = b
 		local on = b.key == tab
 		if on then
 			b.text:SetTextColor(Color("VALUE"))
@@ -275,7 +261,7 @@ local function Build()
 	-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
 	root:SetScript("OnHide", function() if ns.SecureOver then ns.SecureOver.Hide() end end)
 	root.tabs = {}
-	for i, spec in ipairs({ { "recipe", L["Recipe"] }, { "plan", L["Guide"] }, { "missing", L["Missing"] } }) do
+	for i, spec in ipairs({ { "recipe", L["Recipe"] }, { "missing", L["Missing"] } }) do
 		local b = CreateFrame("Button", nil, root)
 		b.key = spec[1]
 		b:SetHeight(26)
@@ -301,20 +287,6 @@ local function Build()
 		end
 		root.tabs[i] = b
 	end
-	-- "Open Professionally Lost", for a profession whose Leveling Guide is handed to it: after the
-	-- tabs when it fits there, else on a line of its own under them (Pane.Render places it).
-	root.pl = CreateFrame("Button", nil, root)
-	root.pl:SetHeight(26)
-	root.pl.text = Text(root.pl, "small")
-	root.pl.text:SetPoint("CENTER", 0, 1)
-	root.pl.text:SetWordWrap(false)
-	root.pl:SetScript("OnEnter", function(self) self.text:SetTextColor(Color("VALUE")) end)
-	root.pl:SetScript("OnLeave", function(self) self.text:SetTextColor(Color("ACCENT")) end)
-	root.pl:SetScript("OnClick", function()
-		local PL = ns.ProfLost
-		if PL and PL.OpenGuide then PL.OpenGuide(S.line) end
-	end)
-	root.pl:Hide()
 	root.skill = Text(root, "small", "RIGHT")
 	root.skill:SetPoint("TOPRIGHT", root, "TOPRIGHT", -PAD, -18)
 	root:SetClipsChildren(true)
@@ -583,17 +555,12 @@ function Pane.Waiting(itemID)
 	return doc ~= nil and doc:Waiting(itemID)
 end
 
--- Whether the Leveling Guide is what's on show (bags, bank, mail and prices only redraw that page).
-function Pane.ShowingPlan()
-	return Pane.Shown() and tab == "plan" and not Folded()
-end
-
 -- Whether the missing list is what's on show.
 function Pane.ShowingMissing()
 	return Pane.Shown() and tab == "missing" and not Folded()
 end
 
--- Whether this one of the pane's tabs ("recipe", "plan", "missing") is on show (API.Showing).
+-- Whether this one of the pane's tabs ("recipe", "missing") is on show (API.Showing).
 function Pane.Showing(key)
 	return Pane.Shown() and tab == key and not Folded()
 end
@@ -619,38 +586,19 @@ function Pane.Render()
 
 	PaintTabs()
 	local width = shownWidth or TargetWidth()
-	-- The tabs' width, and "Open Professionally Lost" where the Guide tab was: on the tabs' row when
-	-- it fits there, else on a row of its own under them (the page starts that much lower).
+	-- The tabs' width.
 	local tabsW = PAD - 8
 	for _, b in ipairs(root.tabs) do
 		if b:IsShown() then tabsW = tabsW + b:GetWidth() + 2 end
 	end
-	local PL = ns.ProfLost
-	local offer = Handed() and PL.OpenGuide and (not PL.CanOpenGuide or PL.CanOpenGuide())
-	local drop = 0          -- how much lower the page starts
-	root.pl:SetShown(offer and true or false)
-	if offer then
-		root.pl.text:SetText(L["Open Professionally Lost"])
-		root.pl.text:SetTextColor(Color(root.pl:IsMouseOver() and "VALUE" or "ACCENT"))
-		local bw = math.ceil(root.pl.text:GetUnboundedStringWidth()) + 16
-		root.pl:SetWidth(bw)
-		root.pl:ClearAllPoints()
-		if tabsW + bw <= width - PAD + 8 then
-			root.pl:SetPoint("TOPLEFT", root, "TOPLEFT", tabsW, -10)
-			tabsW = tabsW + bw + 2
-		else
-			root.pl:SetPoint("TOPLEFT", root, "TOPLEFT", PAD - 8, -36)
-			drop = 26
-		end
-	end
 	local missing = tab == "missing"
 	root.search:SetShown(missing)
 	root.search:ClearAllPoints()
-	root.search:SetPoint("TOPLEFT", root, "TOPLEFT", PAD, -44 - drop)
-	root.search:SetPoint("TOPRIGHT", root, "TOPRIGHT", -PAD, -44 - drop)
+	root.search:SetPoint("TOPLEFT", root, "TOPLEFT", PAD, -44)
+	root.search:SetPoint("TOPRIGHT", root, "TOPRIGHT", -PAD, -44)
 	local scroll = doc.scroll
 	scroll:ClearAllPoints()
-	scroll:SetPoint("TOPLEFT", root, "TOPLEFT", 0, (missing and -(44 + root.search:GetHeight() + 8) or -40) - drop)
+	scroll:SetPoint("TOPLEFT", root, "TOPLEFT", 0, missing and -(44 + root.search:GetHeight() + 8) or -40)
 	scroll:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", 0, 10)
 	-- (An enchant picked, or a run of ours under way: the enchant section, the page ending above it.)
 	PaintEnchant()
@@ -672,8 +620,6 @@ function Pane.Render()
 	local ok, err
 	if missing then
 		ok, err = pcall(Pages.Missing, doc, ctx)
-	elseif tab == "plan" then
-		ok, err = pcall(Pages.Guide, doc, ctx)
 	else
 		-- (Beside Daylight UI's window, which shows cost and profit itself: without ours, by
 		-- default; the first time, asked.)

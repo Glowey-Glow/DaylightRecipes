@@ -60,8 +60,7 @@ local function fresh()
 		Fire("AUCTION_HOUSE_CLOSED")
 	end
 	T.run(5)
-	GAME.plans = { [197] = { need = { [2320] = 5, [2604] = 3 } } }
-	GAME.queue, GAME.bags = {}, {}
+	GAME.queue, GAME.bags = { [2320] = 5, [2604] = 3 }, {}
 	DaylightRecipesDB = { shop = { auction = true } }
 	PRINTS, submitted, tabs = {}, {}, {}
 	focused = 0

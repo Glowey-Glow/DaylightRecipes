@@ -20,16 +20,13 @@ local Settings = ns.Settings.New(ADDON)
 
 local PL = ns.ProfLost
 local SETTING = type(PL) == "table" and type(PL.SETTING) == "table" and PL.SETTING
-	or { guide = "plGuide", buy = "plShop", trainer = "plTrainer", tooltip = "plTips", gather = "plGather" }
+	or { gather = "plGather" }
 local function PLOptions()
 	if PL and PL.CanOpenSettings and PL.CanOpenSettings() then PL.OpenSettings() end
 end
 
+-- (The Leveling Guide's parts, once four more jobs here, went with it.)
 local JOBS = {
-	{ "guide", L["Leveling Guide"] },
-	{ "buy", L["Buy Lists"] },
-	{ "trainer", L["Trainer Panel"] },
-	{ "tooltip", L["Guide Line in Item Tooltips"] },
 	{ "gather", L["Gathering Loot and Farm In"] },
 }
 for _, job in ipairs(JOBS) do

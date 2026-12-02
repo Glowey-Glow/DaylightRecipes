@@ -71,9 +71,9 @@ do
 	T.eq(State.Mode(win, "recipes", false, true), "expanded", "Open Details by Default opens them")
 	State.SetDetails(win, "recipes", true)
 	T.eq(State.Mode(win, "recipes", false, false), "expanded", "details open on Recipes")
-	T.eq(State.Mode(win, "guide", false, false), "compact", "open or closed is remembered per tab")
-	State.SetDetails(win, "guide", false)
-	T.eq(State.Mode(win, "guide", false, true), "compact", "a tab closed by the player stays closed over the default")
+	T.eq(State.Mode(win, "queue", false, false), "compact", "open or closed is remembered per tab")
+	State.SetDetails(win, "queue", false)
+	T.eq(State.Mode(win, "queue", false, true), "compact", "a tab closed by the player stays closed over the default")
 	T.eq(State.Mode(win, "missing", false, true), "expanded", "a tab never touched follows the default")
 	-- Rolled up wins, and the details are back when it unrolls.
 	State.SetRolled(win, true)
@@ -118,39 +118,28 @@ do
 	T.ok(x == 16 and y == 964, "the default place is left alone")
 end
 
--- ---- tabs for each hand-off answer -----------------------------------------------------------
+-- ---- the tabs -----------------------------------------------------------------------------------
 do
-	local all = State.Tabs(false)
-	T.eq(table.concat(all, " "), "recipes guide materials queue missing", "not handed off: all five, in order")
-	local handed = State.Tabs(true)
-	T.eq(table.concat(handed, " "), "recipes queue missing", "handed off: Leveling Guide and Materials are left out")
-	T.eq(State.TabFor("guide", true), "recipes", "the Leveling Guide tab gives way to Recipes while handed off")
-	T.eq(State.TabFor("materials", true), "recipes", "so does Materials")
-	T.eq(State.TabFor("queue", true), "queue", "Queue stays")
-	T.eq(State.TabFor("missing", true), "missing", "Missing stays")
-	T.eq(State.TabFor("guide", false), "guide", "and they are back the moment the answer changes")
-	T.eq(State.TabFor("materials", false), "materials", "Materials too")
-	T.eq(State.TabFor("nonsense", false), "recipes", "an unknown tab is Recipes")
+	local all = State.Tabs()
+	T.eq(table.concat(all, " "), "recipes queue missing", "three, in order (the Leveling Guide and Materials went with the guide)")
+	T.eq(State.TabFor("queue"), "queue", "Queue")
+	T.eq(State.TabFor("missing"), "missing", "Missing")
+	T.eq(State.TabFor("guide"), "recipes", "a Leveling Guide tab saved by an older version is Recipes")
+	T.eq(State.TabFor("materials"), "recipes", "so is a saved Materials tab")
+	T.eq(State.TabFor("nonsense"), "recipes", "an unknown tab is Recipes")
 
 	-- Through the real ProfLost.lua when the runner loaded it (Tools/tests/mocks.lua's stand-in):
-	-- the window asks Handed("guide", line) for the open profession, nothing else.
+	-- its step lights a recipe in the list on its own switch, and changes no tab.
 	local PL, install, game = ns.ProfLost, rawget(_G, "InstallProfLost"), rawget(_G, "GAME")
 	if PL and PL.Handed and install and game then
-		T.eq(table.concat(State.Tabs(PL.Handed("guide", 197)), " "), "recipes guide materials queue missing",
-			"Professionally Lost not loaded: all five")
 		install({ guides = { 197 }, step = { [197] = 3852 } })
-		T.eq(#State.Tabs(PL.Handed("guide", 197)), 5, "loaded but the player hasn't handed the guide off: all five")
-		game.settings.plGuide = true
-		T.eq(table.concat(State.Tabs(PL.Handed("guide", 197)), " "), "recipes queue missing",
-			"handed off, and it has a Tailoring guide: three tabs")
-		T.eq(#State.Tabs(PL.Handed("guide", 186)), 5, "a profession it has no guide for keeps all five")
 		T.eq(PL.Handed("step", 197), false, "the step isn't lit until that row is on")
 		game.settings.plStep = true
 		T.ok(PL.Handed("step", 197) == true and PL.NextStepSpell(197) == 3852, "its step's recipe is the one to mark")
 		T.eq(PL.NextStepSpell(186), nil, "none for a profession with no step")
-		game.settings.plGuide = false
-		T.eq(#State.Tabs(PL.Handed("guide", 197)), 5, "put back: all five again")
-		T.eq(PL.Handed("step", 197), false, "and nothing of its is lit (the step follows the guide)")
+		T.eq(#State.Tabs(), 3, "the tabs are the same")
+		game.settings.plStep = false
+		T.eq(PL.Handed("step", 197), false, "switched off: nothing of its is lit")
 	end
 end
 
@@ -204,11 +193,11 @@ do
 	T.ok(State.TabLayout(sets.enUS).col <= 424, "and is 424 at most with a two-digit queue")
 	T.ok(widest <= 500, "the widest designed language (Russian) stays under 500: " .. widest)
 
-	-- Handed off: three tabs and "Open Professionally Lost" (24 letters) still fit 420 in English.
-	local handed = { px(7, LATIN), px(10, LATIN), px(7, LATIN), px(24, LATIN) }
-	local layout = State.TabLayout(handed)
-	sound(handed, layout, "handed off")
-	T.ok(layout.col == 420 and layout.rows == 1, "three tabs and the Professionally Lost button fit 420")
+	-- Three tabs and a plugin's long one (24 letters) still fit 420 in English.
+	local plugin = { px(7, LATIN), px(10, LATIN), px(7, LATIN), px(24, LATIN) }
+	local layout = State.TabLayout(plugin)
+	sound(plugin, layout, "a plugin's tab")
+	T.ok(layout.col == 420 and layout.rows == 1, "three tabs and a plugin's long one fit 420")
 
 	-- Past the maxima: the padding gives first, then a second row; never a cut label.
 	local long = { 120, 110, 100, 76, 34 }          -- 440 of text: 520 needs the padding at 4 a side

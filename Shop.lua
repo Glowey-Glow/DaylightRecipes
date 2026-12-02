@@ -1,6 +1,5 @@
 -- Where you shop and train: one 32 px strip, docked flush to the window you are at, from your
--- plans (the route each profession's Leveling Guide works out, kept per character: Plan.Get saves
--- what it needs and which recipes it learns) and your crafting queue.
+-- crafting queue (what it needs) and your professions (the next rank at a trainer).
 --   Vendor:   under the vendor's window, as wide as it: how many needed items this vendor sells,
 --             their total cost, List, and Buy All Needed. Nothing at all shows at a vendor that
 --             sells nothing you need. List drops a 320-wide list of one-line rows under the strip's
@@ -10,8 +9,9 @@
 --             buys in list order what your gold, the vendor's stock and your bags allow, then says
 --             in chat what was left out. Counts are this character's (bags, bank, mail); an alt's
 --             stock is a note in brackets, never taken off.
---   Trainer:  under the trainer's window: how many of the route's recipes you can learn here now,
---             their cost, and Learn All Recommended. Hidden when there is nothing to learn here.
+--   Trainer:  under the trainer's window: the next rank of its profession once you're at your cap
+--             (or the game lets you train it), its cost, and Learn All Recommended. Hidden when
+--             there is nothing to learn here.
 --   Auction House: a compact strip flush under the window's bottom RIGHT corner (its right edge
 --             on the window's; the same on Daylight UI's window, the game's and DaylightMogul's):
 --             how many items are still to buy, what they cost there, List (a press on a row
@@ -23,15 +23,10 @@
 --             else beside the host's right edge, else upward over the host's lower right corner
 --             (Shop.ListPlace). Never on the host's left.
 -- Each strip docks to whichever window is showing: DaylightMogul's, Daylight UI's, or the game's.
--- With Professionally Lost's hand-offs (ProfLost.lua) the lists leave out what it covers.
 --
--- Two lists, one on show: the vendor's and the Auction House's strip each show the Queue List
--- (what the crafting queue needs) or the Guide List (what the Leveling Guides' plans need), picked
--- with the pair of buttons at the top of the strip's list, each with its own count of items to buy
--- there (a controller: the Menu-right button on the strip, or A on either button). The pick is
--- remembered account-wide (DaylightRecipesDB.shop.pick) and shared by both strips; before any pick
--- it is the Guide List. Where the remembered list has nothing to buy and the other has, the other
--- shows for that visit and the remembered pick stays as it was. (Picked, SetPick.)
+-- One list: the vendor's and the Auction House's strip each show what the crafting queue needs.
+-- (The Guide List beside it went with the Leveling Guide; DaylightRecipesDB.shop.pick, its pick,
+-- is dropped where it is still saved: Saved.)
 -- An automatic source filter (Shop.Sift, by Calc.Unit's cheaper source): the Auction House strip
 -- leaves out what is cheapest at a vendor, the vendor's strip what is cheapest on the Auction
 -- House; an item with no price from either stays on the Auction House's list and shows at a vendor
@@ -43,7 +38,7 @@
 -- NextCall); a press on such a row, once the player has asked to see it, buys that one.
 -- Remove: a Shift-click on a row (Doc's o.shift; the row reads "Remove" while Shift is held over
 -- it), or the Menu button on the left of a controller, takes the item off that list for this
--- character (Shop.Remove: c.removed[kind][itemID] = the need then; neither plan nor queue is
+-- character (Shop.Remove: c.removed[kind][itemID] = the need then; the queue is not
 -- changed), out of its rows, counts, cost, Buy All Needed (looked at again before every purchase,
 -- since NextCall reads Shop.List) and Auctionator's list. It ends when the list needs the item no
 -- more or more than then; the list's last line, "N removed from this list: put them back", puts
@@ -57,8 +52,8 @@
 -- lines at the list's end follow it, the pair's counts stay the whole list's, and the strip names
 -- the profession in the place of "Needed Here" / "To Buy". Remembered account-wide
 -- (DaylightRecipesDB.shop.tag), one for both strips. A run keeps the tag of its press.
--- A strip stays up while there is anything to say: at a vendor while it sells anything either list
--- needs (listed, left out by the filter, or removed), at the Auction House while either list has
+-- A strip stays up while there is anything to say: at a vendor while it sells anything the list
+-- needs (listed, left out by the filter, or removed), at the Auction House while the list has
 -- anything; counting none ("0 Needed Here") where nothing is listed.
 -- Auction House prices follow what is really for sale when an item's price steps are known
 -- (Prices.Steps: read from any search result, and for the whole list by "Check Prices"; carried
@@ -122,13 +117,8 @@ local ROW_H2 = 36            -- a row with its line under it (Doc: 34, and 2): t
 local STEP = 0.2             -- seconds between two purchases of one press (both references' pace)
 
 -- ---------------------------------------------------------------------------------------------
--- What your plans and queue need
+-- What your queue needs
 -- ---------------------------------------------------------------------------------------------
-
-local function Handed(key, line)
-	local P = ns.ProfLost
-	return P ~= nil and P.Handed(key, line) == true
-end
 
 -- RULE 5, LATE BAGS (the rules of buying are listed above "The game's side of buying"). What was
 -- bought here and is not in the bag snapshot yet: itemID -> { count, base, at }. A purchase is
@@ -193,10 +183,9 @@ local function NoteBought(itemID, count)
 	end
 end
 
--- REMOVED FROM A LIST. What the player took off the Queue List or the Guide List (a Shift-click
--- on its row, or the Menu button on the left of a controller): c.removed[kind][itemID] = the
--- list's need of it then, kept with the character beside its plans. It changes neither the plan
--- nor the queue: the item is only left out of that list (its rows, counts, cost, Buy All Needed,
+-- REMOVED FROM A LIST. What the player took off the list (a Shift-click on its row, or the Menu
+-- button on the left of a controller): c.removed[kind][itemID] = the list's need of it then, kept
+-- with the character. It doesn't change the queue: the item is only left out of that list (its rows, counts, cost, Buy All Needed,
 -- Auctionator's list). It ends by itself when that list no longer needs the item at all, and when
 -- it needs more of it than when it was removed; and when the player puts the list's removed
 -- items back (the list's last line).
@@ -214,53 +203,28 @@ local function Removed(c, kind, make)
 	return t
 end
 
--- Every material this character still has to buy:
--- { { itemID, need, have (Have), buy, lines = { [line] = n, queue = n }, by = { [line] = n } } }
+-- Every material this character still has to buy for the crafting queue:
+-- { { itemID, need, have (Have), buy, lines = { queue = n }, by = { [line] = n } } }
 -- most needed first.
--- kind: "guide" (only what the Leveling Guides' plans need), "queue" (only what the crafting queue
--- needs), or nil for both in one (per item the larger of the two, not their sum: the total, which
--- no strip shows any more; kept for a caller that wants everything, and the tests ask for it).
--- by: the list's need of the item profession by profession (the plan's line; the profession of
--- each queued recipe, Queue.NeedsByLine), for the strips' profession tags.
+-- kind: "queue" (the one list there is; nil means the same).
+-- by: the list's need of the item profession by profession (the profession of each queued
+-- recipe, Queue.NeedsByLine), for the strips' profession tags.
 -- tag: a profession (its line) of that list: only its items, each with that profession's share,
 -- buy = the smaller of what is still to buy in all and what that profession needs of it.
 -- Second answer: the rows the player removed from that list (the same shape, not in the first).
--- A profession whose buy list is handed to Professionally Lost leaves its plan out; the crafting
--- queue is always counted. What a plan gathers yourself (Gather It Yourself: plan.gather) is never
--- on its list; with Use Your Alts' Materials on, what your alts hold counts as yours (they mail it).
+-- What your alts hold is only mentioned (row.alert), never taken off.
 function Shop.List(kind, tag)
 	local c = ns.Store and ns.Store.Char()
 	local out, gone = {}, {}
 	if not c then return out, gone end
+	kind = kind or "queue"
 	local need, lines, by = {}, {}, {}
-	for line, plan in pairs(kind ~= "queue" and type(c.plans) == "table" and c.plans or {}) do
-		-- (plan.rested: a plan not worked out since it was handed off whole, Core.lua and
-		-- ProfLost.RestPlan; it says nothing true about your skill now, so it is left out until
-		-- its profession is read again.)
-		if type(plan) == "table" and type(plan.need) == "table" and not plan.rested and not Handed("buy", line) then
-			local gathered = type(plan.gather) == "table" and plan.gather or nil
-			for itemID, n in pairs(plan.need) do
-				if type(n) == "number" and n > 0 and not (gathered and gathered[itemID]) then
-					need[itemID] = (need[itemID] or 0) + n
-					lines[itemID] = lines[itemID] or {}
-					lines[itemID][line] = n
-					if kind == "guide" then
-						by[itemID] = by[itemID] or {}
-						by[itemID][line] = n
-					end
-				end
-			end
-		end
-	end
-	-- The queue's too ("queue" in lines: its share). (A Leveling Guide step queued is in both: the
-	-- larger of the two is what's needed, not the sum.)
-	if ns.Queue and kind ~= "guide" then
+	if ns.Queue then
 		for itemID, n in pairs(ns.Queue.Needs()) do
-			need[itemID] = math.max(need[itemID] or 0, n)
-			lines[itemID] = lines[itemID] or {}
-			lines[itemID].queue = n
+			need[itemID] = n
+			lines[itemID] = { queue = n }
 		end
-		if kind == "queue" and type(ns.Queue.NeedsByLine) == "function" then
+		if type(ns.Queue.NeedsByLine) == "function" then
 			for line, items in pairs(ns.Queue.NeedsByLine()) do
 				for itemID, n in pairs(items) do
 					if type(n) == "number" and n > 0 then
@@ -272,20 +236,18 @@ function Shop.List(kind, tag)
 		end
 	end
 	-- (A removal that has ended: the list needs the item no more, or more than it did then.)
-	local removed = kind and Removed(c, kind)
+	local removed = Removed(c, kind)
 	if removed then
 		for itemID, was in pairs(removed) do
 			local n = need[itemID]
 			if not n or type(was) ~= "number" or n > was then removed[itemID] = nil end
 		end
 	end
-	local alts = ns.Get("altMats") == true
 	for itemID, n in pairs(need) do
 		local have = Have(itemID)
-		-- (What this character lacks: an alt's are only mentioned, unless Use Your Alts' Materials
-		-- counts them. Just bought, not in the bag snapshot yet: taken off already.)
-		local held = have.mine + (alts and (tonumber(have.altTotal) or 0) or 0)
-		local buy = math.max(0, n - held - Shop.Bought(itemID, have))
+		-- (What this character lacks: an alt's are only mentioned. Just bought, not in the bag
+		-- snapshot yet: taken off already.)
+		local buy = math.max(0, n - have.mine - Shop.Bought(itemID, have))
 		if tag ~= nil then
 			local share = by[itemID] and by[itemID][tag]
 			buy = share and math.min(buy, share) or 0
@@ -305,10 +267,10 @@ function Shop.List(kind, tag)
 	return out, gone
 end
 
--- Takes an item off a list ("queue" | "guide") for this character: true when it was on it. What
--- the list needs of it now is kept, so the removal can end when that grows.
+-- Takes an item off the list ("queue") for this character: true when it was on it. What the list
+-- needs of it now is kept, so the removal can end when that grows.
 function Shop.Remove(kind, itemID)
-	if kind ~= "queue" and kind ~= "guide" then return false end
+	if kind ~= "queue" then return false end
 	local c = ns.Store and ns.Store.Char()
 	if not c then return false end
 	for _, r in ipairs((Shop.List(kind))) do
@@ -325,6 +287,7 @@ function Shop.PutBack(kind)
 	local c = ns.Store and ns.Store.Char()
 	if c and type(c.removed) == "table" then c.removed[kind] = nil end
 end
+
 
 -- A row showing part of what its item still needs (the Auction House's share, or the vendor's):
 -- a view of the list's row with its own buy; everything else reads through. split: "own" (this
@@ -481,12 +444,12 @@ end
 -- on any purchase the game would refuse:
 --   1. NEVER MORE THAN NEEDED ............ NextCall. No purchase is made from a number worked out
 --      earlier (not at the press, not when the list was drawn, not for the question): the size of
---      every single purchase is worked out just before it is made, from what the plans and the
---      queue need now, less what this character holds now, less what is in flight (rule 5), on
+--      every single purchase is worked out just before it is made, from what the queue needs
+--      now, less what this character holds now, less what is in flight (rule 5), on
 --      the shelf as it stands now. Goods sold in lots are the one case that can end over the
 --      number: the game sells no part of a lot, so a need of 3 from lots of 5 buys one lot.
---      The need is that of the list the press was made on (the Queue List or the Guide List: the
---      run carries it), and a Buy All Needed run buys nothing the source filter leaves out,
+--      The need is that of the list the press was made on (the run carries it, and its tag), and
+--      a Buy All Needed run buys nothing the source filter leaves out,
 --      looked at again before every purchase.
 --   2. NEVER MORE THAN THE PRESS SHOWED ... NextCall's cap and budget. A run buys of each item at
 --      most the number, and in all at most the gold, that were worked out at its press (what the
@@ -588,9 +551,8 @@ end
 
 local session = 0          -- the vendor visit (rule 3)
 local run                  -- the one buy run under way, or nil (rule 4)
--- What holds for one visit to a vendor, and for one to the Auction House: kind (the list on show
--- there, once settled: Picked), reveal (the rows the source filter left out are shown), look
--- (so are the ones to look for on the Auction House).
+-- What holds for one visit to a vendor, and for one to the Auction House: reveal (the rows the
+-- source filter left out are shown), look (so are the ones to look for on the Auction House).
 local visit = { vendor = {}, auction = {} }
 function Shop.Buying() return run ~= nil end
 
@@ -623,10 +585,10 @@ end
 
 -- RULES 1 AND 2, NEVER MORE THAN NEEDED / THAN THE PRESS SHOWED: the next purchase of an item, or
 -- nil (and why, when something of it is still needed: "stock", "gold" or "bags"). Everything is
--- read now: the need (Shop.List: plans and queue, less what this character holds, less what is
+-- read now: the need (Shop.List: the queue's, less what this character holds, less what is
 -- in flight), the shelf (which slot holds the item now, its price, stock and cap), the gold and
 -- the bag space. cap: how many of it this run may still buy; budget: the gold it may still spend.
--- kind: the list the run's press was made on ("queue" | "guide"), whichever is on show now; tag:
+-- kind: the list the run's press was made on ("queue"); tag:
 -- the profession tag it was made under (nil: none), whichever is picked now. mode: what of the
 -- item the run buys, looked at again here as prices stand now (Shop.Sift): "all" (a Buy All Needed
 -- run) and "row" (a listed row's press) buy this vendor's share of it, which is all of it unless
@@ -705,7 +667,7 @@ end
 -- of the press any more (token: the visit's number at the press, rule 3). only: one item (a row),
 -- nil for everything needed here. What it may buy is worked out here, at the press (or at the
 -- question's Yes): in list order, what your gold, the vendor's stock and your bags allow.
--- kind: the list of the press ("queue" | "guide"), tag: the profession tag of the press (nil:
+-- kind: the list of the press ("queue"), tag: the profession tag of the press (nil:
 -- none); the run keeps both, whichever are picked later, so it never grows past what its press
 -- showed. Everything needed here is what the source filter lists (Shop.Sift) of what is on the
 -- list (not removed from it), each item with this vendor's share of it. One item (only) is its
@@ -713,7 +675,7 @@ end
 -- those rows shown (this visit's `reveal`).
 local function Begin(token, only, kind, tag, extra)
 	if run ~= nil or not merchantOpen or token ~= session then return false end
-	if kind ~= "queue" and kind ~= "guide" then return false end
+	if kind ~= "queue" then return false end
 	local shelf = Shop.Shelf()
 	local shown, hidden = Shop.Sift((Shop.List(kind, tag)), "vendor", shelf)
 	local here = Shop.Offer(shown, shelf)
@@ -780,15 +742,14 @@ local function DuiListsHoldings()
 end
 
 -- The tooltip of a list row (extra to the row, which says everything needed to act): the item,
--- then what each plan needs of it and what you hold.
+-- then what the queue needs of it and what you hold.
 -- more(tip): lines of the strip's own after those (the Auction House's price steps).
 local function RowTip(r, more)
 	return function(tip)
 		tip:SetItemByID(r.itemID)
 		tip:AddLine(" ")
-		for line, n in pairs(r.lines or {}) do
-			local label = line == "queue" and L["Crafting Queue"] or L["%s Leveling Guide"]:format(ns.Tips and ns.Tips.LineName(line) or "")
-			tip:AddDoubleLine(label, tostring(n), Color("LABEL"))
+		for _, n in pairs(r.lines or {}) do
+			tip:AddDoubleLine(L["Crafting Queue"], tostring(n), Color("LABEL"))
 		end
 		local where, have = nil, nil
 		if ns.Pages then where, have = ns.Pages.HaveText(r.itemID) end
@@ -858,57 +819,26 @@ local function FirstShown(list)
 	end
 end
 
--- What is remembered, account-wide: which strips' lists are open, the "Not Sold Here" fold, and
--- the list picked (pick: "queue" | "guide", nil before any pick; one for both strips).
+-- What is remembered, account-wide: which strips' lists are open and the "Not Sold Here" fold.
 local function Saved()
 	DaylightRecipesDB = type(DaylightRecipesDB) == "table" and DaylightRecipesDB or {}
 	local db = DaylightRecipesDB
 	-- (2.5's panels folded to a tab, kept here: the strips have none.)
 	db.shopFolds = nil
 	db.shop = type(db.shop) == "table" and db.shop or {}
+	-- (The pick between the Queue List and the Guide List, which went with the Leveling Guide.)
+	db.shop.pick = nil
 	return db.shop
 end
 
--- The two lists, in the order of their buttons.
-local KINDS = { "queue", "guide" }
-local function Other(kind) return kind == "queue" and "guide" or "queue" end
+-- The one list.
+local KIND = "queue"
 
--- The list on show at a place ("vendor" | "auction"): the one remembered (the Guide List before
--- any pick). counts: { queue = n, guide = n }, how many items each lists there; where the
--- remembered one lists none and the other does, the other shows, for this visit only (nothing is
--- saved). settle: the strip is being shown; the answer then holds for the visit, so the list on
--- show never changes by itself under the player (a list bought empty stays, saying so); after that
--- only the player's own pick changes it (SetPick). Without counts: what is settled, else the
--- remembered one.
-local function Picked(place, counts, settle)
-	local v = visit[place]
-	if v.kind then return v.kind end
-	local kind = Saved().pick == "queue" and "queue" or "guide"
-	if counts and counts[kind] == 0 and counts[Other(kind)] > 0 then kind = Other(kind) end
-	if settle then v.kind = kind end
-	return kind
-end
-function Shop.Picked(place) return Picked(place) end
-
--- The pair at the top of a strip's list: Queue List and Guide List, each with its count, the one
--- on show lit (Doc's line of buttons, the look List has while its list is open).
-local function ListName(kind, n)
-	return ("%s (%d)"):format(kind == "queue" and L["Queue List"] or L["Guide List"], n)
-end
-
--- (Small chips, for the list's head: 20 tall, 12 wider than their words, 4 apart. The head is three
--- short lines at most where the tags fit one line: the pair, the tags, Check Prices.)
+-- (Small chips, for the list's head: 20 tall, 12 wider than their words, 4 apart. The head is two
+-- short lines at most where the tags fit one line: the tags, Check Prices.)
 local CHIPS = { height = 20, gap = 4, pad = 12 }
 
-local function PickRow(d, kind, counts, onPick)
-	local buttons = {}
-	for i, k in ipairs(KINDS) do
-		buttons[i] = { text = ListName(k, counts[k]), active = k == kind, onClick = function() onPick(k) end }
-	end
-	d:Buttons(buttons, nil, CHIPS)
-end
-
--- THE PROFESSION TAGS, under the pair: "All", then one for each profession the list on show has
+-- THE PROFESSION TAGS, at the top of the list: "All", then one for each profession the list on show has
 -- something to buy for (rows' `by`), by name. Only where there are two or more professions. A
 -- press on one shows only that profession's items, each with that profession's share; the one
 -- picked is lit; a press on it again, or on All, shows everything. The pick is remembered
@@ -1641,20 +1571,14 @@ local function NewStrip(name, key)
 
 	-- A controller (Guide.lua's Pad): the cursor reaches the strip with the triggers (LT / RT) from
 	-- the window it hangs on (it never takes the cursor as it shows); X is the main action, Y opens
-	-- or shuts the list, A presses a row (or one of the list's two buttons, a profession tag, or
-	-- one of its last lines), Menu-right shows the other of the two lists, Menu-left on a row
-	-- removes it from the list, B goes back.
+	-- or shuts the list, A presses a row (or a profession tag, or one of its last lines), Menu-left
+	-- on a row removes it from the list, B goes back.
 	s.padSecond = true
 	s.padKeys = {
 		{ key = "X", label = function() return s.main.text:GetText() or "" end,
 		  when = function() return s.main:IsShown() and not s.main.off end,
 		  run = function() s.main:Click() end },
 		{ key = "Y", label = L["List"], run = function() ToggleList(s) end },
-		-- (Menu-right: the other of the two lists, named with its count. Only a strip with two
-		-- lists has it: the vendor's and the Auction House's, s.switch set by Show.)
-		{ key = "MENU_RIGHT", label = function() return s.switchName or "" end,
-		  when = function() return s.switch ~= nil end,
-		  run = function() if s.switch then s.switch() end end },
 		-- (Menu-left on a list row that can be removed from its list: what a Shift-click on it
 		-- does with a mouse. The kit hands the stop the cursor is on to when and run:
 		-- DaylightUI/Pad.lua's entryFor and Pad.Press. Free here: its default, Search, needs a search box.)
@@ -1708,8 +1632,7 @@ end
 
 -- Shows a strip. o: lead, cost (text or nil), costInk, note (text or nil), noteInk, main (the
 -- button's words, or nil for none), mainOff, onMain, fill(head, rows) (the list: what stays at
--- its top, and the rows that scroll under it); switch() and
--- switchName for a strip with two lists (the other one shown, and its name with its count).
+-- its top, and the rows that scroll under it).
 local function Show(s, host, kind, mode, o)
 	s.lead:SetText(o.lead)
 	s.lead:SetTextColor(Color("VALUE"))
@@ -1742,7 +1665,6 @@ local function Show(s, host, kind, mode, o)
 	s.secondGone = false
 	s.noteMust = o.noteMust == true
 	s.fill = o.fill
-	s.switch, s.switchName = o.switch, o.switchName
 	Dock(s, host, kind, mode)
 	s:Show()
 	Layout(s)
@@ -1938,7 +1860,7 @@ local function Dear(s)
 	return s.unit * s.stack >= (_G.MERCHANT_HIGH_PRICE_COST or 1500000)
 end
 
--- What one of the two lists holds at the open vendor (under a profession tag, or nil for all of
+-- What the list holds at the open vendor (under a profession tag, or nil for all of
 -- it): list (its rows, not removed), gone (the removed ones), here, away and cost (Shop.Offer) of
 -- what the source filter lists, hidden (cheaper on the Auction House) and look (no price, not sold
 -- here: to look for on the Auction House).
@@ -1949,30 +1871,20 @@ local function AtVendor(kind, shelf, tag)
 	return { list = list, gone = gone, here = here, away = away, cost = cost, hidden = hidden, look = look }
 end
 
--- The strips drawn again after the player changed what they show (a list picked, a tag, an item
--- removed or put back). A Buy All Needed question still up was asked about what showed before:
+-- The strips drawn again after the player changed what they show (a tag, an item removed or put
+-- back). A Buy All Needed question still up was asked about what showed before:
 -- it goes. A run under way goes on with the list, the tag and the numbers of its press (rule 2).
 local function Redraw(top)
 	if confirm and vendor ~= nil and confirm.owner == vendor then confirm:Hide() end
 	if top then
 		for _, s in ipairs(strips) do
-			if s.switch and s:IsShown() then s.doc:Top() end
+			if s.key ~= "trainer" and s:IsShown() then s.doc:Top() end
 		end
 	end
 	Shop.Vendor()
 	Shop.Auction()
 	ns.Pad.Settle()
 end
-
--- The player's pick of a list ("queue" | "guide"), from either strip: remembered for both, and on
--- show at once in both.
-local function SetPick(kind)
-	if kind ~= "queue" and kind ~= "guide" then return end
-	Saved().pick = kind
-	visit.vendor.kind, visit.auction.kind = kind, kind
-	Redraw(true)
-end
-Shop.Pick = SetPick
 
 -- The player's pick of a profession tag (its line; nil, or the one picked already: All).
 local function SetTag(line)
@@ -2057,29 +1969,25 @@ function Shop.Vendor()
 	local host, hostKind = VendorHost()
 	if not host then return false end
 	local shelf = Shop.Shelf()
-	-- Both lists, whole (no tag): for the pair's counts, and for whether this vendor sells
-	-- anything either of them needs, listed, left out by the filter or removed.
-	local at, counts, sells = {}, {}, false
-	for _, k in ipairs(KINDS) do
-		at[k] = AtVendor(k, shelf)
-		counts[k] = #at[k].here
-		for _, rows in ipairs({ at[k].list, at[k].gone }) do
-			for _, r in ipairs(rows) do
-				if shelf[r.itemID] then sells = true end
-			end
+	-- The list, whole (no tag): for whether this vendor sells anything it needs, listed, left out
+	-- by the filter or removed.
+	local kind = KIND
+	local whole, sells = AtVendor(kind, shelf), false
+	for _, rows in ipairs({ whole.list, whole.gone }) do
+		for _, r in ipairs(rows) do
+			if shelf[r.itemID] then sells = true end
 		end
 	end
-	-- This vendor sells nothing either list needs: nothing of ours shows at all. (Where it sells
+	-- This vendor sells nothing the list needs: nothing of ours shows at all. (Where it sells
 	-- only what the filter leaves out or the player removed, the strip stays, counting none, so
 	-- its list can say so.)
 	if not sells then
 		HideStrip(vendor)
 		return true
 	end
-	local kind = Picked("vendor", counts, true)
-	local tags = Tags(at[kind].list)
+	local tags = Tags(whole.list)
 	local tag = Tagged(tags)
-	local a = tag ~= nil and AtVendor(kind, shelf, tag) or at[kind]
+	local a = tag ~= nil and AtVendor(kind, shelf, tag) or whole
 	local here, away, cost, hidden, look, gone = a.here, a.away, a.cost, a.hidden, a.look, a.gone
 	vendor = vendor or NewStrip("DaylightRecipesBuyStrip", "vendor")
 	local money = Money()
@@ -2150,10 +2058,7 @@ function Shop.Vendor()
 		main = (shortOfGold and #picks > 0) and L["Buy What I Can Afford"] or L["Buy All Needed"],
 		mainOff = #picks == 0 or run ~= nil,
 		onMain = function() BuyAll(kind, tag) end,
-		switch = function() SetPick(Other(kind)) end,
-		switchName = ListName(Other(kind), counts[Other(kind)]),
 		fill = function(head, d)
-			PickRow(head, kind, counts, SetPick)
 			TagRow(head, tags, tag, SetTag)
 			if #here == 0 then d:Line(L["Nothing on this list to buy here."], "small", "OFF") end
 			for _, h in ipairs(here) do HereRow(d, h) end
@@ -2368,20 +2273,17 @@ function Shop.Auction()
 	if not ahOpen then return true end
 	local host, kind = AHHost()
 	if not host then return false end
-	-- The two lists, whole (no tag), as the Auction House lists them (Shop.Sift: without what is
-	-- cheapest at a vendor): for the pair's counts, and for whether there is anything to say.
+	-- The list, whole (no tag), as the Auction House lists it (Shop.Sift: without what is cheapest
+	-- at a vendor): for whether there is anything to say.
 	local function At(k, tag)
 		local list, gone = Shop.List(k, tag)
 		local shown, left = Shop.Sift(list, "auction")
 		return { list = list, gone = gone, shown = shown, hidden = left }
 	end
-	local at, counts, any = {}, {}, false
-	for _, k in ipairs(KINDS) do
-		at[k] = At(k)
-		counts[k] = #at[k].shown
-		if #at[k].list + #at[k].gone > 0 then any = true end
-	end
-	-- Both lists are empty: no strip. (With everything on them cheaper at a vendor, or removed,
+	local pick = KIND
+	local whole = At(pick)
+	local any = #whole.list + #whole.gone > 0
+	-- The list is empty: no strip. (With everything on them cheaper at a vendor, or removed,
 	-- the strip stays, counting none, so its list can say so.)
 	if not any then
 		HideStrip(auction)
@@ -2389,10 +2291,9 @@ function Shop.Auction()
 		if ns.Prices and ns.Prices.StopCheck then ns.Prices.StopCheck() end
 		return true
 	end
-	local pick = Picked("auction", counts, true)
-	local tags = Tags(at[pick].list)
+	local tags = Tags(whole.list)
 	local tag = Tagged(tags)
-	local a = tag ~= nil and At(pick, tag) or at[pick]
+	local a = tag ~= nil and At(pick, tag) or whole
 	local list, hidden, gone = a.shown, a.hidden, a.gone
 	auction = auction or NewStrip("DaylightRecipesAHStrip", "auction")
 	-- Daylight UI 2.0's own window is the host: the strip follows it when it is dragged or scaled
@@ -2593,10 +2494,7 @@ function Shop.Auction()
 				"Auctionator list \"Glowey's Recipes\" made: %d items."):format(#searches)
 				or L["Auctionator didn't take the list."])
 		end or nil,
-		switch = function() SetPick(Other(pick)) end,
-		switchName = ListName(Other(pick), counts[Other(pick)]),
 		fill = function(head, d)
-			PickRow(head, pick, counts, SetPick)
 			TagRow(head, tags, tag, SetTag)
 			-- (Check Prices is the strip's button. Only where the strip had no room for it on its
 			-- one row beside Auctionator List is it a line of the list's head instead.)
@@ -2696,12 +2594,6 @@ local function Services()
 	return out, used, lines
 end
 
--- A spell you know (learned at this trainer a moment ago, or anywhere).
-local function KnowsSpell(spell, used)
-	if used[spell] then return true end
-	return IsPlayerSpell ~= nil and IsPlayerSpell(spell) == true
-end
-
 -- Learns a service, if it's still the one at its place (the list moves up as you learn).
 -- (BuyTrainerService(index): the game's own Train button calls it from plain Lua,
 -- Blizzard_TrainerUI/Mainline/Blizzard_TrainerUI.lua:876; Daylight UI's the same, Npc/Train.lua:144.)
@@ -2747,44 +2639,21 @@ local taught = {}
 
 local function ServiceKey(s) return s.rank and "rank" or s.spell end
 
--- What to learn at the open trainer: rec (the route's recipes and the next rank this trainer
--- offers, in the order the route uses them; each with .use, .available), the trainer's profession.
--- With the trainer piece handed to Professionally Lost for that profession: the next rank only.
+-- What to learn at the open trainer: rec (the next rank this trainer offers, with .use,
+-- .available), the trainer's profession.
 local function Recommended()
-	local list, used, lines = Services()
+	local _, _, lines = Services()
 	local line = TrainerLine(lines)
 	local c = ns.Store and ns.Store.Char()
 	-- Maxed out, a profession you don't have, or one the data doesn't know: nothing to recommend.
 	local prof = line and c and type(c.prof) == "table" and c.prof[line]
 	if not line or type(prof) ~= "table" or (prof.skill or 0) >= TOP then return {}, line end
-	local handed = Handed("trainer", line)
-	local plan = c and type(c.plans) == "table" and c.plans[line]
-	-- (A plan that rests says nothing true about your skill now: Shop.List.)
-	if type(plan) ~= "table" or plan.rested then plan = nil end
-	-- Only what the leveling route learns: the rest is no use for leveling.
 	local rec = {}
-	if plan and type(plan.learn) == "table" and not handed then
-		for _, s in ipairs(list) do
-			local use = s.spell and plan.learn[s.spell]
-			if use and s.line == line and not KnowsSpell(s.spell, used) and not taught[s.spell] then
-				s.use = use
-				rec[#rec + 1] = s
-			end
-		end
-		table.sort(rec, function(a, b) return (a.use[1] or 0) < (b.use[1] or 0) end)
-	end
-	-- At your cap: the next rank comes first (the trainer's own step service: the game's trainer
-	-- window draws GetTrainerServiceStepIndex()'s service apart from the list the same way,
-	-- Blizzard_TrainerUI/Mainline/Blizzard_TrainerUI.lua:462, 830-838). `at`: the cap it lifts.
-	-- Ours is the first rank the route trains. With the trainer piece handed off the plan rests
-	-- and its rank is the one it knew last, so the cap is the profession's own, as last read: the
-	-- strip then offers the next rank at every cap, not only the first.
-	local at
-	if handed then
-		at = (prof.max or 0) > 0 and prof.max or nil
-	elseif plan and type(plan.rank) == "table" and (prof.max or 0) <= (plan.rank.at or 0) then
-		at = plan.rank.at
-	end
+	-- The next rank (the trainer's own step service: the game's trainer window draws
+	-- GetTrainerServiceStepIndex()'s service apart from the list the same way,
+	-- Blizzard_TrainerUI/Mainline/Blizzard_TrainerUI.lua:462, 830-838). `at`: the cap it lifts,
+	-- the profession's own as last read.
+	local at = (prof.max or 0) > 0 and prof.max or nil
 	if at and GetTrainerServiceStepIndex and not taught.rank then
 		local i = GetTrainerServiceStepIndex()
 		if type(i) == "number" and i > 0 then
@@ -2894,8 +2763,7 @@ function Shop.Trainer()
 		onMain = function() BeginLearn(trainerSession) end,
 		fill = function(_, d)
 			for _, s in ipairs(rec) do
-				local left = s.rank and L["%s · Next Rank"]:format(s.name)
-					or L["%s · Skill %d to %d"]:format(s.name, s.use[1] or 0, s.use[2] or 0)
+				local left = s.rank and L["%s · Next Rank"]:format(s.name) or s.name
 				local right, ink
 				if not s.available then
 					right, ink = s.req and L["Needs Skill %d"]:format(s.req) or L["Later"], "OFF"
@@ -2920,7 +2788,7 @@ end
 -- Events
 -- ---------------------------------------------------------------------------------------------
 
--- Bags, gold, prices, plans or a hand-off changed: the strips up are drawn again (once, a moment
+-- Bags, gold, prices, the queue or a hand-off changed: the strips up are drawn again (once, a moment
 -- later, after the bag snapshot has been read).
 local queued = false
 function Shop.Refresh()

@@ -1,6 +1,6 @@
 -- How each profession's ranks are learned on this game version, looked up (2026-11-20), not
--- inferred: the Leveling Guide's rank steps and its "you can already learn it" notice read it
--- through Where.RankInfo. The recipe data has no such list.
+-- inferred: the profession pages' next train stop (GatherPage.lua's TrainStop) reads it through
+-- Where.RankInfo. The recipe data has no such list.
 --
 --   ns.Ranks[skill line][the rank's cap: 150 Journeyman, 225 Expert, 300 Artisan] = {
 --     how    "trainer" (left out) | "book" | "quest"

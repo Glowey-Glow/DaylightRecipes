@@ -31,7 +31,7 @@ local function fresh()
 	GAME.deliver = nil
 	T.run(30)
 	GAME.bought, GAME.total, GAME.limit, GAME.learned, GAME.known = {}, {}, {}, {}, {}
-	GAME.bags, GAME.queue, GAME.plans, GAME.prof = {}, {}, {}, {}
+	GAME.bags, GAME.queue, GAME.prof = {}, {}, {}
 	GAME.deliver, GAME.trainLag = 0.3, 0
 	GAME.money, GAME.freeSlots, GAME.stackSize = 1000000, 200, {}
 	GAME.settings.askBuyAll = false
@@ -59,7 +59,7 @@ end
 -- ---- rule 3: only at the vendor of the press ----------------------------------------------------
 T.case("H1: a run does not follow you to the next vendor", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 200 } } }
+	GAME.queue = { [THREAD] = 200 }
 	GAME.limit[THREAD] = 200
 	T.vendor(shelf())
 	T.run(1)
@@ -86,7 +86,7 @@ end)
 
 T.case("H1: a vendor that closes and opens again under a run", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 100, [VIAL] = 60 } } }
+	GAME.queue = { [THREAD] = 100, [VIAL] = 60 }
 	GAME.limit[THREAD], GAME.limit[VIAL] = 100, 60
 	T.vendor(shelf())
 	T.run(1)
@@ -106,7 +106,7 @@ end)
 T.case("H1: a question asked at one vendor buys nothing at the next", function()
 	fresh()
 	GAME.settings.askBuyAll = true
-	GAME.plans = { [197] = { need = { [THREAD] = 30 } } }
+	GAME.queue = { [THREAD] = 30 }
 	GAME.limit[THREAD] = 30
 	T.vendor(shelf())
 	T.run(1)
@@ -125,7 +125,7 @@ end)
 -- ---- rule 4: one run at a time; a press twice buys once ------------------------------------------
 T.case("presses faster than the step timer start one run", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 100, [VIAL] = 40 } } }
+	GAME.queue = { [THREAD] = 100, [VIAL] = 40 }
 	GAME.limit[THREAD], GAME.limit[VIAL] = 100, 40
 	T.vendor(shelf())
 	T.run(1)
@@ -147,7 +147,7 @@ end)
 
 T.case("M2: a row pressed three times buys once", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 10 } } }
+	GAME.queue = { [THREAD] = 10 }
 	GAME.limit[THREAD] = 10
 	T.vendor(shelf())
 	T.run(1)
@@ -173,7 +173,7 @@ end)
 T.case("M2: a dear row's question buys what is needed when answered, not what was drawn", function()
 	fresh()
 	local GEM = 7777
-	GAME.plans = { [197] = { need = { [GEM] = 2 } } }
+	GAME.queue = { [GEM] = 2 }
 	GAME.limit[GEM] = 2
 	GAME.money = 9000000
 	T.vendor({ { id = GEM, price = 2000000, stack = 1, max = 1 } })
@@ -195,7 +195,7 @@ end)
 T.case("M1: another bag event does not bring a bought item back", function()
 	fresh()
 	GAME.deliver = 6
-	GAME.plans = { [197] = { need = { [THREAD] = 40 } } }
+	GAME.queue = { [THREAD] = 40 }
 	GAME.limit[THREAD] = 40
 	T.vendor(shelf())
 	T.run(1)
@@ -220,7 +220,7 @@ end)
 T.case("M1: two rows half a second apart", function()
 	fresh()
 	GAME.deliver = 0.6
-	GAME.plans = { [197] = { need = { [THREAD] = 10, [VIAL] = 10 } } }
+	GAME.queue = { [THREAD] = 10, [VIAL] = 10 }
 	GAME.limit[THREAD], GAME.limit[VIAL] = 10, 10
 	T.vendor(shelf())
 	T.run(1)
@@ -243,7 +243,7 @@ end)
 T.case("a purchase that lands late, part of it, is counted as it lands", function()
 	fresh()
 	GAME.deliver = 4
-	GAME.plans = { [197] = { need = { [THREAD] = 100 } } }
+	GAME.queue = { [THREAD] = 100 }
 	GAME.limit[THREAD] = 100
 	GAME.bags[THREAD] = 15
 	T.vendor(shelf())
@@ -264,7 +264,7 @@ end)
 
 T.case("goods sold in lots: one lot covers it, pressed again or not", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [DYE] = 7 } } }
+	GAME.queue = { [DYE] = 7 }
 	GAME.limit[DYE] = 10          -- two whole lots of 5 is the least the game sells for a need of 7
 	T.vendor(shelf())
 	T.run(1)
@@ -281,7 +281,7 @@ end)
 T.case("L3: with the question switched off, a purchase of 150g or more is still asked about", function()
 	fresh()
 	local GEM = 7777
-	GAME.plans = { [197] = { need = { [GEM] = 1, [THREAD] = 5 } } }
+	GAME.queue = { [GEM] = 1, [THREAD] = 5 }
 	GAME.money = 9000000
 	T.vendor({ { id = GEM, price = 2000000, stack = 1, max = 1 }, { id = THREAD, price = 10, stack = 1, max = 20 } })
 	T.run(1)
@@ -294,7 +294,7 @@ T.case("L3: with the question switched off, a purchase of 150g or more is still 
 	T.eq(#GAME.bought, 0, "No buys nothing")
 	-- Without anything that dear on the list the switch stands: no question.
 	T.leave()
-	GAME.plans = { [197] = { need = { [THREAD] = 5 } } }
+	GAME.queue = { [THREAD] = 5 }
 	T.vendor(shelf())
 	T.run(1)
 	strip().main:Click()
@@ -305,7 +305,7 @@ end)
 
 T.case("L5: a vendor closing leaves another window's question up", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 5 } } }
+	GAME.queue = { [THREAD] = 5 }
 	T.vendor(shelf())
 	T.run(1)
 	local unlearned = false
@@ -353,7 +353,7 @@ T.case("L2: on the game's 336-wide vendor window the words never overhang the st
 		ns.Calc.Money = function(copper)
 			return ("%dg %ds %dc"):format(math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100)
 		end
-		GAME.plans = { [197] = { need = { [THREAD] = 200 } } }
+		GAME.queue = { [THREAD] = 200 }
 		GAME.money = 1234567
 		T.vendor({ { id = THREAD, price = 987654, stack = 1, max = 20 } })
 		T.run(1)
@@ -387,7 +387,7 @@ end)
 
 T.case("L4: a list drawn again settles a controller's cursor", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 5, [VIAL] = 5 } } }
+	GAME.queue = { [THREAD] = 5, [VIAL] = 5 }
 	T.vendor(shelf())
 	T.run(1)
 	T.ok(strip().list:IsShown(), "the list is open")
@@ -442,7 +442,7 @@ T.case("M8: the list never hangs off the screen", function()
 	T.ok(mode == "up" and h == 16 + 7 * 36, "upward: six two-line rows and a part")
 	-- On a strip 80 above the screen's foot.
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 5, [VIAL] = 5, [DYE] = 5 } } }
+	GAME.queue = { [THREAD] = 5, [VIAL] = 5, [DYE] = 5 }
 	T.vendor(shelf())
 	T.run(1)
 	local s = strip()
@@ -465,7 +465,7 @@ T.case("L20: the seam is the host's own border where its shell has one", functio
 	GAME.dui["general.borderPx"] = 8
 	GetPhysicalScreenSize = function() return 1920, 1080 end
 	DaylightUI = { Style = { GetShell = function(f) return f == GAME.npc and { opts = {} } or nil end } }
-	GAME.plans = { [197] = { need = { [THREAD] = 5 } } }
+	GAME.queue = { [THREAD] = 5 }
 	T.vendor(shelf())
 	T.run(1)
 	local at = strip().points[1]
@@ -489,18 +489,18 @@ T.case("L20: the seam is the host's own border where its shell has one", functio
 end)
 
 -- ---- the trainer --------------------------------------------------------------------------------
+-- (The strip offers the next rank only now: the recipes a Leveling Guide's route learned went with it.)
 ns.Recipes = { [3915] = { 197 }, [3916] = { 197 }, [3917] = { 197 }, [3918] = { 197 } }
-local function services()
+local function services(cost)
 	return {
-		{ name = "Spell 3915", kind = "available", cost = 100, spell = 3915 },
+		{ name = "Spell 3915", kind = "used", cost = 100, spell = 3915 },
 		{ name = "Spell 3916", kind = "available", cost = 200, spell = 3916 },
-		{ name = "Spell 3917", kind = "available", cost = 300, spell = 3917 },
-		{ name = "Spell 3918", kind = "unavailable", cost = 400, spell = 3918, req = 90 },
+		{ name = "Journeyman", kind = "available", cost = cost or 500, step = true },
 	}
 end
-local function route()
-	GAME.prof = { [197] = { skill = 60, max = 75 } }
-	GAME.plans = { [197] = { need = {}, learn = { [3915] = { 60, 65 }, [3916] = { 65, 70 }, [3917] = { 70, 80 }, [3918] = { 90, 95 } } } }
+-- At the first cap, so the next rank is the one to learn.
+local function capped()
+	GAME.prof = { [197] = { skill = 75, max = 75 } }
 end
 local function trainStrip() return _G.DaylightRecipesTrainStrip end
 local function learnedAt(trainer)
@@ -513,15 +513,18 @@ end
 
 T.case("H1: Learn All Recommended does not follow you to the next trainer", function()
 	fresh()
-	route()
+	capped()
 	GAME.trainLag = 1
 	T.trainer(services())
 	T.run(1)
 	local s = trainStrip()
 	T.ok(s and s:IsShown(), "the strip is up at the trainer")
-	T.ok(s.lead:GetText():find("3", 1, true), "three can be learned now")
+	T.ok(s.lead:GetText():find("1", 1, true), "the next rank can be learned now")
+	T.eq(#s.doc.rows, 1, "the rank alone: no recipe of the trainer's is recommended")
+	T.ok(s.doc.rows[1].left:find("Next Rank", 1, true), "the next rank")
 	s.main:Click()
-	T.eq(#GAME.learned, 1, "the first is learned inside the press")
+	T.eq(#GAME.learned, 1, "it is learned inside the press")
+	T.eq(GAME.learned[1].name, "Journeyman", "the rank, not a recipe")
 	local first = GAME.trainerID
 	T.leaveTrainer()
 	T.trainer(services())
@@ -531,9 +534,9 @@ T.case("H1: Learn All Recommended does not follow you to the next trainer", func
 	T.eq(Shop.Learning(), false, "and no run is under way")
 end)
 
-T.case("Learn All Recommended: each once, only what the press showed, however it is pressed", function()
+T.case("Learn All Recommended: once, however it is pressed", function()
 	fresh()
-	route()
+	capped()
 	GAME.trainLag = 2          -- the trainer's list is slow to drop what was learned
 	T.trainer(services())
 	T.run(1)
@@ -546,73 +549,45 @@ T.case("Learn All Recommended: each once, only what the press showed, however it
 		press(s.main)
 	end
 	T.run(10)
-	T.eq(#GAME.learned, 3, "the three that could be learned, each once (the strict trainer raises on a second)")
-	T.eq(GAME.money, 1000000 - 600, "and paid for once")
-	T.ok(not s:IsShown(), "nothing left to learn here now: the strip has gone")
+	T.eq(#GAME.learned, 1, "the rank, once (the strict trainer raises on a second)")
+	T.eq(GAME.money, 1000000 - 500, "and paid for once")
 end)
 
 T.case("a trainer row pressed twice learns once", function()
 	fresh()
-	route()
+	capped()
 	GAME.trainLag = 3
 	T.trainer(services())
 	T.run(1)
 	local s = trainStrip()
 	local press = s.doc.rows[1].onClick
-	T.ok(press, "the first recommended row can be pressed")
+	T.ok(press, "the rank's row can be pressed")
 	press()
 	press()
 	T.run(0.5)
 	press()
-	T.run(1)
-	T.eq(#GAME.learned, 1, "learned once")
-	T.eq(GAME.learned[1].name, "Spell 3915", "the one pressed")
 	T.run(5)
-	T.eq(#GAME.learned, 1, "and the others wait for a press of their own")
+	T.eq(#GAME.learned, 1, "learned once")
 end)
 
 T.case("Learn All Recommended leaves out what the gold doesn't reach, and says so", function()
 	fresh()
-	route()
+	capped()
 	GAME.money = 350
 	T.trainer(services())
 	T.run(1)
 	trainStrip().main:Click()
 	T.run(5)
-	T.eq(#GAME.learned, 2, "100 and 200 of 350: two learned")
+	T.eq(#GAME.learned, 0, "the rank costs 500 of 350: nothing learned")
 	local said
 	for _, line in ipairs(PRINTS) do
-		if line:find("Spell 3917", 1, true) and line:find("not enough gold", 1, true) then said = true end
+		if line:find("Journeyman", 1, true) and line:find("not enough gold", 1, true) then said = true end
 	end
 	T.ok(said, "chat names the one left out")
 end)
 
--- ---- handed to Professionally Lost: the plan rests ------------------------------------------------
-T.case("M3: a plan that rests is not counted from", function()
+T.case("the next rank is offered at every cap, and nothing under it", function()
 	fresh()
-	GAME.plans = { [197] = { need = { [THREAD] = 30 }, rested = true }, [171] = { need = { [VIAL] = 4 } } }
-	GAME.queue = { [THREAD] = 6 }
-	T.eq(needed(THREAD), 6, "a resting plan's materials are left out: only the queue's count")
-	T.eq(needed(VIAL), 4, "another profession's plan counts as ever")
-	GAME.plans[197].rested = nil
-	T.eq(needed(THREAD), 30, "worked out again (no mark): it counts")
-	-- The trainer strip reads no recipes from a resting plan either.
-	route()
-	GAME.plans[197].rested = true
-	T.trainer(services())
-	T.run(1)
-	T.ok(not (trainStrip() and trainStrip():IsShown()), "a resting plan recommends nothing at the trainer")
-	T.leaveTrainer()
-end)
-
-T.case("L1: with the trainer piece handed off, the next rank is offered at every cap", function()
-	fresh()
-	InstallProfLost({ guides = { 197 } })
-	for _, key in ipairs({ "plGuide", "plShop", "plTrainer" }) do GAME.settings[key] = true end
-	T.snapshot()
-	-- The plan was last worked out before the hand-off, at the first cap; the character is two
-	-- ranks on by now.
-	GAME.plans = { [197] = { need = {}, learn = { [3915] = { 60, 65 } }, rank = { at = 75 }, rested = true } }
 	GAME.prof = { [197] = { skill = 225, max = 225 } }
 	T.trainer({
 		{ name = "Spell 3915", kind = "used", cost = 100, spell = 3915 },
@@ -622,16 +597,21 @@ T.case("L1: with the trainer piece handed off, the next rank is offered at every
 	T.run(1)
 	local s = trainStrip()
 	T.ok(s and s:IsShown(), "the strip shows: the next rank can be trained")
-	T.ok(s.lead:GetText():find("1", 1, true), "one thing recommended")
-	T.eq(#s.doc.rows, 1, "the rank alone: its recipes are Professionally Lost's to name")
-	T.ok(s.doc.rows[1].left:find("Next Rank", 1, true), "the next rank")
+	T.eq(#s.doc.rows, 1, "the rank alone")
 	s.main:Click()
 	T.run(2)
 	T.eq(#GAME.learned, 1, "Learn All Recommended trains it")
 	T.eq(GAME.learned[1].name, "Artisan", "the rank, not a recipe")
-	T.untouched("the trainer strip with everything handed off")
 	T.leaveTrainer()
-	for _, key in ipairs({ "plGuide", "plShop", "plTrainer" }) do GAME.settings[key] = false end
+	-- Under the cap, with the rank not trainable yet: nothing of ours shows.
+	GAME.prof = { [197] = { skill = 200, max = 225 } }
+	T.trainer({
+		{ name = "Spell 3916", kind = "available", cost = 200, spell = 3916 },
+		{ name = "Artisan", kind = "unavailable", cost = 5000, step = true, req = 225 },
+	})
+	T.run(1)
+	T.ok(not (trainStrip() and trainStrip():IsShown()), "nothing to learn here now: no strip")
+	T.leaveTrainer()
 end)
 
 fresh()

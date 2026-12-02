@@ -60,8 +60,7 @@ local function Reset(db)
 	if NoteUp() then Note():Hide() end
 	if DialogUp() then _G.DaylightRecipesProfLost:Hide() end
 	DaylightRecipesDB = db
-	GAME.settings.plGuide, GAME.settings.plShop, GAME.settings.plTrainer = false, false, false
-	GAME.settings.plTips, GAME.settings.plStep = false, false
+	GAME.settings.plStep = false
 end
 
 T.case("M4: a player updating from 2.5.2 is told what changed", function()
@@ -76,7 +75,7 @@ T.case("M4: a player updating from 2.5.2 is told what changed", function()
 	local body = n.body:GetText()
 	T.ok(body:find("3.2.0", 1, true), "this release's entry")
 	T.ok(body:find("A compact window: one column at the screen's left", 1, true), "says why the window is small now")
-	T.ok(body:find("Queue List and Guide List", 1, true) and body:find("Check Prices", 1, true), "what the strips carry from 2.6 to 2.8, in one line")
+	T.ok(body:find("profession tags, Shift-click Remove", 1, true) and body:find("Check Prices", 1, true), "what the strips carry from 2.6 to 2.8, in one line")
 	T.ok(body:find("thin strip", 1, true), "the strips")
 	T.ok(body:find("Tours no longer start on their own", 1, true), "the tours")
 	T.ok(body:find("Professionally Lost", 1, true), "the hand-off")

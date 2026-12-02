@@ -286,9 +286,8 @@ end
 
 -- Prices changed (Daylight UI's, a scan's batch or a search of its; a price ladder read): what's
 -- worked out from prices is forgotten now, which costs nothing until someone asks, and the buy
--- lists follow at once. The Leveling Guide, whose route is the costly part, is worked out and
--- drawn again once things have been quiet for half a second, and not at all while a check of
--- prices runs: once, when it ends (now = true).
+-- lists follow at once. The pages are drawn again once things have been quiet for half a second,
+-- and not at all while a check of prices runs: once, when it ends (now = true).
 local later = false
 local function Redraw()
 	later = false
@@ -675,7 +674,7 @@ local function Work()
 		queue, head, tail = {}, 1, 0
 		worker:Hide()
 		-- (Through the quiet wait like every other price change: a scan's pages come one after
-		-- another, and each redrawing the route at once worked it out again per page.)
+		-- another, and each redrawing the pages at once drew them again per page.)
 		Touched()
 	end
 end

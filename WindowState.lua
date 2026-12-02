@@ -27,7 +27,7 @@ State.GAP = 8
 State.ROW = 20
 State.VERSION = 2        -- the layout the saved state is for (1: the 1000 x 640 window)
 
-State.TAB_KEYS = { "recipes", "guide", "materials", "queue", "missing" }
+State.TAB_KEYS = { "recipes", "queue", "missing" }
 -- A plugin's own tab (API.lua's RegisterTab), after ours, in the order they came. True when added.
 function State.AddTab(key)
 	if type(key) ~= "string" then return false end
@@ -37,8 +37,6 @@ function State.AddTab(key)
 	State.TAB_KEYS[#State.TAB_KEYS + 1] = key
 	return true
 end
--- The tabs Professionally Lost's guide stands in for, for a profession handed to it.
-State.HANDED = { guide = true, materials = true }
 
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
@@ -142,19 +140,17 @@ end
 -- Tabs
 -- ---------------------------------------------------------------------------------------------
 
--- The tabs that show, in order. handed: Professionally Lost has this profession's Leveling Guide
--- (ns.ProfLost.Handed("guide", line)), so Leveling Guide and Materials are left out.
-function State.Tabs(handed)
+-- The tabs that show, in order.
+function State.Tabs()
 	local out = {}
-	for _, key in ipairs(State.TAB_KEYS) do
-		if not (handed and State.HANDED[key]) then out[#out + 1] = key end
-	end
+	for _, key in ipairs(State.TAB_KEYS) do out[#out + 1] = key end
 	return out
 end
 
--- The tab to show when `tab` was asked for: itself while it shows, else Recipes.
-function State.TabFor(tab, handed)
-	for _, key in ipairs(State.Tabs(handed)) do
+-- The tab to show when `tab` was asked for: itself while it shows, else Recipes (a tab saved by an
+-- older version, such as the Leveling Guide's, is no tab now).
+function State.TabFor(tab)
+	for _, key in ipairs(State.Tabs()) do
 		if key == tab then return key end
 	end
 	return "recipes"

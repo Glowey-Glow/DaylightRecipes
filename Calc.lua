@@ -21,8 +21,8 @@ local live = {}    -- spell -> { color, canSkillUp, numSkillUps }, or NONE (not 
 local matsOf = {}  -- spell -> Calc.Materials' list
 local outs = {}    -- spell -> { itemID, count }
 
--- Bumped whenever the answers are thrown away (prices, talents, reputation, a setting): the plan
--- keys its own cache on it.
+-- Bumped whenever the answers are thrown away (prices, talents, reputation, a setting): Craft Next
+-- (Plan.lua) keys its own cache on it.
 Calc.version = 0
 -- Bumped whenever the game's word on your recipes is thrown away (Plan.CraftNext keys on it).
 Calc.liveVersion = 0
@@ -230,7 +230,7 @@ end
 
 -- Whether Auction House prices are in use: another addon's when the player picked one
 -- (PriceSources.lua), DaylightMogul's when it's loaded, else our own (read while you browse, or by
--- a scan from the Leveling Guide).
+-- a scan from the Queue tab or the Disenchant page).
 function Calc.HasAH()
 	if not ns.Get("useAH") then return false end
 	if ns.Sources and ns.Sources.External() then return true end
@@ -298,9 +298,9 @@ local function Standing(factionID)
 end
 
 -- The game says your reputation changed on every point of it (each kill, each turn-in). Vendor
--- prices only move when the discount from a faction a vendor in the data goes by changes, and the
--- recipes the Leveling Guide may plan only when a standing a recipe asks for is reached
--- (ns.PolestarRep), so those are what is compared: true when one moved (or on the first ask), and
+-- prices only move when the discount from a faction a vendor in the data goes by changes, and what
+-- a recipe item asks only when a standing it asks for is reached (ns.PolestarRep), so those are
+-- what is compared: true when one moved (or on the first ask), and
 -- the answers must go.
 local repFactions     -- { factionID, ... }: the vendors' factions (made once)
 local gateFactions    -- { factionID, ... }: the factions recipe items ask a standing of
@@ -396,7 +396,7 @@ end
 --   known    whether steps were known (false: cost and covered are nil)
 --   used     the steps the purchase takes, { { q, p }, ... }
 -- below: only steps cheaper than this (a vendor's price for one: dearer steps aren't worth buying).
--- skip: this many of the cheapest are taken already (the route's earlier steps).
+-- skip: this many of the cheapest are taken already (a plugin's earlier purchases: API.BuyCost).
 function Calc.AHCost(itemID, n, below, skip)
 	local steps = Calc.Steps(itemID)
 	if not steps then return nil, nil, false end
@@ -461,8 +461,8 @@ end
 -- The cheaper of the two: unit, "ah" | "vendor", the vendor's name.
 -- With the item's steps known they decide: the Auction House when its cheapest step is under the
 -- vendor's price (how many that holds for is Calc.Split's to say), else the vendor.
--- Without them: a vendor wins over an Auction House a little cheaper but nearly sold out (a route
--- needs more than a handful, and the vendor always has them).
+-- Without them: a vendor wins over an Auction House a little cheaper but nearly sold out (a craft
+-- run needs more than a handful, and the vendor always has them).
 local THIN = 10
 function Calc.Unit(itemID)
 	local vendor, who = Calc.Vendor(itemID)
@@ -692,8 +692,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- What the market takes
 -- ---------------------------------------------------------------------------------------------
--- The Leveling Guide sells what it makes only as far as the Auction House buys it: a route that
--- makes 51 shoulders can't count on 51 buyers. What an item's price history says (Calc.Signal):
+-- What sells, and how fast (the public API's Signal, SellPrice and Takes: Glowey's Recipes: Profit
+-- counts on selling only what the market takes). What an item's price history says (Calc.Signal):
 --   usual    the median of the last week's daily prices (at least three days of them)
 --   trend    how far the price now is from that, -0.12 for 12% under
 --   sold     about how many leave the Auction House a day: where fewer are listed the next day and

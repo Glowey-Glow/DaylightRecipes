@@ -45,8 +45,7 @@ local function listeners()
 	return out
 end
 T.case("GLOBAL_MOUSE_UP: heard while the strip shows, dropped when it hides, again at the next", function()
-	GAME.plans = { [197] = { need = { [2320] = 5 } } }
-	GAME.queue, GAME.bags = {}, {}
+	GAME.queue, GAME.bags = { [2320] = 5 }, {}
 	DaylightRecipesDB = { shop = { auction = true } }
 	AuctionHouseFrame.shown = true
 	T.eq(#listeners(), 0, "nothing listens before a strip shows")

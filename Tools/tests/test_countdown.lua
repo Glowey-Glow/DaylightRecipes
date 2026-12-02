@@ -103,9 +103,13 @@ local function closeAH()
 	AuctionHouseFrame.shown = false
 	Fire("AUCTION_HOUSE_CLOSED")
 end
+-- What the crafting queue needs, given profession by profession: { [line] = { need = { ... } } }.
 local function plans(t)
-	GAME.plans = t
-	Store.Char().plans = t
+	local q = {}
+	for _, p in pairs(t) do
+		for item, n in pairs(p.need) do q[item] = (q[item] or 0) + n end
+	end
+	GAME.queue = q
 end
 local function ah(itemID, copper)
 	local db = Store.DB()
@@ -440,12 +444,11 @@ T.case("d) looted or made while the strip is up: it is drawn again with the new 
 	T.bagEvent()
 	T.run(1)
 	T.eq(shows(s, THREAD), 15, "used for a craft: the row is back with what is missing")
-	-- The plan's own need shrinking (a skill point gained: Plan.Get saves the new need, then
-	-- Core.lua asks the strips to draw again).
-	Store.Char().plans[197].need[VIAL] = 2
+	-- The queue's own need shrinking (a craft queued less: the strips are drawn again).
+	GAME.queue[VIAL] = 2
 	Shop.Refresh()
 	T.run(1)
-	T.eq(shows(s, VIAL), 2, "the plan needs fewer: so does the row")
+	T.eq(shows(s, VIAL), 2, "the queue needs fewer: so does the row")
 end)
 
 -- ---- e) the vendor price book and a secret vendor name ---------------------------------------------

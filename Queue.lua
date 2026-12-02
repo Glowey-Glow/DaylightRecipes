@@ -1,5 +1,5 @@
 -- The crafting queue: recipes to make and how many, kept per character (any of its professions).
--- Added from the Recipes tab and from the Leveling Guide's steps; "Craft next" in the Queue tab
+-- Added from the Recipes tab (and Glowey's Recipes: Profit's plan); "Craft next" in the Queue tab
 -- makes the first one of the open profession. Every cast of a queued recipe takes one off it,
 -- however it was started. What the queue needs is on the strips at vendors and the Auction House.
 -- Its count is on the window's Queue tab ("Queue (3)") and, rolled up, on its craft bar.

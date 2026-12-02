@@ -1,7 +1,7 @@
 -- Glowey's Recipes: a DaylightUI plugin.
 -- A profession window of its own in place of the game's and DaylightUI's (Window.lua, Take.lua):
--- your professions and alts in the menu on the profession's name; Recipes, Leveling Guide,
--- Materials, Queue and Missing tabs. Or, by choice
+-- your professions and alts in the menu on the profession's name; Recipes, Queue and Missing
+-- tabs. Or, by choice
 -- (and always while DaylightMogul runs the professions), a pane on the right of the profession
 -- window: DaylightUI's own (docked through me.AttachCraftPane), or DaylightMogul's. Its pages:
 --   Recipe:  the picked recipe's skill-up chance, what its materials cost (each one priced from
@@ -44,12 +44,8 @@ local DEFAULTS = {
 	-- else our own; "own", "mogul", or one of the price addons (its kind in ahKind_<id>).
 	ahSource = "auto",
 	talents = true,
-	-- The Leveling Guide prefers recipes whose materials you can gather yourself (Plan.lua).
-	gatherSelf = false,
-	-- The Leveling Guide counts what your alts hold (mailed over) for its buy list (Plan.lua).
-	altMats = false,
-	-- Enchanting's Leveling Guide shows a Disenchant step while disenchanting gives points (Disenchant.lua).
-	deskillStep = true,
+	-- (gatherSelf, altMats, deskillStep and guideGlow, the Leveling Guide's settings before it was
+	-- removed, may still be in a saved profile: nothing reads them.)
 	learnableOnly = false,
 	-- The Missing tab lists only recipes sold by a vendor in the zone you're in (Where.lua).
 	soldHere = false,
@@ -57,10 +53,9 @@ local DEFAULTS = {
 	tooltips = true,
 	reminders = true,
 	marks = true,
-	guideGlow = true,
 	vendorMarks = true,
 	-- Gathering (Gathering.lua, GatherTips.lua): loot lines on creatures and nodes, Farm In on
-	-- item tooltips and under the Materials tab's rows.
+	-- item tooltips.
 	gatherTips = true,
 	farmTips = true,
 	duiProfit = true,
@@ -68,12 +63,10 @@ local DEFAULTS = {
 	opacity = 0.85,
 	-- Buy All Needed at a vendor asks first (Shop.lua).
 	askBuyAll = true,
-	-- What Professionally Lost does in our place, when it is loaded (ProfLost.lua). All off until
+	-- What Professionally Lost does in our place, when it is loaded (ProfLost.lua). Off until
 	-- the player answers its first-load window: nothing changes for anyone who has not.
-	plGuide = false,
-	plShop = false,
-	plTrainer = false,
-	plTips = false,
+	-- (plGuide, plShop, plTrainer and plTips, the hand-offs of the Leveling Guide's parts, may
+	-- still be in a saved profile: nothing reads them.)
 	plStep = false,
 	-- Our gathering loot lines on creatures and Farm In on items step aside while Professionally
 	-- Lost's own creature and item tooltips are on (they'd show twice). On from the start: those
@@ -187,7 +180,7 @@ end
 -- The data's names (ns.RecipeNames, ns.ItemNames) are English. Whatever is shown or searched takes
 -- the game's own name instead, which is in the client's language, and the English one only when
 -- the game doesn't have it (a spell it doesn't know, an item not cached yet). Matching data to data
--- (the route's left-out recipes) keeps the English names.
+-- (Craft Next's left-out recipes) keeps the English names.
 
 -- A recipe's (or any spell's) name in the client's language.
 function ns.SpellName(spell)
@@ -318,29 +311,10 @@ function ns.ReadProfession()
 		end
 	end
 	if rose and ns.Tips then pcall(ns.Tips.SkillUp, line, was, skill, max) end
-	-- Your own profession (not someone's linked recipes): kept for the plan and your alts' view.
+	-- Your own profession (not someone's linked recipes): kept for your alts' view and the trainer's
+	-- strip (the next rank at your cap).
 	if line and not linked and changed and ns.Store then ns.Store.SaveProfession(line, skill, max) end
-	-- (The plan is kept with the character: the buy list and the trainer's list read it away from
-	-- the profession window. Worked out a moment later, once the known recipes are read. Not for a
-	-- profession whose guide, buy list and trainer piece are all handed to Professionally Lost:
-	-- nothing reads its plan then. The one saved is kept, marked as resting (ProfLost.RestPlan), so
-	-- that after a put-back nothing counts from it before it is worked out again; and a resting
-	-- plan is worked out here the first time its profession is read with it no longer handed off,
-	-- whether or not anything else changed.)
-	local resting = false
-	if line and not linked and not changed and ns.Store then
-		local c = ns.Store.Char()
-		local plan = type(c) == "table" and type(c.plans) == "table" and c.plans[line]
-		resting = type(plan) == "table" and plan.rested == true
-			and not (ns.ProfLost and ns.ProfLost.PlanQuiet(line))
-	end
-	if line and not linked and (changed or resting) and ns.Plan then
-		C_Timer.After(0, function()
-			local rests = ns.ProfLost and ns.ProfLost.RestPlan(line)
-			if S.line == line and not S.linked and S.mode and not rests then ns.Plan.Warm() end
-			if ns.Shop then ns.Shop.Refresh() end
-		end)
-	end
+	if line and not linked and changed and ns.Shop then ns.Shop.Refresh() end
 	return changed
 end
 
@@ -381,9 +355,9 @@ function ns.Shown()
 	return (ns.Pane and ns.Pane.Shown()) or (ns.Window and ns.Window.Shown()) or false
 end
 
--- A page showing the plan, your materials or prices is up (bags, bank, mail and prices redraw it).
+-- A page showing your materials or prices is up (bags, bank, mail and prices redraw it).
 function ns.ShowingPlan()
-	return (ns.Pane and ns.Pane.ShowingPlan()) or (ns.Window and ns.Window.ShowingPlan()) or false
+	return (ns.Window and ns.Window.ShowingPlan()) or false
 end
 
 function ns.ShowingMissing()
@@ -474,7 +448,7 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		-- Glowey's Recipes: Data missing or turned off (DataLink.lua): one line a session, here.
 		if not ns.HasData() then
-			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or off: the Missing tab, Leveling Guide and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."]
+			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or off: the Missing tab and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."]
 				:format("|cff66ccff" .. ns.DATA_TITLE .. "|r"))
 		end
 		local M = _G.DaylightMogul
@@ -515,7 +489,7 @@ events:SetScript("OnEvent", function(_, event)
 		-- Drawn again only when something shown changed: the skill or profession, or (with the
 		-- missing list up) a recipe learned.
 		if ns.Where and ns.ShowingMissing() and ns.Where.Refresh() then changed = true end
-		-- A recipe learned changes the plan too, on any tab.
+		-- A recipe learned changes Craft Next too, on any tab.
 		if event == "NEW_RECIPE_LEARNED" and ns.Where and ns.Where.Refresh() then changed = true end
 		if changed and PaneShown() then ns.ChangedSoon() end
 	elseif event == "TRAIT_CONFIG_UPDATED" then
@@ -557,11 +531,9 @@ local function NoDaylight() return ns.standalone == true end
 local function WindowOff(get) return get("window") ~= "recipes" end
 local function FollowOpacity(get) return get("duiOpacity") ~= false end
 
--- Professionally Lost's group: there only while it is loaded; three of its switches mean nothing
--- while the Leveling Guide is not handed off. (Each row is hidden by itself: a group with no row
--- on show is not drawn, DaylightUI/Options/Widgets.lua:3778-3786.)
+-- Professionally Lost's group: there only while it is loaded. (Each row is hidden by itself: a
+-- group with no row on show is not drawn, DaylightUI/Options/Widgets.lua:3778-3786.)
 local function NoProfLost() return not (ns.ProfLost and ns.ProfLost.Loaded()) end
-local function NoGuideHandOff(get) return get("plGuide") ~= true end
 
 local WINDOWS = {
 	recipes = L["Recipes Window"],
@@ -571,7 +543,7 @@ local WINDOWS = {
 
 local pages = {
 	{ id = "recipes", label = L["Recipes"],
-	  desc = L["Profession window, leveling plan and missing recipes."],
+	  desc = L["Profession window, crafting queue and missing recipes."],
 	  groups = {
 		{ label = L["Profession Window"], items = {
 			{ type = "dropdown", key = "window", label = L["Profession Window"], values = WINDOWS,
@@ -613,21 +585,15 @@ local pages = {
 			  desc = L["Which DaylightMogul price to use."], disabled = NoAH },
 			{ type = "toggle", key = "talents", label = L["Count Profession Talents"],
 			  desc = L["Overtime raises skill-up chance and Bartering lowers vendor prices, by the ranks bought."] },
-			{ type = "toggle", key = "gatherSelf", label = L["Gather It Yourself"],
-			  desc = L["The Leveling Guide prefers materials you can gather now (Herbalism, Mining, Skinning, Fishing, or smelted from ore you mine): they count at a quarter price when picking. Shown costs stay full price."] },
-			{ type = "toggle", key = "altMats", label = L["Use Alts' Materials"],
-			  desc = L["The Leveling Guide counts what alts on this server and faction hold (to mail over) and buys only the rest."] },
 		} },
 		{ label = L["Enchanting"], items = {
-			{ type = "toggle", key = "deskillStep", label = L["Disenchant Step"],
-			  desc = L["Enchanting's Leveling Guide starts by disenchanting bag gear while that gives points (up to skill 60), with a Disenchant button."] },
 			{ type = "button", label = L["Enchant Next Key"], text = L["Key Bindings"],
-			  desc = L["Each press casts the guide's or the picked enchant on the enchant slot's item, like Next in a run. Set in Key Bindings > AddOns > Glowey's Recipes."],
+			  desc = L["Each press casts the picked enchant on the enchant slot's item, like Next in a run. Set in Key Bindings > AddOns > Glowey's Recipes."],
 			  func = function() ns.OpenKeyBindings() end },
 		} },
 		{ label = L["Help Around the Game"], items = {
 			{ type = "toggle", key = "tooltips", label = L["Item Tooltips"],
-			  desc = L["What uses a material, what plans need of it, and who knows or can learn a recipe item."] },
+			  desc = L["What uses a material, and who knows or can learn a recipe item."] },
 			{ type = "toggle", key = "vendorMarks", label = L["Mark Recipes at Vendors"],
 			  desc = L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] },
 			{ type = "toggle", key = "askBuyAll", label = L["Ask Before Buying All"],
@@ -635,14 +601,11 @@ local pages = {
 			{ type = "toggle", key = "gatherTips", label = L["Gathering Loot in Tooltips"],
 			  desc = L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in skill color."] },
 			{ type = "toggle", key = "farmTips", label = L["Farm in Zone"],
-			  desc = L["Best zone to farm a raw material: in its tooltip and on the Materials tab."] },
+			  desc = L["Best zone to farm a raw material, in its tooltip."] },
 			{ type = "toggle", key = "reminders", label = L["Trainer Reminders"],
 			  desc = L["A chat line when a skill-up opens new trainer recipes or a profession hits its cap."] },
 			{ type = "toggle", key = "marks", label = L["Mark the Best Recipe"],
 			  desc = L["Marks the cheapest recipe to skill up with now in the recipe list."] },
-			{ type = "toggle", key = "guideGlow", label = L["Light Up the Guide's Step"],
-			  hidden = function() return type(API.GlowAround) ~= "function" end,
-			  desc = L["A light runs round the Leveling Guide's current step and its recipe in the list, in Daylight UI's main-button glow."] },
 		} },
 		{ label = L["Missing Recipes"], items = {
 			{ type = "toggle", key = "learnableOnly", label = L["Only Learnable Now"],
@@ -652,20 +615,12 @@ local pages = {
 			{ type = "toggle", key = "tomtom", label = L["Waypoints with TomTom"],
 			  desc = L["Clicking a place sets a TomTom waypoint if TomTom is installed. Off or without it: the game's map pin."] },
 		} },
-		-- The same five switches as the first-load window (ProfLost.lua): on = Professionally Lost
-		-- does it. Nothing of Professionally Lost's is changed by any of them.
+		-- The same two switches as the first-load window (ProfLost.lua). Nothing of Professionally
+		-- Lost's is changed by either of them.
 		{ label = L["Professionally Lost"], items = {
-			{ type = "toggle", key = "plGuide", label = L["Leveling Guide"], hidden = NoProfLost,
-			  desc = L["Professionally Lost guides leveling; Glowey's Recipes hides its Leveling Guide and Materials tabs for the professions it covers."] },
-			{ type = "toggle", key = "plShop", label = L["Buy Lists"], hidden = NoProfLost, disabled = NoGuideHandOff,
-			  desc = L["Professionally Lost's Buy for Guide button covers the guide at vendors; Glowey's Recipes lists only the crafting queue's needs."] },
-			{ type = "toggle", key = "plTrainer", label = L["Trainer Panel"], hidden = NoProfLost, disabled = NoGuideHandOff,
-			  desc = L["Professionally Lost's guide names recipes to train; Glowey's Recipes' trainer strip shows only the next rank."] },
-			{ type = "toggle", key = "plTips", label = L["Guide Line in Item Tooltips"], hidden = NoProfLost,
-			  desc = L["Professionally Lost's tooltip shows what the guides need; Glowey's Recipes drops its guide line."] },
 			{ type = "toggle", key = "plGather", label = L["Gathering Loot and Farm In"], hidden = NoProfLost,
 			  desc = L["While Professionally Lost's creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins, fishing pools) show there and Glowey's Recipes omits its own."] },
-			{ type = "toggle", key = "plStep", label = L["Light Up Its Step"], hidden = NoProfLost, disabled = NoGuideHandOff,
+			{ type = "toggle", key = "plStep", label = L["Light Up Its Step"], hidden = NoProfLost,
 			  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in the recipe list."] },
 			{ type = "button", label = L["Open Professionally Lost"], text = L["Open"],
 			  hidden = function() return not (ns.ProfLost and ns.ProfLost.CanOpenGuide()) end,
@@ -676,7 +631,7 @@ local pages = {
 			  desc = L["Opens Professionally Lost's own options page."],
 			  func = function() ns.ProfLost.OpenSettings() end },
 			{ type = "button", label = L["Put Everything Back"], text = L["Put Back"], confirm = true, hidden = NoProfLost,
-			  desc = L["Turns all five off: Glowey's Recipes does everything again."],
+			  desc = L["Turns both off: Glowey's Recipes does everything again."],
 			  func = function() ns.ProfLost.PutBack() end },
 		} },
 	  } },
@@ -739,7 +694,7 @@ pcall(function()
 			needs = { 1, 2 },
 			short = L["Recipes"],
 			color = { 0.95, 0.75, 0.35 },
-			blurb = L["A profession window with costs, skill-up chances, a leveling plan and missing recipes."],
+			blurb = L["A profession window with costs, skill-up chances, a crafting queue and missing recipes."],
 		},
 		module = { plugin = ADDON, label = L["Recipes"], defaults = DEFAULTS, options = { pages = pages } },
 		words = { open = L["Open"], pages = L["Its settings, a page each."] },
@@ -753,10 +708,10 @@ pcall(function()
 	end
 end)
 
-local PL_KEYS = { plGuide = true, plShop = true, plTrainer = true, plTips = true, plStep = true, plGather = true }
+local PL_KEYS = { plStep = true, plGather = true }
 
 me.On("SettingChanged", function(scope, path)
-	-- DaylightUI's main button glow style is the guide's too.
+	-- DaylightUI's main button glow style is the list's lit step's too.
 	if scope == "general" and path == "buttonGlow" then
 		ns.Changed()
 		return
@@ -769,17 +724,13 @@ me.On("SettingChanged", function(scope, path)
 		return
 	end
 	if scope ~= ADDON then return end
-	if path == "guideGlow" then
-		ns.Changed()
-		return
-	end
 	if path == "vendorMarks" then
 		if ns.Learn then ns.Learn.Refresh() end
 		return
 	end
-	-- (Tooltips read these as they fill; the Materials tab's Farm in lines are drawn again.)
-	if path == "gatherTips" or path == "tooltips" then return end
-	if path == "farmTips" or path == "deskillStep" or path == "soldHere" then
+	-- (Tooltips read these as they fill.)
+	if path == "gatherTips" or path == "tooltips" or path == "farmTips" then return end
+	if path == "soldHere" then
 		ns.Changed()
 		return
 	end
@@ -804,7 +755,7 @@ me.On("SettingChanged", function(scope, path)
 		ns.ReskinWindows()
 		return
 	end
-	-- One of Professionally Lost's hand-offs (the window's Apply sets all five, then tells once).
+	-- One of Professionally Lost's hand-offs (the window's Apply sets both, then tells once).
 	if PL_KEYS[path] then
 		if ns.ProfLost and not ns.ProfLost.applying then ns.ProfLost.Changed() end
 		return

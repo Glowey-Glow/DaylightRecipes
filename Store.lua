@@ -10,7 +10,7 @@ if not ns.ok then return end
 local Store = {}
 ns.Store = Store
 
--- Bumped after every read of bags, bank, mail or a merchant: the plan keys its shopping list on it.
+-- Bumped after every read of bags, bank, mail or a merchant: Craft Next keys its list on it.
 Store.version = 0
 
 -- 2: prices and vendors kept by rules key (db.books), the old "Realm-Faction" tables (db.prices,
@@ -276,6 +276,22 @@ local function Migrate(db)
 	return true
 end
 
+-- The Leveling Guide's saved data, from before it was removed: each character's plans (what a
+-- route needed and learned) and targets, the Guide List's removed items, and the route's goal.
+-- Nothing reads them any more; they are cleared once a session, the first time the data is asked
+-- for, and a value of any shape is left harmless (only ever set to nil).
+local guideCleared = false
+local function ClearGuide(db)
+	guideCleared = true
+	db.routeGoal = nil
+	for _, c in pairs(type(db.chars) == "table" and db.chars or {}) do
+		if type(c) == "table" then
+			c.plans, c.targets = nil, nil
+			if type(c.removed) == "table" then c.removed.guide = nil end
+		end
+	end
+end
+
 local function DB()
 	local db = _G.DaylightRecipesDB
 	if type(db) ~= "table" then
@@ -298,6 +314,7 @@ local function DB()
 		-- (With the region not known yet, the old books are gone through at the next ask.)
 		if Migrate(db) then db.version = DB_VERSION end
 	end
+	if not guideCleared then ClearGuide(db) end
 	return db
 end
 Store.DB = DB
@@ -469,14 +486,13 @@ function Store.SaveProfession(line, skill, max)
 	c.prof[line] = { skill = skill or 0, max = max or 0 }
 end
 
--- A profession this character unlearned: its skill, known recipes and Leveling Guide are forgotten
--- (its alts' view, the buy lists and the trainer's list read them).
+-- A profession this character unlearned: its skill and known recipes are forgotten (its alts' view
+-- and the trainer's strip read them).
 function Store.ForgetProfession(line)
 	local c = Store.Char()
 	if not c or not line then return end
 	if type(c.prof) == "table" then c.prof[line] = nil end
 	if type(c.known) == "table" then c.known[line] = nil end
-	if type(c.plans) == "table" then c.plans[line] = nil end
 	Store.version = Store.version + 1
 end
 
@@ -558,7 +574,7 @@ local function ReadBag(bag, into)
 	end
 end
 
--- Whether two counts tables hold the same (a craft that used nothing the plan counts changes none).
+-- Whether two counts tables hold the same (a craft that used nothing counted changes none).
 local function Same(a, b)
 	if type(a) ~= "table" or type(b) ~= "table" then return false end
 	for k, v in pairs(a) do if b[k] ~= v then return false end end
@@ -566,7 +582,7 @@ local function Same(a, b)
 	return true
 end
 
--- Each read says whether anything changed: only then is the plan's list worked out again.
+-- Each read says whether anything changed: only then are the pages counting it drawn again.
 local function ReadBags()
 	local c = Store.Char()
 	if not c then return false end
@@ -893,7 +909,7 @@ local function Soon(what, fn, delay)
 			geterrorhandler()(changed)
 			return
 		end
-		-- Only what changed, and only the page that shows it (the Leveling Guide's list).
+		-- Only what changed, and only the page that shows it (the Queue tab's materials).
 		if not changed then return end
 		Store.version = Store.version + 1
 		if ns.ChangedSoon and ns.ShowingPlan() then ns.ChangedSoon() end

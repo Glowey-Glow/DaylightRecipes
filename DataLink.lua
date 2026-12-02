@@ -8,8 +8,8 @@
 --   * DaylightRecipes_GatherData ("Glowey's Recipes: Gathering Data"): the gathering tables
 --     (GatherLoot, GatherMobs, GatherNodes, GatherZones; about a quarter of the data). Loaded the first
 --     time a gathering feature asks (ns.NeedGather, from Gathering.lua's G.Has: a gathering page, a
---     creature or node tooltip with a gathering profession, Farm In on an item GatherItems names,
---     Gather It Yourself), never in a fight: asked in one, it loads when the fight ends.
+--     creature or node tooltip with a gathering profession, Farm In on an item GatherItems names),
+--     never in a fight: asked in one, it loads when the fight ends.
 -- (Neither is in our .toc's OptionalDeps: that only orders addons that load anyway. A load-on-demand
 -- addon loads when C_AddOns.LoadAddOn is called: Blizzard_APIDocumentationGenerated's
 -- AddOnsDocumentation.lua.)
@@ -190,7 +190,7 @@ if events then
 	end)
 end
 
--- The main data, now: what the Missing tab, the Leveling Guide, the tooltips and the shop strips read.
+-- The main data, now: what the Missing tab, the tooltips and the shop strips read.
 -- (Not loaded, for whatever reason the game gives: the same "missing or turned off" as before.)
 Load(ns.DATA_ADDON)
 ns.LinkData()

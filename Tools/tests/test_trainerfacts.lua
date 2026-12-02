@@ -194,23 +194,26 @@ local function Row(spell, npc)
 	end
 end
 
+-- A trainer's row as every reader sees it (Where.TrainerRows: what was read in game wins).
+local function Seen(spell, npc)
+	for _, rec in ipairs(Where.TrainerRows(spell) or {}) do
+		if rec[1] == npc then return rec end
+	end
+end
+
 local LEGGINGS, THERUM, CLARISE = 2668, 5511, 3136
-T.case("Therum Deepforge read at 80: the nearest trainer at 86 is him, not Duskwood", function()
+T.case("Therum Deepforge read at 80: his row asks 80, with his fee", function()
 	T.eq(ns.Npcs[THERUM][1], "Therum Deepforge", "(5511 is Therum Deepforge)")
 	-- The data as it was before Data/Fixes.lua's split rule: Therum asking 105.
 	Row(LEGGINGS, THERUM)[3] = 105
 	Where.ForgetTrainers()
-	local before = Where.NearestTrainer(LEGGINGS, 86)
-	T.ok(before ~= nil and before.name ~= "Therum Deepforge", "with the data alone: someone else ("
-		.. tostring(before and before.name) .. ")")
+	T.eq(Seen(LEGGINGS, THERUM)[3], 105, "with the data alone: 105")
 	Read(THERUM, 4, { { LEGGINGS, 80, 250 } })
-	local who = Where.NearestTrainer(LEGGINGS, 86)
-	T.eq(who and who.name, "Therum Deepforge", "what Therum asks in game wins: him, beside you")
-	T.eq(who and who.rec[3], 80, "his row asks 80")
-	T.eq(who and who.copper, 250, "his fee as read")
-	T.eq(who and who.needs, nil, "nothing still to reach")
+	local who = Seen(LEGGINGS, THERUM)
+	T.eq(who and who[3], 80, "what Therum asks in game wins: his row asks 80")
+	T.eq(who and who[2], 250, "his fee as read")
 	T.eq(Row(LEGGINGS, THERUM)[3], 105, "the data's own row is left as it is")
-	T.eq(API.TrainerCost(LEGGINGS), 250, "API.TrainerCost: the fee read (the Leveling Guide's TrainerCost reads the same rows)")
+	T.eq(API.TrainerCost(LEGGINGS), 250, "API.TrainerCost: the fee read")
 	local trained
 	for _, g in ipairs(Where.Sources(LEGGINGS)) do
 		if g.kind == "trainer" then trained = g end
@@ -229,12 +232,12 @@ T.case("a split: the lowest value read stands in for the trainers not read", fun
 	ns.Trainers[SPLIT] = { { THERUM, 500, 130 }, { CLARISE, 500, 105 }, { ROTGATH, 500, 130 } }
 	Where.ForgetTrainers()
 	T.eq(Where.Required(SPLIT), 105, "(the data alone: 105, the lowest)")
-	T.eq(Where.NearestTrainer(SPLIT, 110).name, "Clarise Gnarltree", "(the data alone: Duskwood at 110)")
+	T.eq(Seen(SPLIT, THERUM)[3], 130, "(the data alone: Therum asks 130)")
 	Read(CLARISE, 5, { { SPLIT, 100, 475 } })
 	T.eq(Where.Required(SPLIT), 100, "learn skill: 100, as read")
-	local who = Where.NearestTrainer(SPLIT, 110)
-	T.eq(who and who.name, "Therum Deepforge", "at 110 Therum is taken to teach it too (the split's best guess)")
-	T.ok(who and who.rec.guessed == true, "his row marked as a guess")
+	local who = Seen(SPLIT, THERUM)
+	T.eq(who and who[3], 100, "Therum is taken to teach it at 100 too (the split's best guess)")
+	T.ok(who and who.guessed == true, "his row marked as a guess")
 	T.eq(API.TrainerCost(SPLIT), 500, "a discounted fee read changes no fee")
 end)
 
@@ -248,7 +251,6 @@ T.case("a single reading never raises another trainer's row", function()
 	T.eq(Where.TrainerRows(SPLIT)[2][3], 105, "Clarise's stays 105")
 	T.eq(Where.TrainerRows(SPLIT)[3][3], 130, "Rotgath's stays 130")
 	T.eq(Where.Required(SPLIT), 105, "the learn skill stays 105")
-	T.eq(Where.NearestTrainer(SPLIT, 110).name, "Clarise Gnarltree", "at 110: Clarise")
 end)
 
 T.case("no split: another trainer's reading changes nothing else", function()
@@ -259,7 +261,6 @@ T.case("no split: another trainer's reading changes nothing else", function()
 	Read(CLARISE, 4, { { SPLIT, 110, 500 } })
 	T.eq(Where.TrainerRows(SPLIT)[2][3], 110, "Clarise's own row: 110")
 	T.eq(Where.TrainerRows(SPLIT)[1][3], 130, "Therum's stays 130: the data agreed, nothing to settle")
-	T.eq(Where.NearestTrainer(SPLIT, 115).name, "Clarise Gnarltree", "at 115: Clarise, who was read")
 end)
 
 return T.done()

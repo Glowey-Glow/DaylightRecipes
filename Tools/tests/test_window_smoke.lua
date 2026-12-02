@@ -375,7 +375,7 @@ function UnitCastingInfo() return "x", "x", 1, NOW * 1000, (NOW + 3) * 1000 end
 
 -- ---- the plugin's other parts, stood in for ----------------------------------------------------
 local ns = { ok = true }
-local SETTINGS = { useAH = true, marks = true, guideGlow = true, paneWidth = 300 }
+local SETTINGS = { useAH = true, marks = true, paneWidth = 300 }
 ns.L = setmetatable({}, { __index = function(_, key) return key end })
 ns.Plural = function(n, one, many) return n == 1 and one or many end
 ns.state = { mode = nil, line = 197, name = "Tailoring", skill = 187, max = 225, linked = false, recipe = nil }
@@ -550,12 +550,8 @@ ns.Where = {
 	Go = function() end,
 	ForgetKnown = function() end,
 	KnownSet = function() return {} end,
-	-- (The guide's nearest trainer and vendor: one with a spot on the map, one without.)
-	NearestTrainer = function() return { name = "Tepa", place = { zone = "Thunder Bluff", mapID = 1, x = 44, y = 45 }, copper = 500 } end,
-	NearestSeller = function() return { name = "Borya", place = { zone = "Orgrimmar" } } end,
-	-- (Ranks.lua's record for the plan's Artisan step: a quest, its giver, what to bring.)
+	-- (Ranks.lua's record for an Artisan rank: a quest, its giver, what to bring.)
 	RankInfo = function(_, cap) if cap == 300 then return { how = "quest", at = 200, level = 35, quest = 6610, questName = "Clamlette Surprise", who = { name = "Dirge Quikcleave", place = { zone = "Tanaris", mapID = 1446, x = 52.6, y = 28.1 } }, bring = { { 12207, 12 } } } end end,
-	NearestRankTrainer = function() return { name = "Tepa", place = { zone = "Thunder Bluff", mapID = 1, x = 44, y = 45 } } end,
 }
 local CHAR = { queue = {}, prof = {}, known = {} }
 ns.Store = {
@@ -567,48 +563,10 @@ ns.Store = {
 	WhoKnows = function() return { "Mira" } end,
 	ForgetProfession = function() end,
 }
-local PLAN = { target = 225, route = { crafts = 58, total = 214000, complete = true, steps = {
-	{ kind = "craft", spell = 8762, from = 185, to = 200, count = 12, cost = 52600, complete = true, alts = { { spell = 8772, perPoint = 900 } } },
-	{ kind = "rank", at = 225, cap = 300, name = "Artisan", level = 35 },
-	{ kind = "craft", spell = 8772, from = 200, to = 205, count = 6, cost = 31200, complete = true, learn = 5000, source = "vendor" },
-	{ kind = "gap", at = 205, to = 215 },
-} }, shopping = { rows = { { itemID = 4306, need = 96, short = 0, buy = 0, have = { mine = 110, bags = 110, bank = 0, mail = 0, altTotal = 0, alts = {} } },
-	{ itemID = 2321, need = 24, short = 24, buy = 24, cost = 2160, vendor = "Tailoring Supplies",
-		have = { mine = 0, bags = 0, bank = 0, mail = 0, altTotal = 12, alts = { { name = "Mira", count = 12 } } } } },
-	buyTotal = 2160, complete = true } }
-local OWN_STEP = 8762
 ns.Plan = {
-	GOALS = { "cost", "vendor", "disenchant", "auction" },
-	GOAL_WORDS = { cost = "Least Gold", vendor = "Vendor What You Make", disenchant = "Disenchant What You Make", auction = "Sell on the Auction House" },
-	GOAL_LONG = { cost = "cheapest materials", vendor = "after vendoring", disenchant = "after disenchanting", auction = "after selling" },
-	Get = function() return PLAN end,
-	Peek = function() return PLAN end,
-	Working = function() return false end,
-	Warm = function() end,
-	Targets = function() return { 225, 300 } end,
-	Goal = function() return "cost" end,
-	SetGoal = function(g) PLAN.goalPicked = g end,
-	SetTarget = function(v) PLAN.target = v end,
 	CraftNext = function() return { { spell = 8772, chance = 0.4, perPoint = 800, can = 2 } } end,
-	AlsoGood = function() return { { spell = 8772, chance = 0.4, perPoint = 800, rank = 800, can = 2 } } end,
-	AltMats = function() return false end,
-	-- (Every price fresh: the guide's Prices Outdated is test_guidesteps.lua's.)
-	RouteStale = function() return nil, {} end,
-	StaleAge = function() return nil end,
-	CostStale = function() return nil end,
 	RankName = function() return "Expert" end,
-	RankLevel = function() return 20 end,
 	Forget = function() end,
-	-- (As the real one, Plan.lua: for a profession handed to Professionally Lost its step is the
-	-- one lit, when that row is on and the recipe is one of ours; else nothing is.)
-	CurrentSpell = function()
-		local P = ns.ProfLost
-		if P and P.Handed and P.Handed("guide", ns.state.line) then
-			local theirs = P.Handed("step", ns.state.line) and P.NextStepSpell(ns.state.line) or nil
-			return theirs and byID[theirs] and theirs or nil
-		end
-		return OWN_STEP
-	end,
 }
 ns.Tips = { Best = function() return 8762 end, LineName = function(line) return line == 171 and "Alchemy" or "Tailoring" end,
 	LineIcon = function(line) return line == 171 and 136240 or nil end }
@@ -747,77 +705,11 @@ eq(DaylightRecipesDB.win.details.recipes, true, "remembered for the Recipes tab"
 NoLabelCut("expanded")
 Hover("expanded")
 ok(DocRow("Chance of Skill Up"), "the detail column has the recipe's skill-up chance")
-Window.SetTab("guide")
+Window.SetTab("queue")
 Flush()
-eq(Window.Mode(), "compact", "the Leveling Guide tab has its own answer: shut")
-SizeIs(420, 560, "the guide, compact")
-Hover("the guide")
--- Goal and Route Goal are two pickers (they were two rows of buttons): a press opens a menu.
-local pickers = {}
-for _, o in ipairs(ALL) do
-	if rawget(o, "label") and rawget(o, "button") and rawget(o, "chevron") and o:IsVisible() then pickers[#pickers + 1] = o end
-end
-eq(#pickers, 2, "two pickers on the guide")
-eq(strip(pickers[1].label.textValue), "Goal", "Goal")
-eq(strip(pickers[2].label.textValue), "Route Goal", "Route Goal")
-ok(pickers[1].points[1][5] == pickers[2].points[1][5], "on one line at 420")
-MENU = nil
-pickers[2].button:Click()
-ok(MENU and table.concat(MENU.keys, " ") == "cost vendor disenchant auction", "the route's four goals in its menu")
-MENU.onPick("vendor")
-eq(PLAN.goalPicked, "vendor", "a pick sets the goal")
-pickers[1].button:Click()
-MENU.onPick("300")
-eq(PLAN.target, 300, "a pick sets the target")
-PLAN.target = 225
-Window.SetTab("materials")
-Flush()
-Hover("materials")
--- Farm in Zone: a material still short gets its Farm in line; a press opens the detail column on
--- its best zones (Pages.FarmDetail), a press on a zone sets a waypoint; another tab gives the
--- detail column back to the recipe. (Gathering.lua's own rules: test_farm.lua.)
-do
-	local wasG, wasGT = ns.Gathering, ns.GatherTips
-	local pins = {}
-	SETTINGS.farmTips = true
-	ns.GatherTips = { FarmText = function(id) if id == 2321 then return "Littlewood", true end end }
-	ns.Gathering = { Has = function() return false end, Available = function() return false end, ZoneName = function(z) return z == 100 and "Littlewood" or nil end,
-		Farm = function(id) if id == 2321 then return { { zone = 100, score = 5, can = true, need = { 182, 50 } } } end end,
-		Spot = function() return 0.5, 0.25 end }
-	ns.Tips = ns.Tips or { LineName = function() return "Herbalism" end }
-	local wasGo = ns.Where.Go
-	ns.Where.Go = function(name, place) pins[#pins + 1] = { name, place } return true end
-	Window.Render()
-	Flush()
-	local farm = DocRow("Farm in Littlewood")
-	ok(farm ~= nil, "a short material gets its Farm in line")
-	ok(not DocRow("Farm in Littlewood") or #pins == 0, "nothing set before a press")
-	farm.onClick("LeftButton")
-	for _ = 1, 10 do Tick(0.05) end
-	Flush()
-	eq(Window.Mode(), "expanded", "a press opens the detail column")
-	local zone = DocRow("Littlewood")
-	ok(zone and zone.parent.parent.parent == W.side, "its zones show there")
-	zone.onClick("LeftButton")
-	eq(#pins, 1, "a press on a zone sets a waypoint")
-	eq(pins[1][2].mapID, 100, "in that zone")
-	eq(pins[1][2].x, 50, "on its busiest spot")
-	Hover("materials, farm zones")
-	Window.SetTab("queue")
-	Flush()
-	Window.SetTab("materials")
-	Flush()
-	ok(not DocRow("Littlewood") or DocRow("Littlewood").parent.parent.parent ~= W.side, "back on Materials: the recipe's page again")
-	SETTINGS.farmTips = false
-	Window.Render()
-	Flush()
-	ok(not DocRow("Farm in Littlewood"), "Farm in Zone off: no line")
-	Window.SetDetails(false)
-	for _ = 1, 10 do Tick(0.05) end
-	Flush()
-	ns.Gathering, ns.GatherTips, ns.Where.Go = wasG, wasGT, wasGo
-	SETTINGS.farmTips = nil
-end
+eq(Window.Mode(), "compact", "the Queue tab has its own answer: shut")
+SizeIs(420, 560, "the queue, compact")
+Hover("the queue")
 Window.SetTab("queue")
 Flush()
 Hover("the queue")
@@ -956,7 +848,7 @@ do
 end
 Window.OpenProfession(197, 197)
 Flush()
-eq(#Window.TourParts().tabs, 5, "back on your profession: five tabs")
+eq(#Window.TourParts().tabs, 3, "back on your profession: three tabs")
 -- The "more" menu on a profession: Link to Chat and Unlearn, neither only in a tooltip. It opens
 -- from the row's three-dot button, a right-click, or a controller's Y (the row's padMore).
 W.nameButton:Click()
@@ -975,34 +867,28 @@ MENU.onPick("unlearn")
 ok(type(ns.Shop.asked) == "function", "Unlearn asks first")
 ok(not Menu.Shown(), "and the menu closes")
 
--- ---- the hand-off to Professionally Lost ----------------------------------------------------------
+-- ---- Professionally Lost's step -------------------------------------------------------------------
 local opened = {}
 ProfLost = { Guides = { [197] = { name = "Tailoring" } },
 	Window = { Pick = function(id) opened[#opened + 1] = "pick " .. id end, Open = function() opened[#opened + 1] = "open" end } }
 ProfLostCharDB = { nextStep = { [197] = { spell = 8772 } } }
+-- (Its step is lit only for a recipe of ours: one in the data.)
+local wasRecipes = ns.Recipes
+ns.Recipes = { [8772] = { 197 } }
 Window.Render()
-eq(#Window.TourParts().tabs, 5, "loaded but nothing handed off: five tabs")
-eq(ns.WinList.StepSpell(), 8762, "and our own step is the one marked")
-SETTINGS.plGuide = true
-Window.SetTab("guide")
-Flush()
-local tabs = Window.TourParts().tabs
-eq(#tabs, 3, "the guide handed off: Leveling Guide and Materials are gone")
-eq(Window.TourParts().tab, "recipes", "and the window is on Recipes")
-ok(tabs[1].key == "recipes" and tabs[2].key == "queue" and tabs[3].key == "missing", "Recipes, Queue, Missing stay")
-NoLabelCut("handed off")
-eq(ns.WinList.StepSpell(), nil, "nothing of ours is lit, and its step isn't until that row is on")
+eq(#Window.TourParts().tabs, 3, "loaded: the same three tabs")
+eq(ns.WinList.StepSpell(), nil, "its step isn't lit until that row is on")
 SETTINGS.plStep = true
 eq(ns.WinList.StepSpell(), 8772, "Light Up Its Step: the recipe its guide is on is marked")
 ns.ProfLost.OpenGuide(197)
 eq(table.concat(opened, ", "), "pick 197, open", "Open Professionally Lost points its guide at this profession")
-SETTINGS.plGuide = false
-Window.Render()
-eq(#Window.TourParts().tabs, 5, "put back: the tabs return at once")
-eq(Window.TourParts().tab, "guide", "on the tab that was asked for")
-eq(ns.WinList.StepSpell(), 8762, "and our own step is marked again")
+SETTINGS.plGuide = true
+eq(#Window.TourParts().tabs, 3, "an old Leveling Guide hand-off in a profile changes no tab")
+SETTINGS.plGuide = nil
 ProfLost, ProfLostCharDB = nil, nil
 SETTINGS.plStep = nil
+eq(ns.WinList.StepSpell(), nil, "without it: nothing lit")
+ns.Recipes = wasRecipes
 Window.SetTab("recipes")
 Flush()
 
@@ -1427,7 +1313,7 @@ Case("L12: with the menu open, the window's own keys do nothing underneath", fun
 	ok(keyX.key == "X" and keyY.key == "Y", "the window's X and Y")
 	ok(keyX.when() == true and keyY.when(nil) == true, "menu shut: X is Create, Y is Details")
 	local list = win.padTabs()
-	eq(#list, 5, "and LB / RB step five tabs")
+	eq(#list, 3, "and LB / RB step three tabs")
 	W.nameButton:Click()
 	ok(keyX.when() == false, "menu open: X does not press Create under it")
 	ok(keyY.when(nil) == false, "nor Y open the details")
@@ -1436,7 +1322,7 @@ Case("L12: with the menu open, the window's own keys do nothing underneath", fun
 	eq(#CRAFTED, made, "X run all the same crafts nothing")
 	eq(#(win.padTabs()), 0, "and LB / RB have no tab to step to")
 	Menu.Close()
-	ok(keyX.when() == true and #(win.padTabs()) == 5, "menu shut: they are back")
+	ok(keyX.when() == true and #(win.padTabs()) == 3, "menu shut: they are back")
 end, function() Menu.Close() end)
 
 -- ---- L13: someone's linked recipes always say whose they are ----------------------------------------
@@ -1606,7 +1492,7 @@ do
 	local function Tabs()
 		local out = {}
 		for _, o in ipairs(ALL) do
-			if rawget(o, "tabs") and rawget(o, "pl") then
+			if rawget(o, "tabs") and rawget(o, "search") and rawget(o, "skill") then
 				for _, b in ipairs(o.tabs) do if b:IsShown() then out[#out + 1] = b.key end end
 				return out, o
 			end
@@ -1631,17 +1517,8 @@ do
 	Pane.SetFolded(false)
 	for _ = 1, 10 do Tick(0.05) end
 	local keys, root = Tabs()
-	eq(table.concat(keys, " "), "recipe plan missing", "the pane's three tabs")
-	ok(not root.pl:IsShown(), "no Professionally Lost button while nothing is handed off")
-	ProfLost = { Guides = { [197] = {} }, Window = { Pick = function() end, Open = function() end } }
-	SETTINGS.plGuide = true
-	Pane.Render()
-	eq(table.concat((Tabs()), " "), "recipe missing", "the guide handed off: the pane's Guide tab is gone")
-	ok(root.pl:IsShown() and root.pl.w >= 6 * #"Open Professionally Lost", "and Open Professionally Lost is offered, uncut")
-	SETTINGS.plGuide = false
-	Pane.Render()
-	eq(table.concat((Tabs()), " "), "recipe plan missing", "put back: the Guide tab returns")
-	ProfLost = nil
+	eq(table.concat(keys, " "), "recipe missing", "the pane's two tabs")
+	eq(rawget(root, "pl"), nil, "no Professionally Lost button: nothing hands a tab over")
 	-- On DaylightMogul's window the pane is ours to place: flush, no gap.
 	local mogul = NewObj("Frame", "DaylightMogulCraft", UIParent)
 	Pane.AttachMogul(mogul)
@@ -2304,7 +2181,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	ok(attrs and attrs.type == "spell" and attrs.spell == 5041, "A on Cooking's chip casts its spell")
 	eq(keyA.label(cook), nil, "its hint is Daylight UI's Select")
 	eq(keyA.secure(ChipOf("Herbalism")), nil, "A on a gathering chip is the chip's own press")
-	eq(#(win.padTabs()), 5, "LB / RB still step the window's five tabs")
+	eq(#(win.padTabs()), 3, "LB / RB still step the window's three tabs")
 	-- The "more" chip: the rest of the menu, none of your professions as rows.
 	W.chipMore:Click()
 	ok(Menu.Shown(), "the more chip opens the menu")
@@ -2662,7 +2539,7 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	MENU.catcher:Hide()
 	-- The page tabs under the window, left to right.
 	local ltabs = Lay.Tabs()
-	eq(#ltabs, 5, "five page tabs under the window")
+	eq(#ltabs, 3, "three page tabs under the window")
 	local x = -1
 	for _, t in ipairs(ltabs) do
 		local at = t.points[1]
@@ -2672,11 +2549,11 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 		ok(t.w >= 6 * #strip(t.text.textValue) + 24, "a tab holds its words: " .. tostring(t.text.textValue))
 	end
 	local padList = win.padTabs()
-	eq(#padList, 5, "LB / RB step through them")
+	eq(#padList, 3, "LB / RB step through them")
 	eq(Window.TourParts().tabs[1], ltabs[1], "the tours light them")
 	ltabs[2]:Click()
 	Flush()
-	eq(W.tab, "guide", "a page tab's press opens its page")
+	eq(W.tab, "queue", "a page tab's press opens its page")
 	Window.SetTab("recipes")
 	Flush()
 	-- The recipe's details: the game's schematic, then ours.
@@ -2722,9 +2599,9 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	ok(lrow and not lrow.right:IsShown(), "not at the row's end")
 	Hover("the Blizzard Layout")
 	-- Other tabs: their page in the list's column, the details beside it.
-	Window.SetTab("guide")
+	Window.SetTab("queue")
 	Flush()
-	eq(Window.Mode(), "layout", "the Leveling Guide in the layout")
+	eq(Window.Mode(), "layout", "the Queue in the layout")
 	ok(W.side:IsShown(), "the details stay open")
 	Window.SetTab("missing")
 	Flush()
@@ -2827,7 +2704,7 @@ Case("Blizzard Layout in Blizzard Style: tabs off the art's edges, the clamp rou
 	ok(side[1].art and side[1].art.bg:IsShown(), "on the game's side tab art")
 	ok(not side[1].holder:IsShown(), "the look's own shell away")
 	local ltabs = Lay.Tabs()
-	ok(#ltabs == 5, "the page tabs")
+	ok(#ltabs == 3, "the page tabs")
 	eq(ltabs[1].points[1][4], 22 - 9, "22 in from the art's left")
 	eq(ltabs[1].points[1][5], 2 - 4, "2 up from the art's foot")
 	eq(ltabs[1].h, 32, "the game's 32 high")
@@ -2853,7 +2730,7 @@ end, function()
 end)
 
 -- ---- without Glowey's Recipes: Data (DataLink.lua): the pages that need it say so --------------
-Case("no data addon: Missing, Leveling Guide and Materials say it is missing or turned off; Recipes doesn't", function()
+Case("no data addon: Missing says it is missing or turned off; Recipes doesn't", function()
 	S.mode = "win"
 	local function Says(text)
 		for _, o in ipairs(ALL) do
@@ -2863,7 +2740,7 @@ Case("no data addon: Missing, Leveling Guide and Materials say it is missing or 
 		return false
 	end
 	NODATA = true
-	for _, tab in ipairs({ "missing", "guide", "materials" }) do
+	for _, tab in ipairs({ "missing" }) do
 		Window.SetTab(tab)
 		Flush()
 		ok(Says("Glowey's Recipes: Data is missing or turned off."), tab .. ": says the data addon is missing or turned off")
@@ -2873,9 +2750,9 @@ Case("no data addon: Missing, Leveling Guide and Materials say it is missing or 
 	Flush()
 	ok(not Says("is missing or turned off"), "the Recipes tab (the game's own recipes) says nothing of it")
 	NODATA = false
-	Window.SetTab("guide")
+	Window.SetTab("missing")
 	Flush()
-	ok(not Says("is missing or turned off"), "with the data back, the guide is the guide again")
+	ok(not Says("is missing or turned off"), "with the data back, Missing is itself again")
 end, function()
 	NODATA = false
 	Window.SetTab("recipes")
@@ -2961,7 +2838,7 @@ Case("API.Showing: a tab on show now, in the window or the docked pane", functio
 	Flush()
 	ok(Pane.Shown(), "the pane shows")
 	eq(R.Showing("recipe"), true, "the pane's Recipe tab: showing")
-	eq(R.Showing("plan"), false, "its Plan tab isn't")
+	eq(R.Showing("missing"), false, "its Missing tab isn't")
 	eq(R.Showing("plugin"), false, "nor a plugin's tab (the pane has none)")
 	Pane.SetFolded(true)
 	for _ = 1, 10 do Tick(0.05) end

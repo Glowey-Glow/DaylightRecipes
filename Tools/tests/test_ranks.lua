@@ -90,8 +90,10 @@ T.case("each faction is sent somewhere for every rank", function()
 			for _, cap in ipairs(CAPS) do
 				local info = Where.RankInfo(line, cap)
 				T.ok(info ~= nil, f .. " " .. name .. " " .. cap .. ": a record")
-				local who = info and info.who or Where.NearestRankTrainer(line, cap - 75)
-				T.ok(who ~= nil and who.name ~= nil, f .. " " .. name .. " " .. cap .. ": someone to go to")
+				-- (Journeyman Cooking and First Aid: any trainer of the profession, none named.)
+				local any = info and info.how == "trainer" and not ns.Ranks[line][cap].who
+				local who = info and info.who
+				T.ok(any or (who ~= nil and who.name ~= nil), f .. " " .. name .. " " .. cap .. ": someone to go to")
 			end
 		end
 	end
@@ -113,8 +115,6 @@ T.case("the answers the research was checked against", function()
 	-- Cooking and First Aid: a trainer, then a book, then a quest.
 	local cook = Where.RankInfo(185, 150)
 	T.eq(cook.how, "trainer", "Journeyman Cooking is a trainer's"); T.eq(cook.who, nil, "any trainer: none named")
-	T.ok(Where.NearestRankTrainer(185, 75) ~= nil, "found from the recipe data")
-	T.eq(Where.NearestRankTrainer(185, 150), nil, "the fallback answers nothing past a book rank")
 	local book = Where.RankInfo(185, 225)
 	T.eq(book.how, "book", "Expert Cooking is a book"); T.eq(book.item, 16072, "the Expert Cookbook")
 	T.eq(book.who.name, "Wulan", "the Horde's vendor"); T.eq(book.cost, 10000, "one gold")

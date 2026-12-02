@@ -282,8 +282,7 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Enchant Next (a key binding: Bindings.xml)
 -- ---------------------------------------------------------------------------------------------
--- One press: the next enchant of the Leveling Guide's current step (else the enchant picked in the
--- window) on the item in the enchant slot (Craft.EnchantTarget: one you carry or wear), or the next
+-- One press: the enchant picked in the window on the item in the enchant slot (Craft.EnchantTarget: one you carry or wear), or the next
 -- cast of a run that waits on Next. The game's own Create calls C_TradeSkillUI.CraftEnchant from a
 -- plain button (Blizzard_ProfessionsTransaction.lua:358-359; the call is not protected: its
 -- documentation, TradeSkillUIDocumentation.lua, marks only its secret arguments), so the key clicks
@@ -291,22 +290,9 @@ end
 -- is the hardware event the game wants for each cast and for answering its "replace the enchant?".
 -- Returns what it did: "next", "make", or nil and why it did nothing (said in chat).
 
--- The enchant to put on: the guide's step's, else the picked recipe; with how many the step asks.
+-- The enchant to put on: the picked recipe, one at a time.
 local function NextEnchant()
-	local S = ns.state
-	local spell = ns.Plan and ns.Plan.CurrentSpell and ns.Plan.CurrentSpell() or nil
-	local count = 1
-	if spell and Craft.IsEnchant(spell) then
-		local ok, plan = pcall(ns.Plan.Peek)
-		for _, st in ipairs(ok and type(plan) == "table" and plan.route and plan.route.steps or {}) do
-			if (st.kind == "craft" or st.kind == "tool") and st.spell == spell then
-				count = st.count or 1
-				break
-			end
-		end
-		return spell, count
-	end
-	spell = S.recipe
+	local spell = ns.state.recipe
 	if spell and Craft.IsEnchant(spell) then return spell, 1 end
 	return nil
 end
@@ -327,7 +313,7 @@ function Craft.EnchantNext()
 	end
 	local spell, count = NextEnchant()
 	if not spell then
-		ns.Print(L["%s: pick an enchant, or follow a Leveling Guide enchant step."]:format(ns.Gold(L["Enchant Next"])))
+		ns.Print(L["%s: pick an enchant first."]:format(ns.Gold(L["Enchant Next"])))
 		return nil, "none"
 	end
 	local target = Craft.EnchantTarget(spell)

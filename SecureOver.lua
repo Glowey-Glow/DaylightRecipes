@@ -1,9 +1,8 @@
 -- A secure action under the mouse: one SecureActionButtonTemplate button of ours, laid over a page's
 -- plain button while the mouse is on it, that carries what addon code may not do from a click of its
--- own (casting Disenchant on a bag item, using a recipe item to learn it). The page's button is a
+-- own (casting Disenchant on a bag item). The page's button is a
 -- plain one (Doc.lua's D:Buttons, spec.secure); its own click only says why nothing happened (in a
--- fight). Used by the Leveling Guide's Disenchant step and Learn Pattern (Pages.lua) and the
--- Disenchant page (Disenchant.lua).
+-- fight). Used by the Disenchant page (Disenchant.lua).
 -- The rules are the ones Craft.lua's Stop and WindowMenu.lua's PlaceCaster keep (their source is
 -- quoted there): the secure button is UIParent's child, anchored to the screen alone at the plain
 -- button's place, and placed, sized, given its action, shown and hidden out of a fight only. So
