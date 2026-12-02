@@ -590,6 +590,8 @@ ns.Plan = {
 	SetGoal = function(g) PLAN.goalPicked = g end,
 	SetTarget = function(v) PLAN.target = v end,
 	CraftNext = function() return { { spell = 8772, chance = 0.4, perPoint = 800, can = 2 } } end,
+	AlsoGood = function() return { { spell = 8772, chance = 0.4, perPoint = 800, rank = 800, can = 2 } } end,
+	AltMats = function() return false end,
 	-- (Every price fresh: the guide's Prices Outdated is test_guidesteps.lua's.)
 	RouteStale = function() return nil, {} end,
 	StaleAge = function() return nil end,

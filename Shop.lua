@@ -226,7 +226,8 @@ end
 -- buy = the smaller of what is still to buy in all and what that profession needs of it.
 -- Second answer: the rows the player removed from that list (the same shape, not in the first).
 -- A profession whose buy list is handed to Professionally Lost leaves its plan out; the crafting
--- queue is always counted.
+-- queue is always counted. What a plan gathers yourself (Gather It Yourself: plan.gather) is never
+-- on its list; with Use Your Alts' Materials on, what your alts hold counts as yours (they mail it).
 function Shop.List(kind, tag)
 	local c = ns.Store and ns.Store.Char()
 	local out, gone = {}, {}
@@ -237,8 +238,9 @@ function Shop.List(kind, tag)
 		-- ProfLost.RestPlan; it says nothing true about your skill now, so it is left out until
 		-- its profession is read again.)
 		if type(plan) == "table" and type(plan.need) == "table" and not plan.rested and not Handed("buy", line) then
+			local gathered = type(plan.gather) == "table" and plan.gather or nil
 			for itemID, n in pairs(plan.need) do
-				if type(n) == "number" and n > 0 then
+				if type(n) == "number" and n > 0 and not (gathered and gathered[itemID]) then
 					need[itemID] = (need[itemID] or 0) + n
 					lines[itemID] = lines[itemID] or {}
 					lines[itemID][line] = n
@@ -277,11 +279,13 @@ function Shop.List(kind, tag)
 			if not n or type(was) ~= "number" or n > was then removed[itemID] = nil end
 		end
 	end
+	local alts = ns.Get("altMats") == true
 	for itemID, n in pairs(need) do
 		local have = Have(itemID)
-		-- (What this character lacks: an alt's are only mentioned. Just bought, not in the bag
-		-- snapshot yet: taken off already.)
-		local buy = math.max(0, n - have.mine - Shop.Bought(itemID, have))
+		-- (What this character lacks: an alt's are only mentioned, unless Use Your Alts' Materials
+		-- counts them. Just bought, not in the bag snapshot yet: taken off already.)
+		local held = have.mine + (alts and (tonumber(have.altTotal) or 0) or 0)
+		local buy = math.max(0, n - held - Shop.Bought(itemID, have))
 		if tag ~= nil then
 			local share = by[itemID] and by[itemID][tag]
 			buy = share and math.min(buy, share) or 0

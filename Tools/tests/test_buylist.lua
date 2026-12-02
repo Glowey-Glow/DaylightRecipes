@@ -50,6 +50,18 @@ T.eq(queue[2320].lines[197], nil, "no plan has a share in it")
 T.eq(queue[3371], nil, "an item only a plan needs is not on it")
 T.eq(queue[14341].buy, 2, "the queue's own item")
 
+-- Use Your Alts' Materials: what an alt holds counts as this character's (it is mailed over); off,
+-- as above, it is only a note. What a plan gathers itself (Gather It Yourself: plan.gather) is never
+-- on its list.
+GAME.settings.altMats = true
+T.eq(byItem(Shop.List("guide"))[4291], nil, "on: the alt's 12 cover the 4 still needed")
+GAME.settings.altMats = nil
+T.eq(byItem(Shop.List("guide"))[4291].buy, 4, "off again: bought")
+GAME.plans[171].gather = { [3371] = true }
+T.eq(byItem(Shop.List("guide"))[3371], nil, "an item the plan gathers: not on the Guide List")
+T.eq(byItem(Shop.List("guide"))[2320].need, 30, "the plan's other items stay")
+GAME.plans[171].gather = nil
+
 -- A vendor's shelf: single goods, goods sold in lots of 5, limited stock; one item it doesn't sell.
 GAME.merchant = true
 GAME.shelf = {

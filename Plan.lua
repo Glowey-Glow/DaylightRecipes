@@ -1,7 +1,7 @@
 -- The plan for the open profession: what to craft next, the cheapest way to your target skill, and
 -- what that takes.
---   Craft next: your recipes that still give points now, cheapest expected cost per point first
---               (the game's own color and points per craft for each).
+--   Craft next: your recipes that still give points now, best first as the route rates them
+--               (Rater: for the route's goal; the game's own color and points per craft for each).
 --   The route:  for every skill point from yours to the target, the recipe with the cheapest
 --               expected cost per point at that skill, among the ones you know and the ones a
 --               trainer will teach by then (its training cost spread over the points it's useful
@@ -13,8 +13,9 @@
 --               the data. At a rank cap it stops for the next rank. Points in a row on one recipe
 --               make a step.
 --   Shopping:   what the route's crafts use, less what the route itself makes on the way (bars,
---               bolts), split into what's in your bags, bank and mail, what your alts on this realm
---               hold, and what's left to buy, with its price.
+--               bolts), split into what's in your bags, bank and mail, what you gather yourself
+--               (Gather It Yourself), what your alts mail you (Use Your Alts' Materials), and
+--               what's left to buy, with its price.
 -- Worked out when asked for and kept until something it depends on changes (the skill, the cap,
 -- the target, a recipe learned, prices).
 local _, ns = ...
@@ -344,8 +345,15 @@ end
 -- Also returns via: the recipe the price is made with, when making it is the cheaper way (nil:
 -- bought). A recipe on a cooldown or left out of routes (Excluded: Mooncloth, transmutes) is never
 -- one: it can't be made a few dozen at a time.
-local function MatUnit(itemID, known, depth, own, aged)
-	local best, kind = Calc.Unit(itemID)
+-- avg: itemID -> one's price at the average of what the route buys of it (Averages: walked up the
+-- Auction House's price steps), in place of Calc.Unit's cheapest step; nil: Calc.Unit's.
+local function Unit(itemID, avg)
+	local a = avg and avg[itemID]
+	if a then return a, "ah" end
+	return Calc.Unit(itemID)
+end
+local function MatUnit(itemID, known, depth, own, aged, avg)
+	local best, kind = Unit(itemID, avg)
 	local old = aged and best and kind == "ah" and StaleAH(itemID) or nil
 	local via
 	if best and own and own(itemID) then best = best * OWN_SHARE end
@@ -355,7 +363,7 @@ local function MatUnit(itemID, known, depth, own, aged)
 			if known[spell] and data and not Excluded(spell) then
 				local total, ok, worst = 0, true, nil
 				for _, m in ipairs(Calc.Materials(spell)) do
-					local u, a = MatUnit(m[1], known, depth - 1, own, aged)
+					local u, a = MatUnit(m[1], known, depth - 1, own, aged, avg)
 					if not u then ok = false break end
 					total = total + u * m[2]
 					worst = Older(a, worst)
@@ -534,8 +542,19 @@ function Plan.OwnGather()
 	return function(itemID) return G.Self(itemID) end
 end
 
+-- Use Your Alts' Materials (the "altMats" option, off by default): what your alts you can mail
+-- (Store.Count's alts: your faction, your server) hold counts as yours for the buy list and Gold
+-- You Still Need, mailed over ("mail 4 from Barnacle"); off, it is only mentioned. Like what you
+-- hold yourself, it never makes a recipe the pick: what you hold is worth what it sells for, so a
+-- recipe using it costs what it costs. (Tried, 2026-12-01, on the owner's Blacksmithing 86 with
+-- what they hold counted at a quarter: the route broke into one-point steps as the stock ran out,
+-- cost 1g 20s more at market, and saved 2s of gold to spend.)
+function Plan.AltMats() return ns.Get("altMats") == true end
+
 -- makes: the recipes its materials can be made with (Makes, and what the route learns: With).
-local function Candidates(goal, credit, makes)
+-- avg: the route's average prices (MatUnit). only: spell -> true, the recipes to look at (nil: all
+-- of the open profession's).
+local function Candidates(goal, credit, makes, avg, only)
 	local out = {}
 	local known = ns.Where.KnownSet()
 	local own = Plan.OwnGather()
@@ -543,7 +562,7 @@ local function Candidates(goal, credit, makes)
 	local capped = Capped()
 	local canDE = goal == "auction" and CanDisenchant()
 	for spell, data in pairs(ns.Recipes or {}) do
-		if data[1] == S.line and not Excluded(spell) then
+		if data[1] == S.line and not Excluded(spell) and (not only or only[spell]) then
 			local meta = ns.RecipeMeta and ns.RecipeMeta[spell]
 			local variant = meta and meta.variantFaction
 			local t = Calc.Thresholds(spell)
@@ -567,11 +586,11 @@ local function Candidates(goal, credit, makes)
 				if isKnown or auto or learnCost then
 					local mats, complete, picked = 0, true, 0
 					for _, m in ipairs(Calc.Materials(spell)) do
-						local u = MatUnit(m[1], makes, 1)
+						local u = MatUnit(m[1], makes, 1, nil, nil, avg)
 						if u then mats = mats + u * m[2] else complete = false end
 						-- (Gather It Yourself: the same, what you can gather counted at a share.)
 						if own then
-							local w = MatUnit(m[1], makes, 1, own)
+							local w = MatUnit(m[1], makes, 1, own, nil, avg)
 							if w then picked = picked + w * m[2] end
 						end
 					end
@@ -626,6 +645,79 @@ local function GoodTo(r)
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- One way to rate a recipe a point: the route, its Other Choices, the Now card and Also Good Right
+-- Now all use it
+-- ---------------------------------------------------------------------------------------------
+-- What a craft nets (c: its materials less what it is worth; over 0 a cost, under 0 a profit) a
+-- skill point, at chance p of a point and ups points a point-giving craft:
+--   a cost:   over the chance (the misses are paid for too), shared among the points;
+--   a profit: times the chance. A profit over the chance would grow as the chance falls (a nearly
+--             gray recipe with a copper of profit would beat everything, and the step would ask for
+--             hundreds of crafts), and the profit of crafts that give no point is no reason to pick
+--             a recipe for skilling up. Times the chance, a profit counts for the crafts that give
+--             the point: at a sure point it is the profit a point, less the lower the chance.
+-- Either way a better chance never rates a recipe lower, and a cheaper craft never does. The
+-- figure shown for a recipe (a step's, an alternative's, Also Good Right Now's) is this one, so
+-- what is shown is what is ranked.
+local function PerPoint(c, p, ups)
+	ups = ups or 1
+	if c >= 0 then return c / (p * ups) end
+	return c * p / ups
+end
+Plan.PerPoint = PerPoint
+
+-- A rater for one working-out (a route, or the recipes now): bySpell (spell -> candidate, for the
+-- tools), the target, learned (spell -> true: learned by now) and owned (tool -> true: made by now).
+--   R.Value(r, p)       one craft's value at chance p: what the route uses (credit) at that price;
+--                       else the crafts a point asks for (each makes `each`) sold as far as the
+--                       market still takes them (R.sold: itemID -> how many the points so far sell
+--                       there), the rest at the low value. Also the share of them sold.
+--   R.Score(r, p, low, k)  rank, shown: the recipe's figure a point at skill k (PerPoint, its
+--                       learning and tool spread over the points it can give, a profit sold on the
+--                       Auction House less MIN_MARGIN), for ranking (what you gather counted at
+--                       Gather It Yourself's share) and as shown (every material at its price: what
+--                       the ranking would be without Gather It Yourself, which tells when that made
+--                       the choice). nil: it can't be used there (a tool it can't make).
+local function Rater(bySpell, target, learned, owned)
+	local R = { sold = {} }
+	function R.Value(r, p)
+		if r.credit then return r.credit, 0 end
+		if not r.takes then return r.sale, 0 end
+		local left = r.takes - (R.sold[r.made] or 0)
+		if left <= 0 then return r.fallback, 0 end
+		local made = r.each / (p * r.ups)
+		local share = min(1, left / made)
+		return share * r.sale + (1 - share) * r.fallback, share
+	end
+	function R.Score(r, p, low, k)
+		local have = r.known or learned[r.spell]
+		local value, onAH = R.Value(r, p)
+		local each = r.mats - value
+		if not r.complete then each = each + UNPRICED end
+		-- (What is sold on the Auction House counts a tenth of the materials less (MIN_MARGIN): a
+		-- profit under that tenth counts as costing what it falls short of it, so it never outranks
+		-- a recipe that costs less than that, and one of a tenth or more is a profit. Shown so too:
+		-- a choice never looks better than the one the route took.)
+		local plain = each + MIN_MARGIN * r.mats * onAH
+		local pick = plain
+		if r.picked then pick = r.picked - value + (r.complete and 0 or UNPRICED) + MIN_MARGIN * r.picked * onAH end
+		-- Learning it now is spread over the points it can still give (while orange or yellow).
+		local useful = max(1, min(low and r.t[4] or r.goodTo or GoodTo(r), target) - k)
+		local extra = 0
+		if not have and r.learnCost and r.learnCost > 0 then extra = r.learnCost / useful end
+		-- So is the tool it needs, when you haven't got it.
+		local tool = r.tool
+		if tool and not owned[tool] and not Owns(tool) then
+			local made = bySpell[tool.spell]
+			if not made or not (made.known or learned[made.spell] or made.learnAt <= k) then return nil end
+			extra = extra + (made.mats + ((made.known or learned[made.spell]) and 0 or (made.learnCost or 0))) / useful
+		end
+		return PerPoint(pick, p, r.ups) + extra, PerPoint(plain, p, r.ups) + extra
+	end
+	return R
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- Craft next
 -- ---------------------------------------------------------------------------------------------
 
@@ -636,41 +728,74 @@ local function Craftable(spell)
 	return type(info) == "table" and tonumber(info.numAvailable) or 0
 end
 
--- { { spell, chance, perPoint (copper, nil when unpriced), cost, can (how many you can make now) } },
--- best first, at most `count`. Only recipes that are orange or yellow now; when none of yours is,
--- the green ones that come nearest the best chance there is (each with low = true).
+-- The recipes rated now, at your skill, the route's way (Rater: the goal's value, its materials as
+-- the route prices them, learning spread over the points it can give, what you gather):
+-- spell -> { rank, shown, chance, r }. set: spell -> true, the ones to rate. A recipe you know rates
+-- at the game's own chance now (Calc.Chance), one you don't at its thresholds'. Prices and what is
+-- made or used are the worked-out route's (credit, makes, avg) when there is one.
+local full, fullKey       -- the whole route from the skill it was worked out at (Plan.Get)
+local function RateNow(set)
+	local out = {}
+	local route = full
+	local cands = Candidates(Plan.Goal(), route and route.credit, route and route.makes or Makes(), route and route.avg, set)
+	local bySpell = {}
+	for _, r in ipairs(cands) do
+		bySpell[r.spell] = r
+		r.goodTo = GoodTo(r)
+	end
+	local skill = S.skill or 0
+	local overtime = (ns.Get("talents") and Calc.Talents()) or 0
+	local R = Rater(bySpell, Plan.Target(), {}, {})
+	for _, r in ipairs(cands) do
+		local p
+		if r.known then p = Calc.Chance(r.spell, skill, S.max) else p = ChanceAt(r, skill, overtime) end
+		if p and p > 0 then
+			local rank, shown = R.Score(r, p, false, skill)
+			if rank then out[r.spell] = { rank = rank, shown = shown, chance = p, r = r } end
+		end
+	end
+	return out
+end
+
+-- { { spell, chance, perPoint (copper a point, as the route shows it: Rater; nil when unpriced),
+-- rank (what the route ranks it by), can (how many you can make now) } }, best first, at most
+-- `count`. Only recipes that are orange or yellow now; when none of yours is, the green ones that
+-- come nearest the best chance there is (each with low = true).
 -- (Asked on every draw of the Leveling Guide, and for the recipe list's mark: the list is kept
--- until the profession, skill, cap, known recipes, prices or the game's colors change; how many you
--- can make is asked again each time. Read-only to the callers.)
+-- until the profession, skill, cap, known recipes, prices, the game's colors, the goal, what you
+-- hold (Store.version) or the route change; how many you can make is asked again each time. Read-only to the
+-- callers.)
 local nextKept = {}   -- count -> { key, list }
+local function NextKey()
+	local known = ns.Where.KnownSet()
+	return table.concat({ S.line, S.skill or 0, S.max or 0, Calc.version, Calc.liveVersion,
+		ns.Store and ns.Store.version or 0, tostring(known), Plan.Goal(), tostring(Plan.OwnGather() ~= nil),
+		tostring(fullKey) }, ":")
+end
 function Plan.CraftNext(count)
 	local out = {}
 	if not S.line or S.linked then return out end
 	local known = ns.Where.KnownSet()
-	local key = table.concat({ S.line, S.skill or 0, S.max or 0, Calc.version, Calc.liveVersion,
-		ns.Store and ns.Store.version or 0, tostring(known) }, ":")
+	local key = NextKey()
 	local kept = nextKept[count or 5]
 	if kept and kept[1] == key then
 		for _, e in ipairs(kept[2]) do e.can = Craftable(e.spell) end
 		return kept[2]
 	end
+	local set = {}
 	for spell in pairs(known) do
 		local data = ns.Recipes and ns.Recipes[spell]
-		if data and data[1] == S.line then
-			local chance = Calc.Chance(spell, S.skill or 0, S.max)
-			if chance and chance > 0 then
-				local cost = Calc.Cost(spell)
-				local points = chance * Calc.SkillUps(spell)
-				-- (Its color: the game's own, else the data's.)
-				local step = Calc.Step(spell)
-				if not step then
-					local t = Calc.Thresholds(spell)
-					step = t and (S.skill or 0) >= min(t[3] or t[4], t[4]) and GREEN or YELLOW
-				end
-				out[#out + 1] = { spell = spell, chance = chance, step = step, cost = cost.total, complete = cost.complete,
-					perPoint = cost.complete and cost.total / points or nil }
-			end
+		if data and data[1] == S.line then set[spell] = true end
+	end
+	for spell, e in pairs(RateNow(set)) do
+		-- (Its color: the game's own, else the data's.)
+		local step = Calc.Step(spell)
+		if not step then
+			local t = Calc.Thresholds(spell)
+			step = t and (S.skill or 0) >= min(t[3] or t[4], t[4]) and GREEN or YELLOW
 		end
+		out[#out + 1] = { spell = spell, chance = e.chance, step = step, complete = e.r.complete, rank = e.rank,
+			perPoint = e.r.complete and e.shown or nil }
 	end
 	-- (A cheap recipe that hardly ever gives a point is no way to skill up: a green one is left out
 	-- while another is orange or yellow. With none that is, those within half of the best chance.)
@@ -689,7 +814,7 @@ function Plan.CraftNext(count)
 	end
 	table.sort(out, function(a, b)
 		if (a.perPoint ~= nil) ~= (b.perPoint ~= nil) then return a.perPoint ~= nil end
-		if a.perPoint and b.perPoint and a.perPoint ~= b.perPoint then return a.perPoint < b.perPoint end
+		if a.rank ~= b.rank then return a.rank < b.rank end
 		if a.chance ~= b.chance then return a.chance > b.chance end
 		return a.spell < b.spell
 	end)
@@ -700,35 +825,55 @@ function Plan.CraftNext(count)
 	return out
 end
 
+-- Also Good Right Now: of Craft Next's recipes, the ones at least as good as the step you're on,
+-- rated the same way at your skill now (its learning in, when it is still to learn); none of them
+-- a green one. At most `count`, best first; empty when none is.
+local nowKept
+function Plan.AlsoGood(step, count)
+	local out = {}
+	if not (step and step.kind == "craft" and step.spell) or not S.line or S.linked then return out end
+	local key = NextKey() .. ":" .. step.spell
+	local now
+	if nowKept and nowKept[1] == key then
+		now = nowKept[2]
+	else
+		local e = RateNow({ [step.spell] = true })[step.spell]
+		now = e and e.rank or false
+		nowKept = { key, now }
+	end
+	if not now then return out end
+	for _, e in ipairs(Plan.CraftNext(count + 1)) do
+		if #out >= count then break end
+		if e.spell ~= step.spell and not e.low and e.perPoint and e.rank <= now + 1e-6 then out[#out + 1] = e end
+	end
+	return out
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- The route
 -- ---------------------------------------------------------------------------------------------
 
 -- steps: { kind = "craft", spell, from, to, crafts, cost, complete, learn = copper or nil, source,
 --          low = true (no recipe gives a point every other craft there: this one comes nearest),
---          alts = { { spell, perPoint }, ... } (the next best at the skill the step is cut to) }
+--          alts = { { spell, perPoint, score }, ... } (the next best at the skill the step is cut to,
+--          no better than it), perPoint and score (the step's own at that skill), why ("gather":
+--          what you gather of its materials made it the pick) }
 --        { kind = "tool", spell, at, cost, complete, learn, source, item } (a rod or tool to make first)
 --        { kind = "rank", at, cap, name, level }
 --        { kind = "gap", at, to, rare } (no recipe in the data gives points from `at`, or with rare
 --          only under one craft in five; planning goes on at `to`)
 -- plus total (copper), complete, crafts.
 --
--- At each point the recipes that are orange or yellow there are ranked by what a point costs, and
--- the cheapest is taken:
---   a cost:   the craft's cost over its chance (the misses are paid for too);
---   a profit: the craft's profit times its chance. A profit over the chance would grow as the chance
---             falls (a nearly gray recipe with a copper of profit would beat everything, and the step
---             would ask for hundreds of crafts), and the profit of crafts that give no point is no
---             reason to pick a recipe for skilling up. Times the chance, a profit counts for the
---             crafts that give the point: the same figure at a sure point, less the lower the chance.
--- A craft's value is what the market takes of it (Worth's takes, used up point by point: ValueAt),
--- and what is sold on the Auction House counts a tenth of the materials less for ranking
--- (MIN_MARGIN): only a profit of a tenth or more ranks as a profit.
--- Either way a better chance never ranks a recipe lower, and a cheaper craft never does.
+-- At each point the recipes that are orange or yellow there are ranked by what a point costs or
+-- earns (Rater: PerPoint), and the best is taken. A craft's value is what the market takes of it
+-- (Worth's takes, used up point by point: R.Value), and what is sold on the Auction House counts a
+-- tenth of the materials less for ranking (MIN_MARGIN): only a profit of a tenth or more ranks as
+-- a profit. What you gather yourself (Gather It Yourself) makes a recipe rank cheaper, never look
+-- cheaper.
 -- Where no recipe is orange or yellow, the green one with the best chance there is taken (the cheapest
 -- of them, when several share it), and the step is marked low; where even the best is under one craft in five (RARE),
--- no step is made at all (a gap). The costs shown (a step's, an alternative's a point) are the real
--- expected ones, not the ranking's.
+-- no step is made at all (a gap). The figures shown (a step's, an alternative's a point) are the
+-- real expected ones on the ranking's scale, without what only the ranking counts.
 -- A working-out spread over frames (Plan.Warm): inside its coroutine, Route gives the frame back
 -- once it has used SLICE_MS of it, and goes on the next frame. Called anywhere else (Plan.Get, the
 -- tests), it never yields: the route is worked out at once, as before.
@@ -747,8 +892,8 @@ local function Slice()
 	end
 end
 
-local function Route(from, target, cap, goal, credit, makes)
-	local cands = Candidates(goal, credit, makes)
+local function Route(from, target, cap, goal, credit, makes, avg)
+	local cands = Candidates(goal, credit, makes, avg)
 	local bySpell = {}
 	local overtime = (ns.Get("talents") and Calc.Talents()) or 0
 	for _, r in ipairs(cands) do
@@ -760,22 +905,12 @@ local function Route(from, target, cap, goal, credit, makes)
 	local owned = {}
 	local k = from
 	local guard = 0
-	-- What the Auction House is taken to buy is used up point by point: itemID -> how many of it the
-	-- points so far sell there (of a recipe's takes, Worth). A craft past that is worth its low value
-	-- (vendored, disenchanted), so once the market is full the route moves on to what's cheaper then.
-	local sold = {}
-	-- One craft's value at a point with chance p of it: what the route uses (credit) at that price;
-	-- else the crafts this point asks for (each makes `each`) sold as far as the market still takes
-	-- them, the rest at the low value. Also the share of them sold on the Auction House.
-	local function ValueAt(r, p)
-		if r.credit then return r.credit, 0 end
-		if not r.takes then return r.sale, 0 end
-		local left = r.takes - (sold[r.made] or 0)
-		if left <= 0 then return r.fallback, 0 end
-		local made = r.each / (p * r.ups)
-		local share = min(1, left / made)
-		return share * r.sale + (1 - share) * r.fallback, share
-	end
+	-- What the Auction House is taken to buy is used up point by point (R.sold: itemID -> how many
+	-- of it the points so far sell there, of a recipe's takes, Worth). A craft past that is worth its
+	-- low value (vendored, disenchanted), so once the market is full the route moves on to what's
+	-- cheaper then.
+	local R = Rater(bySpell, target, learned, owned)
+	local sold = R.sold
 
 	-- A recipe's chance of a point at a skill. For one you know, the game's own color at your skill
 	-- now stands in for the data there, and the chance never rises with skill: one the game shows
@@ -801,36 +936,6 @@ local function Route(from, target, cap, goal, credit, makes)
 		return at < r.goodTo
 	end
 
-	-- A recipe's cost a point at k (nil: it can't be used there): for ranking, and as shown. (With
-	-- Gather It Yourself on, it ranks by its cost with what you gather counted at a share, r.pick,
-	-- and shows its full cost.)
-	local function Score(r, p, low)
-		local have = r.known or learned[r.spell]
-		local value, onAH = ValueAt(r, p)
-		local cost = r.mats - value
-		local each = r.complete and cost or (cost + UNPRICED)
-		local pick = r.picked and (r.complete and (r.picked - value) or (r.picked - value + UNPRICED)) or each
-		-- (What is sold on the Auction House counts a tenth of the materials less, for ranking only
-		-- (MIN_MARGIN): a profit under that tenth ranks as costing what it falls short of it, so it
-		-- never outranks a recipe that costs less than that, and one of a tenth or more is a profit.)
-		pick = pick + MIN_MARGIN * (r.picked or r.mats) * onAH
-		local points = p * r.ups
-		local shown = each / points
-		local rank = pick >= 0 and pick / points or pick * points
-		-- Learning it now is spread over the points it can still give (while orange or yellow).
-		local useful = max(1, min(low and r.t[4] or r.goodTo, target) - k)
-		local extra = 0
-		if not have and r.learnCost and r.learnCost > 0 then extra = r.learnCost / useful end
-		-- So is the tool it needs, when you haven't got it.
-		local tool = r.tool
-		if tool and not owned[tool] and not Owns(tool) then
-			local made = bySpell[tool.spell]
-			if not made or not (made.known or learned[made.spell] or made.learnAt <= k) then return nil end
-			extra = extra + (made.mats + ((made.known or learned[made.spell]) and 0 or (made.learnCost or 0))) / useful
-		end
-		return rank + extra, shown + extra
-	end
-
 	while k < target and guard < 600 do
 		guard = guard + 1
 		Slice()
@@ -849,18 +954,21 @@ local function Route(from, target, cap, goal, credit, makes)
 			-- (A recipe whose item only drops: never the step, but the best of them is offered as
 			-- another choice where it would do better, "if you find its recipe".)
 			local found
+			-- (The best by what is shown, without what you gather counted at a share.)
+			local plainBest, plainScore
 			local function Rank(least)
 				for _, r in ipairs(cands) do
 					local have = r.known or learned[r.spell]
 					if (have or r.learnAt <= k) and not isTool[r.spell] and (low or Good(r, k)) then
 						local p = Chance(r, k)
 						if p > 0 and p >= least and r.find then
-							local s, shown = Score(r, p, low)
+							local s, shown = R.Score(r, p, low, k)
 							if s and (not found or s < found[2]) then found = { r, s, p, shown } end
 						elseif p > 0 and p >= least then
-							local s, shown = Score(r, p, low)
+							local s, shown = R.Score(r, p, low, k)
 							if s then
-								scoreOf[r] = { s, p }
+								scoreOf[r] = { s, p, shown }
+								if not plainScore or shown < plainScore then plainBest, plainScore = r, shown end
 								local i = #top + 1
 								while i > 1 and top[i - 1][2] > s do i = i - 1 end
 								if i <= 3 then
@@ -880,7 +988,7 @@ local function Route(from, target, cap, goal, credit, makes)
 				low = true
 				Rank(0)
 				for _, v in pairs(scoreOf) do most = max(most, v[2]) end
-				top, scoreOf, found = {}, {}, nil
+				top, scoreOf, found, plainBest, plainScore = {}, {}, nil, nil, nil
 				-- (Only the ones with that best chance: the step says nothing does better, so nothing may.)
 				if most >= RARE then Rank(most - 1e-9) end
 			end
@@ -906,7 +1014,7 @@ local function Route(from, target, cap, goal, credit, makes)
 					local cur = bySpell[last.spell]
 					local held = cur and scoreOf[cur]
 					if held and held[1] <= bestScore + math.abs(bestScore) * SWITCH then
-						best, bestChance = cur, held[2]
+						best, bestScore, bestChance = cur, held[1], held[2]
 					end
 				end
 				-- Its tool first, when you haven't got it.
@@ -924,32 +1032,44 @@ local function Route(from, target, cap, goal, credit, makes)
 				local expect = 1 / (bestChance * best.ups)
 				if not (last and last.kind == "craft" and last.spell == best.spell and (last.low or false) == low) then
 					local have = best.known or learned[best.spell]
-					last = { kind = "craft", spell = best.spell, from = k, to = k, exp = {}, var = {}, alts = {}, low = low or nil,
-						unit = best.mats - (ValueAt(best, bestChance)), complete = best.complete, mats = best.mats,
+					-- (Why: picked over the one that would be the pick without Gather It Yourself, for
+					-- what you gather of its materials.)
+					local why
+					if plainBest and plainBest ~= best and best.picked and best.picked < best.mats then why = "gather" end
+					last = { kind = "craft", spell = best.spell, from = k, to = k, exp = {}, var = {}, alts = {}, pp = {}, sc = {},
+						low = low or nil, why = why,
+						unit = best.mats - (R.Value(best, bestChance)), complete = best.complete, mats = best.mats,
 						sale = best.sale, fallback = best.fallback, takes = best.takes, odd = best.odd, lowWay = best.lowWay,
 						made = best.made, each = best.each,
 						learn = (not have) and (best.learnCost or 0) or nil, source = (not have) and best.source or nil }
 					steps[#steps + 1] = last
 					if not have then learned[best.spell] = true end
 				end
-				-- (What this point's crafts sell on the Auction House comes off what the market takes.)
+				-- (What this point's crafts sell on the Auction House comes off what the market takes;
+				-- what you hold of their materials is spent.)
 				if best.takes and not best.credit then
 					local left = best.takes - (sold[best.made] or 0)
 					if left > 0 then sold[best.made] = (sold[best.made] or 0) + min(left, best.each * expect) end
 				end
 				-- (Each point's expected crafts kept: a skill-up trims the route rather than redo it.
-				-- So are the next best at each point: the ones offered instead are the ones that are
-				-- good at the skill you're at, not at the skill the step began.)
+				-- So are the step's own figure a point and the next best at each point, rated the same
+				-- way: the ones offered instead are the ones that are good at the skill you're at, not
+				-- at the skill the step began, and only ones no better than the step by the route's
+				-- own ranking (it would have taken a better one), in that order.)
 				local alts = {}
 				for i = 1, #top do
-					if top[i][1] ~= best and #alts < 2 then alts[#alts + 1] = { spell = top[i][1].spell, perPoint = top[i][4],
-						complete = top[i][1].complete } end
+					local e = top[i]
+					if e[1] ~= best and #alts < 2 and e[2] >= bestScore - 1e-9 then
+						alts[#alts + 1] = { spell = e[1].spell, perPoint = e[4], score = e[2], complete = e[1].complete }
+					end
 				end
-				if found and found[2] < (scoreOf[best] and scoreOf[best][1] or bestScore) then
-					alts[#alts + 1] = { spell = found[1].spell, perPoint = found[4], complete = found[1].complete, find = true }
+				if found and found[2] < bestScore then
+					alts[#alts + 1] = { spell = found[1].spell, perPoint = found[4], score = found[2], complete = found[1].complete, find = true }
 				end
 				last.alts[k] = alts
 				last.exp[k] = expect
+				last.pp[k] = scoreOf[best] and scoreOf[best][3] or nil
+				last.sc[k] = bestScore
 				-- (And how far that may run over: the crafts until a point comes up are a run of tries
 				-- at chance p, which spreads by (1 - p) / p^2; a craft giving `ups` points shares it
 				-- among them. Trim adds it up for the buy list's margin for bad luck.)
@@ -981,29 +1101,82 @@ end
 -- materials too: UseHeld is the one place it is spent, so nothing held is counted twice, and a
 -- prep step makes only what you don't hold.
 -- Returns, per step that makes something, how many of what it made later steps use (used[step]);
--- per item how many the route takes from outside (need[item]: what you hold of it, then bought)
--- and how many of those are bought (buy[item]); and per item how far the crafts may run over with
--- bad luck (spread[item]: the variance of how many it takes; see Trim).
+-- per item how many the route takes from outside (need[item]: what you hold of it, what your alts
+-- mail you, what you gather, then bought) and how many of those are bought (buy[item]); per item
+-- how far the crafts may run over with bad luck (spread[item]: the variance of how many it takes;
+-- see Trim); per item how many you gather (gather[item], Gather It Yourself) and who mails how
+-- many (mail[item] = { { name, n, at }, ... }, Use Your Alts' Materials).
 local PREP_DEPTH = 1   -- (MatUnit's depth for a material: made from what is bought, one level down)
 local PREP_LEVELS = 2  -- (Prep steps: for a step's materials, and for those prep steps' own)
-local function Ledger(steps)
+local function Ledger(steps, avg)
 	-- (What can make a material at each step: what you can make now, and each recipe the route has
 	-- used by then.)
 	local has = setmetatable({}, { __index = Makes() })
 	local stock = {}         -- itemID -> { { step, left }, ... } what earlier steps made, oldest first
-	local used, need, buy, spread = {}, {}, {}, {}
+	local used, need, buy, spread, gather, mail = {}, {}, {}, {}, {}, {}
 	local out = {}
 	local heldLeft = {}
-	local function UseHeld(itemID, n)
+	local altLeft = {}       -- itemID -> { { name, left, at }, ... } (Use Your Alts' Materials)
+	local alts = Plan.AltMats()
+	local own = Plan.OwnGather()
+	-- Where a step's materials from outside the route come from, noted on it for its checklist:
+	-- step.got[itemID] = { held, gather, buy, mail = { { name, n, at }, ... } }.
+	local function Note(by, itemID)
+		if not by then return nil end
+		by.got = by.got or {}
+		local g = by.got[itemID]
+		if not g then
+			g = { held = 0, gather = 0, buy = 0, mail = {} }
+			by.got[itemID] = g
+		end
+		return g
+	end
+	local function Mail(list, name, n, at)
+		for _, e in ipairs(list) do
+			if e.name == name then
+				e.n = e.n + n
+				return
+			end
+		end
+		list[#list + 1] = { name = name, n = n, at = at }
+	end
+	-- What you hold, spent once: yours first, then (Use Your Alts' Materials) what your alts hold,
+	-- most first, to be mailed over.
+	local function UseHeld(itemID, n, by)
 		local left = heldLeft[itemID]
 		if left == nil then
 			local have = ns.Store and ns.Store.Count and ns.Store.Count(itemID)
 			left = type(have) == "table" and tonumber(have.mine) or 0
+			if alts then
+				local list = {}
+				for _, a in ipairs(type(have) == "table" and type(have.alts) == "table" and have.alts or {}) do
+					if type(a) == "table" and (tonumber(a.count) or 0) > 0 then
+						list[#list + 1] = { name = a.name, left = tonumber(a.count), at = a.at }
+					end
+				end
+				altLeft[itemID] = list
+			end
 		end
 		local take = min(left, n)
 		heldLeft[itemID] = left - take
-		if take > 0 then need[itemID] = (need[itemID] or 0) + take end
-		return take
+		if take > 0 then
+			local g = Note(by, itemID)
+			if g then g.held = g.held + take end
+		end
+		local got = take
+		for _, a in ipairs(alts and altLeft[itemID] or {}) do
+			if got >= n then break end
+			local t = min(a.left, n - got)
+			if t > 0 then
+				a.left, got = a.left - t, got + t
+				mail[itemID] = mail[itemID] or {}
+				Mail(mail[itemID], a.name, t, a.at)
+				local g = Note(by, itemID)
+				if g then Mail(g.mail, a.name, t, a.at) end
+			end
+		end
+		if got > 0 then need[itemID] = (need[itemID] or 0) + got end
+		return got
 	end
 	-- (by: the step taking them. What a step makes for later ones is noted on it, for the guide to say
 	-- "4 of 26 for Step 2": step.feeds = { { step = by, n = taken, of = all by needs of the item } }.)
@@ -1036,19 +1209,29 @@ local function Ledger(steps)
 		local list = stock[itemID]
 		list[#list + 1] = { step = step, left = n }
 	end
-	-- (From outside the route: what you hold first, the rest bought.)
-	local function Outside(itemID, n)
+	-- (From outside the route: what you hold first; the rest gathered, when it's one you can gather
+	-- yourself with Gather It Yourself on (gather[item]: never bought, never on the buy list), else
+	-- bought.)
+	local function Outside(itemID, n, by)
 		if n <= 0 then return end
-		local rest = n - UseHeld(itemID, n)
+		local rest = n - UseHeld(itemID, n, by)
 		if rest > 0 then
 			need[itemID] = (need[itemID] or 0) + rest
-			buy[itemID] = (buy[itemID] or 0) + rest
+			local g = Note(by, itemID)
+			if own and own(itemID) then
+				gather[itemID] = (gather[itemID] or 0) + rest
+				if g then g.gather = g.gather + rest end
+			else
+				buy[itemID] = (buy[itemID] or 0) + rest
+				if g then g.buy = g.buy + rest end
+			end
 		end
 	end
 	-- (The recipe a material is made with right before the step needing it, and how many one craft
-	-- makes; nil: it's bought.)
+	-- makes; nil: it's bought. With Gather It Yourself, as the route was picked: a bar smelted from
+	-- ore you mine.)
 	local function Via(itemID)
-		local unit, _, via = MatUnit(itemID, has, PREP_DEPTH)
+		local unit, _, via = MatUnit(itemID, has, PREP_DEPTH, own, nil, avg)
 		if not (via and unit) then return nil end
 		local item, each = Calc.Output(via)
 		if item ~= itemID then return nil end
@@ -1065,12 +1248,12 @@ local function Ledger(steps)
 			local via, each
 			if short > 0 and levels > 0 then via, each = Via(itemID) end
 			if via then
-				short = short - UseHeld(itemID, short)
+				short = short - UseHeld(itemID, short, s)
 				if short > 0 then
 					local count = ceil(short / each)
 					local mats, complete = 0, true
 					for _, pm in ipairs(Calc.Materials(via)) do
-						local u = Calc.Unit(pm[1])
+						local u = Unit(pm[1], avg)
 						if u then mats = mats + u * pm[2] else complete = false end
 					end
 					local data = ns.Recipes[via]
@@ -1088,7 +1271,7 @@ local function Ledger(steps)
 					Take(itemID, short, s, n)
 				end
 			else
-				Outside(itemID, short)
+				Outside(itemID, short, s)
 			end
 		end
 		return preps
@@ -1126,7 +1309,7 @@ local function Ledger(steps)
 		end
 	end
 	for i = 1, max(#steps, #out) do steps[i] = out[i] end
-	return used, need, buy, spread
+	return used, need, buy, spread, gather, mail
 end
 
 -- What the route makes and uses itself is valued once: of a step's crafts, the share later steps
@@ -1138,7 +1321,7 @@ end
 -- takes, used up step by step over the route) get the sale value; the others the low one (vendored,
 -- disenchanted). Each step's cost is set to that, and what it sells and vendors noted on it
 -- (s.sell, s.rest: how many of what it makes); the change to the route's total is returned.
-local function Settle(steps, usedOf, makes)
+local function Settle(steps, usedOf, makes, avg)
 	local delta = 0
 	local sold = {}       -- itemID -> how many the steps so far sell on the Auction House
 	for _, s in ipairs(steps) do
@@ -1148,7 +1331,7 @@ local function Settle(steps, usedOf, makes)
 			local used = min(made, usedOf[s] or 0)
 			local share = made > 0 and used / made or 0
 			local inUnit = 0
-			if share > 0 then inUnit = MatUnit(s.made, makes, 1) or 0 end
+			if share > 0 then inUnit = MatUnit(s.made, makes, 1, nil, nil, avg) or 0 end
 			local rest = made - used
 			-- (No takes: none goes to the Auction House, every one the goal's own way.)
 			local sell, value = 0, rest * s.sale / each
@@ -1176,9 +1359,9 @@ end
 -- root: the 95th percentile of a sum of many rolls, which is near enough normal). The buy list's
 -- `most` is worked out the same way from the materials (Ledger's spread).
 local Z95 = 1.645
-local function Trim(full, skill)
+local function Trim(whole, skill)
 	local steps, total, complete, crafts = {}, 0, true, 0
-	for _, s in ipairs(full.steps) do
+	for _, s in ipairs(whole.steps) do
 		if s.kind == "craft" then
 			if s.to > skill then
 				local from = max(s.from, skill)
@@ -1190,7 +1373,7 @@ local function Trim(full, skill)
 				local count = ceil(expect - 0.05)
 				local most = max(count, ceil(expect + Z95 * math.sqrt(var) - 0.05))
 				local step = { kind = "craft", spell = s.spell, from = from, to = s.to, crafts = expect, count = count,
-					var = var, most = most,
+					var = var, most = most, perPoint = s.pp and s.pp[from], score = s.sc and s.sc[from], why = s.why,
 					unit = s.unit, cost = count * s.unit, complete = s.complete, learn = s.learn, source = s.source,
 					low = s.low, alts = s.alts[from] or {}, mats = s.mats, sale = s.sale, made = s.made, each = s.each,
 					fallback = s.fallback, takes = s.takes, odd = s.odd, lowWay = s.lowWay }
@@ -1216,15 +1399,16 @@ local function Trim(full, skill)
 			steps[#steps + 1] = { kind = "gap", at = skill, to = s.to, rare = s.rare }
 		end
 	end
-	local usedOf, need, buy, spread = Ledger(steps)
-	total = total + Settle(steps, usedOf, full.makes or Makes())
+	local usedOf, need, buy, spread, gather, mail = Ledger(steps, whole.avg)
+	total = total + Settle(steps, usedOf, whole.makes or Makes(), whole.avg)
 	for _, s in ipairs(steps) do
 		if s.kind == "prep" then
 			crafts = crafts + s.count
 			if not s.complete then complete = false end
 		end
 	end
-	return { steps = steps, total = total, complete = complete, crafts = crafts, need = need, buy = buy, spread = spread }
+	return { steps = steps, total = total, complete = complete, crafts = crafts, need = need, buy = buy, spread = spread,
+		gather = gather, mail = mail }
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -1262,25 +1446,33 @@ function Plan.MadeBy(itemID)
 end
 
 -- rows: { itemID, need (what the route takes of it from outside: Ledger), have (Store.Count), short
--- and buy (what's left to buy after what you hold: Ledger's buy, where what you hold is spent once),
--- most (with bad luck: what it may come to buy, nil when no more than buy), unit, kind, cost } most
--- expensive first; plus buyTotal, complete. What to get is what the route's steps don't make for
--- themselves by then, with the materials of its prep steps in place of what those make.
--- (Store.Count's `mine` is all you hold of it, bags, bank and mail; an alt holding some is only
--- mentioned.)
+-- and buy (what's left to buy after what you hold, what your alts mail you and what you gather:
+-- Ledger's buy, where what you hold is spent once), gather (how many you gather yourself, Gather It
+-- Yourself: never bought), mail ({ { name, n, at }, ... }: what your alts mail you, Use Your Alts'
+-- Materials), most (with bad luck: what it may come to buy, nil when no more than buy), unit, kind,
+-- cost (what `buy` of them cost: only what is bought is priced) } most expensive first; plus
+-- buyTotal, complete. What to get is what the route's steps don't make for themselves by then,
+-- with the materials of its prep steps in place of what those make.
+-- (Store.Count's `mine` is all you hold of it, bags, bank and mail; with Use Your Alts' Materials
+-- off, an alt holding some is only mentioned.)
 local function Shopping(route)
 	local rows, buyTotal, complete = {}, 0, true
+	local alts = Plan.AltMats()
 	for itemID, net in pairs(route.need or {}) do
 		if net > 0 then
 			local have = ns.Store.Count(itemID)
 			local buy = route.buy and route.buy[itemID] or 0
 			local unit, kind, who = Calc.Unit(itemID)
+			local gather = route.gather and route.gather[itemID] or nil
 			local row = { itemID = itemID, need = net, have = have, short = buy, buy = buy, unit = unit, kind = kind,
-				vendor = kind == "vendor" and who or nil, makers = Plan.MadeBy(itemID) }
-			-- (The margin for bad luck: 1.645 times the root of how far its need spreads, Trim.)
+				vendor = kind == "vendor" and who or nil, makers = Plan.MadeBy(itemID), gather = gather,
+				mail = route.mail and route.mail[itemID] or nil }
+			-- (The margin for bad luck: 1.645 times the root of how far its need spreads, Trim. Not
+			-- for what you gather: nothing to buy.)
 			local spread = route.spread and route.spread[itemID] or 0
-			if spread > 0 then
-				local most = max(0, ceil(net + Z95 * math.sqrt(spread) - 0.05) - (tonumber(have.mine) or 0))
+			if spread > 0 and not gather then
+				local held = (tonumber(have.mine) or 0) + (alts and tonumber(have.altTotal) or 0)
+				local most = max(0, ceil(net + Z95 * math.sqrt(spread) - 0.05) - held)
 				if most > buy then row.most = most end
 			end
 			if buy > 0 then
@@ -1307,8 +1499,8 @@ end
 
 -- (For the tests: a worked-out route, { from, steps, makes }, cut to a skill, counted and priced as
 -- Plan.Get has it, and its shopping.)
-function Plan.Counted(full, skill)
-	local route = Trim(full, skill)
+function Plan.Counted(whole, skill)
+	local route = Trim(whole, skill)
 	return route, Shopping(route)
 end
 
@@ -1316,12 +1508,12 @@ end
 -- The whole plan, kept until it's out of date
 -- ---------------------------------------------------------------------------------------------
 
-local full, fullKey       -- the whole route from the skill it was worked out at
 local kept, keptKey       -- the plan as shown (route trimmed to your skill, shopping)
 
 function Plan.Forget()
 	full, fullKey, kept, keptKey = nil, nil, nil, nil
 	heldAt, makesKey = nil, nil
+	nextKept, nowKept = {}, nil
 end
 
 -- The recipe the Leveling Guide's current step makes: nil when there's no plan, the goal is
@@ -1431,44 +1623,61 @@ function Plan.RouteStale(route)
 	return oldest, by
 end
 
--- The route's choice of recipes is made on one price an item (Calc.Unit). Its steps' costs and
--- its total, as shown, then follow the Auction House's price steps where those are known: each
--- step's materials are costed walking the steps cheapest first, the steps before it having taken
--- the cheapest ones (so step 1 isn't costed at the price step 3 will pay), a vendor's price for
--- what the Auction House has dearer. Only materials the route buys there: not ones it makes
--- itself, a vendor's, or ones whose steps weren't read (those keep the count times one's price).
-local function Repriced(route)
-	local made = {}
-	for _, s in ipairs(route.steps) do
-		if s.kind == "craft" or s.kind == "tool" or s.kind == "prep" then
-			local out = Calc.Output(s.spell)
+-- The route's choice of recipes is made on what its materials really cost for the amount it takes:
+-- where an item's Auction House price steps are known (Calc.Steps: "Check Prices", or any search),
+-- the cheapest step alone is no price for 150 of it (40 at 1s, then 100 at 2s60c, ...). So a route
+-- worked out on Calc.Unit's one price an item says how many of each it buys there (its materials
+-- and, for one made right before its step, what making it takes: as Ledger has it), and the route
+-- is worked out again with each of those priced at the average of buying that many, walking the
+-- steps cheapest first (Calc.BuyCost: a vendor's price for what the Auction House has dearer). Its
+-- recipes, their alternatives, the steps' costs and Craft Next then all rest on the same prices.
+-- Only items bought on the Auction House with steps known: not one the route makes itself, nor a
+-- vendor's. itemID -> one's average price, or nil when there are none.
+local function Averages(route)
+	local n, made = {}, {}
+	for _, st in ipairs(route.steps) do
+		if st.kind == "craft" or st.kind == "tool" then
+			local out = Calc.Output(st.spell)
 			if out then made[out] = true end
 		end
 	end
-	-- (A prep step's materials are in the cost of the step it's for: what their steps change is
-	-- that step's.)
-	local taken = {}       -- itemID -> how many the steps so far use
-	for _, s in ipairs(route.steps) do
-		if (s.kind == "craft" or s.kind == "tool" or s.kind == "prep") and s.complete then
-			local delta = 0
-			for _, m in ipairs(Calc.Materials(s.spell)) do
-				local itemID, n = m[1], m[2] * s.count
-				if not made[itemID] and Calc.Steps(itemID) then
-					local unit, kind = Calc.Unit(itemID)
-					if unit and kind == "ah" then
-						local cost = Calc.BuyCost(itemID, n, taken[itemID] or 0)
-						if cost then delta = delta + cost - unit * n end
-						taken[itemID] = (taken[itemID] or 0) + n
-					end
-				end
+	local function Add(itemID, count, levels)
+		if levels > 0 then
+			local unit, _, via = MatUnit(itemID, route.makes, PREP_DEPTH)
+			local item, each = nil, 1
+			if via and unit then item, each = Calc.Output(via) end
+			if item == itemID then
+				each = max(1, floor(each or 1))
+				for _, pm in ipairs(Calc.Materials(via)) do Add(pm[1], count * pm[2] / each, levels - 1) end
+				return
 			end
-			if delta ~= 0 then
-				local into = s.kind == "prep" and s.forStep or s
-				into.cost = into.cost + delta
-				route.total = route.total + delta
+		end
+		n[itemID] = (n[itemID] or 0) + count
+	end
+	for _, st in ipairs(route.steps) do
+		local crafts = 0
+		if st.kind == "tool" then
+			crafts = 1
+		elseif st.kind == "craft" then
+			for _, e in pairs(st.exp) do crafts = crafts + e end
+		end
+		if crafts > 0 then
+			for _, m in ipairs(Calc.Materials(st.spell)) do Add(m[1], m[2] * crafts, PREP_LEVELS) end
+		end
+	end
+	local avg
+	for itemID, count in pairs(n) do
+		if not made[itemID] and Calc.Steps(itemID) then
+			local _, kind = Calc.Unit(itemID)
+			local k = ceil(count - 1e-6)
+			local cost = kind == "ah" and k > 0 and Calc.BuyCost(itemID, k) or nil
+			if cost then
+				avg = avg or {}
+				avg[itemID] = cost / k
 			end
 		end
 	end
+	return avg
 end
 
 -- The whole route from `skill`. Twice: the first route says what it uses of things a recipe makes
@@ -1478,7 +1687,9 @@ end
 -- charged for one (MatUnit: the cheaper of buying and making it, as their materials' cost has it),
 -- so the two cancel and the item is paid for once. Where the second route learns a recipe making
 -- what it uses that the first didn't, once more with that one. The route keeps the set it was
--- priced with (route.makes) for Settle.
+-- priced with (route.makes) for Settle, and what it credits (route.credit) for Craft Next.
+-- Then, where price steps are known for what it buys, all of it again at their averages
+-- (Averages: route.avg).
 local function Learned(route, into)
 	local out = into or {}
 	for _, st in ipairs(route.steps) do
@@ -1486,13 +1697,13 @@ local function Learned(route, into)
 	end
 	return out
 end
-local function CreditFor(route, makes)
+local function CreditFor(route, makes, avg)
 	local credit
 	for _, st in ipairs(route.steps) do
 		if st.kind == "craft" or st.kind == "tool" then
 			for _, m in ipairs(Calc.Materials(st.spell)) do
 				if Makers(m[1]) then
-					local unit = MatUnit(m[1], makes, 1)
+					local unit = MatUnit(m[1], makes, 1, nil, nil, avg)
 					if unit then
 						credit = credit or {}
 						credit[m[1]] = unit
@@ -1503,17 +1714,17 @@ local function CreditFor(route, makes)
 	end
 	return credit
 end
-local function Build(skill, target, goal)
+local function BuildWith(skill, target, goal, avg)
 	local base = Makes()
-	local first = Route(skill, target, S.max or 0, goal, nil, base)
+	local first = Route(skill, target, S.max or 0, goal, nil, base, avg)
 	local learned = Learned(first)
 	local makes = With(base, learned)
-	local credit = CreditFor(first, makes)
+	local credit = CreditFor(first, makes, avg)
 	if not credit and next(learned) == nil then
 		first.makes = base
 		return first
 	end
-	local route = Route(skill, target, S.max or 0, goal, credit, makes)
+	local route = Route(skill, target, S.max or 0, goal, credit, makes, avg)
 	-- (A recipe it learns now that makes what its steps use, and the first route didn't learn.)
 	local uses = {}
 	for _, st in ipairs(route.steps) do
@@ -1531,9 +1742,19 @@ local function Build(skill, target, goal)
 	end
 	if more then
 		makes = With(base, learned)
-		route = Route(skill, target, S.max or 0, goal, CreditFor(route, makes), makes)
+		credit = CreditFor(route, makes, avg)
+		route = Route(skill, target, S.max or 0, goal, credit, makes, avg)
 	end
-	route.makes = makes
+	route.makes, route.credit = makes, credit
+	return route
+end
+local function Build(skill, target, goal)
+	local route = BuildWith(skill, target, goal, nil)
+	local avg = Averages(route)
+	if avg then
+		route = BuildWith(skill, target, goal, avg)
+		route.avg = avg
+	end
 	return route
 end
 
@@ -1633,21 +1854,29 @@ function Plan.Get()
 	end
 	local route = Trim(full, from)
 	Offered(route, skill)
-	Repriced(route)
 	local shopping = Shopping(route)
-	-- Gold Needed First: what is spent before anything is sold, vendored or disenchanted: the
-	-- materials still to buy and the recipes to learn.
-	local first = shopping.buyTotal
+	-- Gold You Still Need: what is still to be spent, before anything is sold, vendored or
+	-- disenchanted: the materials still to buy (the Materials tab's To Buy: after what you hold, what
+	-- your alts mail you and what you gather) and the recipes to learn. (The route's total is the
+	-- other figure: every material at market, what you hold too.)
+	local still = shopping.buyTotal
 	for _, s in ipairs(route.steps) do
-		if (s.kind == "craft" or s.kind == "tool") and s.learn then first = first + s.learn end
+		if (s.kind == "craft" or s.kind == "tool") and s.learn then still = still + s.learn end
 	end
-	kept, keptKey = { target = target, route = route, shopping = shopping, first = first }, key
+	kept, keptKey = { target = target, route = route, shopping = shopping, still = still }, key
 	-- What it needs, kept for the item tooltips (yours and, on an alt, theirs).
 	local c = ns.Store.Char()
 	if c then
 		c.plans = c.plans or {}
-		local need = {}
-		for _, row in ipairs(shopping.rows) do need[row.itemID] = row.need end
+		local need, gather = {}, nil
+		for _, row in ipairs(shopping.rows) do
+			need[row.itemID] = row.need
+			-- (What you gather yourself is never on the buy lists: Shop.List leaves it out.)
+			if row.gather then
+				gather = gather or {}
+				gather[row.itemID] = true
+			end
+		end
 		-- The recipes the route learns, with the skill range it uses each for: spell -> { from, to }.
 		local learn = {}
 		for _, s in ipairs(route.steps) do
@@ -1677,7 +1906,7 @@ function Plan.Get()
 				if item then need[item] = math.max(need[item] or 0, 1) end
 			end
 		end
-		c.plans[S.line] = { target = target, need = need, learn = learn, rank = rank, at = time() }
+		c.plans[S.line] = { target = target, need = need, gather = gather, learn = learn, rank = rank, at = time() }
 	end
 	return kept
 end

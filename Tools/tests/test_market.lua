@@ -310,7 +310,7 @@ T.case("an unpriced product, a stale price or a single listing counts at the ven
 	end
 end)
 
-T.case("Gold Needed First: the materials to buy and the recipes to learn", function()
+T.case("Gold You Still Need: the materials to buy and the recipes to learn", function()
 	reset()
 	at(FIRST_AID, 83, 150, 150, "auction")
 	Calc.Forget()
@@ -318,7 +318,7 @@ T.case("Gold Needed First: the materials to buy and the recipes to learn", funct
 	local plan = Plan.Get()
 	local want = plan.shopping.buyTotal
 	for _, s in ipairs(plan.route.steps) do want = want + (s.learn or 0) end
-	T.ok(type(plan.first) == "number" and math.abs(plan.first - want) < 0.01, "the buy list's total and the recipes' prices")
+	T.ok(type(plan.still) == "number" and math.abs(plan.still - want) < 0.01, "the buy list's total and the recipes' prices")
 end)
 
 -- ---- Only plan recipes you can get --------------------------------------------------------------

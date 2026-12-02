@@ -46,6 +46,8 @@ local DEFAULTS = {
 	talents = true,
 	-- The Leveling Guide prefers recipes whose materials you can gather yourself (Plan.lua).
 	gatherSelf = false,
+	-- The Leveling Guide counts what your alts hold (mailed over) for its buy list (Plan.lua).
+	altMats = false,
 	-- Enchanting's Leveling Guide shows a Disenchant step while disenchanting gives points (Disenchant.lua).
 	deskillStep = true,
 	learnableOnly = false,
@@ -613,6 +615,8 @@ local pages = {
 			  desc = L["Overtime raises the skill-up chance and Bartering lowers vendor prices, by the ranks you've bought."] },
 			{ type = "toggle", key = "gatherSelf", label = L["Gather It Yourself"],
 			  desc = L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] },
+			{ type = "toggle", key = "altMats", label = L["Use Your Alts' Materials"],
+			  desc = L["The Leveling Guide counts what your other characters on this server and faction hold, to be mailed over, and buys only the rest."] },
 		} },
 		{ label = L["Enchanting"], items = {
 			{ type = "toggle", key = "deskillStep", label = L["Disenchant Step"],

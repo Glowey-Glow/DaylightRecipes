@@ -368,7 +368,7 @@ T.case("Checklist cards: what the step needs, checked; Up Next says what the res
 	BAGS = {}
 end)
 
-T.case("Selling: the steps say how many sell and how many are vendored; Gold Needed First; a recipe held; one to find", function()
+T.case("Selling: the steps say how many sell and how many are vendored; Gold You Still Need; a recipe held; one to find", function()
 	S.line, S.skill, S.max, S.linked, S.name = 333, 12, 75, false, "Enchanting"
 	BAGS = {}
 	local saved = { Peek = rawget(ns.Plan, "Peek"), Goal = ns.Plan.Goal, Store = rawget(ns, "Store"), RouteStale = rawget(ns.Plan, "RouteStale"),
@@ -385,7 +385,7 @@ T.case("Selling: the steps say how many sell and how many are vendored; Gold Nee
 		lowWay = "vendor", alts = { { spell = 4002, perPoint = -50, complete = true, find = true } } }
 	local later = { kind = "craft", spell = RECIPE, from = 20, to = 30, count = 5, cost = 700, complete = true, learn = 0,
 		source = "held", sell = 0, rest = 5, lowWay = "disenchant", odd = true, alts = {} }
-	local plan = { target = 75, first = 4321, route = { crafts = 14, total = -200, complete = true, steps = { now, later } } }
+	local plan = { target = 75, still = 4321, route = { crafts = 14, total = -200, complete = true, steps = { now, later } } }
 	ns.Plan.Peek = function() return plan end
 	ns.Plan.Goal = function() return "auction" end
 	local function row(d, text)
@@ -399,9 +399,10 @@ T.case("Selling: the steps say how many sell and how many are vendored; Gold Nee
 	T.ok(nxt and nxt.sub and nxt.sub:find("disenchant 5", 1, true), "a later step: disenchant 5")
 	T.ok(nxt and nxt.sub and not nxt.sub:find("sell 0", 1, true), "nothing said of none sold")
 	T.ok(nxt and nxt.sub and nxt.sub:find("price looks too high: counted lower", 1, true), "a price too high to believe: said")
-	local first = row(d, "Gold Needed First")
-	T.eq(first and first.right, "4321c", "Gold Needed First: the amount alone on the right")
+	local first = row(d, "Gold You Still Need")
+	T.eq(first and first.right, "4321c", "Gold You Still Need: the amount alone on the right")
 	T.ok(first and first.sub and first.sub:find("before anything sells", 1, true), "and what it is under it")
+	T.ok(first and first.sub and first.sub:find("the Materials tab", 1, true), "named as the Materials tab's To Buy")
 	T.ok(HasSub(d, "if you find its recipe"), "a recipe that only drops: offered if you find it")
 	local ok, long = RightsShort(d)
 	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
@@ -409,7 +410,11 @@ T.case("Selling: the steps say how many sell and how many are vendored; Gold Nee
 	ns.Plan.Goal = function() return "cost" end
 	d = NewDoc()
 	Pages.Guide(d, {})
-	T.eq(row(d, "Gold Needed First"), nil, "no Gold Needed First")
+	first = row(d, "Gold You Still Need")
+	T.eq(first and first.right, "4321c", "Cheapest: Gold You Still Need too")
+	T.ok(first and first.sub and not first.sub:find("sells", 1, true), "nothing said of selling")
+	local whole = row(d, "Whole Route")
+	T.eq(whole and whole.sub, "Every material at market price, what you hold too.", "the whole route: at market, said in one line")
 	title = row(d, "Make 9 x Recipe " .. KNOWN)
 	T.ok(title and title.sub and not title.sub:find("sell", 1, true), "no sell count")
 	-- A recipe to learn whose item is in your bank: said where it is.
@@ -471,6 +476,85 @@ T.case("Made in another of your professions, and bad luck: on the cards and the 
 	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
 	ns.Plan.Peek, ns.Plan.Goal, ns.Store, ns.Plan.RouteStale, ns.Plan.StaleAge, ns.Calc.Materials, ns.Tips =
 		saved.Peek, saved.Goal, saved.Store, saved.RouteStale, saved.StaleAge, saved.Materials, saved.Tips
+end)
+
+T.case("A skill point on the Now card; gather and mail on the checklist and the Materials tab; Also Good in the goal's word", function()
+	S.line, S.skill, S.max, S.linked, S.name = 164, 12, 75, false, "Blacksmithing"
+	BAGS = {}
+	local ORE, BAR = 2770, 2840
+	local saved = { Peek = rawget(ns.Plan, "Peek"), Goal = ns.Plan.Goal, Store = rawget(ns, "Store"), RouteStale = rawget(ns.Plan, "RouteStale"),
+		StaleAge = rawget(ns.Plan, "StaleAge"), Materials = rawget(ns.Calc, "Materials"), Unit = rawget(ns.Calc, "Unit"),
+		AltMats = rawget(ns.Plan, "AltMats"), AlsoGood = rawget(ns.Plan, "AlsoGood"), STALE = rawget(ns.Calc, "STALE"),
+		Ago = rawget(ns.Doc, "Ago"), CostStale = rawget(ns.Plan, "CostStale") }
+	local mats = { [KNOWN] = { { ORE, 33 }, { BAR, 10 } } }
+	ns.Calc.Materials = function(spell) return mats[spell] or {} end
+	ns.Calc.Unit = function() return 100, "ah" end
+	ns.Calc.STALE = 86400
+	ns.Doc.Ago = function(at) return math.floor((time() - at) / 86400 + 0.5) .. " days ago" end
+	ns.Plan.RouteStale = function() return nil, {} end
+	ns.Plan.StaleAge = function() return nil end
+	ns.Plan.CostStale = function() return nil end
+	ns.Plan.Goal = function() return "cost" end
+	ns.Plan.AltMats = function() return true end
+	local have = { mine = 0, bags = 0, bank = 0, mail = 0, alts = { { name = "Barnacle", count = 4 } }, altTotal = 4 }
+	ns.Store = { Count = function() return have end }
+	local now = { kind = "craft", spell = KNOWN, from = 12, to = 20, count = 1, cost = 900, complete = true, alts = {},
+		perPoint = 250, why = "gather",
+		got = { [ORE] = { held = 0, gather = 33, buy = 0, mail = {} },
+			[BAR] = { held = 0, gather = 0, buy = 6, mail = { { name = "Barnacle", n = 4, at = time() - 3 * 86400 } } } } }
+	local plan = { target = 75, still = 600, route = { crafts = 1, total = 900, complete = true, steps = { now } } }
+	ns.Plan.Peek = function() return plan end
+	local picks = {}
+	ns.Plan.AlsoGood = function() return picks end
+	local function row(d, text)
+		for _, o in ipairs(d.rows) do if type(o.left) == "string" and o.left:find(text, 1, true) then return o end end
+	end
+	local d = NewDoc()
+	Pages.Guide(d, {})
+	local point = row(d, "Cost per Skill Point")
+	T.eq(point and point.right, "250c", "the Now card: Cost per Skill Point, the amount alone on the right")
+	T.ok(Has(d.lines, "Picked because you can gather its Item " .. ORE .. " yourself."), "why this step: gathering")
+	local ore = row(d, "Item " .. ORE)
+	T.eq(ore and ore.sub, "gather 33", "the ore: gather 33, not bought")
+	local bar = row(d, "Item " .. BAR)
+	T.ok(bar and bar.sub and bar.sub:find("mail 4 from Barnacle (as of 3 days ago)", 1, true), "the bars: mail 4 from Barnacle, with how old that is")
+	T.ok(bar and bar.sub and bar.sub:find("Auction House", 1, true), "and the rest from the Auction House")
+	T.ok(bar and bar.sub and not bar.sub:find("Has 4", 1, true), "not also the alt's note")
+	T.ok(not Has(d.lines, "Also Good Right Now"), "nothing as good as the step: no Also Good Right Now")
+	-- A profit, and recipes as good as the step: said in the goal's word.
+	now.perPoint, now.cost = -50, -900
+	ns.Plan.Goal = function() return "auction" end
+	picks = { { spell = 4002, chance = 1, perPoint = -60, rank = -60 } }
+	d = NewDoc()
+	Pages.Guide(d, {})
+	point = row(d, "Profit per Skill Point")
+	T.eq(point and point.right, "50c", "a profit: Profit per Skill Point")
+	T.ok(Has(d.lines, "Also Good Right Now"), "Also Good Right Now: one as good")
+	local pick = row(d, "Recipe 4002")
+	T.eq(pick and pick.right, "60c", "its figure alone on the right")
+	T.ok(pick and pick.sub and pick.sub:find("^Profit per skill point"), "in the goal's word: Profit")
+	-- Fresh alt data: no age said.
+	now.got[BAR].mail[1].at = time() - 600
+	d = NewDoc()
+	Pages.Guide(d, {})
+	bar = row(d, "Item " .. BAR)
+	T.ok(bar and bar.sub and bar.sub:find("mail 4 from Barnacle", 1, true) and not bar.sub:find("as of", 1, true), "fresh: no age")
+	-- The Materials tab: gather on the right, mail under the row, only what is bought priced.
+	d = NewDoc()
+	Pages.Shopping(d, { shopping = { rows = {
+		{ itemID = ORE, need = 33, short = 0, buy = 0, gather = 33, have = have },
+		{ itemID = BAR, need = 10, short = 6, buy = 6, cost = 600, have = have, mail = { { name = "Barnacle", n = 4, at = time() - 600 } } },
+	}, buyTotal = 600, complete = true } })
+	local oreRow, barRow = row(d, "Item " .. ORE), row(d, "Item " .. BAR)
+	T.eq(oreRow and oreRow.right, "gather 33", "the ore: gather 33")
+	T.eq(barRow and barRow.right, "buy 6  600c", "the bars: buy 6, priced")
+	T.ok(Has(d.lines, "mail 4 from Barnacle"), "and mail 4 from Barnacle under it")
+	T.ok(Has(d.lines, "To buy: 600c"), "To buy: only what is bought")
+	local ok, long = RightsShort(d)
+	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
+	ns.Plan.Peek, ns.Plan.Goal, ns.Store, ns.Plan.RouteStale, ns.Plan.StaleAge, ns.Calc.Materials, ns.Calc.Unit = saved.Peek, saved.Goal,
+		saved.Store, saved.RouteStale, saved.StaleAge, saved.Materials, saved.Unit
+	ns.Plan.AltMats, ns.Plan.AlsoGood, ns.Calc.STALE, ns.Doc.Ago, ns.Plan.CostStale = saved.AltMats, saved.AlsoGood, saved.STALE, saved.Ago, saved.CostStale
 end)
 
 return T.done()

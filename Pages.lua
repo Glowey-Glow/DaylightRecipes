@@ -119,6 +119,16 @@ function Pages.AltAlert(have)
 	return L["[%s Has %d]"]:format(first.name, first.count)
 end
 
+-- What an alt mails you for the route (Use Your Alts' Materials: Plan's mail rows, { name, n, at }):
+-- "mail 4 from Barnacle", and how old what is known of their bags is when that is over a day
+-- (Calc.STALE): "mail 4 from Barnacle (as of 3 days ago)".
+function Pages.MailText(e)
+	if type(e.at) == "number" and time() - e.at > Calc.STALE then
+		return L["mail %d from %s (as of %s)"]:format(e.n, e.name, Doc.Ago(e.at))
+	end
+	return L["mail %d from %s"]:format(e.n, e.name)
+end
+
 -- "Stale, seen 3 days ago": an Auction House price older than Calc.STALE (age in seconds).
 function Pages.StaleText(age)
 	return L["Stale, seen %s"]:format(Doc.Ago(time() - (age or 0)))
@@ -548,10 +558,11 @@ function Pages.CraftNext(d, ctx, count)
 		d:Line(L["None of your recipes is orange or yellow now: these come nearest."], "small", "WARN")
 	end
 	for _, e in ipairs(list) do
-		local sub = L["Cost per skill point"] .. " · " .. L["%s chance"]:format(Pct(e.chance))
+		local words = e.perPoint and select(4, Pages.Net(e.perPoint, "point"))
+		local sub = (words and (words .. " · ") or "") .. L["%s chance"]:format(Pct(e.chance))
 		if e.can and e.can > 0 then sub = sub .. " · " .. L["you can make %d"]:format(e.can) end
 		d:Row({ left = RecipeName(e.spell), leftInk = "VALUE",
-			right = e.perPoint and Calc.Money(e.perPoint) or L["no price"],
+			right = e.perPoint and Calc.Money(math.abs(e.perPoint)) or L["no price"],
 			rightInk = e.perPoint and type(ns.Plan.CostStale(e.spell)) ~= "number" and "VALUE" or "OFF", sub = sub, subInk = "TEXT", tip = SpellTip(e.spell),
 			onClick = ctx.pick and function() ctx.pick(e.spell) end or nil })
 	end
@@ -652,6 +663,7 @@ function Pages.Shopping(d, plan, ctx)
 	end
 	d:Line(shop.buyTotal > 0 and (shop.complete and L["To buy: %s"] or L["To buy: %s and up"]):format(Calc.Money(shop.buyTotal))
 		or L["You have everything the route needs."], "small", shop.buyTotal > 0 and "TEXT" or "GOOD")
+	local altMats = ns.Plan.AltMats and ns.Plan.AltMats()
 	for _, r in ipairs(shop.rows) do
 		local name, icon = ItemName(r.itemID, d)
 		local have = r.have
@@ -666,8 +678,13 @@ function Pages.Shopping(d, plan, ctx)
 		end
 		-- (With bad luck the crafts run over: what it may come to buy, Plan's Shopping.)
 		if r.most then parts[#parts + 1] = L["buy up to about %d if unlucky"]:format(r.most) end
-		-- Where the rest could come from: an alt that holds some, someone who can make it, the vendor.
-		if r.short > 0 and have.altTotal > 0 then more[#more + 1] = Pages.AltAlert(have) end
+		-- Where the rest comes from: your alts (Use Your Alts' Materials: "mail 4 from Barnacle"),
+		-- else an alt that holds some, mentioned; someone who can make it, the vendor.
+		if r.mail and #r.mail > 0 then
+			for _, e in ipairs(r.mail) do more[#more + 1] = Pages.MailText(e) end
+		elseif r.short > 0 and have.altTotal > 0 and not altMats then
+			more[#more + 1] = Pages.AltAlert(have)
+		end
 		if r.buy > 0 and r.makers then
 			more[#more + 1] = L["%s can make it"]:format(r.makers[1])
 		elseif r.buy > 0 and r.vendor then
@@ -676,10 +693,18 @@ function Pages.Shopping(d, plan, ctx)
 		-- (Your other professions' guides need it too: said, with how many.)
 		local shared = Pages.SharedWith(r.itemID)
 		if shared then more[#more + 1] = shared end
+		-- (On the right what is still to do: buy, else gather yourself (Gather It Yourself: never
+		-- bought), else have mailed; else you have it.)
 		local right, rightInk
+		local mailed = 0
+		for _, e in ipairs(r.mail or {}) do mailed = mailed + e.n end
 		if r.buy > 0 then
 			right = L["buy %d"]:format(r.buy) .. (r.cost and ("  " .. Calc.Money(r.cost)) or "  ?")
 			rightInk = r.cost and "VALUE" or "OFF"
+		elseif (r.gather or 0) > 0 then
+			right, rightInk = L["gather %d"]:format(r.gather), "VALUE"
+		elseif mailed > 0 then
+			right, rightInk = L["mail %d"]:format(mailed), "VALUE"
 		else
 			right, rightInk = L["have"], "GOOD"
 		end
@@ -687,7 +712,7 @@ function Pages.Shopping(d, plan, ctx)
 			sub = table.concat(parts, " · "), subInk = "TEXT", tip = ItemTip(r.itemID),
 			marked = ctx ~= nil and ctx.farmItem == r.itemID })
 		if #more > 0 then d:Line(table.concat(more, " · "), "small", "OFF", 26) end
-		if r.short > 0 then Pages.FarmLine(d, ctx, r.itemID) end
+		if r.short > 0 or (r.gather or 0) > 0 then Pages.FarmLine(d, ctx, r.itemID) end
 	end
 end
 
@@ -826,8 +851,8 @@ end
 --   (sentence case, the start of a line under a row: "Profit per skill point").
 --   per: "all" (a whole step), "craft" (one craft), "point" (one skill point, to compare recipes).
 local LABEL = {
-	profit = { all = L["Profit in All"], craft = L["Profit per Craft"] },
-	cost = { all = L["Cost in All"], craft = L["Cost per Craft"] },
+	profit = { all = L["Profit in All"], craft = L["Profit per Craft"], point = L["Profit per Skill Point"] },
+	cost = { all = L["Cost in All"], craft = L["Cost per Craft"], point = L["Cost per Skill Point"] },
 }
 local WORDS = {
 	profit = { all = L["Profit in all"], point = L["Profit per skill point"] },
@@ -917,9 +942,11 @@ Pages.CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 Pages.BOX = "Interface\\Buttons\\UI-CheckBox-Up"
 
 -- One material of the step as a checklist line: have / need on its right, and under it only what
--- that doesn't say: where the rest comes from (the step before, the Auction House, a vendor), where
--- yours are (bank, mail, an alt), a stale price. madeBefore: a prep step right before makes it.
-local function CheckMaterial(d, itemID, need, madeBefore)
+-- that doesn't say: where the rest comes from (the step before, gathering it yourself, an alt's
+-- mail, the Auction House, a vendor), where yours are (bank, mail, an alt), a stale price.
+-- madeBefore: a prep step right before makes it. got: where the route takes the step's need of it
+-- from (Plan's Ledger: step.got[itemID] = { held, gather, buy, mail }), when it has said.
+local function CheckMaterial(d, itemID, need, madeBefore, got)
 	local name = ItemName(itemID, d)
 	local have = Held(itemID)
 	local done = have.mine >= need
@@ -927,10 +954,18 @@ local function CheckMaterial(d, itemID, need, madeBefore)
 	local marker     -- (a click on the line: a waypoint to the vendor)
 	if have.bags < need and have.bank > 0 then parts[#parts + 1] = L["%d in the bank"]:format(have.bank) end
 	if have.bags < need and have.mail > 0 then parts[#parts + 1] = L["%d in the mail"]:format(have.mail) end
+	local mailed = got and got.mail and #got.mail > 0
 	if not done then
 		if madeBefore then
 			parts[#parts + 1] = L["made in the step before"]
-		else
+		end
+		-- (Gathered yourself, Gather It Yourself: said in place of buying it.)
+		if not madeBefore and got and (got.gather or 0) > 0 then parts[#parts + 1] = L["gather %d"]:format(got.gather) end
+		-- (Mailed by an alt, Use Your Alts' Materials.)
+		if not madeBefore and mailed then
+			for _, e in ipairs(got.mail) do parts[#parts + 1] = Pages.MailText(e) end
+		end
+		if not madeBefore and (not got or (got.buy or 0) > 0) then
 			local _, kind = Calc.Unit(itemID)
 			if kind == "ah" then
 				parts[#parts + 1] = L["Auction House"]
@@ -952,7 +987,7 @@ local function CheckMaterial(d, itemID, need, madeBefore)
 				end
 			end
 		end
-		local alert = Pages.AltAlert(have)
+		local alert = not mailed and not (ns.Plan.AltMats and ns.Plan.AltMats()) and Pages.AltAlert(have)
 		if alert then parts[#parts + 1] = alert end
 	end
 	d:Row({ icon = done and Pages.CHECK or Pages.BOX, left = name, leftInk = done and "TEXT" or "VALUE",
@@ -1053,8 +1088,8 @@ end
 -- ends above the other recipes offered instead).
 -- n: its number (a prep step: the number of the step it's for). old: the oldest stale price the step
 -- rests on (Plan.RouteStale), or nil: its cost grayed. madeBefore: itemID -> true for what a prep
--- step right before it makes.
-local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
+-- step right before it makes. gathered: the names of what you gather for it (Pages.Gathered).
+local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf, gathered)
 	local skill = S.skill or 0
 	local prep = s.kind == "prep"
 	-- (A prep step's title says which step it's for: its heading doesn't again.)
@@ -1094,6 +1129,16 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 			local each, eachInk, eachLabel = Net(s.cost / s.count, "craft")
 			d:Row({ left = eachLabel, leftInk = "LABEL", right = each, rightInk = not old and eachInk or "OFF" })
 		end
+		-- A skill point, as the route ranks it and its Other Choices below show it (Plan's Rater:
+		-- learning spread in, a profit counted for the crafts that give the point).
+		if s.complete and type(s.perPoint) == "number" then
+			local point, pointInk, pointLabel = Net(s.perPoint, "point")
+			d:Row({ left = pointLabel, leftInk = "LABEL", right = point, rightInk = not old and pointInk or "OFF" })
+		end
+		-- Why this one, when what you gather made it the pick (Gather It Yourself).
+		if s.why == "gather" and gathered and #gathered > 0 then
+			d:Line(L["Picked because you can gather its %s yourself."]:format(table.concat(gathered, ", ")), "small", "TEXT")
+		end
 	end
 	-- Its recipe: to learn first (said first and plainly, with where), or known.
 	if not prep then
@@ -1122,7 +1167,7 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 		end
 	end
 	for _, m in ipairs(Calc.Materials(s.spell)) do
-		CheckMaterial(d, m[1], m[2] * s.count, madeBefore and madeBefore[m[1]] or nil)
+		CheckMaterial(d, m[1], m[2] * s.count, madeBefore and madeBefore[m[1]] or nil, s.got and s.got[m[1]] or nil)
 	end
 	if s.kind == "tool" then
 		d:Line(L["The recipes from here on need it: made once, kept in your bags."], "small", "TEXT")
@@ -1179,6 +1224,27 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 				tip = SpellTip(a.spell), onClick = ctx.pick and function() ctx.pick(a.spell) end or nil })
 		end
 	end
+end
+
+-- The names of what you gather yourself for a step (Gather It Yourself: its own materials, and
+-- those of the prep steps for it, as the route's Ledger noted them on each: step.got), or nil.
+function Pages.Gathered(route, s)
+	local names, seen = {}, {}
+	local function Add(step)
+		for itemID, g in pairs(step.got or {}) do
+			if (g.gather or 0) > 0 and not seen[itemID] then
+				seen[itemID] = true
+				names[#names + 1] = (ItemName(itemID))
+			end
+		end
+	end
+	Add(s)
+	for _, st in ipairs(route and route.steps or {}) do
+		if st.kind == "prep" and st.forStep == s then Add(st) end
+	end
+	if #names == 0 then return nil end
+	table.sort(names)
+	return names
 end
 
 -- What a step does with what it makes, for a goal that sells it (Plan's Settle: s.sell on the
@@ -1384,17 +1450,20 @@ function Pages.Guide(d, ctx)
 		d:Row({ left = L["Crafts Left"], leftInk = "LABEL", right = L["about %d"]:format(route.crafts), rightInk = "VALUE" })
 		local after = { vendor = L["After vendoring what you make"], disenchant = L["After disenchanting what you make"],
 			auction = L["After selling what you make"] }
-		local notes = {}
-		if after[goal] then notes[#notes + 1] = after[goal] end
+		-- Two totals, said apart: the whole route with every material at market (what you hold
+		-- too), and the gold you still need (Plan: what the Materials tab still has you buy, after
+		-- what you hold, what your alts mail you and what you gather, and the recipes to learn:
+		-- spent before anything sells).
+		-- (One short line: what the goal counts, else that it is all at market.)
+		local notes = { after[goal] or L["Every material at market price, what you hold too."] }
 		if not route.complete then notes[#notes + 1] = L["Some materials have no price yet, so it may cost more."] end
 		d:Row({ left = route.total < 0 and L["Whole Route Profit"] or L["Whole Route Cost"], leftInk = "LABEL",
 			right = Calc.Money(math.abs(route.total)), rightInk = stale and "OFF" or (route.total < 0 and "GOOD" or "VALUE"),
-			sub = #notes > 0 and table.concat(notes, " ") or nil, subInk = "OFF" })
-		-- What has to be spent before anything sells (Plan: the materials to buy and the recipes to
-		-- learn), for a goal that sells what you make: a profit in the end still needs this first.
-		if goal ~= "cost" and type(plan.first) == "number" and plan.first > 0 then
-			d:Row({ left = L["Gold Needed First"], leftInk = "LABEL", right = Calc.Money(plan.first), rightInk = stale and "OFF" or "VALUE",
-				sub = L["Materials to buy and recipes to learn, before anything sells."], subInk = "OFF" })
+			sub = table.concat(notes, " "), subInk = "OFF" })
+		if type(plan.still) == "number" and plan.still > 0 then
+			d:Row({ left = L["Gold You Still Need"], leftInk = "LABEL", right = Calc.Money(plan.still), rightInk = stale and "OFF" or "VALUE",
+				sub = goal ~= "cost" and L["Materials still to buy (the Materials tab) and recipes to learn, before anything sells."]
+					or L["Materials still to buy (the Materials tab) and recipes to learn."], subInk = "OFF" })
 		end
 	end
 	-- Prices Outdated (as Glowey's Gear's list): the route rests on an Auction House price seen over
@@ -1445,7 +1514,7 @@ function Pages.Guide(d, ctx)
 					RankCard(d, s, number)
 					d:GlowFrom(top)
 				else
-					StepCard(d, ctx, s, number, top, staleBy[s], madeFor[s], numberOf)
+					StepCard(d, ctx, s, number, top, staleBy[s], madeFor[s], numberOf, Pages.Gathered(route, s))
 				end
 			else
 				if not headed then
@@ -1474,16 +1543,17 @@ function Pages.Guide(d, ctx)
 		end
 	end
 
-	-- Cheaper than the step right now (prices move): offered, not in the way.
-	local picks = ns.Plan.CraftNext(3)
-	-- (Not when the best of them is only a green one: that is not "good".)
-	if current and current.kind == "craft" and picks[1] and picks[1].spell ~= current.spell and not picks[1].low then
+	-- Your recipes at least as good as the step right now (prices move), rated the route's way
+	-- (Plan.AlsoGood): offered, not in the way; none, nothing said. (A prep step: the step it's for.)
+	local nowStep = current and (current.kind == "prep" and current.forStep or current) or nil
+	local picks = nowStep and nowStep.kind == "craft" and ns.Plan.AlsoGood(nowStep, 3) or {}
+	if #picks > 0 then
 		d:Heading(L["Also Good Right Now"])
 		for _, e in ipairs(picks) do
-			d:Row({ left = RecipeName(e.spell), leftInk = "TEXT",
-				right = e.perPoint and Calc.Money(e.perPoint) or L["no price"],
-				rightInk = e.perPoint and type(ns.Plan.CostStale(e.spell)) ~= "number" and "VALUE" or "OFF",
-				sub = (e.perPoint and (L["Cost per skill point"] .. " · ") or "") .. L["%s chance"]:format(Pct(e.chance)), subInk = "OFF",
+			local money, ink, _, words = Net(e.perPoint, "point")
+			d:Row({ left = RecipeName(e.spell), leftInk = "TEXT", right = money,
+				rightInk = type(ns.Plan.CostStale(e.spell)) ~= "number" and ink or "OFF",
+				sub = words .. " · " .. L["%s chance"]:format(Pct(e.chance)), subInk = "OFF",
 				tip = SpellTip(e.spell), onClick = ctx.pick and function() ctx.pick(e.spell) end or nil })
 		end
 	end

@@ -772,8 +772,15 @@ local function ReadMail()
 	return true
 end
 
+-- When a character's bags, bank and mail were last read (the latest of the three), or nil.
+local function Seen(c)
+	local t = math.max(tonumber(c.bagsAt) or 0, tonumber(c.bankAt) or 0, tonumber(c.mailAt) or 0)
+	return t > 0 and t or nil
+end
+
 -- How many of an item you have: here (bags), bank (this character's and the account's), mail, and
--- each alt on this realm and faction ({ { name, count } }, most first). Totals.
+-- each alt on this realm and faction ({ { name, count, at (when what they hold was last read:
+-- Seen) } }, most first). Totals.
 function Store.Count(itemID)
 	local c = Store.Char()
 	-- (altHeld: the alts' bags and bank only, without their mail: what DaylightUI's bag tooltip counts.)
@@ -791,7 +798,7 @@ function Store.Count(itemID)
 		local held = ((alt.bags and alt.bags[itemID]) or 0) + ((alt.bank and alt.bank[itemID]) or 0)
 		local n = held + ((alt.mail and alt.mail[itemID]) or 0)
 		if n > 0 then
-			out.alts[#out.alts + 1] = { name = alt.name or "?", count = n }
+			out.alts[#out.alts + 1] = { name = alt.name or "?", count = n, at = Seen(alt) }
 			out.altTotal = out.altTotal + n
 			out.altHeld = out.altHeld + held
 		end
