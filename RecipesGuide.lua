@@ -220,6 +220,8 @@ local TOUR_5_0_0 = {
 	},
 }
 
+ns.WhatsNewTour = TOUR_5_0_0   -- (for the tests: Tools/tests/dui/test_tour.lua)
+
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.

@@ -743,7 +743,7 @@ L["%s: put the item in the enchant slot first (drag it, or click the slot to pic
 L["%s: short of materials for %s."] = "%s: не хватает материалов для «%s»."
 L["Key Bindings"] = "Клавиши"
 L["Nothing you carry or wear can take this enchant."] = "Ничто из того, что у вас в сумках или надето, не подходит для этого зачарования."
-L["Set it in the game's Key Bindings: AddOns > Glowey's Recipes > %s."] = "Назначьте её в назначении клавиш игры: AddOns > Glowey's Recipes > %s."
+L["Set it in the game's Key Bindings: AddOns > Glowey's Recipes > %s."] = "Назначается в Назначении клавиш игры: Модификации > Glowey's Recipes > %s."
 L["Worn: the game asks before the first enchant replaces yours"] = "Надето: игра спросит, прежде чем первое зачарование заменит ваше"
 L["or click to pick one from bags or worn gear"] = "или щелкните, чтобы выбрать из сумок или надетого снаряжения"
 

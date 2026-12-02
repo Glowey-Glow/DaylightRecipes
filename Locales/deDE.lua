@@ -950,7 +950,7 @@ L["%d more need a material price."] = "%d weitere brauchen einen Materialpreis."
 
 -- 2026-12-02 What's New in 5.0.0: its lines and tour (RecipesGuide.lua)
 L["Profession Icons"] = "Berufssymbole"
-L["Each profession is its icon on the title bar; point at one for its name."] = "Jeder Beruf ist sein Symbol in der Titelleiste; zeigt auf eines für seinen Namen."
+L["Each profession is its icon on the title bar; point at one for its name."] = "Jeder Beruf hat sein Symbol in der Titelleiste; zeigt darauf, um den Namen zu sehen."
 L["The lit icon is open and shows its skill."] = "Das leuchtende Symbol ist geöffnet und zeigt seine Fertigkeit."
 L["Auction House Prices"] = "Auktionshauspreise"
 L["The %s tab ends with whose Auction House prices are in use, and how old."] = "Der Reiter %s endet damit, wessen Auktionshauspreise gelten und wie alt sie sind."
@@ -963,7 +963,7 @@ L["The strip lists what the queue needs. Each row: the amount on the right, what
 L["%s casts the enchant picked in the window on the item in the enchant slot."] = "%s wirkt die im Fenster gewählte Verzauberung auf den Gegenstand im Verzauberungsplatz."
 L["Two switches now: %s, and %s."] = "Jetzt zwei Schalter: %s und %s."
 L["On means Professionally Lost does the job."] = "An heißt: Professionally Lost übernimmt die Aufgabe."
-L["The crafting %s is removed: its tabs, route and options. Gathering pages keep theirs."] = "Der Handwerks-%s ist entfernt: seine Reiter, Route und Optionen. Die Sammelseiten behalten ihren."
+L["The crafting %s is removed: its tabs, route and options. Gathering pages keep theirs."] = "Der %s fürs Handwerk ist entfernt: seine Reiter, Route und Optionen. Die Sammelseiten behalten ihren."
 L["%s tab: the Auction House prices line and %s."] = "Reiter %s: die Zeile mit den Auktionshauspreisen und %s."
 L["%s casts the enchant picked in the window."] = "%s wirkt die im Fenster gewählte Verzauberung."
 L["%s goes by cost per skill point."] = "%s richtet sich nach den Kosten pro Fertigkeitspunkt."

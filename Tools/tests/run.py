@@ -4,6 +4,7 @@ its real files run end to end on a strict stand-in for the game).
 
     python -I Tools/tests/run.py                every Tools/tests/test_*.lua
     python -I Tools/tests/run.py test_buying    one test (name with or without .lua)
+    python -I Tools/tests/run.py dui/test_tour  one of the tests on Daylight UI's real code (Tools/tests/dui)
 
 Each test runs in a fresh Lua 5.1 state (lupa): Tools/tests/mocks.lua (a strict vendor and trainer,
 vendors that close and open under a run, bags that fill late, a read-only stand-in for
@@ -80,7 +81,16 @@ def main():
         except Exception as err:  # a Lua error is a failed test, never a crash of the runner
             failed += 1
             print("FAIL %-24s %s" % (name, err))
-    print("%d tests, %d failed" % (len(tests), failed))
+    # (Then the tests on Daylight UI's real code, Tools/tests/dui: SKIP without it installed. Only
+    # with no test named, or one of theirs named "dui/...".)
+    duiWanted = [w[4:] for w in wanted if w.startswith("dui/")]
+    count = len(tests)
+    if not wanted or duiWanted:
+        sys.path.insert(0, os.path.join(HERE, "dui"))
+        import run as dui  # noqa: E402  (Tools/tests/dui/run.py)
+        n, f = dui.main(duiWanted, exit=False)
+        count, failed = count + n, failed + f
+    print("%d tests, %d failed" % (count, failed))
     sys.exit(1 if failed else 0)
 
 
