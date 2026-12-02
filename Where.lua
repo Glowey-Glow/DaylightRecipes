@@ -22,6 +22,23 @@ function Where.ForgetKnown()
 	wipe(sources)
 end
 
+-- A recipe's trainer rows: the data's, with what TrainerFacts.lua learned at the trainers laid
+-- over them (a learned value for an NPC wins over the data's), or nil. Every reader of a trainer's
+-- skill or fee for a recipe reads them here.
+function Where.TrainerRows(spell)
+	local TF = ns.TrainerFacts
+	if TF then return TF.Rows(spell) end
+	return ns.Trainers and ns.Trainers[spell]
+end
+
+-- What a trainer asks was learned anew (TrainerFacts.lua): the learn skills and sources made from
+-- the rows are made again.
+local required
+function Where.ForgetTrainers()
+	wipe(required)
+	wipe(sources)
+end
+
 -- A recipe may have been learned (the game says so, or the skill line changed). Only then are the
 -- known recipes read again: the game's list also updates on every bag change and craft, which
 -- never changes what you know.
@@ -105,7 +122,7 @@ end
 -- The skill a recipe can be learned at, or nil when the data doesn't say. A trainer's own
 -- requirement wins (the lowest any trainer asks): it differs from the orange threshold for a few
 -- hundred recipes. Otherwise the orange threshold, unless the data marks it unknown (or 0).
-local required = {}      -- spell -> its learn skill (false: none known); the data never changes
+required = {}            -- spell -> its learn skill (false: none known); made again when a trainer is read
 local Required
 function Where.Required(spell)
 	local v = required[spell]
@@ -119,7 +136,7 @@ end
 function Required(spell)
 	local data = ns.Recipes and ns.Recipes[spell]
 	if not data then return nil end
-	local trainers = ns.Trainers and ns.Trainers[spell]
+	local trainers = Where.TrainerRows(spell)
 	local best
 	if type(trainers) == "table" then
 		for _, rec in ipairs(trainers) do
@@ -612,8 +629,9 @@ end
 -- 40 by some and at 65 by others), so only those who would teach you at that skill are looked
 -- at: the nearest of them, even when another who asks more stands closer. Where none of yours
 -- would yet, the nearest of those who ask the least, with `needs` = that skill (said on its row).
+-- (The rows are Where.TrainerRows': what a trainer was seen asking in game wins over the data.)
 function Where.NearestTrainer(spell, skill)
-	local list = ns.Trainers and ns.Trainers[spell]
+	local list = Where.TrainerRows(spell)
 	if type(list) ~= "table" then return nil end
 	local line
 	if type(skill) == "number" then
@@ -812,7 +830,7 @@ local function BuildSources(spell)
 	local group = Grouper(groups)
 
 	local automatic = ns.AutomaticRecipes and ns.AutomaticRecipes[spell]
-	local trainers = ns.Trainers and ns.Trainers[spell]
+	local trainers = Where.TrainerRows(spell)
 	if trainers and #trainers > 0 then
 		group("trainer", L["Trainer"], trainers, function(rec)
 			if automatic then return L["With the Profession"] end

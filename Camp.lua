@@ -102,7 +102,7 @@ local function HowToLearn(d, c, p)
 	if not c.teach then
 		d:Line(L["Taught by a %s trainer from skill %d, or free from the quest \"Camping 101: %s\"."]:format(prof, c.skill, prof),
 			"small", "TEXT", 12)
-		local trainers = (ns.Trainers and ns.Trainers[c.spell]) or (ns.CampTrainers and ns.CampTrainers[c.line])
+		local trainers = Where.TrainerRows(c.spell) or (ns.CampTrainers and ns.CampTrainers[c.line])
 		local g = trainers and Where.NpcGroup("trainer", L["Trainer"], trainers, function(rec)
 			return type(rec) == "table" and type(rec[2]) == "number" and ns.Calc.Money(rec[2]) or nil
 		end)

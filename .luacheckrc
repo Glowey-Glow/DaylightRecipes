@@ -77,6 +77,7 @@ read_globals = {
 	"NUM_BANKBAGSLOTS",
 	"UnitClass",
 	"UnitGUID",
+	"UnitReaction",
 	"UnitName",
 	"time",
 	"Enum",

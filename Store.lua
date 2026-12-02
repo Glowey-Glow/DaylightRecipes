@@ -17,6 +17,8 @@ Store.version = 0
 -- db.vendors) left as they were. An older version of the plugin reading this file sets the number
 -- back to 1 and goes on with the old tables, which are all still there for it.
 local DB_VERSION = 2
+-- (db.trainers, what trainers were seen asking in game, is TrainerFacts.lua's: a table of its own
+-- that an older version never reads, so it needs no step of the version.)
 
 -- ---------------------------------------------------------------------------------------------
 -- Which server: the rules key

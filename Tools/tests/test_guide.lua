@@ -289,14 +289,48 @@ T.case("the first yellow point is still a sure point", function()
 	T.eq((Calc.Chance(LESSER_HEALING, 125, 0)), 0, "gray: none")
 end)
 
+-- ---- trainers that disagree by 25: one value, the lower (Data/Fixes.lua) ---------------------------
+-- (In game, 2026-12-02: at Blacksmithing 86, next to Therum Deepforge in Stormwind, the guide sent the
+-- owner to Duskwood for Rough Bronze Leggings: the data had Therum at 105, Clarise Gnarltree at
+-- 80, and Therum teaches it at 86.)
+T.case("trainers that disagree by 25 all teach at the lower skill", function()
+	local W2 = ns.Where
+	local LEGGINGS = 2668
+	local asks = {}
+	for _, rec in ipairs(ns.Trainers[LEGGINGS]) do asks[rec[3]] = true end
+	T.ok(asks[80] and not asks[105], "Rough Bronze Leggings: every trainer at 80, none at 105")
+	local therum
+	for _, rec in ipairs(ns.Trainers[LEGGINGS]) do if rec[1] == 5511 then therum = rec end end
+	T.ok(therum and therum[3] <= 86, "Therum Deepforge (Stormwind) teaches it at 86")
+	-- Every recipe whose trainers asked N and N + 25 now asks N everywhere.
+	for _, id in ipairs({ 2668, 2672, 3117, 8768 }) do
+		local seen = {}
+		for _, rec in ipairs(ns.Trainers[id]) do seen[rec[3]] = true end
+		local n = 0
+		for _ in pairs(seen) do n = n + 1 end
+		T.eq(n, 1, ns.SpellName(id) .. ": one skill at every trainer")
+	end
+	T.ok(W2.NearestTrainer(LEGGINGS, 86) ~= nil, "at 86 a trainer is named")
+end)
+
 -- ---- a trainer who teaches it at your skill -------------------------------------------------------
 T.case("the nearest trainer named for a recipe is one who teaches it at your skill", function()
 	local W2 = ns.Where
+	-- (A recipe whose trainers of your faction still ask different skills: since Data/Fixes.lua's
+	-- "split -25, the lower" rule, Coarse Weightstone's 40 / 65 is one value; a split of another size
+	-- stays. The first such recipe in id order.)
 	local spell
-	for id, name in pairs(ns.RecipeNames) do
-		if name == "Coarse Weightstone" and ns.Trainers[id] then spell = id end
+	local ids = {}
+	for id in pairs(ns.Trainers) do ids[#ids + 1] = id end
+	table.sort(ids)
+	for _, id in ipairs(ids) do
+		local seen, n = {}, 0
+		for _, rec in ipairs(ns.Trainers[id]) do
+			if type(rec) == "table" and W2.Npc(rec[1]) and type(rec[3]) == "number" and not seen[rec[3]] then seen[rec[3]], n = true, n + 1 end
+		end
+		if n > 1 and not spell then spell = id end
 	end
-	T.ok(spell ~= nil, "(the data has Coarse Weightstone's trainers)")
+	T.ok(spell ~= nil, "(the data has a recipe whose trainers ask different skills)")
 	local lo, hi
 	for _, rec in ipairs(ns.Trainers[spell]) do
 		if W2.Npc(rec[1]) then

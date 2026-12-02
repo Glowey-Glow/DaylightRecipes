@@ -2652,6 +2652,8 @@ local function SpellOf(index, name)
 	end
 	return byName[name]
 end
+-- (TrainerFacts.lua reads the skill and fee each trainer asks through the same match.)
+Shop.ServiceSpell = SpellOf
 
 local function TrainerHost()
 	return FirstShown({
