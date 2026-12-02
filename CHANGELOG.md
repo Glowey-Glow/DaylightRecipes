@@ -1,7 +1,7 @@
 # Glowey's Recipes
 
 ## 4.2.1
-- Fixed: the Leveling Guide could send you to another zone to learn a recipe the trainer next to you teaches (at Blacksmithing 86 by Therum Deepforge in Stormwind, it named Clarise Gnarltree in Duskwood for Runed Copper Breastplate). The recipe data had some trainers asking 25 more skill than others for the same recipe; 53 Blacksmithing, Tailoring and Leatherworking recipes now ask the lower skill at every trainer, as forever.warcraftdb.com and an in-game check show.
+- Fixed: the Leveling Guide could send you to another zone to learn a recipe the trainer next to you teaches (at Blacksmithing 86 by Therum Deepforge in Stormwind, it named Clarise Gnarltree in Duskwood for Rough Bronze Leggings). The recipe data had some trainers asking 25 more skill than others for the same recipe; 53 Blacksmithing, Tailoring and Leatherworking recipes now ask the lower skill at every trainer, as forever.warcraftdb.com and an in-game check show.
 - New: Recipes learns what trainers really ask. Each time a profession trainer's window opens or changes, the skill each of its recipes asks is read, and its fee when you're Neutral with the trainer (a reputation discount says nothing about the full price), and kept for every character on the account. Where the recipe data says otherwise for that trainer, what the trainer asked wins: the Leveling Guide's nearest trainer, the skill it plans to learn a recipe at, its cost, and the recipe page's Trainer lines. For a recipe whose trainers the data has asking different skills, the lowest skill read at any trainer also stands in for the trainers not visited yet whose data asks more (never the other way round). Nothing is said in chat; nothing is read in a fight.
 
 ## 4.2.0

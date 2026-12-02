@@ -4,7 +4,7 @@
 --   window read keeps (only what the data doesn't already say, a full fee only at Neutral), a secret
 --   GUID and a fight read nothing, a row seen agreeing with the data again is dropped.
 --   Part 2, on the real data files, Where.lua and API.lua (as test_fixes.lua loads them): the nearest
---   trainer is the one who'd teach you by what was read (Therum Deepforge, Runed Copper Breastplate),
+--   trainer is the one who'd teach you by what was read (Therum Deepforge, Rough Bronze Leggings),
 --   the fee read wins, a split is settled by the lowest value read, and a reading never raises another
 --   trainer's row.
 -- luacheck: globals GAME NS ADDON_ROOT DaylightRecipesDB C_TradeSkillUI C_Reputation GetItemInfo UnitFactionGroup wipe bit
@@ -194,25 +194,25 @@ local function Row(spell, npc)
 	end
 end
 
-local BREASTPLATE, THERUM, CLARISE = 2668, 5511, 3136
+local LEGGINGS, THERUM, CLARISE = 2668, 5511, 3136
 T.case("Therum Deepforge read at 80: the nearest trainer at 86 is him, not Duskwood", function()
 	T.eq(ns.Npcs[THERUM][1], "Therum Deepforge", "(5511 is Therum Deepforge)")
 	-- The data as it was before Data/Fixes.lua's split rule: Therum asking 105.
-	Row(BREASTPLATE, THERUM)[3] = 105
+	Row(LEGGINGS, THERUM)[3] = 105
 	Where.ForgetTrainers()
-	local before = Where.NearestTrainer(BREASTPLATE, 86)
+	local before = Where.NearestTrainer(LEGGINGS, 86)
 	T.ok(before ~= nil and before.name ~= "Therum Deepforge", "with the data alone: someone else ("
 		.. tostring(before and before.name) .. ")")
-	Read(THERUM, 4, { { BREASTPLATE, 80, 250 } })
-	local who = Where.NearestTrainer(BREASTPLATE, 86)
+	Read(THERUM, 4, { { LEGGINGS, 80, 250 } })
+	local who = Where.NearestTrainer(LEGGINGS, 86)
 	T.eq(who and who.name, "Therum Deepforge", "what Therum asks in game wins: him, beside you")
 	T.eq(who and who.rec[3], 80, "his row asks 80")
 	T.eq(who and who.copper, 250, "his fee as read")
 	T.eq(who and who.needs, nil, "nothing still to reach")
-	T.eq(Row(BREASTPLATE, THERUM)[3], 105, "the data's own row is left as it is")
-	T.eq(API.TrainerCost(BREASTPLATE), 250, "API.TrainerCost: the fee read (the Leveling Guide's TrainerCost reads the same rows)")
+	T.eq(Row(LEGGINGS, THERUM)[3], 105, "the data's own row is left as it is")
+	T.eq(API.TrainerCost(LEGGINGS), 250, "API.TrainerCost: the fee read (the Leveling Guide's TrainerCost reads the same rows)")
 	local trained
-	for _, g in ipairs(Where.Sources(BREASTPLATE)) do
+	for _, g in ipairs(Where.Sources(LEGGINGS)) do
 		if g.kind == "trainer" then trained = g end
 	end
 	local line

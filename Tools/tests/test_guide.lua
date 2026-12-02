@@ -291,16 +291,16 @@ end)
 
 -- ---- trainers that disagree by 25: one value, the lower (Data/Fixes.lua) ---------------------------
 -- (In game, 2026-12-02: at Blacksmithing 86, next to Therum Deepforge in Stormwind, the guide sent the
--- owner to Duskwood for Runed Copper Breastplate: the data had Therum at 105, Clarise Gnarltree at
+-- owner to Duskwood for Rough Bronze Leggings: the data had Therum at 105, Clarise Gnarltree at
 -- 80, and Therum teaches it at 86.)
 T.case("trainers that disagree by 25 all teach at the lower skill", function()
 	local W2 = ns.Where
-	local BREASTPLATE = 2668
+	local LEGGINGS = 2668
 	local asks = {}
-	for _, rec in ipairs(ns.Trainers[BREASTPLATE]) do asks[rec[3]] = true end
-	T.ok(asks[80] and not asks[105], "Runed Copper Breastplate: every trainer at 80, none at 105")
+	for _, rec in ipairs(ns.Trainers[LEGGINGS]) do asks[rec[3]] = true end
+	T.ok(asks[80] and not asks[105], "Rough Bronze Leggings: every trainer at 80, none at 105")
 	local therum
-	for _, rec in ipairs(ns.Trainers[BREASTPLATE]) do if rec[1] == 5511 then therum = rec end end
+	for _, rec in ipairs(ns.Trainers[LEGGINGS]) do if rec[1] == 5511 then therum = rec end end
 	T.ok(therum and therum[3] <= 86, "Therum Deepforge (Stormwind) teaches it at 86")
 	-- Every recipe whose trainers asked N and N + 25 now asks N everywhere.
 	for _, id in ipairs({ 2668, 2672, 3117, 8768 }) do
@@ -310,7 +310,7 @@ T.case("trainers that disagree by 25 all teach at the lower skill", function()
 		for _ in pairs(seen) do n = n + 1 end
 		T.eq(n, 1, ns.SpellName(id) .. ": one skill at every trainer")
 	end
-	T.ok(W2.NearestTrainer(BREASTPLATE, 86) ~= nil, "at 86 a trainer is named")
+	T.ok(W2.NearestTrainer(LEGGINGS, 86) ~= nil, "at 86 a trainer is named")
 end)
 
 -- ---- a trainer who teaches it at your skill -------------------------------------------------------

@@ -28,7 +28,7 @@ Every value is a fact one of these sources states, or follows from the stated ru
                           some trainers): N at every trainer. warcraftdb shows one value at every
                           trainer for each split it covers, and for the 25 split (Bronze Warhammer) it
                           is the lower; checked in game by the owner on 2026-12-02 (Therum Deepforge,
-                          Stormwind, listed at 105 for Runed Copper Breastplate, teaches it at 86).
+                          Stormwind, listed at 105 for Rough Bronze Leggings, teaches it at 86).
                           Splits of other sizes are left alone: there the evidence points both ways
                           (Copper Chain Pants and Linen Belt are the higher value everywhere).
 Nothing comes from another addon's data. The evidence files (the owner's research, 2026-11-28):
