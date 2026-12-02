@@ -3,6 +3,7 @@ package-as: DaylightRecipesProfit
 ignore:
   - README.md
   - CHANGELOG.md
+  - SELLTEST.md
   - .github
   - .gitignore
   - .gitattributes
