@@ -1001,7 +1001,8 @@ end
 -- Drawing
 -- ---------------------------------------------------------------------------------------------
 
-local pageCtx = {
+local pageCtx   -- (declared first: its own pickMissing sets its pin)
+pageCtx = {
 	make = true,
 	redraw = function() Window.Render() end,
 	pick = function(spell)
