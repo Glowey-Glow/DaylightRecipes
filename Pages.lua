@@ -20,11 +20,26 @@ local Pages = {}
 ns.Pages = Pages
 
 -- A prep step's title: "Craft 22 of 26 Bolt of Woolen Cloth for Step 2" (what it makes of all the
--- step it's for needs); number nil: "for the Next Step" (a list with no step numbers).
+-- step it's for needs); number nil: "for the Next Step" (a list with no step numbers). One made in
+-- another of your professions (s.line: Mining's Smelt Copper for a blacksmith) names what it makes
+-- and where: "Make 36 of 36 Copper Bar in Mining for Step 2".
 local function PrepTitle(s, number)
 	local made, of = math.min(s.count * (s.each or 1), s.of or s.count), s.of or s.count
+	if s.line then
+		local item = ItemName(s.item)
+		local where = ns.Tips and ns.Tips.LineName and ns.Tips.LineName(s.line) or L["Profession"]
+		if not number then return L["Make %d of %d %s in %s for the Next Step"]:format(made, of, item, where) end
+		return L["Make %d of %d %s in %s for Step %d"]:format(made, of, item, where, number)
+	end
 	if not number then return L["Craft %d of %d %s for the Next Step"]:format(made, of, RecipeName(s.spell)) end
 	return L["Craft %d of %d %s for Step %d"]:format(made, of, RecipeName(s.spell), number)
+end
+
+-- What a step's crafts come to with bad luck (Plan's Trim: s.most, 19 times in 20), when that is
+-- more than it asks: "up to about 56 if unlucky", else nil.
+function Pages.LuckText(s)
+	if type(s.most) ~= "number" or not s.count or s.most <= s.count then return nil end
+	return L["up to about %d if unlucky"]:format(s.most)
 end
 
 -- Without Glowey's Recipes: Data (the DaylightRecipes_Data addon: DataLink.lua), the pages that need
@@ -568,6 +583,8 @@ function Pages.Route(d, ctx, plan)
 	for _, s in ipairs(route.steps) do
 		if s.kind == "craft" then
 			local sub = Plural(s.count, "about %d craft", "about %d crafts"):format(s.count)
+			local luck = Pages.LuckText(s)
+			if luck then sub = sub .. " · " .. luck end
 			if s.low then sub = sub .. " · " .. L["green: a point only now and then"] end
 			if s.learn then sub = sub .. " · " .. L["learn it first (%s)"]:format(s.learn > 0 and Calc.Money(s.learn) or L["trainer"]) end
 			local known = not s.learn
@@ -577,7 +594,7 @@ function Pages.Route(d, ctx, plan)
 				onClick = known and ctx.pick and function() ctx.pick(s.spell) end or nil })
 		elseif s.kind == "prep" then
 			d:Row({ indent = 18, left = PrepTitle(s, nil), leftInk = "LABEL",
-				tip = SpellTip(s.spell), onClick = ctx.pick and function() ctx.pick(s.spell) end or nil })
+				tip = SpellTip(s.spell), onClick = not s.line and ctx.pick and function() ctx.pick(s.spell) end or nil })
 		elseif s.kind == "rank" then
 			d:Line(TrainAt(s), "small", "WARN")
 		elseif s.kind == "gap" then
@@ -647,6 +664,8 @@ function Pages.Shopping(d, plan, ctx)
 			if have.mail > 0 then where[#where + 1] = L["%d in the mail"]:format(have.mail) end
 			parts[#parts + 1] = table.concat(where, ", ")
 		end
+		-- (With bad luck the crafts run over: what it may come to buy, Plan's Shopping.)
+		if r.most then parts[#parts + 1] = L["buy up to about %d if unlucky"]:format(r.most) end
 		-- Where the rest could come from: an alt that holds some, someone who can make it, the vendor.
 		if r.short > 0 and have.altTotal > 0 then more[#more + 1] = Pages.AltAlert(have) end
 		if r.buy > 0 and r.makers then
@@ -1056,6 +1075,8 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 	-- (A prep step gives no skill points to count on: said once, beside how ready it is. A step whose
 	-- crafts later steps use says how many of theirs: "4 of 26 for Step 2".)
 	if prep then status = L["No skill points"] .. " · " .. status end
+	local luck = not prep and Pages.LuckText(s) or nil
+	if luck then status = status .. " · " .. luck end
 	local feeds = not prep and Pages.FeedText(s, numberOf or {}) or nil
 	if feeds then status = status .. " · " .. feeds end
 	local sells = not prep and Pages.SellText(s) or nil
@@ -1105,6 +1126,10 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 	end
 	if s.kind == "tool" then
 		d:Line(L["The recipes from here on need it: made once, kept in your bags."], "small", "TEXT")
+	elseif prep and s.line then
+		-- (Made in another of your professions: its own window makes it, not this one.)
+		local where = ns.Tips and ns.Tips.LineName and ns.Tips.LineName(s.line) or L["Profession"]
+		d:Line(L["Open %s to make them."]:format(where), "small", "WARN")
 	elseif not prep then
 		local span = math.max(1, s.to - s.from)
 		d:Gap(2)
@@ -1119,7 +1144,8 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 	end
 	local buttons = {}
 	local Craft = ns.Craft
-	if not s.learn and Craft and ctx.make then
+	local here = not (prep and s.line)
+	if not s.learn and here and Craft and ctx.make then
 		local can = Craft.Count(s.spell)
 		local n2 = math.min(s.count, can)
 		buttons[#buttons + 1] = { text = can > 0 and L["Make %d"]:format(n2) or L["Make"], off = can < 1 or Craft.Making() ~= nil,
@@ -1128,7 +1154,7 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 	if ns.Queue then
 		buttons[#buttons + 1] = { text = L["Queue"], onClick = function() ns.Queue.Add(s.spell, s.count) end }
 	end
-	if not s.learn and ctx.pick then
+	if not s.learn and here and ctx.pick then
 		buttons[#buttons + 1] = { text = L["Show Recipe"], onClick = function() ctx.pick(s.spell) end }
 	end
 	if #buttons > 0 then
@@ -1178,6 +1204,8 @@ local function NextCard(d, ctx, s, n, old, numberOf)
 	else
 		parts[#parts + 1] = L["%d to %d"]:format(s.from, s.to)
 	end
+	local luck = Pages.LuckText(s)
+	if luck then parts[#parts + 1] = luck end
 	if s.low then parts[#parts + 1] = L["green: a point only now and then"] end
 	if s.learn then
 		-- (Where to buy it is on its own card when it's the one you're on: short here, one line.)
@@ -1206,7 +1234,7 @@ end
 -- title says which step.
 local function PrepCard(d, ctx, s, n)
 	d:Row({ indent = 18, left = PrepTitle(s, n), leftInk = "LABEL", sub = L["No skill points"], subInk = "OFF",
-		tip = SpellTip(s.spell), onClick = ctx.pick and function() ctx.pick(s.spell) end or nil })
+		tip = SpellTip(s.spell), onClick = not s.line and ctx.pick and function() ctx.pick(s.spell) end or nil })
 end
 
 -- A quest's name in the player's language when the game has it, else the data's (English).

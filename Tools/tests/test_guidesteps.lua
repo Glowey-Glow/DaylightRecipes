@@ -422,4 +422,55 @@ T.case("Selling: the steps say how many sell and how many are vendored; Gold Nee
 		saved.Peek, saved.Goal, saved.Store, saved.RouteStale, saved.StaleAge, saved.Materials
 end)
 
+T.case("Made in another of your professions, and bad luck: on the cards and the Materials tab", function()
+	S.line, S.skill, S.max, S.linked, S.name = 164, 12, 75, false, "Blacksmithing"
+	BAGS = {}
+	local saved = { Peek = rawget(ns.Plan, "Peek"), Goal = ns.Plan.Goal, Store = rawget(ns, "Store"), RouteStale = rawget(ns.Plan, "RouteStale"),
+		StaleAge = rawget(ns.Plan, "StaleAge"), Materials = rawget(ns.Calc, "Materials"), Tips = rawget(ns, "Tips") }
+	ns.Calc.Materials = function() return {} end
+	ns.Plan.RouteStale = function() return nil, {} end
+	ns.Plan.StaleAge = function() return nil end
+	ns.Plan.Goal = function() return "cost" end
+	local have = { mine = 0, bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0 }
+	ns.Store = { Count = function() return have end }
+	ns.Tips = { LineName = function(line) return line == 186 and "Mining" or "Blacksmithing" end }
+	local craft = { kind = "craft", spell = KNOWN, from = 12, to = 20, count = 51, most = 55, cost = 900, complete = true, alts = {} }
+	local smelt = { kind = "prep", spell = 2657, item = 2840, count = 36, each = 1, of = 36, forStep = craft, line = 186,
+		cost = 0, complete = true }
+	local later = { kind = "craft", spell = RECIPE, from = 20, to = 30, count = 5, most = 7, cost = 700, complete = true, alts = {} }
+	local sure = { kind = "craft", spell = 4003, from = 30, to = 35, count = 5, most = 5, cost = 100, complete = true, alts = {} }
+	local plan = { target = 75, route = { crafts = 97, total = 1700, complete = true, steps = { smelt, craft, later, sure } } }
+	ns.Plan.Peek = function() return plan end
+	local function row(d, text)
+		for _, o in ipairs(d.rows) do if type(o.left) == "string" and o.left:find(text, 1, true) then return o end end
+	end
+	local d = NewDoc()
+	Pages.Guide(d, { make = true, pick = function() end })
+	T.ok(row(d, "Make 36 of 36 Item 2840 in Mining for Step 1"), "the prep card says what it makes and in which profession")
+	T.ok(Has(d.lines, "Open Mining to make them."), "and where to make them")
+	for _, b in ipairs(d.buttons) do
+		T.ok(b.text ~= "Show Recipe" and not b.text:find("^Make"), "no button that would look for it in this window: " .. b.text)
+	end
+	T.ok(Button(d, "Queue") ~= nil, "it can still be queued")
+	local step1 = row(d, "1.  Make 51 x Recipe " .. KNOWN)
+	T.ok(step1 and step1.sub and step1.sub:find("up to about 55 if unlucky", 1, true), "Up Next: up to about 55 if unlucky")
+	local step3 = row(d, "3.  Make 5 x Recipe 4003")
+	T.ok(step3 and step3.sub and not step3.sub:find("unlucky", 1, true), "a sure step says nothing of luck")
+	-- The step you're on says it too.
+	plan.route.steps = { craft, later }
+	d = NewDoc()
+	Pages.Guide(d, {})
+	local title = row(d, "Make 51 x Recipe " .. KNOWN)
+	T.ok(title and title.sub and title.sub:find("up to about 55 if unlucky", 1, true), "the Now card: up to about 55 if unlucky")
+	-- The Materials tab: what it may come to buy with bad luck, under the row.
+	d = NewDoc()
+	Pages.Shopping(d, { shopping = { rows = { { itemID = 2840, need = 40, short = 40, buy = 40, most = 46, cost = 500, have = have } },
+		buyTotal = 500, complete = true } })
+	T.ok(HasSub(d, "buy up to about 46 if unlucky"), "buy up to about 46 if unlucky")
+	local ok, long = RightsShort(d)
+	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
+	ns.Plan.Peek, ns.Plan.Goal, ns.Store, ns.Plan.RouteStale, ns.Plan.StaleAge, ns.Calc.Materials, ns.Tips =
+		saved.Peek, saved.Goal, saved.Store, saved.RouteStale, saved.StaleAge, saved.Materials, saved.Tips
+end)
+
 return T.done()

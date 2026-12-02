@@ -705,7 +705,9 @@ T.case("a bolt cheaper to make than to buy: made in a prep step, its cloth on th
 		("holding 10: the prep step makes the rest (%s)"):format(tostring(less and less.count)))
 	local none, p3 = holding(short)
 	T.eq(none, nil, "holding them all: no prep step")
-	T.eq(row(p3, WBOLT), nil, "and none bought")
+	-- (On the list as what the route takes of what you hold: none to buy.)
+	local held = row(p3, WBOLT)
+	T.ok(held == nil or (held.buy == 0 and held.need == short), "and none bought")
 	ns.Store.Count = count
 	ns.Store.version = ns.Store.version + 1
 	-- cheaper to buy (1s): no prep step, the bolts on the list
