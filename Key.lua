@@ -7,7 +7,7 @@
 -- its own window: with ours open it cast the profession it had last (else the first), so pressing
 -- the key on another profession jumped back to the top one instead of closing (2026-11-28). So
 -- ours holds the key whenever our window is the one in use, ahead of Daylight UI's (a priority
--- override). "Default Skill Window" or "Docked Pane" picked: the key is the game's (or Daylight
+-- override). "Default Window" or "Docked Pane" picked: the key is the game's (or Daylight
 -- UI's) again.
 --
 -- How: an override binding on the key's current keys (never the player's saved bindings; gone on

@@ -537,7 +537,7 @@ local function NoProfLost() return not (ns.ProfLost and ns.ProfLost.Loaded()) en
 
 local WINDOWS = {
 	recipes = L["Recipes Window"],
-	game = L["Default Skill Window"],
+	game = L["Default Window"],
 	pane = L["Docked Pane"],
 }
 
@@ -548,8 +548,8 @@ local pages = {
 		{ label = L["Profession Window"], items = {
 			{ type = "dropdown", key = "window", label = L["Profession Window"], values = WINDOWS,
 			  order = ns.CanDock() and { "recipes", "game", "pane" } or { "recipes", "game" },
-			  desc = ns.CanDock() and L["Recipes Window: Glowey's Recipes' own (turns off Daylight UI's). Default Skill Window: Blizzard's, via the swap button by the X. Docked Pane: Daylight UI's or DaylightMogul's window with a pane beside it."]
-				or L["Recipes Window: Glowey's Recipes' own. Default Skill Window: Blizzard's, via the swap button by the X."] },
+			  desc = ns.CanDock() and L["Recipes Window: Glowey's Recipes' own (turns off Daylight UI's). Default Window: Blizzard's, via the swap button by the X. Docked Pane: Daylight UI's or DaylightMogul's window with a pane beside it."]
+				or L["Recipes Window: Glowey's Recipes' own. Default Window: Blizzard's, via the swap button by the X."] },
 			{ type = "slider", key = "winScale", label = L["Window Size"], min = 0.7, max = 1.2, step = 0.05,
 			  desc = L["Scales Glowey's Recipes' window."], disabled = WindowOff },
 			{ type = "slider", key = "winHeight", label = L["Window Height"], min = 400, max = 720, step = 20,
