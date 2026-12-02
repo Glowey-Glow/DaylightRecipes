@@ -211,6 +211,12 @@ function NewObj(kind, name, parent)
 		and kind ~= "Animation" then
 		parent.kids[#parent.kids + 1] = o
 	end
+	-- (A frame's textures and font strings, for GetRegions: Guide.FindText reads them.)
+	if parent and (kind == "Texture" or kind == "FontString") then
+		local regs = rawget(parent, "regs") or {}
+		rawset(parent, "regs", regs)
+		regs[#regs + 1] = o
+	end
 	if name then _G[name] = o end
 	ALL[#ALL + 1] = o
 	return o
@@ -284,6 +290,7 @@ function IMPL.EnableMouseWheel(self, on) rawset(self, "enabledWheel", on and tru
 function IMPL.GetVerticalScrollRange() return 0 end
 function IMPL.GetVerticalScroll() return 0 end
 function IMPL.GetChildren(self) return unpack(rawget(self, "kids") or {}) end
+function IMPL.GetRegions(self) return unpack(rawget(self, "regs") or {}) end
 function IMPL.SetScript(self, name, fn) self.scripts[name] = fn end
 function IMPL.GetScript(self, name) return self.scripts[name] end
 function IMPL.HookScript(self, name, fn)

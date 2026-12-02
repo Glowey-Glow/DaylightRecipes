@@ -45,7 +45,8 @@
 --   start() (opens what the tour shows) }.
 -- What's New tour (as GloweyLib's Guide.lua MINOR 4, ported by hand). A news entry may carry a
 --   tour of what it adds: spec.news = { { version, lines, tour = { step, ... } (or tour = { steps =
---   { ... }, start = fn, finished = fn(how) }) }, ... }. A step: { title, text, key, through,
+--   { ... }, start = fn, finished = fn(how) }) }, ... } (a line may be a function, asked as the note
+--   shows: keywords in the accent of the moment). A step: { title, text, key, through,
 --   target = function() return frame end (what to light: a frame or a list; asked as the step shows
 --   and every 0.2 s; nothing visible ~1 s after open(): the step is left out silently. No target: a
 --   card in the middle, never left out), open = function() end (opens what it shows: an options
@@ -1113,7 +1114,14 @@ local function Bullets(lines)
 	local r, g, b = API.Accent()
 	local dot = BULLET:format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
 	local out = {}
-	for _, line in ipairs(lines) do out[#out + 1] = dot .. line end
+	for _, line in ipairs(lines) do
+		-- (A line may be a function, asked as the note shows: its keywords in today's accent.)
+		if type(line) == "function" then
+			local ok, text = pcall(line)
+			line = ok and type(text) == "string" and text or nil
+		end
+		if line then out[#out + 1] = dot .. line end
+	end
 	return table.concat(out, "\n")
 end
 

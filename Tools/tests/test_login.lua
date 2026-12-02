@@ -73,16 +73,20 @@ T.case("M4: a player updating from 2.5.2 is told what changed", function()
 	local n = Note()
 	T.eq(n.title:GetText(), "What's New in Glowey's Recipes", "its title")
 	local body = n.body:GetText()
-	T.ok(body:find("3.2.0", 1, true), "this release's entry")
+	T.ok(body:find("3.2.0", 1, true), "an older release's entry")
 	T.ok(body:find("A compact window: one column at the screen's left", 1, true), "says why the window is small now")
 	T.ok(body:find("profession tags, Shift-click Remove", 1, true) and body:find("Check Prices", 1, true), "what the strips carry from 2.6 to 2.8, in one line")
 	T.ok(body:find("thin strip", 1, true), "the strips")
 	T.ok(body:find("Tours no longer start on their own", 1, true), "the tours")
 	T.ok(body:find("Professionally Lost", 1, true), "the hand-off")
 	T.ok(not body:find("2.5.0", 1, true), "and not the notes they read before")
-	T.eq(DaylightRecipesDB.guide.newsSeen, "3.2.0", "read now: not shown again at the next login")
-	n.main:Click()
+	T.ok(body:find("5.0.0", 1, true), "and the newest one's")
+	T.eq(DaylightRecipesDB.guide.newsSeen, "5.0.0", "read now: not shown again at the next login")
+	T.eq(n.main.text:GetText(), "Start Tour", "5.0.0 has a tour: Start Tour")
+	T.eq(n.other.text:GetText(), "Okay", "and Okay")
+	n.other:Click()
 	T.ok(not NoteUp(), "Okay closes it")
+	T.eq(Guide.Running(), false, "without a tour")
 	Reset(DaylightRecipesDB)
 	Login()
 	T.run(30)
@@ -98,7 +102,7 @@ T.case("M5: What's New first, the hand-off window only after it is closed", func
 	T.eq(DaylightGuides.DaylightRecipes, true, "the other Daylight plugins' guides wait for the note")
 	Play(120, "two minutes with the note left open")
 	T.ok(NoteUp() and not DialogUp(), "the hand-off window waits as long as the note is open")
-	Note().main:Click()
+	Note().other:Click()
 	T.ok(not NoteUp(), "the note closed")
 	Play(2.5, "after the note")
 	T.ok(DialogUp(), "now the hand-off window opens")
@@ -118,7 +122,7 @@ T.case("M5: the hand-off window never opens over a note already up", function()
 	T.ok(NoteUp(), "a note is up")
 	Play(60, "a note up through the hand-off window's moment")
 	T.ok(not DialogUp(), "the hand-off window waits for it")
-	Note().main:Click()
+	Note().other:Click()
 	Play(2.5, "after it")
 	T.ok(DialogUp(), "and opens once it is closed")
 end)
@@ -136,7 +140,7 @@ T.case("M5: both wait for Daylight UI's own guide, then come in order", function
 		T.ok(NoteUp(), "the note comes first")
 		T.ok(not DialogUp(), "the hand-off window still waits")
 		Play(30, "the note open")
-		Note().main:Click()
+		Note().other:Click()
 		Play(2.5, "the note closed")
 		T.ok(DialogUp(), "then the hand-off window")
 	end)
@@ -146,7 +150,7 @@ end)
 
 T.case("M5: another Daylight plugin's guide is waited for too", function()
 	local db = From252()
-	db.guide.newsSeen = "3.2.0"
+	db.guide.newsSeen = "5.0.0"
 	Reset(db)
 	DaylightGuides.DaylightFishing = true
 	local ok, err = pcall(function()
@@ -164,7 +168,7 @@ end)
 
 T.case("nothing new to read: the hand-off window comes by itself, once answered never again", function()
 	local db = From252()
-	db.guide.newsSeen = "3.2.0"
+	db.guide.newsSeen = "5.0.0"
 	Reset(db)
 	Login()
 	Play(7.5, "before its moment")
@@ -197,7 +201,7 @@ end)
 
 T.case("another question of ours up (the Docked Pane's, about Daylight UI's profit): the hand-off window waits for it", function()
 	local db = From252()
-	db.guide.newsSeen = "3.2.0"
+	db.guide.newsSeen = "5.0.0"
 	Reset(db)
 	T.eq(PL.Due(), false, "before login nothing is to come")
 	Login()
@@ -217,14 +221,14 @@ T.case("another question of ours up (the Docked Pane's, about Daylight UI's prof
 	_G.DaylightRecipesProfLost.later:Click()
 	T.eq(Guide.Busy(), false, "closed: nothing is up")
 	-- Not installed, or answered: never to come.
-	Reset({ guide = { welcomed = true, newsSeen = "3.2.0", tours = {} }, proflost = { asked = true } })
+	Reset({ guide = { welcomed = true, newsSeen = "5.0.0", tours = {} }, proflost = { asked = true } })
 	Login()
 	T.eq(PL.Due(), false, "answered at an earlier login: not to come")
 end)
 
 T.case("both installed: a toast names the Professionally Lost tour, after the hand-off window; never the tour itself", function()
 	local db = From252()
-	db.guide.newsSeen = "3.2.0"
+	db.guide.newsSeen = "5.0.0"
 	Reset(db)
 	Login()
 	Play(9, "its moment")
@@ -235,7 +239,7 @@ T.case("both installed: a toast names the Professionally Lost tour, after the ha
 	T.eq((DaylightRecipesDB.guide.offered or {}).proflost, true, "closed: the toast")
 	T.eq(Guide.Running(), false, "and no tour started by itself")
 	-- An answered window at a later login: the toast comes by itself (once per account).
-	local again = { guide = { welcomed = true, newsSeen = "3.2.0", tours = {} }, proflost = { asked = true } }
+	local again = { guide = { welcomed = true, newsSeen = "5.0.0", tours = {} }, proflost = { asked = true } }
 	Reset(again)
 	Login()
 	Play(14, "a login with the window answered")
@@ -244,5 +248,5 @@ T.case("both installed: a toast names the Professionally Lost tour, after the ha
 	T.eq(Guide.Running(), false, "and still no tour")
 end)
 
-Reset({ guide = { welcomed = true, newsSeen = "3.2.0", tours = {} }, proflost = { asked = true } })
+Reset({ guide = { welcomed = true, newsSeen = "5.0.0", tours = {} }, proflost = { asked = true } })
 return T.done()

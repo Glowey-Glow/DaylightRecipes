@@ -45,10 +45,198 @@ local function Layout()
 end
 local function Parts() return ns.Window and ns.Window.TourParts and ns.Window.TourParts() or {} end
 
+-- The strips at vendors, trainers and the Auction House (Shop.lua): the one on show, else nil.
+local function Strip() return ns.Shop and ns.Shop.TourPart and ns.Shop.TourPart() or nil end
+
+-- (A step about the list lights the strip and its list when the list is open, else the strip; with
+-- no strip up at all, nothing.)
+local function StripAndList()
+	local strip = Strip()
+	if strip and strip.list and strip.list:IsShown() then return { strip, strip.list } end
+	return strip
+end
+
+-- ---- What's New in 5.0.0: the tour of what it adds ------------------------------------------------
+-- (Guide.lua's What's New tour: target / open / close / when. A step whose target isn't on screen
+-- is left out by the engine, silently: a strip away from a vendor, a page not open.)
+
+-- Glowey's Recipes' own window is the one in use (not the game's, not the Docked Pane).
+local function OwnWindow() return Get("window") == "recipes" and ns.Window ~= nil end
+
+-- The window up for a step, above everything (Window.ShowForTour), on a tab; and down again for
+-- a step in the options (it would cover them: Window.TourDone puts back the tab it had).
+local function Raise(tab)
+	local Win = ns.Window
+	if not Win then return end
+	Win.ShowForTour()
+	if tab and Win.SetTab then Win.SetTab(tab) end
+end
+local function Lower()
+	local Win = ns.Window
+	if Win and Win.tourRaised and Win.TourDone then Win.TourDone() end
+end
+
+-- Whether f lies inside area (top to bottom), both on screen.
+local function Inside(f, area)
+	if not (f and area and f.GetTop and area.GetTop) then return false end
+	local t, b, at, ab = f:GetTop(), f:GetBottom(), area:GetTop(), area:GetBottom()
+	return t ~= nil and b ~= nil and at ~= nil and ab ~= nil and t <= at + 1 and b >= ab - 1
+end
+
+-- A setting's row in the options, for a target. Daylight UI's JumpTo has scrolled to it
+-- (Guide.OpenOption); Glowey's settings window (no Daylight UI) is scrolled here until it shows.
+local function OptionTarget(key, label)
+	local row = Guide.OptionRow(key, label)
+	local w = ns.standalone and _G.GloweyOptions or nil
+	local sc, body = w and w.scroll, w and w.body
+	if row and sc and body and sc.SetVerticalScroll and not Inside(row, sc) then
+		local top, rt = body:GetTop(), row:GetTop()
+		if top and rt then
+			local most = math.max(0, (body:GetHeight() or 0) - (sc:GetHeight() or 0))
+			sc:SetVerticalScroll(math.max(0, math.min(most, top - rt - 12)))
+		end
+		if not Inside(row, sc) then return nil end
+	end
+	return row
+end
+
+-- An alt with a crafting profession on record (the professions menu's "Alts", WindowMenu.lua's
+-- AltRows): the first by name, so a run shows the same one.
+local function FirstAlt()
+	if Get("altProfs") == false or not (ns.Store and ns.Store.Alts and ns.LINES) then return nil end
+	local best
+	for guid, c in pairs(ns.Store.Alts()) do
+		if type(c) == "table" and type(c.prof) == "table" then
+			for line, p in pairs(c.prof) do
+				if type(p) == "table" and ns.LINES[line] then
+					local name = tostring(c.name or guid)
+					if not best or name < best.name or (name == best.name and line < best.line) then
+						best = { guid = guid, line = line, name = name }
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+local TOUR_5_0_0 = {
+	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
+	finished = Lower,
+	steps = {
+		-- The title bar's chips: each profession's icon (were made-up abbreviations).
+		{ title = L["Profession Icons"],
+		  text = L["Each profession is its icon on the title bar; point at one for its name."],
+		  key = L["The lit icon is open and shows its skill."],
+		  when = function() return OwnWindow() and not Layout() end,
+		  open = function() Raise("recipes") end,
+		  target = function()
+			local W = ns.Win
+			return (W and not W.named) and Parts().menu or nil
+		  end },
+		-- The Queue tab's foot: whose Auction House prices, how old, and the scan (were the Leveling
+		-- Guide's and Materials tabs'). Pages.Prices.
+		{ title = L["Auction House Prices"],
+		  text = function()
+			return string.format(L["The %s tab ends with whose Auction House prices are in use, and how old."], Pop(L["Queue"]))
+		  end,
+		  key = function()
+			local X = ns.Sources and ns.Sources.External and ns.Sources.External()
+			if X and X.scans then return L["Scan the Auction House with %s for fresh prices."]:format(X.name) end
+			return L["At the Auction House, %s reads today's."]:format(L["Scan Auction House Prices"])
+		  end,
+		  when = function() return OwnWindow() and Get("useAH") ~= false end,
+		  open = function() Raise("queue") end,
+		  target = function()
+			local p = Parts()
+			local tab = p.tabOf and p.tabOf.queue
+			if not (tab and p.body) then return nil end
+			-- (The scan's row when it's there and on screen, else the page.)
+			local scan = Guide.FindText(p.body, L["Scan Auction House Prices"])
+			if scan and Inside(scan, p.body) then return { tab, scan } end
+			return { tab, p.body }
+		  end },
+		-- An alt's page: its profession's icon before the name, the name's arrow opening the menu.
+		{ title = L["Alt Pages"],
+		  text = L["An alt's page shows its profession's icon and skill."],
+		  key = L["Press the name for the professions menu."],
+		  when = function() return OwnWindow() and not Layout() and FirstAlt() ~= nil end,
+		  open = function()
+			local a = FirstAlt()
+			Raise()
+			if a and ns.Window.ShowAlt then ns.Window.ShowAlt(a.guid, a.line) end
+		  end,
+		  close = function()
+			if ns.Win and ns.Win.alt and ns.Window.tourRaised then ns.Window.TourRaise() end
+		  end,
+		  target = function()
+			if not (ns.Win and ns.Win.alt and ns.Win.named) then return nil end
+			return Parts().menu
+		  end },
+		-- The strips list the crafting queue's materials (the Guide List is gone), with profession
+		-- tags at the top and two-line rows. Only at a vendor or the Auction House with a strip up.
+		{ title = L["The Strip's List"],
+		  text = L["The strip lists what the queue needs. Each row: the amount on the right, what it covers under it."],
+		  key = L["Press a tag to show only that profession's items."],
+		  target = StripAndList },
+		-- Enchant Next casts the enchant picked in the window (it followed the guide's step).
+		{ title = L["Enchant Next"],
+		  text = function()
+			return string.format(L["%s casts the enchant picked in the window on the item in the enchant slot."], Pop(L["Enchant Next"]))
+		  end,
+		  key = function()
+			return L["Set it in the game's Key Bindings: AddOns > Glowey's Recipes > %s."]:format(L["Enchant Next"])
+		  end,
+		  open = function()
+			Lower()
+			Guide.OpenOption("recipes", "enchantNextKey")
+		  end,
+		  close = function(nextStep)
+			if not (nextStep and nextStep.optionsStep) then Guide.CloseOptions() end
+		  end,
+		  optionsStep = true,
+		  target = function() return OptionTarget("enchantNextKey", L["Enchant Next Key"]) end },
+		-- Professionally Lost's window has two rows now (the guide's hand-offs are gone).
+		{ title = L["Professionally Lost"],
+		  text = function()
+			return string.format(L["Two switches now: %s, and %s."], Pop(L["Gathering Loot and Farm In"]), Pop(L["Light Up Its Step"]))
+		  end,
+		  key = L["On means Professionally Lost does the job."],
+		  when = function() return ns.ProfLost ~= nil and ns.ProfLost.Loaded() == true end,
+		  open = function()
+			Lower()
+			Guide.OpenOption("recipes", "plGather")
+		  end,
+		  close = function(nextStep)
+			if not (nextStep and nextStep.optionsStep) then Guide.CloseOptions() end
+		  end,
+		  optionsStep = true,
+		  target = function()
+			local a = OptionTarget("plGather", L["Gathering Loot and Farm In"])
+			local b = OptionTarget("plStep", L["Light Up Its Step"])
+			if a and b then return { a, b } end
+			return a or b
+		  end },
+	},
+}
+
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
+	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	{ version = "5.0.0", tour = TOUR_5_0_0, lines = {
+		function() return L["The crafting %s is removed: its tabs, route and options. Gathering pages keep theirs."]:format(Pop(L["Leveling Guide"])) end,
+		function() return L["%s tab: the Auction House prices line and %s."]:format(Pop(L["Queue"]), Pop(L["Scan Auction House Prices"])) end,
+		function() return L["%s casts the enchant picked in the window."]:format(Pop(L["Enchant Next"])) end,
+		function() return L["%s goes by cost per skill point."]:format(Pop(L["Mark the Best Recipe"])) end,
+		L["Title bar: profession icons. An alt's page shows its icon too."],
+		L["Strips list the queue's materials; each row says what it covers."],
+		L["Money says its scale: per craft, in all, per skill point."],
+		L["Trainers: the skill and fee each one asks, read at its window."],
+		function() return L["%s: two switches, %s and %s."]:format(Pop(L["Professionally Lost"]), Pop(L["Gathering Loot and Farm In"]), Pop(L["Light Up Its Step"])) end,
+		L["Tours: each step's key point in its own band."],
+	} },
 	{ version = "3.2.0", lines = {
 		L["Prices from your Auction House addon: Auctionator, TradeSkillMaster, AuctionMaster, AHDB, Auctioneer, ForeverForge Auction or Oribos Exchange. A window asks once whose to use; change it in Plugins > Recipes > Prices."],
 	} },
@@ -289,17 +477,9 @@ Guide.AddTour("window", {
 	},
 })
 
--- The strips at vendors, trainers and the Auction House (Shop.lua): the one on show is lit; away
--- from all three the card stands alone.
-local function Strip() return ns.Shop and ns.Shop.TourPart and ns.Shop.TourPart() or nil end
-
--- (A step about the list lights the strip and its list when the list is open, else the strip; with
--- no strip up at all, part() answers nothing and the card stands alone: the same rule for every step.)
-local function StripAndList()
-	local strip = Strip()
-	if strip and strip.list and strip.list:IsShown() then return { strip, strip.list } end
-	return strip
-end
+-- The strips at vendors, trainers and the Auction House (Shop.lua, Strip and StripAndList above):
+-- the one on show is lit; away from all three the card stands alone (part, not a What's New
+-- target: an ordinary tour's step is never left out).
 
 Guide.AddTour("shop", { steps = {
 	{ title = L["The Strip"],

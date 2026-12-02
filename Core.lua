@@ -587,7 +587,9 @@ local pages = {
 			  desc = L["Overtime raises skill-up chance and Bartering lowers vendor prices, by the ranks bought."] },
 		} },
 		{ label = L["Enchanting"], items = {
-			{ type = "button", label = L["Enchant Next Key"], text = L["Key Bindings"],
+			-- (alsoKeys: a name for Daylight UI's JumpTo to find this row by, Options/Widgets.lua's
+			-- page Find; the What's New tour's Enchant Next step, RecipesGuide.lua.)
+			{ type = "button", label = L["Enchant Next Key"], text = L["Key Bindings"], alsoKeys = { "enchantNextKey" },
 			  desc = L["Each press casts the picked enchant on the enchant slot's item, like Next in a run. Set in Key Bindings > AddOns > Glowey's Recipes."],
 			  func = function() ns.OpenKeyBindings() end },
 		} },

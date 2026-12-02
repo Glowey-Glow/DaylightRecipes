@@ -1,0 +1,319 @@
+-- What's New in 5.0.0 (RecipesGuide.lua): its lines and the tour of what it adds. Every step's
+-- open, target and close run on stand-ins for the window, the strips and Daylight UI's options
+-- (and Glowey's settings window without it); each step's when() leaves it out where it doesn't
+-- apply; a step whose target isn't up is left out of a run by the engine; every L key of the
+-- entry has a line in all six language files. Loads Guide.lua and RecipesGuide.lua itself, as
+-- test_tours.lua does.
+-- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB NS GloweyOptions
+-- luacheck: read globals T Fire NewObj ADDON_ROOT ALL
+local ns = NS
+
+ns.API.Fade = function(region, alpha) region.fadedTo = alpha end
+ns.API.MainButton = function() return true end
+
+-- Daylight UI's options window: open or not, the page shown, what JumpTo was asked, the rows its
+-- page Find knows (by key).
+local OPT = { open = false, jumped = {}, rows = {} }
+DaylightUI = { API = ns.API, Set = function(_, _, key, value) GAME.settings[key] = value end,
+	Get = function() return true end,
+	OptionsPanel = {
+		Show = function(id) OPT.page = id end,
+		Current = function() return OPT.page end,
+		JumpTo = function(keys) OPT.jumped[#OPT.jumped + 1] = keys[1] return {} end,
+		PageFrame = function()
+			return { Find = function(key) local row = OPT.rows[key] if row then return {}, row end end }
+		end,
+	} }
+ns.Host.OptionsShown = function() return OPT.open end
+ns.Host.ToggleOptions = function() OPT.open = not OPT.open end
+ns.Host.OpenOptions = function(pageId) OPT.open, OPT.opened = true, pageId end
+for _, key in ipairs({ "enchantNextKey", "plGather", "plStep" }) do
+	OPT.rows[key] = NewObj("Frame")
+	OPT.rows[key]:SetSize(600, 30)
+end
+
+DaylightRecipesDB = { guide = { welcomed = true, reset = "2026-11-16", newsSeen = "3.2.0", tours = {} }, chars = {} }
+for _, file in ipairs({ "Guide.lua", "RecipesGuide.lua" }) do
+	local chunk = assert(loadfile(ADDON_ROOT .. "/" .. file))
+	chunk("DaylightRecipes", ns)
+end
+local Guide = ns.Guide
+Fire("ADDON_LOADED", "DaylightRecipes")
+
+-- ---- the window, as Window.lua hands its parts to a tour -----------------------------------------
+local LAYOUT = false
+local W = { named = false, Lay = { Active = function() return LAYOUT end } }
+ns.Win = W
+local win = NewObj("Frame", "TestRecipesWindow")
+win:SetSize(400, 600)
+local chipBar, nameButton = NewObj("Frame", nil, win), NewObj("Button", nil, win)
+local body = NewObj("Frame", nil, win)
+body:SetSize(380, 400)
+local tabOf = { recipes = NewObj("Button", nil, win), queue = NewObj("Button", nil, win), missing = NewObj("Button", nil, win) }
+-- (The Queue page's foot: Pages.Prices' scan row, its label a font string.)
+local scanRow = NewObj("Button", nil, body)
+scanRow:SetSize(360, 30)
+scanRow:CreateFontString():SetText("Scan Auction House Prices")
+local tabbed, raised = {}, 0
+ns.Window = {
+	TourParts = function() return { menu = W.named and nameButton or chipBar, body = body, tabOf = tabOf } end,
+	SetTab = function(key) tabbed[#tabbed + 1] = key W.alt, W.named = nil, false end,
+	ShowForTour = function() ns.Window.tourRaised = true raised = raised + 1 end,
+	TourDone = function() ns.Window.tourRaised = nil end,
+	TourRaise = function() W.alt, W.named = nil, false end,
+	ShowAlt = function(guid, line) W.alt, W.named = { guid = guid, line = line }, true end,
+}
+ns.LINES = { [171] = true, [333] = true }
+local ALTS = { ["Player-2"] = { name = "Mira", prof = { [171] = { skill = 120, max = 150 }, [182] = { skill = 50, max = 75 } } },
+	["Player-3"] = { name = "Zed", prof = { [333] = { skill = 10, max = 75 } } } }
+ns.Store.Alts = function() return ALTS end
+-- (A strip up, its list open: Shop.TourPart.)
+local strip = NewObj("Frame", "TestStrip")
+strip:SetSize(300, 30)
+strip.list = NewObj("Frame", nil, strip)
+strip.list:SetSize(300, 200)
+local STRIP = strip
+ns.Shop.TourPart = function() return STRIP end
+local PL_LOADED = true
+ns.ProfLost.Loaded = function() return PL_LOADED end
+GAME.settings.window = "recipes"
+GAME.settings.useAH = true
+
+local function Note()
+	for _, o in ipairs(ALL) do
+		if rawget(o, "body") and rawget(o, "main") and rawget(o, "title") and rawget(o, "other") then return o end
+	end
+end
+local function value(v) if type(v) == "function" then return v() end return v end
+
+-- ---- the note ---------------------------------------------------------------------------------------
+local tour
+T.case("after the update: 5.0.0's lines, and Start Tour", function()
+	Guide.News(false)
+	local n = Note()
+	T.ok(n and n:IsShown(), "the What's New note shows")
+	local text = n.body:GetText()
+	T.ok(text:find("5.0.0", 1, true), "it names 5.0.0")
+	T.ok(not text:find("3.2.0", 1, true), "and only what wasn't read")
+	T.ok(not text:find("function", 1, true) and not text:find("%s", 1, true), "every line drawn, every blank filled")
+	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
+	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
+	local bullets = select(2, text:gsub("•", ""))
+	T.eq(bullets, 10, "ten lines")
+	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
+	T.eq(n.main.text:GetText(), "Start Tour", "Start Tour: a step can run")
+	T.eq(DaylightRecipesDB.guide.newsSeen, "5.0.0", "read")
+	n:Hide()
+	tour = Guide.Tour(Guide.NEWS_TOUR)
+	T.ok(tour and tour.news and #tour.steps == 6, "the tour of 5.0.0: six steps (" .. tostring(tour and #tour.steps) .. ")")
+end)
+tour = tour or Guide.Tour(Guide.NEWS_TOUR)
+
+-- ---- each step's words ------------------------------------------------------------------------
+local byTitle = {}
+T.case("every step: a title, short words, a key point said once", function()
+	for i, step in ipairs(tour.steps) do
+		local what = ("step %d (%s)"):format(i, tostring(step.title))
+		byTitle[step.title] = step
+		T.ok(type(step.title) == "string" and step.title ~= "", what .. ": a title")
+		local text, key = value(step.text), value(step.key)
+		T.ok(type(text) == "string" and #text > 20 and #text <= 420, what .. ": its words")
+		T.ok(not text:find("%%s") and not text:find("%%d"), what .. ": blanks filled")
+		T.ok(type(key) == "string" and #key >= 10 and #key <= 90, what .. ": a key point, 10 to 90 letters")
+		T.eq(key:sub(-1), ".", what .. ": a whole sentence")
+		T.ok(not text:find(key:sub(1, -2), 1, true), what .. ": the text doesn't say it again")
+		T.ok(step.target ~= nil, what .. ": points at something")
+		T.ok(not text:lower():find("leveling guide", 1, true), what .. ": no tour step about the Leveling Guide")
+	end
+	for _, title in ipairs({ "Profession Icons", "Auction House Prices", "Alt Pages", "The Strip's List", "Enchant Next", "Professionally Lost" }) do
+		T.ok(byTitle[title] ~= nil, "a step: " .. title)
+	end
+end)
+
+-- ---- open, target, close on the stand-ins ---------------------------------------------------------
+T.case("each step opens what it shows, lights the real part, and closes it", function()
+	local function walk(title)
+		local step = byTitle[title]
+		local okO = pcall(step.open or function() end)
+		T.ok(okO, title .. ": open() runs")
+		local ok, got = pcall(step.target)
+		T.ok(ok, title .. ": target() runs")
+		return step, got
+	end
+	local _, got = walk("Profession Icons")
+	T.eq(got, chipBar, "Profession Icons: the title bar's chips")
+	T.eq(tabbed[#tabbed], "recipes", "on the Recipes tab")
+	T.ok(ns.Window.tourRaised, "the window raised")
+
+	_, got = walk("Auction House Prices")
+	T.eq(tabbed[#tabbed], "queue", "Auction House Prices: the Queue tab opened")
+	T.ok(got and got[1] == tabOf.queue and got[2] == scanRow, "its tab and the scan's row")
+	scanRow:Hide()
+	got = byTitle["Auction House Prices"].target()
+	T.ok(got and got[1] == tabOf.queue and got[2] == body, "no scan row: the tab and its page")
+	scanRow:Show()
+	scanRow.bottom = -500
+	got = byTitle["Auction House Prices"].target()
+	T.eq(got[2], body, "a scan row below the page's view: the page")
+	scanRow.bottom = nil
+
+	local step
+	step, got = walk("Alt Pages")
+	T.ok(W.alt and W.alt.guid == "Player-2" and W.alt.line == 171, "Alt Pages: the first alt by name, on a crafting profession")
+	T.eq(got, nameButton, "the name with its arrow")
+	step.close(nil)
+	T.eq(W.alt, nil, "close(): back from the alt's page")
+
+	_, got = walk("The Strip's List")
+	T.ok(got and got[1] == strip and got[2] == strip.list, "The Strip's List: the strip and its list")
+
+	step, got = walk("Enchant Next")
+	T.eq(ns.Window.tourRaised, nil, "the window lowered for the options")
+	T.ok(OPT.open and OPT.opened == "recipes", "Enchant Next: the options on the Recipes page")
+	T.eq(OPT.jumped[#OPT.jumped], "enchantNextKey", "jumped to its row")
+	T.eq(got, OPT.rows.enchantNextKey, "lit: the Enchant Next Key row")
+	step.close(byTitle["Professionally Lost"])
+	T.ok(OPT.open, "close() toward another options step: the options stay")
+
+	step, got = walk("Professionally Lost")
+	T.eq(OPT.jumped[#OPT.jumped], "plGather", "Professionally Lost: jumped to its group")
+	T.ok(got and got[1] == OPT.rows.plGather and got[2] == OPT.rows.plStep, "lit: both switches")
+	step.close(nil)
+	T.ok(not OPT.open, "close() at the end: the options closed")
+end)
+
+-- The Enchant Next Key row can be found by that key (Core.lua's alsoKeys, Daylight UI's page Find).
+T.case("the options row has the key the step jumps to", function()
+	local f = assert(io.open(ADDON_ROOT .. "/Core.lua", "r"))
+	local src = f:read("*a")
+	f:close()
+	T.ok(src:find('label = L%["Enchant Next Key"%][^\n]*alsoKeys = { "enchantNextKey" }'), "Core.lua: alsoKeys on the Enchant Next Key button")
+	T.ok(src:find('key = "plGather"', 1, true) and src:find('key = "plStep"', 1, true), "and the two Professionally Lost switches are keyed")
+end)
+
+-- ---- when() ---------------------------------------------------------------------------------------
+T.case("when(): left out where it doesn't apply", function()
+	local function on(title) local w = byTitle[title].when return w == nil or w() == true end
+	T.ok(on("Profession Icons") and on("Auction House Prices") and on("Alt Pages") and on("Professionally Lost"), "all on")
+	LAYOUT = true
+	T.ok(not on("Profession Icons") and not on("Alt Pages"), "Blizzard Layout: no icons, no alt page step")
+	T.ok(on("Auction House Prices"), "but its Queue tab's")
+	LAYOUT = false
+	GAME.settings.window = "pane"
+	T.ok(not on("Profession Icons") and not on("Auction House Prices") and not on("Alt Pages"), "not Recipes' window: none of its steps")
+	GAME.settings.window = "recipes"
+	GAME.settings.useAH = false
+	T.ok(not on("Auction House Prices"), "Auction House prices off: no step about them")
+	GAME.settings.useAH = true
+	local alts = ALTS
+	ALTS = { ["Player-4"] = { name = "Gat", prof = { [182] = { skill = 1, max = 75 } } } }
+	T.ok(not on("Alt Pages"), "an alt with only a gathering profession: no alt page step")
+	ALTS = alts
+	GAME.settings.altProfs = false
+	T.ok(not on("Alt Pages"), "Show Alts' Professions off: none")
+	GAME.settings.altProfs = nil
+	PL_LOADED = false
+	T.ok(not on("Professionally Lost"), "without Professionally Lost: no step about it")
+	PL_LOADED = true
+	T.ok(on("The Strip's List") and on("Enchant Next"), "the strip's and Enchant Next's: always asked")
+end)
+
+-- ---- a run, through the engine -------------------------------------------------------------------
+local function Run()
+	OPT.open = false
+	Guide.Run(Guide.NEWS_TOUR)
+	local seen = {}
+	for _ = 1, 30 do
+		if not Guide.Running() then break end
+		T.run(2)
+		if not Guide.Running() then break end
+		seen[#seen + 1] = Guide._Card().title:GetText()
+		Guide.Next()
+	end
+	T.run(2)
+	T.ok(not Guide.Running(), "the run ends")
+	return seen
+end
+T.case("a run shows what applies, in order, and puts everything back", function()
+	local seen = Run()
+	T.eq(table.concat(seen, ","), "Profession Icons,Auction House Prices,Alt Pages,The Strip's List,Enchant Next,Professionally Lost",
+		"everything up: all six")
+	T.eq(ns.Window.tourRaised, nil, "the window lowered at the end")
+	T.ok(not OPT.open, "the options closed at the end")
+	T.eq(W.alt, nil, "not left on an alt's page")
+	STRIP = nil
+	seen = Run()
+	T.eq(table.concat(seen, ","), "Profession Icons,Auction House Prices,Alt Pages,Enchant Next,Professionally Lost",
+		"away from a vendor: the strip's step left out silently")
+	GAME.settings.window, PL_LOADED = "pane", false
+	seen = Run()
+	T.eq(table.concat(seen, ","), "Enchant Next", "the Docked Pane, no Professionally Lost: Enchant Next alone")
+	GAME.settings.window, PL_LOADED, STRIP = "recipes", true, strip
+end)
+
+-- ---- Glowey's settings window (no Daylight UI): the row scrolled into view ------------------------
+T.case("without Daylight UI: the row found by its label and scrolled into view", function()
+	ns.standalone = true
+	GloweyOptions = NewObj("Frame", "GloweyOptions")
+	local w = GloweyOptions
+	w.scroll = NewObj("ScrollFrame", nil, w)
+	w.scroll:SetSize(500, 300)
+	w.scroll.bottom = 100
+	w.body = NewObj("Frame", nil, w.scroll)
+	w.body:SetSize(500, 600)
+	w.body.bottom = -200
+	local row = NewObj("Frame", nil, w.body)
+	row:SetSize(500, 20)
+	row.bottom = 10
+	row:CreateFontString():SetText("Enchant Next Key")
+	local scrolled
+	w.scroll.SetVerticalScroll = function(_, v) scrolled = v row.bottom = 10 + v end
+	OPT.open = false
+	byTitle["Enchant Next"].open()
+	T.ok(OPT.open and OPT.opened == "recipes", "the settings window on the Recipes page")
+	local got = byTitle["Enchant Next"].target()
+	T.eq(scrolled, 300, "scrolled as far as the row needs (the most it goes)")
+	T.eq(got, row, "and lit once in view")
+	scrolled = nil
+	w.scroll.SetVerticalScroll = function(_, v) scrolled = v end
+	row.bottom = 10
+	T.eq(byTitle["Enchant Next"].target(), nil, "a row that can't be brought into view: nothing (the step is left out)")
+	T.eq(scrolled, 300, "after trying to scroll to it")
+	byTitle["Enchant Next"].close(nil)
+	ns.standalone = nil
+end)
+
+-- ---- every word of 5.0.0 in the six languages -------------------------------------------------------
+T.case("every L key of the entry has a line in all six languages", function()
+	local function read(path)
+		local f = assert(io.open(ADDON_ROOT .. "/" .. path, "r"))
+		local s = f:read("*a")
+		f:close()
+		return s
+	end
+	local src = read("RecipesGuide.lua")
+	local from = src:find("-- ---- What's New in 5.0.0", 1, true)
+	local to = src:find('{ version = "3.2.0"', 1, true)
+	T.ok(from and to and from < to, "the entry's part of RecipesGuide.lua")
+	local part = src:sub(from, to)
+	local keys, n = {}, 0
+	for key in part:gmatch('L%["(.-)"%]') do
+		if not keys[key] then keys[key] = true n = n + 1 end
+	end
+	T.ok(n >= 30, "its keys (" .. n .. ")")
+	local function holes(s) return select(2, s:gsub("%%s", "")) end
+	for _, lang in ipairs({ "deDE", "frFR", "esES", "ruRU", "koKR", "zhCN" }) do
+		local file = read("Locales/" .. lang .. ".lua")
+		for key in pairs(keys) do
+			local at = file:find('L["' .. key .. '"] = "', 1, true)
+			T.ok(at ~= nil, lang .. " has: " .. key)
+			if at then
+				local line = file:match('[^\n]*', at)
+				local tr = line:match('= "(.*)"%s*$') or ""
+				T.eq(holes(tr), holes(key), lang .. ": the same blanks in " .. key)
+			end
+		end
+	end
+end)
+
+return T.done()
