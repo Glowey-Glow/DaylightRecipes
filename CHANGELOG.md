@@ -1,5 +1,8 @@
 # Glowey's Recipes
 
+## 4.2.1
+- Fixed: the Leveling Guide could send you to another zone to learn a recipe the trainer next to you teaches (at Blacksmithing 86 by Therum Deepforge in Stormwind, it named Clarise Gnarltree in Duskwood for Runed Copper Breastplate). The recipe data had some trainers asking 25 more skill than others for the same recipe; 53 Blacksmithing, Tailoring and Leatherworking recipes now ask the lower skill at every trainer, as forever.warcraftdb.com and an in-game check show.
+
 ## 4.2.0
 - New: a material on the Leveling Guide's checklist that comes from a vendor names the vendor (as the recipe page does), with "Map Marker" beside the name where the data says where they stand: a click on the line sets a waypoint there (the game's map pin, or TomTom's with Waypoints with TomTom on).
 - Changed: money in the Leveling Guide and on the recipe page always says what it's for, in plain words, and nothing wraps: the amount stands alone on the right, and what it is goes on the left or in the line under it. The step card has its own label rows under its title (Cost in All or Profit in All for the whole step, then Cost per Craft or Profit per Craft), the route has two at the top (Crafts Left, and Whole Route Cost or Whole Route Profit with what it counts, such as "After selling what you make on the Auction House"), and the cards under Up Next, Other Choices (once Alternates) and Also Good Right Now say "Cost in all" or "Cost per skill point" in the line under them. How to learn a recipe is the Learn line's own line, lined up with the rest. The recipe page's Auction House line says it's after the 5% cut ("Auction House, After the 5% Cut"), with "profit per craft" under it, so its value never reads as the price you list at.

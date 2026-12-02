@@ -23,6 +23,14 @@ Every value is a fact one of these sources states, or follows from the stated ru
   "pattern -25"           Blacksmithing recipes neither site lists, of the tier where every covered
                           row (warcraftdb and the guides) is 25 below ours: ours - 25. Checked against
                           every guide step that covers one.
+  "split -25: the lower"  recipes the evidence has no row for, whose trainers disagree by exactly 25
+                          (some at N, others at N + 25: the tier Forever lowered by 25, left raised at
+                          some trainers): N at every trainer. warcraftdb shows one value at every
+                          trainer for each split it covers, and for the 25 split (Bronze Warhammer) it
+                          is the lower; checked in game by the owner on 2026-12-02 (Therum Deepforge,
+                          Stormwind, listed at 105 for Runed Copper Breastplate, teaches it at 86).
+                          Splits of other sizes are left alone: there the evidence points both ways
+                          (Copper Chain Pants and Linen Belt are the higher value everywhere).
 Nothing comes from another addon's data. The evidence files (the owner's research, 2026-11-28):
   warcraftdb-evidence.csv   per disputed recipe: our learn skill and fees, warcraftdb's (wcdb_*), and
                             the verdict between ours and the other value.
@@ -45,6 +53,8 @@ OUT = os.path.join(ROOT, 'Data', 'Fixes.lua')
 # Blacksmithing tier the rule covers: the evidence's pattern column for it.
 PATTERN = 'PL lower by 25'
 PATTERN_STEP = 25
+# A per-trainer split of exactly this size: the lower value, at every trainer ("split -25: the lower").
+SPLIT_STEP = 25
 # Recipes whose only fact is a guide step's skill (no site lists them, no rule covers them): set to
 # that skill, the highest it can be learned at. Mithril Plate Pants: crafted from 195; ours, 205, is
 # ruled out, and its exact skill (185 or 195) waits for the trainer's "Requires" line. A skill
@@ -140,6 +150,19 @@ def build(folder):
 		if learn is not None or fee is not None:
 			fixes[sid] = (learn, fee)
 			notes[sid] = '%s: %s' % (r['name'], '; '.join(n for n in (lnote, fnote) if n))
+	# Recipes the evidence has no row for, whose trainers disagree by exactly 25: the lower.
+	covered = {int(r['spell']) for r in csv.DictReader(open(os.path.join(folder, 'warcraftdb-evidence.csv'), encoding='utf-8'))}
+	for sid, rows in sorted(ours.items()):
+		if sid in covered or sid in fixes:
+			continue
+		skills = sorted({s for _, _, s in rows})
+		if len(skills) == 2 and skills[1] - skills[0] == SPLIT_STEP:
+			learn = skills[0]
+			if sid in guide and learn > guide[sid]:
+				raise SystemExit('spell %d: %d is past the guide step at %d' % (sid, learn, guide[sid]))
+			fixes[sid] = (learn, None)
+			notes[sid] = 'spell %d: learn split -25, the lower (%d / %d)' % (sid, skills[0], skills[1])
+			counts['learn: split -25, the lower'] += 1
 	return fixes, notes, counts, ours
 
 
@@ -155,7 +178,9 @@ def write(fixes, notes, ours):
 		'-- trainers\' required skill, and its highest price, the full one, before reputation discounts)',
 		'-- and wow-professions.com\'s Forever leveling guides ("wow-professions guide"); "pattern -25":',
 		'-- Blacksmithing recipes neither site lists, of the tier where every one they cover is 25 below',
-		'-- ForeverRecipes\' skill. Fees are full prices: what a trainer asks at Neutral.',
+		'-- ForeverRecipes\' skill; "split -25, the lower": recipes whose trainers disagree by exactly 25,',
+		'-- set to the lower at every trainer (warcraftdb\'s value for the one it covers; checked in game).',
+		'-- Fees are full prices: what a trainer asks at Neutral.',
 		'local _, ns = ...',
 		'',
 		'-- Recipe -> { learn skill or false, fee in copper or false }: set at every trainer of the recipe.',
