@@ -95,7 +95,7 @@ function API.Known() return ns.Where.KnownSet() end
 function API.Automatic(spell) return ns.AutomaticRecipes and ns.AutomaticRecipes[spell] and true or false end
 function API.LearnAt(spell) return ns.Where.Required(spell) end
 function API.TrainerCost(spell)
-	local list = ns.Trainers and ns.Trainers[spell]
+	local list = ns.Where.TrainerRows(spell)
 	if type(list) ~= "table" then return nil end
 	local best
 	for _, rec in ipairs(list) do

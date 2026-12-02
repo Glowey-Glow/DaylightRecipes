@@ -47,6 +47,7 @@ Ranks.lua
 GatherLanes.lua
 Zone.lua
 Where.lua
+TrainerFacts.lua
 Plan.lua
 Queue.lua
 Libs\GloweyLib\TipFallback.lua

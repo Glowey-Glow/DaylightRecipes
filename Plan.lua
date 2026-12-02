@@ -225,8 +225,9 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 -- The cheapest of a recipe's trainers you can reach (your faction's): copper, or nil.
+-- (The rows as Where.TrainerRows has them: a fee seen at a trainer in game wins over the data's.)
 local function TrainerCost(spell)
-	local list = ns.Trainers and ns.Trainers[spell]
+	local list = ns.Where.TrainerRows(spell)
 	if type(list) ~= "table" then return nil end
 	local best
 	for _, rec in ipairs(list) do
