@@ -43,6 +43,22 @@
 --   true, or a function asked as the step shows),
 --   done() (it moves on once true), when() (false: left out of this run) } ... },
 --   start() (opens what the tour shows) }.
+-- What's New tour (as GloweyLib's Guide.lua MINOR 4, ported by hand). A news entry may carry a
+--   tour of what it adds: spec.news = { { version, lines, tour = { step, ... } (or tour = { steps =
+--   { ... }, start = fn, finished = fn(how) }) }, ... }. A step: { title, text, key, through,
+--   target = function() return frame end (what to light: a frame or a list; asked as the step shows
+--   and every 0.2 s; nothing visible ~1 s after open(): the step is left out silently. No target: a
+--   card in the middle, never left out), open = function() end (opens what it shows: an options
+--   page, a window, a tab, a preview; an error leaves the step out), close = function(nextStep) end
+--   (closes what open() opened; nextStep nil at the end), when = function() return bool end (false:
+--   left out of this run) }. After an update (the note's own rules: newsSeen behind, an existing
+--   player, no fight, no other guide up) the note lists the unread versions; when one has a step
+--   that can run, its buttons are Start Tour (main) and Okay, else Okay and Retake Tour as before.
+--   The options' What's New row offers the latest three versions' tour the same way. Skipped, its
+--   toast names What's New. Daylight UI's options it closed open again on the page they were on;
+--   options a step opened and left open close at the end. Helpers: Guide.OpenOption(pageId, key)
+--   (the options on that page, scrolled to the setting, its row flashed), Guide.OptionRow(key,
+--   label) (that row on screen: for a target), Guide.FindText(root, label), Guide.CloseOptions().
 -- Seen tours, the welcome and the last notes read are kept in db().guide (per account).
 -- On a controller (the game's controller interface on), the card, the welcome and "what's new" take
 -- the D-pad (ns.Pad, below): it starts on Next (or the main button), A presses, B skips the tour
@@ -779,16 +795,83 @@ local function Leave(nextStep)
 	if step and step.leave then pcall(step.leave, nextStep) end
 end
 
-local function Go(i)
-	Leave(S.def.steps[i])
-	S.i = i
-	local step = Step()
-	if step.enter then pcall(step.enter) end
-	-- (Let what enter() opened finish opening before the light looks for it.)
-	C_Timer.After(step.enter and 0.3 or 0, function() if S and Step() == step then Show() end end)
+local Finish
+
+-- A step with a target that shows nothing (or whose open() failed) is left out (What's New tour).
+local function Missing(step)
+	if step.opened == false then return true end
+	return step.needsTarget and Box(Regions(step)) == nil
 end
 
-local function Finish(how)
+local Arrive
+-- The step's card after delay s: four one-shot looks, 0.2 s apart (what open() opened may take a
+-- moment); the first that finds its target shows it, the last leaves the step out.
+local LOOKS = 4
+local function Await(step, dir, delay)
+	local token = {}
+	S.arrival = token
+	for k = 1, LOOKS do
+		C_Timer.After(delay + 0.2 * (k - 1), function() Arrive(step, dir, k == LOOKS, token) end)
+	end
+end
+
+-- Step i up: its enter() (open), then its card once what that opened is there. dir: 1 on, -1 back.
+local function Enter(i, dir)
+	S.i = i
+	S.shown = nil
+	local step = Step()
+	step.opened = nil
+	if step.enter then
+		local ok = pcall(step.enter)
+		if not ok and step.needsTarget then step.opened = false end
+	end
+	-- (Let what enter() opened finish opening before the light looks for it.)
+	Await(step, dir, step.enter and 0.3 or 0)
+end
+
+-- The step's card; one whose target isn't there by the last look (or whose open() failed) is
+-- left out of the run, silently: on to the next one (or back to the one before).
+function Arrive(step, dir, last, token)
+	if not (S and Step() == step and S.arrival == token) then return end
+	if not Missing(step) then
+		S.arrival = nil
+		return Show()
+	end
+	if not last and step.opened ~= false then return end
+	S.arrival = nil
+	local steps = S.def.steps
+	Leave(steps[S.i + (dir < 0 and -1 or 1)])
+	table.remove(steps, S.i)
+	if #steps == 0 then return Finish("done") end
+	if dir < 0 then
+		if S.i > 1 then return Enter(S.i - 1, -1) end
+		return Enter(1, 1)
+	end
+	if S.i > #steps then return Finish("done") end
+	Enter(S.i, 1)
+end
+
+local function Go(i)
+	local dir = i >= S.i and 1 or -1
+	Leave(S.def.steps[i])
+	Enter(i, dir)
+end
+
+-- Daylight UI's options page now (its OptionsPanel, outside its API: checked and wrapped).
+local function OptionsPage()
+	if ns.standalone then return nil end
+	local P = _G.DaylightUI and _G.DaylightUI.OptionsPanel
+	if type(P) ~= "table" or type(P.Current) ~= "function" then return nil end
+	local ok, id = pcall(P.Current)
+	return ok and type(id) == "string" and id or nil
+end
+
+local function ShowPage(id)
+	local P = _G.DaylightUI and _G.DaylightUI.OptionsPanel
+	if id and type(P) == "table" and type(P.Show) == "function" then pcall(P.Show, id) end
+end
+
+function Finish(how)
 	if not S then return end
 	Leave(nil)
 	local id, def = S.id, S.def
@@ -799,8 +882,15 @@ local function Finish(how)
 	if how then G().tours[id] = true end
 	-- (The options it closed, back on the page they were on.)
 	if def.reopenOptions then
-		def.reopenOptions = nil
-		C_Timer.After(0.2, function() if not OptionsOpen() then ToggleOptions() end end)
+		local page = def.optionsPage
+		C_Timer.After(0.2, function()
+			if not OptionsOpen() then ToggleOptions() end
+			-- (A What's New tour's steps may have gone to other pages: the one it was on.)
+			if def.restoreOptions and page then C_Timer.After(0.1, function() ShowPage(page) end) end
+		end)
+	elseif def.restoreOptions and OptionsOpen() then
+		-- (Opened by a step and left open: closed, as they were before the tour.)
+		ToggleOptions()
 	end
 	-- (Always, a fight too: what start() raised or opened goes back.)
 	if def.finished then pcall(def.finished, how) end
@@ -818,8 +908,9 @@ end
 
 function Guide.Skip()
 	if not S then return end
+	local again = S.def.news and L["What's New"] or L["Retake Tour"]
 	Finish("skip")
-	Toast(string.format(L["Tour skipped. %s in %s's options replays it."], Guide.Pop(L["Retake Tour"]), spec and spec.name or ""))
+	Toast(string.format(L["Tour skipped. %s in %s's options replays it."], Guide.Pop(again), spec and spec.name or ""))
 end
 
 -- B on a controller: skips the tour, or ends it on its last card.
@@ -843,24 +934,44 @@ function Guide.Run(id, quiet)
 		return false
 	end
 	if quiet and (G().tours[id] or DaylightBusy() or (note and note:IsShown())) then return false end
+	-- (A What's New tour never over another plugin's guide or Daylight UI's own.)
+	if def.news and DaylightBusy() then return false end
 	BuildLayer()
 	-- (Out of the way while the tour runs: the options. Given back at its end.)
-	def.reopenOptions = nil
+	local reopen, page = nil, nil
 	if OptionsOpen() then
-		def.reopenOptions = true
+		reopen, page = true, OptionsPage()
 		ToggleOptions()
 	end
 	if def.start then pcall(def.start) end
 	-- (A step whose when() says no is left out of this run: a tab that isn't there now. Asked once
-	-- start() has opened what the tour shows. The run goes over its own list; the tour is untouched.)
+	-- start() has opened what the tour shows. The run goes over its own list of copies, the What's
+	-- New names read as the engine's (target = part, open = enter, close = leave); the tour is
+	-- untouched.)
 	local steps = {}
 	for _, step in ipairs(def.steps) do
 		local ok, yes = true, true
 		if step.when then ok, yes = pcall(step.when) end
-		if not ok or yes then steps[#steps + 1] = step end
+		if not ok or yes then
+			local s = {}
+			for k, v in pairs(step) do s[k] = v end
+			s.part = step.part or step.target
+			s.enter = step.enter or step.open
+			s.leave = step.leave or step.close
+			s.needsTarget = step.target ~= nil
+			steps[#steps + 1] = s
+		end
 	end
-	if #steps == 0 then steps = def.steps end
-	def = setmetatable({ steps = steps, reopenOptions = def.reopenOptions }, { __index = def })
+	if #steps == 0 then
+		-- (A What's New tour with nothing to show now: none at all. Another tour: all its steps.)
+		if def.news then
+			if def.finished then pcall(def.finished, nil) end
+			if reopen then ToggleOptions() end
+			return false
+		end
+		for _, step in ipairs(def.steps) do steps[#steps + 1] = step end
+	end
+	def = setmetatable({ steps = steps, reopenOptions = reopen, optionsPage = page }, { __index = def })
 	S = { id = id, def = def, i = 1 }
 	Mark()
 	card:Hide()
@@ -868,8 +979,11 @@ function Guide.Run(id, quiet)
 	layer:Show()
 	Pulse(true)
 	local step = Step()
-	if step.enter then pcall(step.enter) end
-	C_Timer.After((def.start or step.enter or def.reopenOptions) and 0.4 or 0, function() if S and S.id == id then Show() end end)
+	if step.enter then
+		local ok = pcall(step.enter)
+		if not ok and step.needsTarget then step.opened = false end
+	end
+	Await(step, 1, (def.start or step.enter or def.reopenOptions) and 0.4 or 0)
 	return true
 end
 
@@ -1005,6 +1119,100 @@ end
 
 local function StartTour()
 	if spec.tour then Guide.Run(spec.tour, false) end
+end
+
+-- The What's New tour of these news entries: their tours' steps, newest first, under one id; nil
+-- when none of them has a step that can run now (when() not false).
+local NEWS_TOUR = "whatsnew"
+local function NewsTour(entries)
+	local steps, starts, ends = {}, {}, {}
+	for _, n in ipairs(entries) do
+		local t = type(n.tour) == "table" and n.tour or nil
+		local list = t and (type(t.steps) == "table" and t.steps or t) or nil
+		if list then
+			for _, step in ipairs(list) do
+				if type(step) == "table" then steps[#steps + 1] = step end
+			end
+			if type(t.start) == "function" then starts[#starts + 1] = t.start end
+			if type(t.finished) == "function" then ends[#ends + 1] = t.finished end
+		end
+	end
+	local can = false
+	for _, step in ipairs(steps) do
+		local ok, yes = true, true
+		if step.when then ok, yes = pcall(step.when) end
+		if ok and yes then can = true break end
+	end
+	if not can then return nil end
+	tours[NEWS_TOUR] = { news = true, restoreOptions = true, steps = steps,
+		start = #starts > 0 and function() for _, fn in ipairs(starts) do pcall(fn) end end or nil,
+		finished = #ends > 0 and function(how) for _, fn in ipairs(ends) do pcall(fn, how) end end or nil }
+	return NEWS_TOUR
+end
+Guide.NEWS_TOUR = NEWS_TOUR
+
+-- Helpers for a step: the options window, a setting's row in it, any text in a window.
+local function OptionsWindow()
+	local f = ns.standalone and _G.GloweyOptions or _G.DaylightUIOptions
+	return type(f) == "table" and f or nil
+end
+
+local function Plain(text)
+	return (tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+-- The frame holding a visible text that reads label (color codes aside) under root, or nil.
+function Guide.FindText(root, label)
+	if type(root) ~= "table" or type(label) ~= "string" or not (root.IsVisible and root:IsVisible()) then return nil end
+	local want, seen, budget = Plain(label), {}, 3000
+	local function walk(f)
+		budget = budget - 1
+		if budget < 0 or seen[f] then return nil end
+		seen[f] = true
+		for _, r in ipairs({ f:GetRegions() }) do
+			if r.GetText and r.IsVisible and r:IsVisible() then
+				local ok, t = pcall(r.GetText, r)
+				if ok and type(t) == "string" and Plain(t) == want then return f end
+			end
+		end
+		for _, c in ipairs({ f:GetChildren() }) do
+			if c.IsVisible and c:IsVisible() then
+				local got = walk(c)
+				if got then return got end
+			end
+		end
+		return nil
+	end
+	return walk(root)
+end
+
+-- Opens the plugin's options on pageId, scrolled to the setting key (Daylight UI flashes its row);
+-- without Daylight UI, the settings window on that page.
+function Guide.OpenOption(pageId, key)
+	Guide.OpenOptions(pageId)
+	-- (Daylight UI's JumpTo, Options/Panel.lua: scrolls to the row and flashes it.)
+	local P = _G.DaylightUI and _G.DaylightUI.OptionsPanel
+	if not ns.standalone and key and type(P) == "table" and type(P.JumpTo) == "function" then
+		pcall(P.JumpTo, { key })
+	end
+end
+
+-- The row of setting key on the options page showing now (its label as a fallback), or nil.
+function Guide.OptionRow(key, label)
+	local P = _G.DaylightUI and _G.DaylightUI.OptionsPanel
+	if not ns.standalone and key and type(P) == "table" and type(P.PageFrame) == "function" then
+		local ok, pf = pcall(P.PageFrame)
+		if ok and type(pf) == "table" and type(pf.Find) == "function" then
+			local okF, _, row = pcall(pf.Find, key)
+			if okF and type(row) == "table" and row.IsVisible and row:IsVisible() then return row end
+		end
+	end
+	if label then return Guide.FindText(OptionsWindow(), label) end
+	return nil
+end
+
+function Guide.CloseOptions()
+	if OptionsOpen() then ToggleOptions() end
 end
 
 -- Opens DaylightUI's options on one of this plugin's pages ("<addon>.<page id>", as DaylightUI
@@ -1152,15 +1360,23 @@ end
 -- The notes newer than the last ones read (all = every release's).
 function Guide.News(all)
 	local seen = G().newsSeen
-	local parts = {}
+	local parts, shown = {}, {}
 	for _, n in ipairs(spec.news or {}) do
 		if not all and n.version == seen then break end
+		shown[#shown + 1] = n
 		parts[#parts + 1] = Guide.Pop(n.version) .. "\n" .. Bullets(n.lines)
 		if all and #parts >= 3 then break end
 	end
 	if #parts == 0 then return end
 	local latest = spec.news[1].version
 	G().newsSeen = latest
+	-- (A tour of what the listed versions add: Start Tour first, then Okay.)
+	local tour = NewsTour(shown)
+	if tour then
+		return ShowNote(string.format(L["What's New in %s"], spec.name), table.concat(parts, "\n\n"),
+			{ L["Start Tour"], function() Guide.Run(tour, false) end },
+			{ L["Okay"], function() end })
+	end
 	ShowNote(string.format(L["What's New in %s"], spec.name), table.concat(parts, "\n\n"),
 		{ L["Okay"], function() end },
 		spec.tour and { L["Retake Tour"], StartTour } or nil)
