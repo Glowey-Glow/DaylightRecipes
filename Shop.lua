@@ -2096,7 +2096,7 @@ function Shop.Vendor()
 		local r = h.r
 		local name, icon = Doc.ItemName(r.itemID, d)
 		local left = name .. " x " .. r.buy
-		if r.alert then left = left .. " " .. Hex("LABEL") .. r.alert .. "|r" end
+		if r.alert then left = left .. " · " .. Hex("LABEL") .. r.alert .. "|r" end
 		-- (What a press on this row would buy now.)
 		local p = Shop.Picks({ h }, money, nil, nil)[1]
 		-- The right side holds the amount alone; what it buys is the line under the row.
@@ -2132,7 +2132,7 @@ function Shop.Vendor()
 	-- One the vendor doesn't sell: where it comes from.
 	local function AwayRow(d, r)
 		local name, icon = Doc.ItemName(r.itemID, d)
-		d:Row({ icon = icon, dim = true, left = name .. " x " .. r.buy .. (r.alert and (" " .. r.alert) or ""), leftInk = "OFF",
+		d:Row({ icon = icon, dim = true, left = name .. " x " .. r.buy .. (r.alert and (" · " .. r.alert) or ""), leftInk = "OFF",
 			right = Elsewhere(r), rightInk = "OFF", tip = RowTip(r), shift = Remover(kind, r.itemID) })
 	end
 	local v = visit.vendor
@@ -2543,7 +2543,7 @@ function Shop.Auction()
 		local r = row.r
 		local name, icon = Doc.ItemName(r.itemID, d)
 		local left = name .. " x " .. r.buy
-		if r.alert then left = left .. " " .. Hex("LABEL") .. r.alert .. "|r" end
+		if r.alert then left = left .. " · " .. Hex("LABEL") .. r.alert .. "|r" end
 		-- (While the mouse, or a controller's cursor, is on the row its right text says what a
 		-- press does: every row here searches. Doc's o.hover; Shift held shows Remove instead.)
 		d:Row({ icon = icon, left = left, right = row.right, rightInk = row.ink, sub = row.sub, subInk = row.subInk,

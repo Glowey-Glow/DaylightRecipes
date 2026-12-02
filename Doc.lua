@@ -485,8 +485,8 @@ function D:Heading(text)
 	self:Gap(2)
 end
 
--- o: icon, left, right, sub, leftInk, rightInk, subInk, indent, onClick(button), tip(tooltip),
--- link (shift-click into chat), marked (a faint accent ground: the one picked), dim (a gray icon),
+-- o: icon (a file) or atlas (the game's art by name), left, right, sub, leftInk, rightInk, subInk,
+-- indent, onClick(button), tip(tooltip), link (shift-click into chat), marked (a faint accent ground: the one picked), dim (a gray icon),
 -- rightClick (onClick hears right clicks too), onDouble(row) (a left double click),
 -- shift = { text, tip, run } (a Shift action: above MakeRow), hover = { text, ink } (a hint in the
 -- right text's place while the mouse is on the row: RowFace), drag(row) (a left-button drag: puts
@@ -514,8 +514,14 @@ function D:Row(o)
 	r.right:ClearAllPoints()
 	r.sub:ClearAllPoints()
 	local x = 4
-	if o.icon then
-		r.icon:SetTexture(o.icon)
+	if o.icon or o.atlas then
+		-- (An atlas, the game's own art by name, sets its own crop; a file gets the icons' trim back.)
+		if o.atlas then
+			r.icon:SetAtlas(o.atlas)
+		else
+			r.icon:SetTexture(o.icon)
+			r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		end
 		r.icon:SetDesaturated(o.dim == true)
 		r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -2)
 		r.icon:Show()
@@ -696,9 +702,16 @@ function D:Pickers(list, indent)
 		p.button.text:SetWidth(0)
 		p.button.text:SetWordWrap(false)
 		p.button:SetHeight(24)
+		-- (Its menu as wide as its widest choice, so none is cut: measured on the button's own text.)
+		local widest = 0
+		for _, key in ipairs(spec.keys or {}) do
+			p.button.text:SetText(spec.values[key] or "")
+			widest = math.max(widest, math.ceil(p.button.text:GetStringWidth() or 0))
+		end
 		p.button.text:SetText(spec.values[spec.current] or "")
 		-- (The button: 12 before its words, 8 between them and the arrow, the arrow's 7, 10 after.)
 		local bw = math.max(56, math.ceil(p.button.text:GetStringWidth()) + 12 + 8 + 7 + 10)
+		local menuWidth = widest + 12 + 8 + 7 + 10 + 16
 		local lw = math.ceil(p.label:GetStringWidth())
 		local w, h = lw + 6 + bw, 24
 		local stacked = w > most - left
@@ -734,7 +747,7 @@ function D:Pickers(list, indent)
 		p.button:SetScript("OnClick", function(owner)
 			API.Menu(owner, spec.keys, spec.values, spec.current, function(key)
 				if spec.onPick then spec.onPick(key) end
-			end)
+			end, menuWidth)
 		end)
 		x = x + w + 14
 	end

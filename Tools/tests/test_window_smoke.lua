@@ -579,7 +579,7 @@ local PLAN = { target = 225, route = { crafts = 58, total = 214000, complete = t
 local OWN_STEP = 8762
 ns.Plan = {
 	GOALS = { "cost", "vendor", "disenchant", "auction" },
-	GOAL_WORDS = { cost = "Cheapest", vendor = "Vendor", disenchant = "Disenchant", auction = "Auction House" },
+	GOAL_WORDS = { cost = "Least Gold", vendor = "Vendor What You Make", disenchant = "Disenchant What You Make", auction = "Sell on the Auction House" },
 	GOAL_LONG = { cost = "cheapest materials", vendor = "after vendoring", disenchant = "after disenchanting", auction = "after selling" },
 	Get = function() return PLAN end,
 	Peek = function() return PLAN end,
@@ -752,14 +752,14 @@ Flush()
 eq(Window.Mode(), "compact", "the Leveling Guide tab has its own answer: shut")
 SizeIs(420, 560, "the guide, compact")
 Hover("the guide")
--- Goal and Cheapest Route are two pickers (they were two rows of buttons): a press opens a menu.
+-- Goal and Route Goal are two pickers (they were two rows of buttons): a press opens a menu.
 local pickers = {}
 for _, o in ipairs(ALL) do
 	if rawget(o, "label") and rawget(o, "button") and rawget(o, "chevron") and o:IsVisible() then pickers[#pickers + 1] = o end
 end
 eq(#pickers, 2, "two pickers on the guide")
 eq(strip(pickers[1].label.textValue), "Goal", "Goal")
-eq(strip(pickers[2].label.textValue), "Cheapest Route", "Cheapest Route")
+eq(strip(pickers[2].label.textValue), "Route Goal", "Route Goal")
 ok(pickers[1].points[1][5] == pickers[2].points[1][5], "on one line at 420")
 MENU = nil
 pickers[2].button:Click()
@@ -1573,7 +1573,7 @@ Case("L21: a picker's choice wider than the page wraps inside its button", funct
 	local d = ns.Doc.New(holder, { pad = 14, width = 200 })
 	local words = "Whatever Sells for the Most at the Auction House Today"
 	d:Begin()
-	d:Pickers({ { label = "Cheapest Route", keys = { "a" }, values = { a = words }, current = "a" } })
+	d:Pickers({ { label = "Route Goal", keys = { "a" }, values = { a = words }, current = "a" } })
 	d:Finish()
 	local picker
 	for _, o in ipairs(ALL) do

@@ -457,7 +457,7 @@ function Bootstrap(ns)
 	ns.Pages = {
 		AltAlert = function(have)
 			if (have.altTotal or 0) <= 0 then return nil end
-			return ("[%s Has %d]"):format(have.alts[1].name, have.alts[1].count)
+			return ("%s has %d (mail them)"):format(have.alts[1].name, have.alts[1].count)
 		end,
 		HaveText = function() return nil end,
 	}

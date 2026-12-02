@@ -262,7 +262,7 @@ Guide.AddTour("window", {
 		-- Leveling Guide
 		{ title = L["Leveling Guide"],
 		  text = function()
-			local base = string.format(L["The cheapest way from your skill to the next goal, step by step, with trainer visits and what to buy. Every step uses a recipe that still gives skill points at that skill (orange or yellow). %s and %s at the top set where it leads and what it saves on."], Pop(L["Goal"]), Pop(L["Cheapest Route"]))
+			local base = string.format(L["The way from your skill to the next goal, step by step, with trainer visits and what to buy. Every step uses a recipe that still gives skill points at that skill (orange or yellow). %s and %s at the top set where it leads and what it aims for: the least gold, or the most back from what you make."], Pop(L["Goal"]), Pop(L["Route Goal"]))
 			if Layout() then return base .. " " .. L["Its recipe shows on the right."] end
 			return base
 		  end,

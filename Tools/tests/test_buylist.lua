@@ -27,7 +27,7 @@ T.eq(rows[2320].need, 40, "the larger of the plans' sum (30) and the queue's (40
 T.eq(rows[2320].buy, 30, "what this character holds is taken off")
 T.eq(rows[2604], nil, "an item held in full is not on the list")
 T.eq(rows[4291].buy, 4, "an alt's stock is never taken off")
-T.eq(rows[4291].alert, "[Mira Has 12]", "an alt's stock is a note")
+T.eq(rows[4291].alert, "Mira has 12 (mail them)", "an alt's stock is a note")
 T.eq(rows[3371].buy, 10, "the second plan's item")
 T.eq(rows[14341].buy, 2, "an item only the queue needs")
 T.eq(rows[2320].lines[197], 24, "which plan needs how many is kept")

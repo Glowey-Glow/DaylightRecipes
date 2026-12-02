@@ -256,7 +256,7 @@ T.case("Checklist cards: what the step needs, checked; Up Next says what the res
 	local m = row(d, "Item " .. MAT)
 	T.ok(m and m.icon == Pages.BOX and Pages.BOX ~= Pages.CHECK, "a material you lack: an empty box, not a check")
 	T.eq(m and m.right, "0 / 9", "with what you hold of what it needs")
-	T.eq(m and m.sub, "Auction House", "and where the rest comes from: not the count again, it's on the right")
+	T.eq(m and m.sub, "buy 9 · Auction House", "how many to buy and where: buy 9 · Auction House")
 	held[MAT], held[BOLT] = 9, 18
 	d = NewDoc()
 	Pages.Guide(d, {})
@@ -287,14 +287,14 @@ T.case("Checklist cards: what the step needs, checked; Up Next says what the res
 	d = NewDoc()
 	Pages.Guide(d, {})
 	v = row(d, "Item " .. BOLT)
-	T.ok(v and v.sub == "Tharynn Bouden" and v.onClick == nil, "no spot on the map: the name alone, no Map Marker")
+	T.ok(v and v.sub == "buy 18 · Tharynn Bouden" and v.onClick == nil, "no spot on the map: the name alone, no Map Marker")
 	ns.Calc.Unit, ns.Calc.Vendor, ns.Where.Npc, ns.Where.Go = was.Unit, was.Vendor, was.Npc, was.Go
 	held[MAT], held[BOLT] = 9, 18
 	-- 2. Up Next: the later step's card says what it needs
 	T.ok(Has(d.lines, "Up Next"), "Up Next under the card")
 	local nxt = row(d, "2.  Make 5 x Recipe " .. RECIPE)
 	T.ok(nxt ~= nil, "the next step: its number and what it makes")
-	T.eq(nxt and nxt.sub, "Cost in all · 20 to 30 · buy the recipe first", "what its amount is, its skill range, its recipe to learn")
+	T.eq(nxt and nxt.sub, "Cost in all · 20 to 30 · buy the recipe first for 500c", "what its amount is, its skill range, its recipe to learn and its price")
 	T.eq(nxt and nxt.right, "700c", "the amount alone on the right")
 	-- short enough for one line: a recipe from the Auction House says only to buy it first (where is on
 	-- its own card), and the route says what it counts without naming the picker's choice again
@@ -304,7 +304,7 @@ T.case("Checklist cards: what the step needs, checked; Up Next says what the res
 	d = NewDoc()
 	Pages.Guide(d, {})
 	nxt = row(d, "2.  Make 5 x Recipe " .. RECIPE)
-	T.eq(nxt and nxt.sub, "Cost in all · 20 to 30 · buy the recipe first", "an Auction House recipe: buy the recipe first")
+	T.eq(nxt and nxt.sub, "Cost in all · 20 to 30 · buy the recipe first for 500c", "an Auction House recipe: buy the recipe first")
 	local whole = row(d, "Whole Route Cost")
 	T.eq(whole and whole.sub, "After selling what you make", "the route: what it counts, in one short line")
 	ns.Plan.Goal = goal
@@ -523,16 +523,18 @@ T.case("A skill point on the Now card; gather and mail on the checklist and the 
 	T.ok(not Has(d.lines, "Also Good Right Now"), "nothing as good as the step: no Also Good Right Now")
 	-- A profit, and recipes as good as the step: said in the goal's word.
 	now.perPoint, now.cost = -50, -900
+	plan.route.total = -900
 	ns.Plan.Goal = function() return "auction" end
 	picks = { { spell = 4002, chance = 1, perPoint = -60, rank = -60 } }
 	d = NewDoc()
 	Pages.Guide(d, {})
-	point = row(d, "Profit per Skill Point")
-	T.eq(point and point.right, "50c", "a profit: Profit per Skill Point")
+	point = row(d, "Rated Profit per Point")
+	T.eq(point and point.right, "50c", "a profit: Rated Profit per Point (how the route compares, not the profit a point)")
+	T.ok(point and point.sub and point.sub:find("a profit counts for less when a point is less likely", 1, true), "what it counts, under it")
 	T.ok(Has(d.lines, "Also Good Right Now"), "Also Good Right Now: one as good")
 	local pick = row(d, "Recipe 4002")
 	T.eq(pick and pick.right, "60c", "its figure alone on the right")
-	T.ok(pick and pick.sub and pick.sub:find("^Profit per skill point"), "in the goal's word: Profit")
+	T.ok(pick and pick.sub and pick.sub:find("^Rated profit per point"), "in the page's word: Profit")
 	-- Fresh alt data: no age said.
 	now.got[BAR].mail[1].at = time() - 600
 	d = NewDoc()
@@ -555,6 +557,108 @@ T.case("A skill point on the Now card; gather and mail on the checklist and the 
 	ns.Plan.Peek, ns.Plan.Goal, ns.Store, ns.Plan.RouteStale, ns.Plan.StaleAge, ns.Calc.Materials, ns.Calc.Unit = saved.Peek, saved.Goal,
 		saved.Store, saved.RouteStale, saved.StaleAge, saved.Materials, saved.Unit
 	ns.Plan.AltMats, ns.Plan.AlsoGood, ns.Calc.STALE, ns.Doc.Ago, ns.Plan.CostStale = saved.AltMats, saved.AlsoGood, saved.STALE, saved.Ago, saved.CostStale
+end)
+
+-- Wording (item 8 of the guide review): one word for money a page; the checklist says how many to buy
+-- and where; what is only in the bank is not checked as done; an alt's stock in plain words; the Now
+-- card from where its step began; the route picker named for its goal; a recipe's price on Up Next;
+-- missing prices said.
+T.case("Wording: one word a page, buy 9 · Auction House, in the bank, from the step's start, Route Goal", function()
+	S.line, S.skill, S.max, S.linked, S.name = 164, 14, 75, false, "Blacksmithing"
+	BAGS = {}
+	local ORE, BAR = 2770, 2840
+	local saved = { Peek = rawget(ns.Plan, "Peek"), Goal = ns.Plan.Goal, Store = rawget(ns, "Store"), RouteStale = rawget(ns.Plan, "RouteStale"),
+		StaleAge = rawget(ns.Plan, "StaleAge"), Materials = rawget(ns.Calc, "Materials"), Unit = rawget(ns.Calc, "Unit"),
+		AltMats = rawget(ns.Plan, "AltMats"), AlsoGood = rawget(ns.Plan, "AlsoGood"), CostStale = rawget(ns.Plan, "CostStale"),
+		Words = ns.Plan.GOAL_WORDS, Goals = ns.Plan.GOALS }
+	ns.Calc.Materials = function(spell) return spell == KNOWN and { { ORE, 3 }, { BAR, 1 } } or {} end
+	ns.Calc.Unit = function() return 100, "ah" end
+	ns.Plan.RouteStale = function() return nil, {} end
+	ns.Plan.StaleAge = function() return nil end
+	ns.Plan.CostStale = function() return nil end
+	ns.Plan.AlsoGood = function() return {} end
+	ns.Plan.AltMats = function() return false end
+	ns.Plan.GOALS = { "cost", "auction" }
+	ns.Plan.GOAL_WORDS = { cost = "Least Gold", auction = "Sell on the Auction House" }
+	local held = {
+		[ORE] = { mine = 9, bags = 0, bank = 9, mail = 0, alts = {}, altTotal = 0 },
+		[BAR] = { mine = 0, bags = 0, bank = 0, mail = 0, alts = { { name = "Barnacle", count = 4 }, { name = "Mira", count = 3 } }, altTotal = 7 },
+	}
+	ns.Store = { Count = function(id) return held[id] or { mine = 0, bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0 } end }
+	-- (A step begun at 10, you at 14: what's left of it runs 14 to 20.)
+	local now = { kind = "craft", spell = KNOWN, start = 10, from = 14, to = 20, count = 3, cost = 300, complete = true, alts = {},
+		perPoint = 50, got = { [BAR] = { held = 0, gather = 0, buy = 3, mail = {} } } }
+	local later = { kind = "craft", spell = RECIPE, from = 20, to = 30, count = 5, cost = -700, complete = true, learn = 250,
+		source = "trainer", alts = {} }
+	local plan = { target = 75, still = 600, route = { crafts = 8, total = -400, complete = true, steps = { now, later } } }
+	ns.Plan.Peek = function() return plan end
+	ns.Plan.Goal = function() return "auction" end
+	local function row(d, text)
+		for _, o in ipairs(d.rows) do if type(o.left) == "string" and o.left:find(text, 1, true) then return o end end
+	end
+	local picked
+	local d = NewDoc()
+	function d.Pickers(_, list) picked = list end
+	Pages.Guide(d, {})
+	-- one word: the route comes out ahead, so Profit, a step that costs a minus
+	T.eq(row(d, "Whole Route Profit") and row(d, "Whole Route Profit").right, "400c", "Whole Route Profit")
+	local all = row(d, "Profit in All")
+	T.eq(all and all.right, "-300c", "a step that costs, on a Profit page: Profit in All -300c")
+	T.eq(row(d, "Cost in All"), nil, "never Cost on the same page")
+	local each = row(d, "Profit per Craft")
+	T.eq(each and each.right, "-100c", "per craft too")
+	local point = row(d, "Rated Profit per Point")
+	T.eq(point and point.right, "-50c", "and its rated figure a point")
+	local nxt = row(d, "2.  Make 5 x Recipe " .. RECIPE)
+	T.ok(nxt and nxt.sub and nxt.sub:find("^Profit in all"), "Up Next in the same word")
+	T.eq(nxt and nxt.right, "700c", "a profit, no minus")
+	-- a recipe's price on Up Next
+	T.ok(nxt and nxt.sub and nxt.sub:find("learn it first for 250c", 1, true), "Up Next: learn it first for 250c")
+	-- the Now card from the step's own start
+	T.ok(Has(d.lines, "Now: Step 1 · Skill 10 to 20"), "the heading says where the step began")
+	-- in the bank only: not done, its own mark
+	local ore = row(d, "Item " .. ORE)
+	T.ok(ore and ore.icon ~= Pages.CHECK and ore.atlas == Pages.WAIT, "in the bank: the waiting mark, not a check")
+	T.eq(ore and ore.right, "0 / 9", "none in your bags")
+	T.ok(ore and ore.sub and ore.sub:find("9 in the bank", 1, true) and not ore.sub:find("buy", 1, true), "9 in the bank, nothing to buy")
+	local title = row(d, "Make 3 x Recipe " .. KNOWN)
+	T.eq(title and title.sub, "1 of 3 Ready", "the bank's ore isn't ready: crafting takes it from your bags")
+	-- buy 3 · Auction House, and the alts in plain words
+	local bar = row(d, "Item " .. BAR)
+	T.ok(bar and bar.sub and bar.sub:find("buy 3 · Auction House", 1, true), "buy 3 · Auction House")
+	T.ok(bar and bar.sub and bar.sub:find("Barnacle has 4 (mail them) · +3 on your other characters", 1, true),
+		"Barnacle has 4 (mail them) · +3 on your other characters (" .. tostring(bar and bar.sub) .. ")")
+	T.ok(bar and bar.sub and not bar.sub:find("[", 1, true), "no brackets")
+	-- the route picker named for its goal
+	local goalPicker = picked and picked[#picked]
+	T.eq(goalPicker and goalPicker.label, "Route Goal", "the picker: Route Goal")
+	T.eq(goalPicker and goalPicker.values[goalPicker.current], "Sell on the Auction House", "its choice says what it does")
+	T.ok(not Has(d.lines, "Prices Missing"), "priced: no Prices Missing")
+	local ok, long = RightsShort(d)
+	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
+	-- the route costing: Cost everywhere, a profit step with a minus
+	plan.route.total = 400
+	d = NewDoc()
+	Pages.Guide(d, {})
+	T.eq(row(d, "Whole Route Cost") and row(d, "Whole Route Cost").right, "400c", "Whole Route Cost")
+	nxt = row(d, "2.  Make 5 x Recipe " .. RECIPE)
+	T.ok(nxt and nxt.sub and nxt.sub:find("^Cost in all"), "Up Next: Cost in all")
+	T.eq(nxt and nxt.right, "-700c", "a profit, on a Cost page: a minus")
+	T.eq(row(d, "Profit in All"), nil, "never Profit on the same page")
+	-- missing prices: said
+	plan.route.complete = false
+	d = NewDoc()
+	Pages.Guide(d, {})
+	T.ok(Has(d.lines, "Prices Missing"), "Prices Missing")
+	T.eq(d.inks["Prices Missing"], "WARN", "in the warning ink")
+	plan.route.complete = true
+	-- the dead pages are gone
+	T.eq(rawget(Pages, "Route"), nil, "no Pages.Route")
+	T.eq(rawget(Pages, "CraftNext"), nil, "no Pages.CraftNext")
+	ns.Plan.Peek, ns.Plan.Goal, ns.Store, ns.Plan.RouteStale, ns.Plan.StaleAge, ns.Calc.Materials, ns.Calc.Unit = saved.Peek, saved.Goal,
+		saved.Store, saved.RouteStale, saved.StaleAge, saved.Materials, saved.Unit
+	ns.Plan.AltMats, ns.Plan.AlsoGood, ns.Plan.CostStale = saved.AltMats, saved.AlsoGood, saved.CostStale
+	ns.Plan.GOAL_WORDS, ns.Plan.GOALS = saved.Words, saved.Goals
 end)
 
 return T.done()
