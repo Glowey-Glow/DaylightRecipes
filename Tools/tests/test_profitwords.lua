@@ -15,15 +15,15 @@ local function read(file)
 	return src
 end
 local LOCALES = { "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }
-local ONE = "%d recipe has a price: it doesn't sell for more than its materials cost right now."
-local MANY = "%d recipes have a price: none sells for more than its materials cost right now."
-local LABELS = { "(Makes %s)", "Materials per Craft", "Auction House, After the 5% Cut", "Profit per Craft",
-	"Usual Price (the Week's Median)", "Listed at Your Last Scan",
+local ONE = "%d recipe priced: it doesn't sell for more than its materials."
+local MANY = "%d recipes priced: none sells for more than its materials."
+local LABELS = { "(Makes %s)", "Materials per Craft", "Sale After the 5% Cut", "Profit per Craft",
+	"Usual Price (Week's Median)", "Listed at Last Scan",
 	"Nothing these recipes make can be sold on the Auction House.", "Show Recipes", "Known and Learnable", "Spend",
-	"%d%% of My Gold", "Up to %s of your %s.", "Profit per craft", "Market: %s", "Returns %s on the gold.", "It's on a cooldown.",
+	"%d%% of Gold", "Up to %s of %s.", "Profit per craft", "Market: %s", "%s return on gold.", "On cooldown.",
 	"First, %s.", "Also: %s", "Price history: %d day of 3", "Price history: %d days of 3",
-	"Sales are guessed from your scans: the more days, the better." }
-local OLD = { "%d recipes are priced: none sells for more than its materials cost right now.", "(makes %s)",
+	"Sales are estimated from scans: more days, better estimates." }
+local OLD = { "%d recipes are priced: none sells for more than its materials cost right now.", "(makes %s)", "%d recipe has a price: it doesn't sell for more than its materials cost right now.", "%d recipes have a price: none sells for more than its materials cost right now.", "Usual Price (the Week's Median)", "Listed at Your Last Scan", "%d%% of My Gold", "Up to %s of your %s.", "Returns %s on the gold.", "It's on a cooldown.", "Sales are guessed from your scans: the more days, the better.",
 	"Sells for, after the 5% cut", "Usual price (the week's median)", "Listed at your last scan",
 	"Sells for, After the 5% Cut", "+%s a craft", "costs %s", "Put in %s, about %s profit after the 5%% cut.", "Learnable Too",
 	"Budget", "Up to %s: %d%% of your %s.", "%s margin", "on a cooldown", "price history: %d day of 3", "price history: %d days of 3" }
