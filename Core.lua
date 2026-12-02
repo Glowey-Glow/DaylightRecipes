@@ -1,6 +1,6 @@
 -- Glowey's Recipes: Profit. A plugin for Glowey's Recipes: a Profit tab in its profession window.
---   Market.lua   a two-week history of each item's price and how many are listed: its usual
---                price, its trend, about how many sell a day
+--   Market.lua   a two-week history of each item's price: its usual price and its trend, and a
+--                small guess of how many the market takes
 --   Profit.lua   the search (what sells for more than its materials) and the plan for a budget
 --   Page.lua     the tab's page
 -- Everything of Glowey's Recipes' is read through its public API (DaylightRecipes.API, its
@@ -10,17 +10,34 @@
 -- was: nothing of this runs there.
 local _, ns = ...
 
+-- The one line said without Glowey's Recipes' words (below): this plugin's name, then Glowey's
+-- Recipes'. (Machine drafts, as the rest of the six languages.)
+ns.NEEDS = {
+	enUS = "%s needs %s 3.3.0 or newer: update it to see the Profit tab.",
+	deDE = "%s benötigt %s 3.3.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.",
+	esES = "%s necesita %s 3.3.0 o posterior: actualízalo para ver la pestaña Beneficio.",
+	frFR = "%s nécessite %s 3.3.0 ou plus récent : mettez-le à jour pour voir l'onglet Bénéfice.",
+	koKR = "%s에는 %s 3.3.0 이상이 필요합니다: 업데이트하면 이익 탭이 보입니다.",
+	ruRU = "%s требует %s 3.3.0 или новее: обновите его, чтобы увидеть вкладку «Прибыль».",
+	zhCN = "%s 需要 %s 3.3.0 或更新版本：更新后即可看到利润标签。",
+}
+ns.NEEDS.esMX = ns.NEEDS.esES
+
 local R = _G.DaylightRecipes and _G.DaylightRecipes.API
 if type(R) ~= "table" or R.major ~= 1 then
 	-- A Glowey's Recipes from before its API (3.3.0): say so once at login rather than show nothing.
-	-- (English: the words are Glowey's Recipes', and this one has none for us.)
+	-- (Its own six languages: the words are Glowey's Recipes', and this one has none for us. The
+	-- two names in the game's gold.)
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("PLAYER_LOGIN")
 	f:SetScript("OnEvent", function(self)
 		self:UnregisterAllEvents()
 		local chat = _G.DEFAULT_CHAT_FRAME
 		if chat then
-			chat:AddMessage("|cff61a8ffGlowey's Recipes: Profit|r needs Glowey's Recipes 3.3.0 or newer: update Glowey's Recipes to see the Profit tab.")
+			local loc = _G.GetLocale and _G.GetLocale()
+			local line = ns.NEEDS[loc] or ns.NEEDS.enUS
+			local function Gold(s) return "|cffffd100" .. s .. "|r" end
+			chat:AddMessage(line:format(Gold("Glowey's Recipes: Profit"), Gold("Glowey's Recipes")))
 		end
 	end)
 	return
@@ -32,8 +49,8 @@ ns.ok = true
 ns.L = R.L or setmetatable({}, { __index = function(_, k) return k end })
 ns.Plural = R.Plural
 
--- The saved data: { market = { [house] = { [itemID] = { day, price, listed, ... } } },
--- scope, budget }.
+-- The saved data: { market = { [house] = { [itemID] = { day, price, ... } } }, marketV, scope,
+-- share }.
 function ns.DB()
 	local db = _G.DaylightRecipesProfitDB
 	if type(db) ~= "table" then

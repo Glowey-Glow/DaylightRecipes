@@ -11,10 +11,11 @@
 --   Costs      each material the cheaper of buying it (R.Unit: a vendor or the Auction House)
 --              and making it with a recipe of this profession you know (a bolt from cloth, a bar
 --              from ore), two levels down. What you own isn't free here: it could be sold instead.
---   Market     Market.Signal's trend and pace for what it makes, and how many the market takes
---              (Market.Takes: about what sells a day, else a small guess from what's listed).
+--   Market     Market.Signal's trend for what it makes, and how many the market takes
+--              (Market.Takes: a small guess from what's listed, 0 when nothing says).
 --   Plan       Profit.Plan: the best return on the gold first (profit over cost), each as many
---              crafts as the market takes and the budget allows. Bought in bulk, a material costs
+--              crafts as the market takes and the budget allows, and one at most while what it
+--              makes has no usual price yet (one sighting isn't a market). Bought in bulk, a material costs
 --              what its price steps say (R.BuyCost, when they're fresh: the dearer listings
 --              too), across the whole plan, so two recipes using the same cloth don't both count
 --              the cheapest stack; a pick that stops paying is cut down until it pays again.
@@ -25,9 +26,10 @@
 -- Left out entirely: what's bound when made (Profit.Bound: it can't be sold), so it's no row, no
 -- pick, and not counted in the search's stats (the "N recipes have a price" line) or any total.
 -- Listed but left out of the plan: a price over six times its materials (a bad price more often
--- than a bargain, as Glowey's Recipes' Plan.lua has it; shown with a warning), and a margin under
--- MIN_MARGIN (a price's day-to-day wobble or one undercut takes it). A recipe on a cooldown is
--- planned one craft at a time. Recipes you don't know yet are searched with "Learnable Too",
+-- than a bargain; shown with a warning), a margin under MIN_MARGIN (a price's day-to-day wobble or
+-- one undercut takes it), what nothing says the market takes (Market.Takes 0), and a recipe
+-- cooling down now (R.ReadyIn); one with a cooldown that's ready is planned one craft at a time.
+-- Profit.Plan says why of each (plan.why). Recipes you don't know yet are searched with "Learnable Too",
 -- never planned: only the ones you could learn now, your skill at or past what they ask (R.LearnAt; not one whose
 -- requirement isn't known, or that asks a character level).
 -- Worked out a slice at a time (SLICE_MS a frame) when the Profit tab asks and the answer is
@@ -46,7 +48,6 @@ Profit.CUT = 0.05
 local WILD = 6              -- a sale over this many times its materials: a bad price, not planned
 local DEPTH = 2             -- materials made from materials, this many levels down
 local SLICE_MS = 4
-local TAKES = 5             -- crafts' worth when nothing says how many sell
 local MIN_MARGIN = 0.10     -- the plan's least return on the gold (profit over cost)
 
 -- ---------------------------------------------------------------------------------------------
@@ -124,6 +125,15 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 local Cooldown = R.Cooldown
+
+-- A recipe with a cooldown: seconds until it's ready (0: ready) and that wait as text, from
+-- Glowey's Recipes' cooldowns (R.ReadyIn); nil for one without (or a Glowey's Recipes without
+-- R.ReadyIn: then nothing is said of it, and it's taken as ready).
+function Profit.Cooling(spell)
+	local f = R.ReadyIn
+	if type(f) ~= "function" then return nil end
+	return f(spell)
+end
 
 -- Whether an item binds when it's made (the game's bind type 1, bound on pickup): it can't be sold
 -- on the Auction House, so it's no part of Profit; and whether the game has the item's data yet.
@@ -286,7 +296,10 @@ local function Search(line, scope)
 					local sale = sell * each * (1 - Profit.CUT)
 					if complete and cost > 0 and sale > cost then
 						local cd = Cooldown(spell)
-						local takes = cd and 1 or max(1, ceil(ns.Market.Takes(itemID, TAKES * each) / each))
+						-- (Crafts: what the market takes, over what a craft makes; none when nothing says.)
+						local t = ns.Market.Takes(itemID)
+						local takes = t > 0 and max(1, ceil(t / each)) or 0
+						if cd then takes = min(takes, 1) end
 						rows[#rows + 1] = { spell = spell, itemID = itemID, each = each, cost = cost, sale = sale,
 							profit = sale - cost, margin = (sale - cost) / cost, complete = true, known = isKnown,
 							learn = learn, learnHow = learnHow, learnAt = R.LearnAt(spell),
@@ -404,17 +417,38 @@ local function Settle(out, bought)
 	return spent0 - out.cost
 end
 
+-- Whether a recipe is cooling down now (Profit.Cooling over a row's cooldown flag).
+local function CoolingNow(r)
+	if not r.cooldown then return false end
+	local s = Profit.Cooling(r.spell)
+	return s ~= nil and s > 0
+end
+
 -- The plan for this budget (gold; nil: no limit, 0: nothing to spend) from a search: { picks = { { row, n, cost, profit,
--- make } }, cost, profit, left (gold not spent, nil without a budget) }. Left out: a recipe you
--- don't know, a suspect price, a thin margin (and what's bound when made, never a row: Search).
+-- make } }, cost, profit, left (gold not spent, nil without a budget), why = { [row] = "return" |
+-- "sales" | "cooldown" | "budget" } (why a listed recipe you know isn't in it; a suspect price and
+-- one to learn say so on their own) }. Left out: a recipe you don't know, a suspect price, a thin
+-- margin, what nothing says sells, one cooling down (and what's bound when made, never a row:
+-- Search). One without a usual price yet: one craft at most.
 function Profit.Plan(found, budget)
-	local out = { picks = {}, cost = 0, profit = 0 }
+	local out = { picks = {}, cost = 0, profit = 0, why = {} }
 	if not found then return out end
+	local why = out.why
 	local left = budget and max(0, floor(budget * 10000)) or nil
 	local order = {}
 	for _, r in ipairs(found.rows) do
 		-- (Bound: the search leaves it out; asked again for an item whose data came in since.)
-		if r.known and not r.suspect and not Bound(r.itemID) and r.margin >= MIN_MARGIN then order[#order + 1] = r end
+		if r.known and not r.suspect and not Bound(r.itemID) then
+			if r.margin < MIN_MARGIN then
+				why[r] = "return"
+			elseif CoolingNow(r) then
+				why[r] = "cooldown"
+			elseif (r.takes or 0) < 1 then
+				why[r] = "sales"
+			else
+				order[#order + 1] = r
+			end
+		end
 	end
 	table.sort(order, function(a, b)
 		if a.margin ~= b.margin then return a.margin > b.margin end
@@ -423,7 +457,10 @@ function Profit.Plan(found, budget)
 	local bought = {}
 	for _, r in ipairs(order) do
 		local n = r.takes
+		-- (No usual price yet: one sighting, maybe one dear listing. One craft at most.)
+		if not (r.signal and r.signal.usual) then n = min(n, 1) end
 		if left then n = min(n, floor(left / r.cost)) end
+		if left and n < 1 then why[r] = "budget" end
 		while n >= 1 do
 			local buy, make = {}, {}
 			Takes(found, r.spell, n, buy, make)
@@ -439,8 +476,17 @@ function Profit.Plan(found, budget)
 			end
 			-- (Dearer than the steps first said, or past the budget: fewer.)
 			n = n > 1 and floor(n / 2) or 0
+			if n < 1 and left then why[r] = "budget" end
 		end
-		if left and left < 1 then break end
+		if left and left < 1 then
+			-- (Nothing left to spend: the rest are past the budget.)
+			local seen = false
+			for _, rest in ipairs(order) do
+				if seen and not why[rest] then why[rest] = "budget" end
+				if rest == r then seen = true end
+			end
+			break
+		end
 	end
 	local saved = Settle(out, bought)
 	if left then left = left + saved end
@@ -448,14 +494,31 @@ function Profit.Plan(found, budget)
 	return out
 end
 
+-- A plan's picks as text (each recipe and its crafts): the same plan worked out again (new prices
+-- that change nothing in it) reads the same.
+local function Picks(plan)
+	local parts = {}
+	for _, p in ipairs(plan.picks) do parts[#parts + 1] = p.row.spell .. "x" .. p.n end
+	return table.concat(parts, ",")
+end
+local queuedPicks         -- the last plan queued (this session)
+
+-- Whether this plan was queued already.
+function Profit.Queued(plan)
+	return plan ~= nil and #plan.picks > 0 and Picks(plan) == queuedPicks
+end
+
 -- The plan into the crafting queue: what's made on the way first, then each pick. True when
--- anything was queued.
+-- anything was queued; false, "queued" when this plan was queued already (pressed again, nothing
+-- is added twice).
 function Profit.QueuePlan(plan)
 	if not (plan and #plan.picks > 0) then return false end
+	if Profit.Queued(plan) then return false, "queued" end
 	for _, p in ipairs(plan.picks) do
 		for _, m in ipairs(p.make or {}) do R.Queue(m.spell, m.crafts) end
 		R.Queue(p.row.spell, p.n)
 	end
+	queuedPicks = Picks(plan)
 	return true
 end
 

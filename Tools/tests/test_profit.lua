@@ -1,7 +1,7 @@
 -- The price history (Market.lua), the profit search and plan (Profit.lua) and the page's
 -- registration (Page.lua), on the plugin's real files over a stand-in for Glowey's Recipes' API
 -- (DaylightRecipes.API): prices, recipes, what you know and the queue are the test's own.
--- luacheck: globals T ADDON_ROOT DaylightRecipes DaylightRecipesProfitDB
+-- luacheck: globals T ADDON_ROOT DaylightRecipes DaylightRecipesProfitDB GetLocale DEFAULT_CHAT_FRAME
 local ROOT
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
 	local f = io.open(root .. "/Market.lua", "r")
@@ -27,6 +27,14 @@ local BIND = {}       -- itemID -> the game's bind type (1: bound on pickup, as 
 local NODATA = {}     -- itemID -> true: the game hasn't the item's data yet (GetItemInfo answers nothing)
 local WAITED = {}     -- itemID -> true: the page asked for it (R.ItemName with the doc: Recipes' d:Wait)
 local SHOWING = {}    -- tab key -> on show in Glowey's Recipes' window (R.Showing, when the case gives it)
+local COOLDOWN = {}   -- spell -> true: a recipe with a cooldown (R.Cooldown)
+local READY = {}      -- spell -> seconds until it's ready (R.ReadyIn; 0 or nil: ready)
+local ADDON = {}      -- itemID -> true: the price in use is another addon's (R.FromAddon)
+local INK = { OFF = 0.5 }   -- R.Color's gray of an ink (1 for the rest)
+local PRINTED = {}    -- what the plugin printed (R.Print)
+-- AUTOUSUAL: Daylight UI's lows give every priced item three days at its price now, so a usual
+-- price is there (the plan's cases); off for the cases about the history itself.
+local AUTOUSUAL = true
 local KNOWN = { [100] = true, [101] = true, [103] = true }
 local RECIPES = {
 	[100] = { 197, nil, { 1000, 2 }, { 2000, 1 } },             -- a bolt: 2 cloth
@@ -49,7 +57,8 @@ local R = {
 	L = setmetatable({}, { __index = function(_, k) return k end }),
 	Plural = function(n, one, many) return n == 1 and one or many end,
 	Price = function(id) return AHP[id] end,
-	PriceAge = function(id) return AGE[id] or 0 end,
+	PriceAge = function(id) if AGE[id] == false then return nil end return AGE[id] or 0 end,
+	FromAddon = function(id) return ADDON[id] == true end,
 	Listed = function(id) return QTY[id] end,
 	Stale = function() return false end,
 	HasPrices = function() return true end,
@@ -70,7 +79,13 @@ local R = {
 		return "x", nil, nil, nil, nil, BIND[id]
 	end,
 	Recipes = function() return RECIPES end,
-	Cooldown = function() return false end,
+	Cooldown = function(spell) return COOLDOWN[spell] == true end,
+	ReadyIn = function(spell)
+		if not COOLDOWN[spell] then return nil end
+		local s = READY[spell] or 0
+		if s <= 0 then return 0, nil end
+		return s, ("%dh %dm"):format(math.floor(s / 3600), math.floor(s % 3600 / 60))
+	end,
 	Known = function() return KNOWN end,
 	Automatic = function() return false end,
 	LearnAt = function(spell) local v = LEARNAT[spell] if v == false then return nil end return v or 0 end,
@@ -96,10 +111,16 @@ local R = {
 		return "Item " .. id
 	end,
 	RecipeName = function(spell) return "Recipe " .. spell end,
-	Color = function() return 1, 1, 1 end,
+	Color = function(ink) local v = INK[ink] or 1 return v, v, v end,
 	PricesNote = function() end,
-	Print = function() end,
-	DaylightLows = function(id) return LOWS[id] end,
+	Print = function(msg) PRINTED[#PRINTED + 1] = msg end,
+	DaylightLows = function(id)
+		if LOWS[id] then return LOWS[id] end
+		if AUTOUSUAL and AHP[id] then
+			local today = math.floor(clock / DAY)
+			return { today - 2, AHP[id], today - 1, AHP[id], today, AHP[id] }
+		end
+	end,
 }
 DaylightRecipes = { API = R }
 DaylightRecipesProfitDB = nil
@@ -125,7 +146,10 @@ local function db() return DaylightRecipesProfitDB end
 
 local function Prices()
 	AHP = { [1000] = 100, [1001] = 50, [2000] = 400, [3000] = 1000, [3001] = 600, [3002] = 100000 }
-	AGE, QTY, VENDOR = {}, {}, {}
+	AGE, VENDOR, LOWS, ADDON, COOLDOWN, READY = {}, {}, {}, {}, {}, {}
+	-- (Fifty of each product listed: the market takes a tenth, five.)
+	QTY = { [2000] = 50, [3000] = 50, [3001] = 50, [3002] = 50 }
+	AUTOUSUAL = true
 	version = version + 1
 	DaylightRecipesProfitDB = {}
 end
@@ -165,7 +189,7 @@ T.case("the plan: best return first, the made materials first, the suspect price
 	local plan = Profit.Plan(found, nil)
 	T.eq(#plan.picks, 2, "the bolt and the shirt")
 	T.eq(plan.picks[1].row.spell, 100, "the bolt's 90% return comes first")
-	T.eq(plan.picks[1].n, 5, "five crafts when nothing says how many sell")
+	T.eq(plan.picks[1].n, 5, "five crafts: a tenth of the fifty listed")
 	T.eq(plan.picks[2].row.spell, 101, "then the shirt")
 	T.eq(plan.picks[2].make[1].spell, 100, "its bolts are made on the way")
 	T.eq(plan.picks[2].make[1].crafts, 15, "three each for five shirts")
@@ -268,9 +292,7 @@ T.case("Daylight UI's daily lows fill the days we lack: a usual price from the f
 	T.eq(s.days, 5, "five days from the first")
 	T.eq(s.usual, 1000, "the median of its lows and our day")
 	T.ok(s.trend and s.trend == 0, "today is ours (1000, not its 900), on its usual price")
-	T.eq(s.sold, nil, "no sales: its days don't say how many were listed")
-	T.eq(s.listed, nil, "nor how many are listed")
-	T.eq(#db().market.R[3000], 3, "and nothing of its is saved: ours stays our own")
+	T.eq(#db().market.R[3000], 2, "and nothing of its is saved: ours stays our own (a day and a price)")
 	LOWS = {}
 	version = version + 1
 end)
@@ -281,7 +303,7 @@ T.case("the history: one sighting a day, filed under the day it was seen", funct
 	Market.Record(3000, book)
 	AHP[3000] = 1200
 	Market.Record(3000, book)
-	T.eq(#book[3000], 3, "the same day: one sighting")
+	T.eq(#book[3000], 2, "the same day: one sighting (its day and price)")
 	T.eq(book[3000][2], 1200, "the later one")
 	AGE[3001] = 4 * DAY
 	Market.Record(3001, book)
@@ -289,12 +311,13 @@ T.case("the history: one sighting a day, filed under the day it was seen", funct
 	clock = clock + DAY
 	AGE[3000] = 2 * DAY
 	Market.Record(3000, book)
-	T.eq(#book[3000], 3, "a lagging source's older sighting isn't slotted in")
+	T.eq(#book[3000], 2, "a lagging source's older sighting isn't slotted in")
 	clock = 100 * DAY + 3600
 end)
 
-T.case("what the history says: usual price, trend, sales and pace", function()
+T.case("what the history says: usual price and trend, never sales", function()
 	Prices()
+	AUTOUSUAL = false
 	local book = Market.Book()
 	local start = clock
 	local prices, listed = { 1000, 1000, 1100, 1000, 900 }, { 40, 30, 20, 15, 10 }
@@ -308,32 +331,44 @@ T.case("what the history says: usual price, trend, sales and pace", function()
 	T.eq(s.days, 5, "five days")
 	T.eq(s.usual, 1000, "the median")
 	T.ok(math.abs(s.trend + 0.1) < 1e-9, "10% under it now")
-	T.eq(s.sold, 7.5, "fewer listed while the price held: about 7.5 a day")
-	T.eq(s.pace, "selling", "a third of what's listed goes a day")
+	-- 2026-12-02 (verdict): "sold a day" and the pace were made up from listings that ran out as
+	-- much as sold. Gone: a falling count says nothing of sales.
+	T.eq(s.sold, nil, "no sales a day, however the count fell")
+	T.eq(s.pace, nil, "no pace")
+	T.eq(s.listed, nil, "nor a count from the history")
+	T.eq(#book[3000], 10, "the history keeps a day and a price, no count")
 	T.eq(Market.SellPrice(3000), 900, "sold at the lower of now and usual")
-	T.eq(Market.Takes(3000), 8, "the market takes about a day's sales")
-	-- More and more listed while the price falls: slow.
-	book = Market.Book()
-	prices, listed = { 1000, 1000, 950, 900, 850 }, { 10, 12, 15, 18, 20 }
-	for i = 1, 5 do
-		clock = start + (i - 1) * DAY
-		AHP[3001], QTY[3001] = prices[i], listed[i]
-		Market.Record(3001, book)
-	end
-	version = version + 1
-	T.eq(Market.Signal(3001).pace, "slow", "a growing pile at a falling price")
-	T.eq(Market.Signal(3001).sold, 0, "and none seen to sell")
-	T.eq(Market.Takes(3001), 2, "then a tenth of what's listed (20)")
+	T.eq(Market.Takes(3000), 1, "the market takes a tenth of the 10 listed now, not a day's 'sales'")
+	-- (The tooltip's market line: the trend alone.)
+	local tip = ns.Page._MarketText(s)
+	T.eq(tip, "10% under usual price", "the market line: " .. tip)
 	clock = start
 end)
 
 T.case("fewer than three days: nothing said, the price now used", function()
 	Prices()
+	AUTOUSUAL = false
 	Market.Record(3000, Market.Book())
 	local s = Market.Signal(3000)
 	T.eq(s.days, 1, "one day")
 	T.eq(s.usual, nil, "no usual price yet")
 	T.eq(Market.SellPrice(3000), 1000, "the price now")
+end)
+
+-- The saved history of the pilot builds kept day, price, listed: read once, it's day, price.
+T.case("the history kept before: made day and price once", function()
+	Prices()
+	AUTOUSUAL = false
+	DaylightRecipesProfitDB = { market = { R = { [3000] = { 98, 900, 12, 99, 1000, 11, 100, 1100, -1 } },
+		X = { [5] = { 99, 7, 3 } } } }
+	local book = Market.Book()
+	T.eq(table.concat(book[3000], ","), "98,900,99,1000,100,1100", "its days and prices, the counts dropped")
+	T.eq(table.concat(db().market.X[5], ","), "99,7", "every house's")
+	T.eq(db().marketV, 2, "once")
+	Market.Record(3000, book)
+	T.eq(table.concat(book[3000], ","), "98,900,99,1000,100,1000", "today's price after it: read as pairs")
+	Market.Book()
+	T.eq(#book[3000], 6, "not made again")
 end)
 
 T.case("Learnable Too: only the recipes your skill can learn now", function()
@@ -348,7 +383,7 @@ T.case("Learnable Too: only the recipes your skill can learn now", function()
 	T.ok(Row(Profit._Search(197, "known"), 101), "what you know is listed whatever it asks")
 end)
 
-T.case("no sales known yet: a small guess, never hundreds", function()
+T.case("no sales known: a small guess from what's listed, never hundreds, none from nothing", function()
 	Prices()
 	QTY[3000] = 3000
 	T.eq(Market.Takes(3000), 10, "a pile of 3000 listed: ten at most")
@@ -356,6 +391,17 @@ T.case("no sales known yet: a small guess, never hundreds", function()
 	T.eq(Market.Takes(3000), 4, "40 listed: a tenth")
 	QTY[3000] = 3
 	T.eq(Market.Takes(3000), 1, "at least one")
+	-- 2026-12-02 (verdict): nothing known counted as five; the rule is none.
+	QTY[3000] = nil
+	T.eq(Market.Takes(3000), 0, "nothing says how many are listed: none")
+	version = version + 1
+	local found = Profit._Search(197, "known")
+	local shirt = Row(found, 101)
+	T.ok(shirt, "the shirt is still listed")
+	T.eq(shirt.takes, 0, "with no crafts for the plan")
+	local plan = Profit.Plan(found, nil)
+	for _, p in ipairs(plan.picks) do T.ok(p.row.spell ~= 101, "and isn't planned") end
+	T.eq(plan.why[shirt], "sales", "why: sales not known")
 end)
 
 T.case("the plan leaves out a thin margin", function()
@@ -457,7 +503,7 @@ T.case("the page: its two choices in plain sight, the plan and Queue the Plan, t
 	T.ok(Drawn(d, "line", "Up to 500000 of 1000000."), "what it may spend, in plain words, the share said once")
 	local cost, gain = Drawn(d, "row", "Cost in All"), Drawn(d, "row", "Profit in All")
 	T.ok(cost and gain and cost.a.leftInk == "LABEL" and gain.a.rightInk == "GOOD",
-		"the plan's totals are the Leveling Guide's label rows: Cost in All, Profit in All")
+		"the plan's totals are label rows: Cost in All, Profit in All")
 	T.ok(not Drawn(d, "line", "Put in 1000, about 900 profit after the 5% cut."), "no sentence with the totals in it")
 	local planRows = 0
 	for _, it in ipairs(d.items) do
@@ -729,14 +775,14 @@ end)
 
 -- Profit 2: one line under a row (the scale, then the one warning that matters most); the rest in
 -- the tooltip.
-local function TipLines(r)
-	local lines = {}
+local function TipLines(r, why, planned)
+	local lines, colors = {}, {}
 	local tip = { SetItemByID = function() end, AddDoubleLine = function() end,
-		AddLine = function(_, text) lines[#lines + 1] = text end }
-	ns.Page._RowTip(r)(tip)
+		AddLine = function(_, text, red) lines[#lines + 1] = text colors[text] = red end }
+	ns.Page._RowTip(r, why, planned)(tip)
 	local raw = table.concat(lines, " | ")
 	-- (Plain words to compare; the raw line keeps the gold keywords.)
-	return (raw:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), raw
+	return (raw:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), raw, colors
 end
 T.case("a row's line: Profit per craft and the one warning that matters most", function()
 	Prices()
@@ -748,26 +794,48 @@ T.case("a row's line: Profit per craft and the one warning that matters most", f
 		for k, v in pairs(t) do r[k] = v end
 		return r
 	end
-	T.eq(#W(with({ signal = { usual = 1000, pace = "selling" } })), 0, "selling well: no warning")
+	T.eq(#W(with({ signal = { usual = 1000 } })), 0, "a usual price, nothing else: no warning")
 	local r = with({ known = false, learnHow = "trainer", learn = 15000, learnAt = 275, stale = true,
-		signal = { usual = 1000, pace = "slow", sold = 2 } })
+		signal = { usual = 1000 } })
 	local w = W(r)
 	T.eq(w[1].text, "learn it first", "a recipe you don't know: learn it first, before all")
 	T.eq(w[2].text, "stale price", "then the stale price")
-	T.eq(w[3].text, "selling slowly", "then selling slowly")
-	T.eq(W(with({ learnHow = "auction", known = false }))[1].text, "buy the recipe first", "a recipe from the Auction House: buy the recipe first")
+	T.eq(#w, 2, "nothing more")
+	T.eq(W(with({ learnHow = "auction", known = false, signal = { usual = 1 } }))[1].text, "buy the recipe first", "a recipe from the Auction House: buy the recipe first")
 	T.eq(W(with({ suspect = true, stale = true }))[1].text, "check price: over 6x materials", "a suspect price before a stale one")
+	T.eq(W(with({ signal = { days = 1 } }))[1].text, "no usual price yet", "no usual price: said on the line")
 	-- Its tooltip: how to learn it, the warnings the line left out, the market, the margin.
-	local tip, raw = TipLines(r)
+	local tip, raw, colors = TipLines(r)
 	T.ok(tip:find("First, learn from a trainer (15000) at 275.", 1, true), "how to learn it: " .. tip)
 	T.ok(tip:find("Also: stale price", 1, true), "the warning the line left out")
-	T.ok(not tip:find("Also: stale price · selling slowly", 1, true), "selling slowly left to the Market line")
-	T.ok(tip:find("Market: at usual price · selling slowly · about 2 sell a day", 1, true), "the market in one line")
+	T.ok(tip:find("Market: at usual price", 1, true), "the market in one line")
+	T.ok(not tip:find("sell", 1, true), "no word of sales: " .. tip)
 	T.ok(tip:find("38% return on gold.", 1, true), "the margin as a sentence")
 	T.ok(raw:find("|cffffd10038%|r return on gold.", 1, true), "the margin's amount in gold")
-	tip = TipLines(with({ cooldown = true, signal = { days = 1 } }))
-	T.ok(tip:find("On cooldown.", 1, true), "a cooldown, said in the tooltip")
+	T.eq(colors["Sale priced at the lower of now and usual."], 0.5, "the method note in the quiet ink (OFF), not a gray of its own")
+	tip = TipLines(with({ signal = { days = 1 } }))
 	T.ok(tip:find("Price history: 1 day of 3", 1, true) and not tip:find("Market:", 1, true), "under three days: the history, not Market")
+	T.ok(not tip:find("Also: no usual price yet", 1, true), "the missing usual price left to the history line")
+	-- 2026-12-02 (verdict): "On cooldown." was said of every recipe with a cooldown, ready or not.
+	COOLDOWN[101] = true
+	tip = TipLines(with({ cooldown = true, signal = { usual = 1000 } }))
+	T.ok(not tip:find("cooldown", 1, true), "a cooldown that's ready: nothing said: " .. tip)
+	READY[101] = 3 * 3600 + 5 * 60
+	tip, raw = TipLines(with({ cooldown = true, signal = { usual = 1000 } }))
+	T.ok(tip:find("On cooldown: 3h 5m left.", 1, true), "cooling down: said, with the time left: " .. tip)
+	T.ok(raw:find("|cffffd1003h 5m|r", 1, true), "the time in gold")
+	COOLDOWN, READY = {}, {}
+	-- A row of the plan: no Shift-click there, so its hint doesn't offer one.
+	tip = TipLines(with({ signal = { usual = 1000 } }), nil, true)
+	T.ok(tip:find("Click: Recipe", 1, true) and not tip:find("Shift", 1, true), "the plan's row: Click: Recipe alone: " .. tip)
+	tip = TipLines(with({ signal = { usual = 1000 } }))
+	T.ok(tip:find("Shift-click: Queue 1", 1, true), "the list's row: Shift-click too")
+	-- Why a listed recipe isn't in the plan.
+	T.ok(TipLines(with({ signal = { usual = 1000 } }), "return"):find("Not in the plan: under 10% return.", 1, true), "a thin return")
+	T.ok(TipLines(with({ signal = { usual = 1000 } }), "sales"):find("Not in the plan: sales not known.", 1, true), "no sales known")
+	T.ok(TipLines(with({ signal = { usual = 1000 } }), "budget"):find("Not in the plan: over the budget.", 1, true), "the budget")
+	T.ok(not TipLines(with({ signal = { usual = 1000 } }), "cooldown"):find("Not in the plan", 1, true), "a cooldown says so itself")
+
 	-- The page: one line per row.
 	local d = DrawDone()
 	local listed = 0
@@ -781,6 +849,219 @@ T.case("a row's line: Profit per craft and the one warning that matters most", f
 		end
 	end
 	T.ok(listed > 0, "rows were drawn (" .. listed .. ")")
+end)
+
+-- ---------------------------------------------------------------------------------------------
+-- 2026-12-02: the verdict's changes (scratchpad profitreview/BUILD.md, items 4-10)
+-- ---------------------------------------------------------------------------------------------
+
+local function Pick(plan, spell)
+	for _, p in ipairs(plan.picks) do if p.row.spell == spell then return p end end
+end
+
+-- 5. A product with no usual price yet (one sighting, maybe one dear listing): one craft at most.
+T.case("no usual price: one craft at most, and the plan's row says why", function()
+	Prices()
+	AUTOUSUAL = false
+	-- (The shirt has its usual price from Daylight UI's lows; the bolt has none.)
+	local today = math.floor(clock / DAY)
+	LOWS[3000] = { today - 2, 1000, today - 1, 1000, today, 1000 }
+	version = version + 1
+	local found = Profit._Search(197, "known")
+	local plan = Profit.Plan(found, nil)
+	local bolt, shirt = Pick(plan, 100), Pick(plan, 101)
+	T.ok(bolt and shirt, "both planned")
+	T.eq(bolt.n, 1, "the bolt, with no usual price: one craft (the market's five aside)")
+	T.eq(shirt.n, 5, "the shirt, with one: five")
+	-- The plan's rows: the bolt's line carries its warning, in the warning ink.
+	GetMoney = nil
+	local d = DrawDone()
+	local boltRow, shirtRow
+	for _, it in ipairs(d.items) do
+		if it.kind == "row" and type(it.a) == "table" then
+			if it.a.left == "Item 2000 x 1" then boltRow = it.a elseif it.a.left == "Item 3000 x 5" then shirtRow = it.a end
+		end
+	end
+	T.ok(boltRow and boltRow.sub:find(" · no usual price yet$") and boltRow.subInk == "WARN",
+		"the bolt's plan row says it: " .. tostring(boltRow and boltRow.sub))
+	T.ok(shirtRow and not shirtRow.sub:find("usual", 1, true) and shirtRow.subInk == "TEXT", "the shirt's doesn't")
+	T.ok(boltRow.sub:find("^Profit in all · Cost in all "), "its amounts' scale first")
+	-- A stale product isn't left out (that would empty the plan on a house scanned now and then).
+	version = version + 1
+	found = Profit._Search(197, "known")
+	for _, r in ipairs(found.rows) do r.stale = true end
+	T.ok(#Profit.Plan(found, nil).picks > 0, "stale prices: still planned")
+end)
+
+-- 6. Cooldowns: Glowey's Recipes' own (R.ReadyIn), not every Transmute's name.
+T.case("a recipe cooling down stays out of the plan; ready, one craft", function()
+	Prices()
+	COOLDOWN[101] = true
+	version = version + 1
+	local found = Profit._Search(197, "known")
+	local plan = Profit.Plan(found, nil)
+	local shirt = Pick(plan, 101)
+	T.ok(shirt and shirt.n == 1, "ready: planned, one craft")
+	READY[101] = 3600
+	local d = DrawDone()
+	plan = Profit.Plan(Profit.Peek(), nil)
+	T.eq(Pick(plan, 101), nil, "cooling down: not planned")
+	T.eq(plan.why[Row(Profit.Peek(), 101)], "cooldown", "and why")
+	T.eq(Drawn(d, "row", "Item 3000 x 1"), nil, "nor on the page's plan")
+	-- Ready again, nothing else changed: the page plans it again (the plan is kept per cooldowns too).
+	READY[101] = 0
+	d = DrawDone()
+	T.ok(Drawn(d, "row", "Item 3000 x 1"), "ready again: back in the plan")
+	COOLDOWN, READY = {}, {}
+end)
+
+-- 7. Queue the Plan: once a plan.
+T.case("Queue the Plan twice: queued once, and said so", function()
+	Prices()
+	QTY[2000] = 70   -- (seven bolts: a plan of its own, not one an earlier case queued)
+	GetMoney = nil
+	for i = #queue, 1, -1 do queue[i] = nil end
+	for i = #PRINTED, 1, -1 do PRINTED[i] = nil end
+	local wasSetTab = R.SetTab
+	R.SetTab = function() end
+	local d = DrawDone()
+	local button = Drawn(d, "buttons").a[1]
+	T.eq(button.text, "Queue the Plan", "the button")
+	button.onClick()
+	local counts = {}
+	for _, e in ipairs(queue) do counts[#counts + 1] = e.spell .. "x" .. e.count end
+	local once = table.concat(counts, ",")
+	T.ok(#queue > 0, "queued: " .. once)
+	button.onClick()
+	counts = {}
+	for _, e in ipairs(queue) do counts[#counts + 1] = e.spell .. "x" .. e.count end
+	T.eq(table.concat(counts, ","), once, "pressed again: nothing added")
+	T.eq(PRINTED[#PRINTED], "Plan already queued: see the |cffffd100Queue|r tab.", "and it says so")
+	-- Drawn again (new prices that change nothing in it): still queued.
+	version = version + 1
+	d = DrawDone()
+	button = Drawn(d, "buttons").a[1]
+	T.eq(button.text, "Plan Queued", "the button says so")
+	T.ok(button.off ~= true, "and stays a button (a controller reaches it)")
+	-- Another plan (fewer listed): queued afresh.
+	QTY[3000] = 20
+	version = version + 1
+	d = DrawDone()
+	button = Drawn(d, "buttons").a[1]
+	T.eq(button.text, "Queue the Plan", "a plan that changed can be queued")
+	R.SetTab = wasSetTab
+end)
+
+-- 8. Why recipes are hidden, and why listed ones aren't planned.
+T.case("one line for what's hidden; each unplanned row says why", function()
+	Prices()
+	GetMoney = function() return 100 * 10000 end
+	-- (The cloak's cloth and a new recipe's material: the cloak known, its material unpriced.)
+	KNOWN[102] = true
+	RECIPES[104] = { 197, nil, { 1002, 1 }, { 3001, 1 } }
+	KNOWN[104] = true
+	local d = DrawDone()
+	T.ok(Says(d, "1 more needs a material price."), "one priced product with a material unpriced: " .. table.concat(Lines(d), " | "))
+	-- A thin margin: listed, its tooltip says why it isn't planned.
+	AHP[3001] = 540   -- the cloak: 500 of cloth, 513 after the cut, 2.6%
+	RECIPES[104] = nil
+	KNOWN[104] = nil
+	version = version + 1
+	d = DrawDone()
+	local cloak = Drawn(d, "row", "Item 3001")
+	T.ok(cloak, "the thin cloak is listed")
+	local lines = {}
+	cloak.a.tip({ SetItemByID = function() end, AddDoubleLine = function() end,
+		AddLine = function(_, text) lines[#lines + 1] = text end })
+	T.ok(table.concat(lines, " | "):find("Not in the plan: under 10% return.", 1, true), "and why it isn't planned")
+	-- A budget too small for the shirt: why, budget.
+	KNOWN[102] = nil
+	GetMoney = function() return 1500 end   -- 15 silver: 7.5 to spend
+	version = version + 1
+	local found = Profit._Search(197, "known")
+	local plan = Profit.Plan(found, Profit.Spendable())
+	T.eq(plan.why[Row(found, 101)], "budget", "the shirts don't fit the budget: why, budget")
+	GetMoney = nil
+end)
+
+-- 9. A price from an addon that keeps no age (TSM, Auctioneer): its day isn't known.
+T.case("another addon's price without an age: not filed, and Daylight UI's lows not mixed in", function()
+	Prices()
+	AUTOUSUAL = false
+	local book = Market.Book()
+	ADDON[3000], AGE[3000] = true, false
+	Market.Record(3000, book)
+	T.eq(book[3000], nil, "not filed as today")
+	local today = math.floor(clock / DAY)
+	LOWS[3000] = { today - 2, 500, today - 1, 500, today, 500 }
+	version = version + 1
+	T.eq(Market.Signal(3000), nil, "Daylight UI's lows aren't its history")
+	-- With an age (Auctionator), or our own: filed as before.
+	AGE[3000] = 3600
+	Market.Record(3000, book)
+	T.ok(book[3000], "an addon that keeps an age: filed")
+	ADDON[3000], AGE[3000] = nil, nil
+	version = version + 1
+	T.eq(Market.Signal(3000).usual, 500, "our own price: the lows fill its days")
+end)
+
+-- 10. Words and clicks.
+T.case("another player's recipes, learnable rows, the login line", function()
+	Prices()
+	local d = Recorder()
+	local was = R.Profession
+	R.Profession = function() return { line = 197, skill = 200, max = 225, linked = true } end
+	ns.Page.Draw(d, {})
+	T.ok(Says(d, "Another player's recipes: Profit covers only this character's."), "linked: " .. table.concat(Lines(d), " | "))
+	R.Profession = was
+	-- A recipe to learn opens where it's taught (the Missing tab), mouse and controller alike.
+	Profit.SetScope("all")
+	local picked
+	local wasRedraw = R.Redraw
+	R.Redraw = function() end
+	ns.Page.Draw(Recorder(), {})
+	PlayFrames(50)
+	d = Recorder()
+	ns.Page.Draw(d, { pick = function() end, pickMissing = function(spell) picked = spell end })
+	local cloak = Drawn(d, "row", "Item 3001")
+	T.ok(cloak and cloak.a.onClick, "the cloak to learn can be clicked")
+	cloak.a.onClick()
+	T.eq(picked, 102, "its recipe on the Missing tab")
+	T.eq(cloak.a.shift, nil, "no Queue 1 for a recipe not known")
+	d = Recorder()
+	ns.Page.Draw(d, { pick = function() end })
+	T.eq(Drawn(d, "row", "Item 3001").a.onClick, nil, "an older Glowey's Recipes without pickMissing: no click")
+	Profit.SetScope("known")
+	PlayFrames(50)
+	R.Redraw = wasRedraw
+	-- Without Glowey's Recipes' API: the login line in the game's language, the names in gold.
+	local said
+	local wasLocale, wasDR = rawget(_G, "GetLocale"), DaylightRecipes
+	GetLocale = function() return "deDE" end
+	DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) said = msg end }
+	DaylightRecipes = nil
+	local before = #FRAMES
+	assert(loadstring(read("Core.lua"), "@Core.lua"))("DaylightRecipesProfit", {})
+	local f = FRAMES[before + 1]
+	f.UnregisterAllEvents = function() end
+	f.scripts.OnEvent(f, "PLAYER_LOGIN")
+	T.eq(said, "|cffffd100Glowey's Recipes: Profit|r benötigt |cffffd100Glowey's Recipes|r 3.3.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.", "German")
+	GetLocale = function() return "xxXX" end
+	f = nil
+	before = #FRAMES
+	assert(loadstring(read("Core.lua"), "@Core.lua"))("DaylightRecipesProfit", {})
+	f = FRAMES[before + 1]
+	f.UnregisterAllEvents = function() end
+	f.scripts.OnEvent(f, "PLAYER_LOGIN")
+	T.ok(said:find("needs |cffffd100Glowey's Recipes|r 3.3.0 or newer", 1, true), "English otherwise: " .. said)
+	local ns2 = {}
+	assert(loadstring(read("Core.lua"), "@Core.lua"))("DaylightRecipesProfit", ns2)
+	for _, loc in ipairs({ "enUS", "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }) do
+		local line = ns2.NEEDS[loc]
+		local _, n = (line or ""):gsub("%%s", "")
+		T.eq(n, 2, loc .. ": both names")
+	end
+	GetLocale, DaylightRecipes, DEFAULT_CHAT_FRAME = wasLocale, wasDR, nil
 end)
 
 return T.done()
