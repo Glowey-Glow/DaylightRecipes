@@ -650,8 +650,8 @@ function ns.InsertLink(link)
 end
 
 local function Cooldown(spell)
-	local cd = TS("GetRecipeCooldown", spell)
-	if type(cd) ~= "number" or cd <= 0 then return nil end
+	local cd = ns.Cooldowns and ns.Cooldowns.Sane and ns.Cooldowns.Sane(TS("GetRecipeCooldown", spell))
+	if not cd then return nil end
 	if cd >= 3600 then return ns.ReadyIn(cd) end
 	return L["Ready in %d min"]:format(math.max(1, math.floor(cd / 60)))
 end

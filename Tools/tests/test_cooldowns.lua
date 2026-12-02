@@ -136,4 +136,84 @@ T.case("API.Cooldown and API.ReadyIn: the cooldowns of this file", function()
 	time = realTime
 end)
 
+-- 2026-12-02: "Ready in 52d 12h" on Mooncloth. The game's cooldown start is counted from the
+-- computer's start in 32-bit milliseconds; a craft made before it wraps 2^32 ms (~49.7 days) late.
+-- And Profit asks about every recipe: one the character doesn't know got a tile.
+local WRAP = 2 ^ 32 / 1000
+local function Spell(start, duration, up)
+	local was = { C_Spell = rawget(_G, "C_Spell"), GetTime = rawget(_G, "GetTime") }
+	_G.C_Spell = { GetSpellCooldown = function() return { startTime = start, duration = duration, isEnabled = true } end }
+	_G.GetTime = function() return up end
+	return function() _G.C_Spell, _G.GetTime = was.C_Spell, was.GetTime end
+end
+
+T.case("a wrapped cooldown start reads as the days really left", function()
+	At(NOW)
+	local undo = Game({})
+	local ns = Load(nil, { cooldownsV = 3 })
+	-- Mooncloth (4 days) made a day ago; the computer up only an hour: its start wrapped.
+	local up = 3600
+	local back = Spell(up - 86400 + WRAP, 4 * 86400, up)
+	local at = ns.Cooldowns.ReadyAt(MOONCLOTH, TAILORING)
+	T.eq(at, NOW + 3 * 86400, "ready in 3 days, not 52")
+	back()
+	-- Started this session: as it is.
+	back = Spell(up - 600, 4 * 86400, up)
+	T.eq(ns.Cooldowns.ReadyAt(MOONCLOTH, TAILORING), NOW + 4 * 86400 - 600, "a fresh craft: 4 days less ten minutes")
+	back()
+	-- Nonsense past any craft cooldown: no cooldown, and nothing saved.
+	back = Spell(up - 10, 400 * 86400, up)
+	local ns2, _, c2 = Load(nil, { cooldownsV = 3 })
+	T.eq(ns2.Cooldowns.ReadyAt(MOONCLOTH, TAILORING), 0, "a year left: taken as ready")
+	T.ok(c2.cooldowns[MOONCLOTH] == nil, "and not saved")
+	back()
+	undo()
+	time = realTime
+end)
+
+T.case("the profession's own seconds left: the wrap taken off too", function()
+	At(NOW)
+	local undo = Game({ [MOONCLOTH] = WRAP + 2 * 86400 })
+	local ns, _, c = Load()
+	Open(ns)
+	T.eq(c.cooldowns[MOONCLOTH].at, NOW + 2 * 86400, "Mooncloth saved ready in 2 days")
+	T.eq(ns.Cooldowns.Sane(WRAP + 3600), 3600, "Sane: an hour")
+	T.eq(ns.Cooldowns.Sane(0), nil, "Sane: none")
+	T.eq(ns.Cooldowns.Sane(90 * 86400), nil, "Sane: 90 days is nonsense")
+	undo()
+	time = realTime
+end)
+
+T.case("a recipe the character doesn't know: never on cooldown, nothing saved", function()
+	At(NOW)
+	local undo = Game({})
+	local back = Spell(100, 4 * 86400, 200)
+	local ns, _, c = Load(nil, { cooldownsV = 3, known = { [333] = { [7420] = true } } })   -- an Enchanter
+	T.eq(ns.Cooldowns.ReadyAt(MOONCLOTH, TAILORING), 0, "Mooncloth: ready (not known)")
+	T.ok(c.cooldowns[MOONCLOTH] == nil, "nothing saved for it")
+	T.eq(#ns.Cooldowns.List(), 0, "no tile")
+	back()
+	undo()
+	time = realTime
+end)
+
+T.case("times saved from the wrapped clock, or for an unknown recipe, are cleared once", function()
+	At(NOW)
+	local undo = Game({})
+	local account = { cooldownRecipes = { [OWN] = true }, cooldownRecipesV = 2 }
+	local char = { cooldownsV = 2, known = { [333] = { [7420] = true }, [TAILORING] = { [BOLT] = true } }, cooldowns = {
+		[MOONCLOTH] = { at = NOW + 52 * 86400, line = TAILORING },   -- not known, and wrapped: goes
+		[BOLT] = { at = NOW + 52 * 86400, line = TAILORING },        -- known, wrapped: goes
+		[OWN] = { at = NOW + 2 * 86400, line = TAILORING },          -- found by its cooldown: stays
+	} }
+	local ns, _, c = Load(account, char)
+	ns.Cooldowns.ReadyAt(OWN, TAILORING)
+	T.ok(c.cooldowns[MOONCLOTH] == nil, "the enchanter's Mooncloth entry is gone")
+	T.ok(c.cooldowns[BOLT] == nil, "the 52-day entry is gone")
+	T.eq(c.cooldowns[OWN] and c.cooldowns[OWN].at, NOW + 2 * 86400, "a real two-day cooldown stays")
+	T.eq(c.cooldownsV, 3, "marked done")
+	undo()
+	time = realTime
+end)
+
 return T.done()

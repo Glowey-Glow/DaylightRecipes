@@ -1,5 +1,10 @@
 # Glowey's Recipes
 
+## 5.0.1
+
+- Fixed: craft cooldowns read weeks too long ("Ready in 52d 12h" on Mooncloth). The game counts a cooldown's start from when the computer started; a craft made before a restart came back about 49.7 days late. That's taken off now, on the cooldown tiles, the saved times and the recipe page's "Ready in" line, and anything still longer than 8 days is ignored (no craft cooldown is that long).
+- Fixed: a cooldown tile for a recipe the character doesn't know (an Enchanter showed Mooncloth). Asking about a recipe's cooldown (addons built on Glowey's Recipes ask about every recipe) no longer saves a time for one the character hasn't learned; it counts as ready. Each character's saved cooldowns are cleaned once: times over 8 days and recipes it doesn't know are dropped, and the game is asked again.
+
 ## 5.0.0
 
 - Removed: the crafting Leveling Guide. Gone with it: the Leveling Guide and Materials tabs (and the Docked Pane's Guide tab), the route and its cards, the options Gather It Yourself, Use Alts' Materials, Disenchant Step and Light Up the Guide's Step, the Guide List on the vendor and Auction House strips, the trainer strip's recommended recipes, the guide line in item tooltips, Enchanting's Disenchant step, and the Professionally Lost hand-offs of those parts (Leveling Guide, Buy Lists, Trainer Panel, Guide Line in Item Tooltips). Kept: Craft Next (the list's mark on the best recipe to skill up with, now ranked by cost per skill point), Enchant Next (now casts the enchant picked in the window), and the gathering pages' own Leveling Guides (skill bands). Professionally Lost keeps two switches: Gathering Loot and Farm In, and Light Up Its Step. Saved data: each character's plans and targets, the route goal and the Guide List's picks are cleared once at load.

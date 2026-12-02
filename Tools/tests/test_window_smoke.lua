@@ -575,6 +575,7 @@ ns.Cooldowns = {
 		{ spells = { 8762 }, names = { "Transmute" }, icon = 1, readyAt = time() + 4000, line = 171 } } end,
 	Left = function() return "1h 6m" end,
 	Short = function() return "2h" end,
+	Sane = function(s) return type(s) == "number" and s > 0 and s or nil end,
 }
 ns.Camping = { 1 }
 ns.Camp = { Has = function() return true end, Section = function(d) d:Line("camping items", "small") end,

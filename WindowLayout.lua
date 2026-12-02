@@ -1501,8 +1501,8 @@ local function Schematic(d, shown)
 		end
 		if #words > 0 then d:Line(L["Needs %s"]:format(table.concat(words, ", ")), "small", "TEXT") end
 	end
-	local cd = TS("GetRecipeCooldown", spell)
-	if type(cd) == "number" and cd > 0 then
+	local cd = ns.Cooldowns and ns.Cooldowns.Sane and ns.Cooldowns.Sane(TS("GetRecipeCooldown", spell))
+	if cd then
 		local words = cd >= 3600 and ns.ReadyIn(cd)
 			or L["Ready in %d min"]:format(max(1, floor(cd / 60)))
 		d:Line(words, "small", "WARN")

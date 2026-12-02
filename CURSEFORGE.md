@@ -6,15 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.0.0
-- **Leveling Guide Removed:** the crafting Leveling Guide, its tabs and its options are gone. Gathering pages keep their own leveling bands.
-- **Queue Tab:** the Auction House prices line and **Scan Auction House Prices**.
-- **Enchant Next** casts the enchant picked in the window; **Mark the Best Recipe** goes by cost per skill point.
-- **Profession Icons** on the title bar, an alt's page included.
-- **Strips:** list the queue's materials; each row says what its amount covers.
-- **Money Says Its Scale:** per craft, in all, per skill point.
-- **Trainers:** the skill and fee each trainer really asks, read at its window.
-- **What's New Tour:** after the update, **Start Tour** shows what's new.
+## New in 5.0.1
+- **Cooldowns Fixed:** craft cooldowns show the real time left (Mooncloth read "52d" after a computer restart).
+- **No Tiles for Unknown Recipes:** a cooldown tile shows only for a recipe the character knows.
 
 ---
 

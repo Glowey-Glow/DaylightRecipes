@@ -27,6 +27,13 @@ Cooldowns.GCD = 2      -- a spell cooldown this short or shorter is the global c
 -- A recipe's own cooldown is hours or days long; one a minute or shorter is the global cooldown or a
 -- cast just made, which the game reports on every recipe at once (every recipe was once listed).
 Cooldowns.MIN = 60
+-- And none is longer than days (Mooncloth's is the longest, four): more than this is the game's
+-- millisecond clock wrapping (below), never a real wait.
+Cooldowns.MAX = 8 * 86400
+-- The game counts a cooldown's start in milliseconds since the computer started, in 32 bits: one
+-- that began before that (a craft made before a restart) comes back 2^32 ms (~49.7 days) late, so a
+-- recipe ready in 3 days read as 52. (2026-12-02: "Ready in 52d 12h" on Mooncloth.)
+local WRAP = 2 ^ 32 / 1000
 local SHARED = 120     -- transmutes ready within two minutes of each other share a tile
 
 local secret = _G.issecretvalue
@@ -34,6 +41,15 @@ local function IsSecret(v) return secret ~= nil and secret(v) == true end
 local function Plain(v)
 	if IsSecret(v) then return nil end
 	return v
+end
+
+-- Seconds left as the game says them, made sane: the clock wrap taken off, and nil for none, a
+-- secret, or anything still longer than any craft cooldown.
+function Cooldowns.Sane(left)
+	if IsSecret(left) or type(left) ~= "number" or left ~= left then return nil end
+	if left > Cooldowns.MAX then left = left - WRAP end
+	if left <= 0 or left > Cooldowns.MAX then return nil end
+	return left
 end
 
 local function TS(name, ...)
@@ -76,6 +92,21 @@ local function Mine()
 			end
 		end
 	end
+	-- (Once more: a time saved from the wrapped clock (more than days away), and one saved for a
+	-- recipe this character doesn't know (another addon asked about it), go; the game is asked again.)
+	if c.cooldownsV ~= 3 then
+		c.cooldownsV = 3
+		local now, seen = time(), Seen()
+		local known = type(c.known) == "table" and c.known or {}
+		for spell, e in pairs(c.cooldowns) do
+			local at = type(e) == "table" and tonumber(e.at) or tonumber(e) or 0
+			local knows = seen[spell]
+			for _, set in pairs(known) do
+				if type(set) == "table" and set[spell] then knows = true break end
+			end
+			if at - now > Cooldowns.MAX or not knows then c.cooldowns[spell] = nil end
+		end
+	end
 	return c.cooldowns
 end
 
@@ -90,8 +121,9 @@ local function Save(mine, spell, at, line)
 end
 
 local function SavedAt(e)
-	if type(e) == "table" then return tonumber(e.at) or 0 end
-	return tonumber(e) or 0
+	local at = type(e) == "table" and tonumber(e.at) or tonumber(e) or 0
+	if at - time() > Cooldowns.MAX then return 0 end
+	return at
 end
 
 local nameCache = {}
@@ -121,7 +153,24 @@ local function Live(spell)
 	if info.isActive == false or info.isEnabled == false then return nil end
 	local start, duration = Plain(info.startTime), Plain(info.duration)
 	if type(start) ~= "number" or type(duration) ~= "number" or start <= 0 or duration <= Cooldowns.GCD then return nil end
-	return time() + math.max(0, math.floor(start + duration - GetTime() + 0.5))
+	local now = GetTime()
+	if start > now then start = start - WRAP end   -- (began before the clock's last wrap)
+	local left = Cooldowns.Sane(start + duration - now)
+	if not left then return nil end
+	return time() + math.floor(left + 0.5)
+end
+
+-- This character knows the recipe: in its known list, or found by its cooldown while its profession
+-- was open (saved then).
+local function Knows(spell, mine)
+	local c = ns.Store and ns.Store.Char()
+	local known = c and type(c.known) == "table" and c.known
+	if known then
+		for _, set in pairs(known) do
+			if type(set) == "table" and set[spell] then return true end
+		end
+	end
+	return mine ~= nil and type(mine[spell]) == "table" and Seen()[spell] == true
 end
 
 -- The open profession is yours (not someone's linked recipes) and the game can answer for it.
@@ -143,7 +192,8 @@ local function ReadRecipe(spell, line, mine, seen, now)
 	local data = ns.Recipes and ns.Recipes[spell]
 	if type(data) == "table" and type(data[1]) == "number" then line = data[1] end
 	-- (As the game's own window reads it: a cooldown left and no charge to spend.)
-	if type(cd) == "number" and cd > Cooldowns.MIN and not (type(charges) == "number" and charges > 0) then
+	cd = Cooldowns.Sane(cd)
+	if cd and cd > Cooldowns.MIN and not (type(charges) == "number" and charges > 0) then
 		seen[spell] = true
 		Save(mine, spell, now + math.floor(cd + 0.5), line)
 	elseif Cooldowns.IsCooldownRecipe(spell) then
@@ -188,8 +238,11 @@ function Cooldowns.Record()
 end
 
 -- When a recipe is ready (time(); 0 or past: ready), from the game when it answers, else saved.
+-- Only for a recipe this character knows: one it doesn't is never on cooldown, and nothing is saved
+-- for it (Glowey's Recipes: Profit asks about every recipe; an Enchanter got a Mooncloth tile).
 function Cooldowns.ReadyAt(spell, line)
 	local mine = Mine()
+	if not Knows(spell, mine) then return 0 end
 	local live = Live(spell)
 	if live then
 		if mine then Save(mine, spell, live, line) end
