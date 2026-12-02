@@ -36,7 +36,7 @@ ns.DATA_TABLES = {
 	-- ForeverRecipes' (Data/Recipes.lua, Data/Sources.lua, Data/Npcs.lua, Data/Disenchant.lua)
 	"Recipes", "RecipeMeta", "RecipeNames", "ItemNames",
 	"Trainers", "AutomaticRecipes", "AutomaticQuests", "Sellers", "Drops", "OtherDrops", "QuestRewards",
-	"VendorSellers", "RecipeVendorCosts",
+	"VendorSellers", "RecipeVendorCosts", "RecipeItemBinding",
 	"Npcs", "Quests", "QuestMeta",
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- From the game client (Data/Client.lua)

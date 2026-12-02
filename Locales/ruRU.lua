@@ -1119,3 +1119,13 @@ L["Your professions are tabs down the window's left side, Camping after them, th
 L["about %s"] = "примерно %s"
 L["needs %d (to skill %d)"] = "нужно %d (до навыка %d)"
 L["that character"] = "этот персонаж"
+-- 2026-12-01 additions (pilot: the guide sells what the market takes, plans only recipes you can get)
+L["Gold Needed First"] = "Золото наперёд"
+L["Its recipe is in your bank: take it out to learn it."] = "Рецепт в вашем банке: заберите его, чтобы выучить."
+L["Its recipe is in your mail: take it out to learn it."] = "Рецепт в вашей почте: заберите его, чтобы выучить."
+L["Materials to buy and recipes to learn, before anything sells."] = "Материалы и рецепты, которые нужно купить до первых продаж."
+L["disenchant %d"] = "распылить %d"
+L["if you find its recipe"] = "если найдёте рецепт"
+L["price looks too high: counted lower"] = "цена кажется завышенной: учтена ниже"
+L["sell %d"] = "продать %d"
+L["vendor %d"] = "%d торговцу"

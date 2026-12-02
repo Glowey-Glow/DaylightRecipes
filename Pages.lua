@@ -826,6 +826,16 @@ Pages.Net = Net
 local function LearnText(s)
 	if s.source == "vendor" then return L["Buy it from a vendor: see the Missing tab."] end
 	if s.source == "auction" then return L["Buy it on the Auction House."] end
+	-- (Its recipe item is yours already, away from your bags: in the bags it has its own line.)
+	if s.source == "held" then
+		local teach = Where.Teach(s.spell)
+		local have = teach and ns.Store and ns.Store.Count(teach)
+		if type(have) == "table" and (have.bags or 0) == 0 then
+			if (have.bank or 0) > 0 then return L["Its recipe is in your bank: take it out to learn it."] end
+			if (have.mail or 0) > 0 then return L["Its recipe is in your mail: take it out to learn it."] end
+		end
+		return L["Its recipe is in your bags: learn it from there."]
+	end
 	-- (Taught by a trainer, but which one and for how much isn't in the data: said, not guessed.)
 	if s.source == "unknown" then
 		if S.name then return L["First learn it from a %s trainer: the data doesn't say which one teaches it yet."]:format(S.name) end
@@ -1048,6 +1058,8 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 	if prep then status = L["No skill points"] .. " · " .. status end
 	local feeds = not prep and Pages.FeedText(s, numberOf or {}) or nil
 	if feeds then status = status .. " · " .. feeds end
+	local sells = not prep and Pages.SellText(s) or nil
+	if sells then status = status .. " · " .. sells end
 	-- (The card's title, above its checklist, alone on its row: a recipe to learn first is the
 	-- checklist's first line, under it, so the title never says "Then".)
 	d:Row({ icon = icon, left = prep and PrepTitle(s, n) or L["Make %d x %s"]:format(s.count, RecipeName(s.spell)),
@@ -1133,12 +1145,27 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf)
 			-- (A material with no price: its cost a point is not known. The route's own figure
 			-- for it carries the weight that ranks it last, which is no price to show.)
 			if a.complete == false then m, k, words = L["no price"], "OFF", nil end
+			-- (A recipe whose item only drops: the route can't count on it, so it is only offered.)
+			if a.find then words = words and (words .. " · " .. L["if you find its recipe"]) or L["if you find its recipe"] end
 			-- (Resting on a stale price: grayed, as the route's own steps.)
 			if type(ns.Plan.StaleAge(a.spell)) == "number" then k = "OFF" end
 			d:Row({ left = RecipeName(a.spell), leftInk = "TEXT", right = m, rightInk = k, sub = words, subInk = "OFF",
 				tip = SpellTip(a.spell), onClick = ctx.pick and function() ctx.pick(a.spell) end or nil })
 		end
 	end
+end
+
+-- What a step does with what it makes, for a goal that sells it (Plan's Settle: s.sell on the
+-- Auction House, s.rest the goal's other way, of what the steps after it don't use): "sell 5 ·
+-- vendor 46", and a price that looked too high to believe (counted lower). nil when there's none.
+function Pages.SellText(s)
+	if ns.Plan.Goal() == "cost" or s.kind ~= "craft" then return nil end
+	local parts = {}
+	local sell, rest = math.floor((s.sell or 0) + 0.5), math.floor((s.rest or 0) + 0.5)
+	if sell > 0 then parts[#parts + 1] = L["sell %d"]:format(sell) end
+	if rest > 0 then parts[#parts + 1] = (s.lowWay == "disenchant" and L["disenchant %d"] or L["vendor %d"]):format(rest) end
+	if s.odd then parts[#parts + 1] = L["price looks too high: counted lower"] end
+	return #parts > 0 and table.concat(parts, " · ") or nil
 end
 
 -- A later step as a short card: its number and what it makes, its cost, and under it only its skill
@@ -1162,6 +1189,8 @@ local function NextCard(d, ctx, s, n, old, numberOf)
 	end
 	local feeds = Pages.FeedText(s, numberOf or {})
 	if feeds then parts[#parts + 1] = feeds end
+	local sells = Pages.SellText(s)
+	if sells then parts[#parts + 1] = sells end
 	local money, ink, _, words = Net(s.cost, "all")
 	if s.complete then table.insert(parts, 1, words) end
 	-- (A recipe to learn first: a click pins its nearest trainer or vendor.)
@@ -1333,6 +1362,12 @@ function Pages.Guide(d, ctx)
 		d:Row({ left = route.total < 0 and L["Whole Route Profit"] or L["Whole Route Cost"], leftInk = "LABEL",
 			right = Calc.Money(math.abs(route.total)), rightInk = stale and "OFF" or (route.total < 0 and "GOOD" or "VALUE"),
 			sub = #notes > 0 and table.concat(notes, " ") or nil, subInk = "OFF" })
+		-- What has to be spent before anything sells (Plan: the materials to buy and the recipes to
+		-- learn), for a goal that sells what you make: a profit in the end still needs this first.
+		if goal ~= "cost" and type(plan.first) == "number" and plan.first > 0 then
+			d:Row({ left = L["Gold Needed First"], leftInk = "LABEL", right = Calc.Money(plan.first), rightInk = stale and "OFF" or "VALUE",
+				sub = L["Materials to buy and recipes to learn, before anything sells."], subInk = "OFF" })
+		end
 	end
 	-- Prices Outdated (as Glowey's Gear's list): the route rests on an Auction House price seen over
 	-- a day ago (Plan.RouteStale, Calc.STALE). Said under the total in the warning ink, with how old

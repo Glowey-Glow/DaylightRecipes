@@ -1097,3 +1097,13 @@ L["Your professions are tabs down the window's left side, Camping after them, th
 L["about %s"] = "约%s"
 L["needs %d (to skill %d)"] = "需要%d个（到技能%d）"
 L["that character"] = "该角色"
+-- 2026-12-01 additions (pilot: the guide sells what the market takes, plans only recipes you can get)
+L["Gold Needed First"] = "前期所需金币"
+L["Its recipe is in your bank: take it out to learn it."] = "配方在你的银行里：取出来学习。"
+L["Its recipe is in your mail: take it out to learn it."] = "配方在你的邮箱里：取出来学习。"
+L["Materials to buy and recipes to learn, before anything sells."] = "在卖出任何东西之前要买的材料和要学的配方。"
+L["disenchant %d"] = "分解 %d"
+L["if you find its recipe"] = "如果你找到配方"
+L["price looks too high: counted lower"] = "价格似乎过高：按较低计算"
+L["sell %d"] = "出售 %d"
+L["vendor %d"] = "卖给商人 %d"

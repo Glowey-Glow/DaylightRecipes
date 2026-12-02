@@ -142,7 +142,7 @@ local READ = {
 	"Recipes", "RecipeMeta", "RecipeNames", "ItemNames",
 	-- Data/Sources.lua
 	"Trainers", "AutomaticRecipes", "AutomaticQuests", "Sellers", "Drops", "OtherDrops", "QuestRewards",
-	"VendorSellers", "RecipeVendorCosts",
+	"VendorSellers", "RecipeVendorCosts", "RecipeItemBinding",
 	-- Data/Client.lua
 	"ClientRanges",
 	-- Data/Npcs.lua

@@ -11,6 +11,15 @@
 --   DaylightLows(itemID)      Daylight UI's Auction House's daily lows of an item, a flat list
 --                             day (days since 1970), low, ... oldest first (its last 14 days), or nil
 --   Stale(itemID)             whether that price is over a day old
+--   AddHistory(fn)            fn(itemID) -> the plugin's own daily sightings of an item, a flat list
+--                             day (days since 1970), price, listed (-1: not told), ... oldest first:
+--                             read with Daylight UI's lows wherever an item's history is read (this
+--                             and the three below are newer than 4.2.0: check they're there first)
+--   Signal(itemID)            what an item's history says: { days, now, usual (the last
+--                             week's median), trend, sold (about how many go a day), listed }, or nil
+--   SellPrice(itemID)         the lower of the price now and its usual, copper or nil
+--   Takes(itemID, days)       about how many the Auction House takes over that many days
+--                             (0: nothing says it takes any)
 --   HasPrices()               whether Auction House prices are in use at all
 --   Unit(itemID)              the cheaper of the Auction House and a vendor: copper, "ah" | "vendor"
 --   Vendor(itemID)            the cheapest vendor's price for one, or nil
@@ -62,6 +71,10 @@ function API.DaylightLows(itemID)
 end
 function API.Listed(itemID) return ns.Prices and ns.Prices.Quantity and ns.Prices.Quantity(itemID) or nil end
 function API.Stale(itemID) return (Calc().Stale(itemID)) end
+function API.AddHistory(fn) Calc().AddHistory(fn) end
+function API.Signal(itemID) return Calc().Signal(itemID) end
+function API.SellPrice(itemID) return (Calc().SellPrice(itemID)) end
+function API.Takes(itemID, days) return Calc().Takes(itemID, days) end
 function API.HasPrices() return Calc().HasAH() end
 function API.Unit(itemID)
 	local u, kind = Calc().Unit(itemID)

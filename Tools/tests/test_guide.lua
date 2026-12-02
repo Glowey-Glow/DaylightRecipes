@@ -442,7 +442,9 @@ T.case("an item the route makes and uses is valued once, whatever the goal", fun
 		end
 		local function Sale(itemID, each)
 			if goal == "vendor" then return (W.sell[itemID] or 0) * each end
-			if goal == "auction" then return math.floor((W.ah[itemID] or 100) * each * 0.95 + 0.5) end
+			-- (The Auction House goal: nothing here says how many are listed, so nothing says anyone
+			-- buys them there: each craft counts at its vendor value, as the market-takes rule has it.)
+			if goal == "auction" then return (W.sell[itemID] or 0) * each end
 			return 0
 		end
 		local plan = Plan.Get()
@@ -483,8 +485,6 @@ T.case("an item the route makes and uses is valued once, whatever the goal", fun
 				local units = each * s.count
 				local sale, mats = Sale(out, each), 0
 				for _, m in ipairs(Calc.Materials(s.spell)) do mats = mats + P(m[1], 1) * m[2] end
-				-- (A bad price, over six times the materials: the recipe counts for its materials alone.)
-				if goal ~= "cost" and sale > mats * 6 then sale = 0 end
 				expect = expect - units * share * P(out, 1) - s.count * (1 - share) * sale
 			end
 		end

@@ -1097,3 +1097,13 @@ L["Your professions are tabs down the window's left side, Camping after them, th
 L["about %s"] = "unos %s"
 L["needs %d (to skill %d)"] = "necesita %d (hasta habilidad %d)"
 L["that character"] = "ese personaje"
+-- 2026-12-01 additions (pilot: the guide sells what the market takes, plans only recipes you can get)
+L["Gold Needed First"] = "Oro que adelantar"
+L["Its recipe is in your bank: take it out to learn it."] = "La receta está en tu banco: sácala para aprenderla."
+L["Its recipe is in your mail: take it out to learn it."] = "La receta está en tu correo: recógela para aprenderla."
+L["Materials to buy and recipes to learn, before anything sells."] = "Materiales que comprar y recetas que aprender, antes de vender nada."
+L["disenchant %d"] = "desencantar %d"
+L["if you find its recipe"] = "si encuentras la receta"
+L["price looks too high: counted lower"] = "el precio parece demasiado alto: contado más bajo"
+L["sell %d"] = "vender %d"
+L["vendor %d"] = "%d al vendedor"

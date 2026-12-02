@@ -1097,3 +1097,13 @@ L["Your professions are tabs down the window's left side, Camping after them, th
 L["about %s"] = "약 %s"
 L["needs %d (to skill %d)"] = "%d개 필요 (숙련도 %d까지)"
 L["that character"] = "그 캐릭터"
+-- 2026-12-01 additions (pilot: the guide sells what the market takes, plans only recipes you can get)
+L["Gold Needed First"] = "먼저 필요한 골드"
+L["Its recipe is in your bank: take it out to learn it."] = "제조법이 은행에 있습니다: 꺼내서 배우세요."
+L["Its recipe is in your mail: take it out to learn it."] = "제조법이 우편함에 있습니다: 꺼내서 배우세요."
+L["Materials to buy and recipes to learn, before anything sells."] = "무엇이든 팔리기 전에 살 재료와 배울 제조법."
+L["disenchant %d"] = "%d개 마력 추출"
+L["if you find its recipe"] = "제조법을 찾으면"
+L["price looks too high: counted lower"] = "가격이 너무 높아 보임: 낮게 계산"
+L["sell %d"] = "%d개 판매"
+L["vendor %d"] = "상인에게 %d개"

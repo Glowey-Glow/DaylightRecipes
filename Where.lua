@@ -645,13 +645,89 @@ function Where.NearestTrainer(spell, skill)
 	return line
 end
 
--- The nearest vendor of a recipe's item: { name, place }, or nil.
-function Where.NearestSeller(spell)
+-- A recipe item's price at a vendor in copper, from the data's text ("180 copper"), or nil: one
+-- asked in something else (Merchant's Favor) is no gold price.
+local function CopperOf(text)
+	local n = type(text) == "string" and text:match("^%s*(%d+) copper%s*$")
+	return n and tonumber(n) or nil
+end
+
+-- The vendors that sell a recipe's item for gold: { { npc, copper }, ... }, any faction's, and the
+-- vendors of it the data names at all (ids or records, gold or not). ForeverRecipes' sellers (with
+-- QuestieDB's corrections) at RecipeVendorCosts' prices; for an item it has no source for,
+-- Polestar's vendors (Polestar.lua's { "v", npc, copper }).
+local function Sellers(spell)
 	local data = ns.Recipes and ns.Recipes[spell]
-	local teach = data and data[5]
+	local teach = Where.Teach(spell)
 	if not teach then return nil end
-	local fixed = AnySource(spell, teach) and teach
-	return NearestOf(Fixed(ns.Sellers and ns.Sellers[teach], "v", fixed))
+	local gold, all = {}, {}
+	if data and data[5] == teach and AnySource(spell, teach) then
+		local costs = ns.RecipeVendorCosts and ns.RecipeVendorCosts[teach]
+		for _, rec in ipairs(Fixed(ns.Sellers and ns.Sellers[teach], "v", teach) or {}) do
+			local id = type(rec) == "table" and rec[1] or rec
+			all[#all + 1] = rec
+			local copper = costs and CopperOf(costs[id])
+			if copper then gold[#gold + 1] = { id, copper } end
+		end
+	else
+		for _, rec in ipairs(Merged(teach, ns.PolestarSources and ns.PolestarSources[teach]) or {}) do
+			if rec[1] == "v" then
+				all[#all + 1] = rec[2]
+				if type(rec[3]) == "number" and rec[3] > 0 then gold[#gold + 1] = { rec[2], rec[3] } end
+			end
+		end
+	end
+	return gold, all
+end
+
+-- The cheapest vendor your faction can reach that sells a recipe's item for gold: copper, the
+-- vendor's NPC id; nil when none does. (A reputation the item asks for is the Leveling Guide's to
+-- check: Plan.lua.)
+function Where.RecipeVendor(spell)
+	local gold = Sellers(spell)
+	local best, who
+	for _, rec in ipairs(gold or {}) do
+		if (not best or rec[2] < best) and Where.Npc(rec[1]) then best, who = rec[2], rec[1] end
+	end
+	return best, who
+end
+
+-- Whether a recipe's item drops (ForeverRecipes' drops, or Polestar's drops, world drops and
+-- containers for an item it has no source for).
+function Where.Dropped(spell)
+	local data = ns.Recipes and ns.Recipes[spell]
+	local teach = Where.Teach(spell)
+	if not teach then return false end
+	if data and data[5] == teach and AnySource(spell, teach) then
+		for _, t in ipairs({ ns.Drops, ns.OtherDrops }) do
+			local list = t and t[teach]
+			if type(list) == "table" and #list > 0 then return true end
+		end
+		local fix = Fix(teach)
+		for _, add in ipairs(fix and fix.add or {}) do
+			if add[1] == "d" or add[1] == "o" or add[1] == "n" then return true end
+		end
+		return false
+	end
+	for _, rec in ipairs(Merged(teach, ns.PolestarSources and ns.PolestarSources[teach]) or {}) do
+		local k = rec[1]
+		if k == "d" or k == "w" or k == "o" or k == "n" then return true end
+	end
+	return false
+end
+
+-- The nearest vendor of a recipe's item: { name, place }, or nil. Of the ones that sell it for
+-- gold, when any does.
+function Where.NearestSeller(spell)
+	local gold, all = Sellers(spell)
+	if not gold then return nil end
+	if #gold > 0 then
+		local ids = {}
+		for i, rec in ipairs(gold) do ids[i] = rec[1] end
+		local near = NearestOf(ids)
+		if near then return near end
+	end
+	return NearestOf(all)
 end
 
 -- The fallback for a rank Ranks.lua names no one for (Journeyman Cooking and First Aid: any
