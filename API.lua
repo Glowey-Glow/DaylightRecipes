@@ -11,15 +11,9 @@
 --   DaylightLows(itemID)      Daylight UI's Auction House's daily lows of an item, a flat list
 --                             day (days since 1970), low, ... oldest first (its last 14 days), or nil
 --   Stale(itemID)             whether that price is over a day old
---   AddHistory(fn)            fn(itemID) -> the plugin's own daily sightings of an item, a flat list
---                             day (days since 1970), price, listed (-1: not told), ... oldest first:
---                             read with Daylight UI's lows wherever an item's history is read (this
---                             and the three below are newer than 4.2.0: check they're there first)
---   Signal(itemID)            what an item's history says: { days, now, usual (the last
---                             week's median), trend, sold (about how many go a day), listed }, or nil
---   SellPrice(itemID)         the lower of the price now and its usual, copper or nil
---   Takes(itemID, days)       about how many the Auction House takes over that many days
---                             (0: nothing says it takes any)
+--   FromAddon(itemID)         whether the price in use is from another addon the player picked
+--                             (PriceSources.lua); with PriceAge nil, that addon keeps no age (TSM,
+--                             Auctioneer). (Newer than 4.2.0: check it's there first.)
 --   HasPrices()               whether Auction House prices are in use at all
 --   Unit(itemID)              the cheaper of the Auction House and a vendor: copper, "ah" | "vendor"
 --   Vendor(itemID)            the cheapest vendor's price for one, or nil
@@ -30,7 +24,11 @@
 --   ItemInfo(itemID)          name, link, quality, icon, vendor sell price, bind type
 --   Recipes()                 the recipe data, spell -> { line, thresholds, materials, output,
 --                             recipe item } (ours: read it, never write to it)
---   Cooldown(spell)           whether a recipe is on a cooldown (Transmutes, Mooncloth...)
+--   Cooldown(spell)           whether a recipe has a cooldown (Transmutes, Mooncloth, any the game
+--                             has reported one for), cooling down now or not
+--   ReadyIn(spell)            a recipe with a cooldown: seconds until it's ready (0: ready now) and
+--                             that wait as text ("5h 12m", nil when ready); nil for a recipe without
+--                             one. (Newer than 4.2.0: check it's there first.)
 --   Known()                   spell -> true: the recipes this character knows (read only), and the
 --                             ones every character has (Automatic)
 --   LearnAt(spell)            the skill it's learned at, or nil
@@ -47,7 +45,8 @@
 --                             draw(d, ctx) draws its page
 --                             on our doc (Doc.lua's d:Line, d:Heading, d:Row, d:Buttons,
 --                             d:Pickers, d:Gap, d.state); ctx.pick(spell) shows a recipe,
---                             ctx.redraw() draws the page again
+--                             ctx.pickMissing(spell) one you don't know (on the Missing tab;
+--                             newer than 4.2.0: check it's there), ctx.redraw() draws the page again
 --   SetTab(key)               shows a tab
 --   Showing(key)              whether that tab is on show right now: ours or a plugin's in our
 --                             window (open, not rolled up, not an alt's page), or one of the docked
@@ -71,10 +70,11 @@ function API.DaylightLows(itemID)
 end
 function API.Listed(itemID) return ns.Prices and ns.Prices.Quantity and ns.Prices.Quantity(itemID) or nil end
 function API.Stale(itemID) return (Calc().Stale(itemID)) end
-function API.AddHistory(fn) Calc().AddHistory(fn) end
-function API.Signal(itemID) return Calc().Signal(itemID) end
-function API.SellPrice(itemID) return (Calc().SellPrice(itemID)) end
-function API.Takes(itemID, days) return Calc().Takes(itemID, days) end
+function API.FromAddon(itemID)
+	local S = ns.Sources
+	if not (S and S.External and S.External()) or not Calc().AH(itemID) then return false end
+	return S.Get(itemID) ~= nil
+end
 function API.HasPrices() return Calc().HasAH() end
 function API.Unit(itemID)
 	local u, kind = Calc().Unit(itemID)
@@ -91,17 +91,21 @@ function API.Output(spell) return Calc().Output(spell) end
 function API.ItemInfo(itemID) return Calc().ItemInfo(itemID) end
 function API.Recipes() return ns.Recipes or {} end
 
-local COOLDOWN = { "^Transmute", "Mooncloth$" }
+-- (Cooldowns.lua's list: the named ones and any the game has reported a cooldown for.)
 function API.Cooldown(spell)
 	local meta = ns.RecipeMeta and ns.RecipeMeta[spell]
 	if meta and meta.cooldown then return true end
-	local name = ns.RecipeNames and ns.RecipeNames[spell]
-	if type(name) == "string" then
-		for _, p in ipairs(COOLDOWN) do
-			if string.find(name, p) then return true end
-		end
-	end
-	return false
+	local C = ns.Cooldowns
+	return C and C.IsCooldownRecipe and C.IsCooldownRecipe(spell) or false
+end
+-- (Cooldowns.ReadyAt: the game's word when it answers, else the time saved for this character.)
+function API.ReadyIn(spell)
+	local C = ns.Cooldowns
+	if not (C and C.ReadyAt and API.Cooldown(spell)) then return nil end
+	local at = tonumber(C.ReadyAt(spell, ns.state and ns.state.line)) or 0
+	local left = at - time()
+	if left <= 0 then return 0, nil end
+	return left, C.Left(at)
 end
 
 function API.Known() return ns.Where.KnownSet() end

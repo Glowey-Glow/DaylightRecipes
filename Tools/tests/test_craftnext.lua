@@ -1,7 +1,5 @@
--- What the market takes (Calc.Takes, Calc.Signal, Calc.SellPrice: the public API's Takes, Signal
--- and SellPrice, which Glowey's Recipes: Profit reads), and Craft Next (Plan.lua: the recipe list's
--- mark on the best recipe to skill up with), on the plugin's real Calc.lua, Where.lua and Plan.lua
--- over its real data files, with a mocked game.
+-- Craft Next (Plan.lua: the recipe list's mark on the best recipe to skill up with), on the
+-- plugin's real Calc.lua, Where.lua and Plan.lua over its real data files, with a mocked game.
 -- luacheck: globals GAME NS ADDON_ROOT DaylightRecipesDB C_TradeSkillUI GetItemInfo UnitFactionGroup wipe bit C_Reputation
 -- luacheck: read globals T LoadGloweyLib
 local ROOT
@@ -103,43 +101,9 @@ load("Plan.lua")
 local Calc = ns.Calc
 Calc.Talents = function() return 0, 0, { overtime = 0, overtimeRank = 0, bartering = 0, barteringRank = 0 } end
 
-local POTION = 858      -- Lesser Healing Potion's item
 local function reset()
 	W.ah, W.sell, W.age, W.q, W.bind, W.held, W.standing = {}, {}, {}, {}, {}, {}, {}
-	W.history = nil
 end
-
-T.case("Calc.Takes: a tenth of what's listed (1 to 10), or what sells a day times the days", function()
-	reset()
-	Calc.Forget()
-	W.q[POTION] = 31
-	T.eq(Calc.Takes(POTION, 2), 3, "31 listed: 3")
-	W.q[POTION] = 5
-	Calc.Forget()
-	T.eq(Calc.Takes(POTION, 2), 1, "5 listed: at least 1")
-	W.q[POTION] = 5000
-	Calc.Forget()
-	T.eq(Calc.Takes(POTION, 2), 10, "5000 listed: at most 10")
-	W.q[POTION] = 0
-	Calc.Forget()
-	T.eq(Calc.Takes(POTION, 2), 0, "none listed: none")
-	-- (A history reader's days, which know how many were listed: 1000, 960, 920, 880 at one price:
-	-- about 40 go a day; two days of them: 80.)
-	local today = math.floor(time() / 86400)
-	Calc.AddHistory(function(id)
-		if id ~= POTION or not W.history then return nil end
-		return { today - 3, 500, 1000, today - 2, 500, 960, today - 1, 500, 920, today, 500, 880 }
-	end)
-	W.q[POTION], W.history = 880, true
-	Calc.Forget()
-	local s = Calc.Signal(POTION)
-	T.ok(s and math.abs((s.sold or 0) - 40) < 1e-6, "the history says about 40 go a day")
-	T.eq(s and s.usual, 500, "and its usual price is the week's median")
-	T.eq(Calc.Takes(POTION, 2), 80, "the market takes 80 over two days")
-	W.ah[POTION] = 900
-	Calc.Forget()
-	T.eq(Calc.SellPrice(POTION), 500, "a price above the usual sells at the usual")
-end)
 
 T.case("Craft Next: your orange and yellow recipes, cheapest a point first", function()
 	reset()

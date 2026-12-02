@@ -97,4 +97,43 @@ T.case("the list saved before the fix is cleared once, a running cooldown kept",
 	time = realTime
 end)
 
+-- The plugin API's Cooldown and ReadyIn (API.lua, for Glowey's Recipes: Profit): this file's list
+-- and times, not names alone. (2026-12-02: Profit said "On cooldown." of every Transmute, ready or
+-- not, and API.Cooldown missed a recipe the game reported one for under another name.)
+T.case("API.Cooldown and API.ReadyIn: the cooldowns of this file", function()
+	At(NOW)
+	local undo = Game({})
+	local account = { cooldownRecipes = { [OWN] = true }, cooldownRecipesV = 2 }
+	local char = { cooldownsV = 2, cooldowns = {
+		[MOONCLOTH] = { at = NOW + 3 * 3600 + 5 * 60, line = TAILORING },
+		[OWN] = { at = 0, line = TAILORING },
+	} }
+	local ns = Load(account, char)
+	ns.Calc = { AH = function(id) return id ~= 7 and 100 or nil end }
+	local wasDR = rawget(_G, "DaylightRecipes")
+	assert(loadfile(ROOT .. "/API.lua"))("DaylightRecipes", ns)
+	local API = _G.DaylightRecipes.API
+	T.ok(API.Cooldown(MOONCLOTH), "Mooncloth has one (its name)")
+	T.ok(API.Cooldown(OWN), "a recipe the game reported one for has one (no name tells)")
+	T.ok(not API.Cooldown(BOLT), "a bolt hasn't")
+	local left, wait = API.ReadyIn(MOONCLOTH)
+	T.eq(left, 3 * 3600 + 5 * 60, "Mooncloth: ready in 3h 5m (seconds)")
+	T.eq(wait, "3h 5m", "and said so")
+	left, wait = API.ReadyIn(OWN)
+	T.eq(left, 0, "the other: ready now")
+	T.eq(wait, nil, "nothing to say")
+	T.eq(API.ReadyIn(BOLT), nil, "a bolt: no cooldown at all")
+	At(NOW + 4 * 3600)
+	T.eq(API.ReadyIn(MOONCLOTH), 0, "four hours on: Mooncloth is ready")
+	-- FromAddon: the price in use is a picked addon's (PriceSources.lua) only when that addon gave it.
+	T.eq(API.FromAddon(5), false, "no addon picked: ours")
+	ns.Sources = { External = function() return { id = "tsm" } end, Get = function(id) return id == 5 and 100 or nil end }
+	T.eq(API.FromAddon(5), true, "TSM picked and it has the price: TSM's")
+	T.eq(API.FromAddon(6), false, "TSM picked, no price of its own: ours (the fallback)")
+	T.eq(API.FromAddon(7), false, "no price at all")
+	_G.DaylightRecipes = wasDR
+	undo()
+	time = realTime
+end)
+
 return T.done()

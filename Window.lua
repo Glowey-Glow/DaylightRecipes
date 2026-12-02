@@ -1008,6 +1008,13 @@ local pageCtx = {
 		Window.SetTab("recipes")
 		Window.Select(spell)
 	end,
+	-- (A recipe you don't know: the Missing tab, its sources in the details.)
+	pickMissing = function(spell)
+		if type(spell) ~= "number" then return end
+		missingPick = spell
+		if detail then detail:Top() end
+		Window.SetTab("missing")
+	end,
 }
 
 local function Draw(d, fn, ...)
