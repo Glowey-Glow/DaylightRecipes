@@ -673,15 +673,55 @@ end
 
 local function Step() return S and S.def.steps[S.i] end
 
--- DaylightUI's options window is open (a closing one, fading out, counts as closed).
--- (Daylight UI's, or without it the Glowey settings window: Host.lua.)
+-- Daylight UI's options window (its OptionsPanel, outside its API: checked and wrapped), or nil
+-- standalone or when it changed.
+local function Panel()
+	if ns.standalone then return nil end
+	local P = _G.DaylightUI and _G.DaylightUI.OptionsPanel
+	if type(P) == "table" and type(P.IsShown) == "function" and type(P.Show) == "function"
+		and type(P.Toggle) == "function" then return P end
+	return nil
+end
+
+-- The options window is open: Daylight UI's own word (one fading out counts as closed: its
+-- Panel.IsShown, Motion.Shown in DaylightUI/Motion.lua), else the Glowey settings window.
 local function OptionsOpen()
+	local P = Panel()
+	if P then
+		local ok, yes = pcall(P.IsShown)
+		return ok and yes == true
+	end
+	if ns.standalone then
+		local f = _G.GloweyOptions
+		return type(f) == "table" and f.IsShown and f:IsShown() and true or false
+	end
 	return ns.Host and ns.Host.OptionsShown() or false
 end
 
--- Opens or closes DaylightUI's options as "/dui" does.
-local function ToggleOptions()
-	if ns.Host then ns.Host.ToggleOptions() end
+-- Closes the options, never opens them. Daylight UI's Toggle is its Vanish while its IsShown
+-- says open (Options/Panel.lua, Panel.Toggle): asked only then, so one fading out is left to go.
+-- (A toggle "/dui" on one fading out opened it again: the bug of a step closing them at the end.)
+local function HideOptions()
+	if not OptionsOpen() then return end
+	local P = Panel()
+	if P then
+		pcall(P.Toggle)
+	elseif ns.standalone then
+		_G.GloweyOptions:Hide()
+	elseif ns.Host then
+		ns.Host.ToggleOptions()
+	end
+end
+
+-- Opens the options (on page id: nil for the one they were on), never closes them. Daylight
+-- UI's Show also stops a fade out (its Motion.Window hooks Show).
+local function ShowOptions(page)
+	local P = Panel()
+	if P then
+		pcall(P.Show, page)
+	elseif not OptionsOpen() and ns.Host then
+		ns.Host.ToggleOptions()
+	end
 end
 
 local function Regions(step)
@@ -867,11 +907,6 @@ local function OptionsPage()
 	return ok and type(id) == "string" and id or nil
 end
 
-local function ShowPage(id)
-	local P = _G.DaylightUI and _G.DaylightUI.OptionsPanel
-	if id and type(P) == "table" and type(P.Show) == "function" then pcall(P.Show, id) end
-end
-
 function Finish(how)
 	if not S then return end
 	Leave(nil)
@@ -881,20 +916,20 @@ function Finish(how)
 	layer:Hide()
 	Mark()
 	if how then G().tours[id] = true end
-	-- (The options it closed, back on the page they were on.)
-	if def.reopenOptions then
-		local page = def.optionsPage
-		C_Timer.After(0.2, function()
-			if not OptionsOpen() then ToggleOptions() end
-			-- (A What's New tour's steps may have gone to other pages: the one it was on.)
-			if def.restoreOptions and page then C_Timer.After(0.1, function() ShowPage(page) end) end
-		end)
-	elseif def.restoreOptions and OptionsOpen() then
-		-- (Opened by a step and left open: closed, as they were before the tour.)
-		ToggleOptions()
-	end
 	-- (Always, a fight too: what start() raised or opened goes back.)
 	if def.finished then pcall(def.finished, how) end
+	-- The options as they were before the tour, whatever the steps did with them: shown or hidden
+	-- outright, never toggled (a step's close() may have just started their fade out).
+	if def.reopenOptions then
+		-- (Open again, on the page they were on: a What's New tour's steps may have gone to others.)
+		local page = def.restoreOptions and def.optionsPage or nil
+		C_Timer.After(0.2, function() ShowOptions(page) end)
+	elseif def.restoreOptions then
+		-- (Opened by a step and left open: closed. Asked again a moment later, for a step that
+		-- closed them with its own toggle mid fade.)
+		HideOptions()
+		C_Timer.After(0.3, function() if not S then HideOptions() end end)
+	end
 end
 
 function Guide.Next()
@@ -942,7 +977,7 @@ function Guide.Run(id, quiet)
 	local reopen, page = nil, nil
 	if OptionsOpen() then
 		reopen, page = true, OptionsPage()
-		ToggleOptions()
+		HideOptions()
 	end
 	if def.start then pcall(def.start) end
 	-- (A step whose when() says no is left out of this run: a tab that isn't there now. Asked once
@@ -967,7 +1002,7 @@ function Guide.Run(id, quiet)
 		-- (A What's New tour with nothing to show now: none at all. Another tour: all its steps.)
 		if def.news then
 			if def.finished then pcall(def.finished, nil) end
-			if reopen then ToggleOptions() end
+			if reopen then ShowOptions(page) end
 			return false
 		end
 		for _, step in ipairs(def.steps) do steps[#steps + 1] = step end
@@ -1219,8 +1254,9 @@ function Guide.OptionRow(key, label)
 	return nil
 end
 
+-- Closes the options (never opens them: one already fading out is left to go).
 function Guide.CloseOptions()
-	if OptionsOpen() then ToggleOptions() end
+	HideOptions()
 end
 
 -- Opens DaylightUI's options on one of this plugin's pages ("<addon>.<page id>", as DaylightUI

@@ -165,4 +165,75 @@ T.case("never over another plugin's guide", function()
 	DaylightGuides.Other = nil
 end)
 
+-- Daylight UI's options as its real code behaves (Options/Panel.lua Show/Toggle/IsShown, Motion.lua's
+-- Vanish: shown at full alpha while it fades, closed in IsShown's word from the fade's start; Show
+-- stops the fade), the fade never ending, as the moment after a step's close() in the game. Host's
+-- own reads as Host.lua's: OptionsShown by the window's alpha, ToggleOptions as "/dui".
+T.case("the options end as they were before the tour, whatever its steps did", function()
+	Reset("1.0.0")
+	local frame = { shown = false, alpha = 1 }
+	local P, current = {}, "home"
+	function P.IsShown() return frame.shown and not frame.vanishing end
+	function P.Show(id) current = id or current frame.vanishing = nil frame.alpha = 1 frame.shown = true end
+	function P.Toggle() if P.IsShown() then frame.vanishing = true else P.Show() end end
+	function P.Current() return current end
+	local was = { DaylightUI.OptionsPanel, ns.Host.OptionsShown, ns.Host.ToggleOptions, ns.Host.OpenOptions }
+	DaylightUI.OptionsPanel = P
+	ns.Host.OptionsShown = function() return frame.shown and frame.alpha > 0.5 end
+	ns.Host.ToggleOptions = function() P.Toggle() end
+	ns.Host.OpenOptions = function(page) P.Show("DaylightRecipes." .. tostring(page)) end
+	local function Tour(n, close)
+		local steps = { { title = "Opt", text = "On the options.", target = function() return LIT end,
+			open = function() Guide.OpenOptions("p") end,
+			close = close ~= false and function() if P.IsShown() then P.Toggle() end end or nil } }
+		for i = 2, n do steps[i] = { title = "Card" .. i, text = "A card." } end
+		NEWS[1].tour = steps
+	end
+	local function Start()
+		Guide.News(true)
+		Note().main:Click()
+		return Guide.Running()
+	end
+	local tour = NEWS[1].tour
+	Tour(1)
+	T.ok(Start(), "a one-step tour runs")
+	T.run(1)
+	T.ok(P.IsShown(), "its step opened the options")
+	Guide.Next()
+	T.run(1)
+	T.ok(not Guide.Running(), "done")
+	T.ok(not P.IsShown(), "the last step closed the options: they stay closed")
+	Tour(3)
+	T.ok(Start(), "a three-step tour runs")
+	T.run(1)
+	T.ok(P.IsShown(), "the options open on step 1")
+	Guide.Skip()
+	T.run(1)
+	T.ok(not P.IsShown(), "skipped on the options step: closed, as before the tour")
+	Tour(1, false)
+	T.ok(Start(), "runs again")
+	T.run(1)
+	Guide.Next()
+	T.run(1)
+	T.ok(not P.IsShown(), "left open by a step: closed at the end")
+	for _, how in ipairs({ "Next", "Skip" }) do
+		Tour(how == "Next" and 1 or 2)
+		P.Show("Other.page")
+		T.ok(Start(), how .. ": runs over open options")
+		T.run(1)
+		T.ok(P.IsShown() and P.Current() == "DaylightRecipes.p", how .. ": the step's page shows")
+		Guide[how]()
+		T.run(1)
+		T.ok(P.IsShown(), how .. ": the options open again after the tour")
+		T.eq(P.Current(), "Other.page", how .. ": on the page they were on")
+		frame.shown, frame.vanishing = false, nil
+	end
+	P.Show("x")
+	P.Toggle()
+	Guide.CloseOptions()
+	T.ok(not P.IsShown(), "CloseOptions on a fading window: still closed")
+	NEWS[1].tour = tour
+	DaylightUI.OptionsPanel, ns.Host.OptionsShown, ns.Host.ToggleOptions, ns.Host.OpenOptions = was[1], was[2], was[3], was[4]
+end)
+
 return T.done()
