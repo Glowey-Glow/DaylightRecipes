@@ -429,30 +429,33 @@ function Pages.Missing(d, ctx)
 				end })
 			break
 		end
-		-- The reputation it asks for (Polestar's data; for a recipe no data knows, its tooltip's).
-		local rep, waiting
-		if e.item and (e.unknown or e.hasRep) then rep, waiting = Where.Rep(e.item) end
-		if waiting then d:Wait(e.item) end
-		local sub = e.summary or ""
-		if rep and e.unknown then sub = L["Reputation"] end
-		if rep then sub = sub .. (sub ~= "" and " · " or "") .. Pages.RepText(rep) end
-		if e.level then sub = sub .. (sub ~= "" and " · " or "") .. L["Level %d"]:format(e.level) end
-		d:Row({ left = e.name, leftInk = e.reachable and "VALUE" or "OFF",
-			right = e.required and L["Skill %d"]:format(e.required) or "", rightInk = e.reachable and "GOOD" or "OFF",
-			sub = sub, subInk = "TEXT", marked = ctx.detail ~= nil and ctx.detailSpell == e.spell,
-			tip = e.item and ItemTip(e.item) or SpellTip(e.spell),
-			onClick = function()
-				-- (The window with its detail column open: the sources show there, the list stays whole.)
-				if ctx.detail then
-					ctx.detail(e)
-					return
-				end
-				st.open[e.spell] = not st.open[e.spell] or nil
-				ctx.redraw()
-			end })
-		if st.open[e.spell] and not ctx.detail then
-			Pages.MissingSources(d, e, rep, 12)
-			d:Gap(6)
+		-- (The pinned recipe is drawn once, at the top: not again in the list.)
+		if e.spell ~= pin then
+			-- The reputation it asks for (Polestar's data; for a recipe no data knows, its tooltip's).
+			local rep, waiting
+			if e.item and (e.unknown or e.hasRep) then rep, waiting = Where.Rep(e.item) end
+			if waiting then d:Wait(e.item) end
+			local sub = e.summary or ""
+			if rep and e.unknown then sub = L["Reputation"] end
+			if rep then sub = sub .. (sub ~= "" and " · " or "") .. Pages.RepText(rep) end
+			if e.level then sub = sub .. (sub ~= "" and " · " or "") .. L["Level %d"]:format(e.level) end
+			d:Row({ left = e.name, leftInk = e.reachable and "VALUE" or "OFF",
+				right = e.required and L["Skill %d"]:format(e.required) or "", rightInk = e.reachable and "GOOD" or "OFF",
+				sub = sub, subInk = "TEXT", marked = ctx.detail ~= nil and ctx.detailSpell == e.spell,
+				tip = e.item and ItemTip(e.item) or SpellTip(e.spell),
+				onClick = function()
+					-- (The window with its detail column open: the sources show there, the list stays whole.)
+					if ctx.detail then
+						ctx.detail(e)
+						return
+					end
+					st.open[e.spell] = not st.open[e.spell] or nil
+					ctx.redraw()
+				end })
+			if st.open[e.spell] and not ctx.detail then
+				Pages.MissingSources(d, e, rep, 12)
+				d:Gap(6)
+			end
 		end
 	end
 end

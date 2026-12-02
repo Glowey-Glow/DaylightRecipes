@@ -553,6 +553,29 @@ T.case("Learn All Recommended: once, however it is pressed", function()
 	T.eq(GAME.money, 1000000 - 500, "and paid for once")
 end)
 
+T.case("the next rank: offered at the cap or once the game lets you train it; nothing else", function()
+	fresh()
+	-- Below the cap, the rank not trainable yet: nothing of ours shows (no recipe either).
+	GAME.prof = { [197] = { skill = 40, max = 75 } }
+	T.trainer({
+		{ name = "Spell 3916", kind = "available", cost = 200, spell = 3916 },
+		{ name = "Journeyman", kind = "unavailable", cost = 500, step = true, req = 50 },
+	})
+	T.run(1)
+	T.ok(not (trainStrip() and trainStrip():IsShown()), "below the cap, rank not trainable: no strip")
+	T.leaveTrainer()
+	-- At the cap: the rank, alone.
+	capped()
+	T.trainer(services())
+	T.run(1)
+	local s = trainStrip()
+	T.ok(s and s:IsShown(), "at the cap: the strip")
+	if s and s.list and not s.list:IsShown() and s.listButton then s.listButton:Click() end
+	T.eq(#s.doc.rows, 1, "one row")
+	T.ok(s.doc.rows[1].left:find("Journeyman", 1, true) and s.doc.rows[1].left:find("Next Rank", 1, true), "the next rank")
+	T.leaveTrainer()
+end)
+
 T.case("a trainer row pressed twice learns once", function()
 	fresh()
 	capped()

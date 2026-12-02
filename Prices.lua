@@ -808,6 +808,8 @@ f:SetScript("OnEvent", function(self, event, arg)
 		Prices.StopCheck()
 		-- (What Daylight UI saw in its searches this visit is read from here on.)
 		if Prices.Daylight() then Touched(true) end
+		-- (The Queue tab's Scan button, or its Reading line, goes with the Auction House.)
+		if ns.ShowingPlan() then ns.Changed() end
 	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
 		-- (An answer came: the watch on the last request stands down.)
 		if scanning then

@@ -89,6 +89,11 @@ T.eq(dialog.rows.gather.switch.on, true, "controller too: gathering starts on")
 T.eq(dialog.rows.step.switch.on, true, "and its step")
 T.eq(dialog.rows.step.switch:IsEnabled(), true, "nothing is dimmed")
 for _, key in ipairs({ "guide", "buy", "trainer", "tooltip", "prices" }) do T.eq(dialog.rows[key], nil, "no " .. key .. " row") end
+local rowKeys = {}
+for key in pairs(dialog.rows) do rowKeys[#rowKeys + 1] = key end
+table.sort(rowKeys)
+T.eq(table.concat(rowKeys, ","), "gather,step", "two rows: Gathering Loot and Farm In, and Light Up Its Step")
+for _, key in ipairs(rowKeys) do T.ok(dialog.rows[key]:IsShown(), key .. "'s row shows") end
 T.eq(GAME.settings.plStep, false, "nothing is switched before Apply")
 dialog.later:Click()
 T.eq(PL.Asked(), false, "Ask Me Later leaves it unanswered")

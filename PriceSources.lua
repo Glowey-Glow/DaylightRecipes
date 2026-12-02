@@ -142,7 +142,7 @@ local READERS = {
 
 	{ id = "ahdb", folder = "AuctionDB", name = "Auction House DataBase", scans = true,
 	  desc = L["AHDB's own scan prices, for your faction's Auction House."],
-	  kinds = { { "median", L["Median of Its Last Scan"] }, { "lowest", L["Lowest Buyout"] },
+	  kinds = { { "median", L["Last Scan Median"] }, { "lowest", L["Lowest Buyout"] },
 		{ "typical", L["30-Day Typical Price"] } },
 	  ready = function()
 		local A = _G.AuctionDB
@@ -263,7 +263,7 @@ end
 
 -- The options page's choices (Core.lua): "auto" (as before any of this: DaylightMogul's when it's
 -- loaded, else our own), our own, DaylightMogul's when it's installed, and each installed addon.
-S.CHOICES = { auto = L["Automatic"], own = L["Glowey's Recipes' Own"] }
+S.CHOICES = { auto = L["Automatic"], own = "Glowey's Recipes" }
 S.ORDER = { "auto", "own" }
 if Installed("DaylightMogul") then
 	S.CHOICES.mogul = "Daylight Mogul"
@@ -511,7 +511,7 @@ function S.ShowDialog()
 	if MogulLoaded() then
 		choices[1] = { id = "mogul", name = "Daylight Mogul", desc = L["DaylightMogul's prices, as before."] }
 	else
-		choices[1] = { id = "own", name = L["Glowey's Recipes' Own"],
+		choices[1] = { id = "own", name = "Glowey's Recipes",
 			desc = L["What you browse and scan at the Auction House, plus Daylight UI's prices when it has them."] }
 	end
 	for _, r in ipairs(ready) do choices[#choices + 1] = { id = r.id, name = r.name, desc = r.desc } end

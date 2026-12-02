@@ -121,6 +121,7 @@ T.case("Enchant Next: the picked enchant on the item in the slot, a run going on
 	S.line = 197
 	T.eq(Craft.EnchantNext(), nil, "Tailoring open: nothing")
 	T.ok(said[1] and said[1]:find("open Enchanting", 1, true), "said")
+	T.ok(said[1]:find("|cffffd100Enchant Next|r", 1, true), "its name in gold, as the other Enchant Next lines")
 	S.line = 333
 	Craft.DropTarget(BRACER)
 	T.eq(Craft.EnchantNext(), nil, "no item in the slot: nothing")
@@ -136,6 +137,7 @@ T.case("Enchant Next: the picked enchant on the item in the slot, a run going on
 	said = {}
 	T.eq(Craft.EnchantNext(), nil, "nothing picked: nothing")
 	T.ok(said[1] and said[1]:find("pick an enchant first", 1, true), "said")
+	T.ok(said[1]:find("|cffffd100Enchant Next|r", 1, true), "its name in gold")
 	S.recipe = BRACER
 	T.eq(_G["BINDING_NAME_CLICK DaylightRecipesEnchantNext:LeftButton"], "Enchant Next", "its name in the game's Key Bindings")
 	T.eq(_G.BINDING_HEADER_DAYLIGHTRECIPES, "Glowey's Recipes", "under Glowey's Recipes")

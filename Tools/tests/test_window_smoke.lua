@@ -717,6 +717,20 @@ Window.SetTab("missing")
 Flush()
 Hover("missing")
 eq(DaylightRecipesDB.win.tab, "missing", "the last tab is remembered")
+-- The tab row: Recipes, Queue and Missing only, side by side (no gap where the Leveling Guide's
+-- and Materials' tabs were).
+do
+	local keys, prev = {}, nil
+	for _, b in ipairs(W.tabButtons) do
+		if b:IsShown() then
+			keys[#keys + 1] = b.key
+			local at = b.points[1]
+			if prev then eq(at[4], prev.points[1][4] + prev.w + State.TAB_GAP, "tab " .. b.key .. " right after the one before") end
+			prev = b
+		end
+	end
+	eq(table.concat(keys, ","), "recipes,queue,missing", "the page tabs")
+end
 -- Missing, compact: a pick opens its sources under its row, as before.
 local vest = DocRow("Crimson Silk Vest")
 ok(vest and vest.onClick, "a missing recipe's row")
@@ -880,6 +894,32 @@ eq(#Window.TourParts().tabs, 3, "loaded: the same three tabs")
 eq(ns.WinList.StepSpell(), nil, "its step isn't lit until that row is on")
 SETTINGS.plStep = true
 eq(ns.WinList.StepSpell(), 8772, "Light Up Its Step: the recipe its guide is on is marked")
+do
+	-- On the list: that recipe's row has the step's square and the glow round it; another hasn't.
+	-- (The mock lays nothing out: the list is given room for twenty rows.)
+	local listH = W.list.h
+	W.list.h = 20 * 24
+	local glowAround, lit = ns.API.GlowAround, {}
+	ns.API.GlowAround = function(frame, on) lit[frame] = on and true or nil return true end
+	Window.SetTab("recipes")
+	local function RowOf(spell)
+		Window.Select(spell)
+		Window.Render()
+		Flush()
+		for _, o in ipairs(ALL) do
+			local e = rawget(o, "entry")
+			if e and e.spell == spell and rawget(o, "step") and rawget(o, "mark") and o:IsVisible() then return o end
+		end
+	end
+	local r = RowOf(8772)
+	ok(r and r.step:IsShown(), "its step's square on that recipe's row")
+	ok(r and lit[r], "and the glow round it")
+	r = RowOf(8762)
+	ok(r and not r.step:IsShown(), "no square on another recipe's row")
+	ok(r and not lit[r], "and no glow")
+	ns.API.GlowAround = glowAround
+	W.list.h = listH
+end
 ns.ProfLost.OpenGuide(197)
 eq(table.concat(opened, ", "), "pick 197, open", "Open Professionally Lost points its guide at this profession")
 SETTINGS.plGuide = true
@@ -2705,6 +2745,10 @@ Case("Blizzard Layout in Blizzard Style: tabs off the art's edges, the clamp rou
 	ok(not side[1].holder:IsShown(), "the look's own shell away")
 	local ltabs = Lay.Tabs()
 	ok(#ltabs == 3, "the page tabs")
+	eq(ltabs[1].key .. "," .. ltabs[2].key .. "," .. ltabs[3].key, "recipes,queue,missing", "Recipes, Queue, Missing")
+	for i = 2, 3 do
+		eq(ltabs[i].points[1][4], ltabs[i - 1].points[1][4] + ltabs[i - 1].w + Lay.TAB_SPACING, "no gap before tab " .. i)
+	end
 	eq(ltabs[1].points[1][4], 22 - 9, "22 in from the art's left")
 	eq(ltabs[1].points[1][5], 2 - 4, "2 up from the art's foot")
 	eq(ltabs[1].h, 32, "the game's 32 high")
@@ -2790,6 +2834,74 @@ Case("a plugin's tab: after ours, its page drawn on our doc, the column within 5
 	ok(drawn > 0 and found, "its page drawn")
 	eq(DaylightRecipesDB.win.tab, "plugin", "remembered like ours")
 	NoLabelCut("a plugin's tab")
+	Window.SetTab("recipes")
+	Flush()
+end)
+
+-- A plugin's page picks a recipe you don't know (Profit: ctx.pickMissing) in the compact window,
+-- no detail column: the Missing tab opens with it pinned, open with its sources, shown once (its
+-- place first is test_missing.lua's).
+Case("pickMissing in the compact window: pinned, open, once", function()
+	local R = DaylightRecipes and DaylightRecipes.API
+	S.mode = "win"
+	if not Window.Shown() then Window.Toggle() end
+	Window.SetRolled(false)
+	if Window.Mode() == "expanded" then Window.ToggleDetails() for _ = 1, 10 do Tick(0.05) end end
+	Flush()
+	eq(Window.Mode(), "compact", "compact: no detail column")
+	local picker
+	ok(R.RegisterTab("picker", "Picker", function(d, ctx)
+		picker = ctx
+		d:Row({ left = "Learn It" })
+	end), "a page that picks")
+	Window.SetTab("picker")
+	Flush()
+	ok(picker and picker.pickMissing, "its context can pick a recipe to learn")
+	-- (The Missing tab's details shut: its own remembered state.)
+	DaylightRecipesDB.win.details = DaylightRecipesDB.win.details or {}
+	DaylightRecipesDB.win.details.missing = false
+	picker.pickMissing(8791)
+	Flush()
+	eq(Window.Mode(), "compact", "on Missing, compact")
+	ok(not W.side:IsVisible(), "no detail column")
+	eq(W.tab, "missing", "onto the Missing tab")
+	local function InWindow(o)
+		while o do
+			if o == W.win then return true end
+			o = o.parent
+		end
+		return false
+	end
+	local rows = {}
+	for _, o in ipairs(ALL) do
+		local left = rawget(o, "left")
+		if o.kind == "Button" and type(left) == "table" and o:IsVisible() and InWindow(o) and type(left.textValue) == "string" and left.textValue ~= "" then
+			rows[#rows + 1] = o
+		end
+	end
+	local names, pinned = {}, nil
+	for _, o in ipairs(rows) do
+		local t = strip(o.left.textValue)
+		names[#names + 1] = t
+		if t == "Crimson Silk Vest" then pinned = pinned or o end
+	end
+	local count = 0
+	for _, t in ipairs(names) do if t == "Crimson Silk Vest" then count = count + 1 end end
+	eq(count, 1, "the pick shows once")
+	local function Shows(text)
+		for _, o in ipairs(ALL) do
+			local left = rawget(o, "left")
+			if o.kind == "Button" and type(left) == "table" and o:IsVisible() and InWindow(o) and strip(left.textValue or "") == text then return true end
+		end
+		return false
+	end
+	ok(Shows("Tepa"), "open: its sources under it")
+	local listed = false
+	for _, t in ipairs(names) do if t == "Pattern: Shadoweave Mask" then listed = true end end
+	ok(listed, "the rest of the list follows")
+	pinned.onClick("LeftButton", pinned)
+	Flush()
+	ok(not Shows("Tepa"), "a click lets it go: closed, back in its place")
 	Window.SetTab("recipes")
 	Flush()
 end)

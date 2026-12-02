@@ -308,7 +308,7 @@ function Craft.EnchantNext()
 	end
 	local S = ns.state
 	if S.line ~= 333 or S.linked then
-		ns.Print(L["Enchant Next: open Enchanting first."])
+		ns.Print(L["%s: open Enchanting first."]:format(ns.Gold(L["Enchant Next"])))
 		return nil, "closed"
 	end
 	local spell, count = NextEnchant()

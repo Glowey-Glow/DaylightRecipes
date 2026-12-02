@@ -368,6 +368,13 @@ T.case("Missing: a recipe picked from Profit with no detail column is pinned ope
 	local pinned = false
 	for _, r in ipairs(d.rows) do if r.left == e.name then pinned = true end end
 	T.ok(not pinned, "with a detail column: no pin in the list")
+	-- One on the list's first page, no search: drawn once, pinned at the top, not again below.
+	local top = Where.Missing("")[1]
+	d = NewDoc()
+	Pages.Missing(d, { filter = "", redraw = function() end, pinSpell = top.spell })
+	local seen = 0
+	for _, r in ipairs(d.rows) do if r.left == top.name then seen = seen + 1 end end
+	T.eq(seen, 1, "the pinned recipe shows once, not again in the list")
 end)
 
 T.case("Where: a trainer record with no name is no one; a source named twice shows once", function()

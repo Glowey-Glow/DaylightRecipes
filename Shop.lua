@@ -45,11 +45,11 @@
 -- all of that list's back.
 -- On the Auction House's list a row under the mouse reads "Left Click to Search" in its right
 -- text's place (Doc's o.hover), since a press there searches and buys nothing.
--- Profession tags, under the pair, where the list on show has items for two or more professions:
+-- Profession tags, at the list's top, where the list on show has items for two or more professions:
 -- "All" and one a profession (Tags, TagRow, SetTag). A tag shows only that profession's items,
 -- each with its share (Shop.List(kind, tag): the smaller of what is still to buy in all and what
 -- the profession needs); the strip's count, cost, Buy All Needed, Auctionator's list and the
--- lines at the list's end follow it, the pair's counts stay the whole list's, and the strip names
+-- lines at the list's end follow it, and the strip names
 -- the profession in the place of "Needed Here" / "To Buy". Remembered account-wide
 -- (DaylightRecipesDB.shop.tag), one for both strips. A run keeps the tag of its press.
 -- A strip stays up while there is anything to say: at a vendor while it sells anything the list
@@ -63,7 +63,7 @@
 -- Where a vendor sells the item too, only the units cheaper than the vendor are the Auction
 -- House's (Calc.Split, in Shop.Sift): the rest is the vendor strip's, so the two ask for the whole
 -- between them and nothing twice. Check Prices / Stop is a line of the Auction House strip's list
--- (under the pair and the tags) and the strip's own button where Auctionator List doesn't have it.
+-- (under the tags) and the strip's own button where Auctionator List doesn't have it.
 -- A purchase at the Auction House takes its units off the item's steps (Store.NoteWon).
 -- The countdown: what a list still needs is the need less what this character holds (Have: the
 -- snapshot of bags, bank and mail, the game's own bag count where that is more, and what was
@@ -1082,8 +1082,8 @@ local function Layout(s)
 	s.rows, s.costRow = rows, costRow or false
 end
 
--- Where a strip's list goes and how tall it is. The list is a head that stays put (the pair of
--- lists, the profession tags, Check Prices: `head` tall, 0 for a list without one) over the rows,
+-- Where a strip's list goes and how tall it is. The list is a head that stays put (the
+-- profession tags, Check Prices: `head` tall, 0 for a list without one) over the rows,
 -- which scroll only when there are more of them than fit. The list is as tall as its head and
 -- all of its rows where there is room for that (sixteen rows at most: LIST_MOST); six rows, or
 -- all of fewer, is the least it is given (LIST_ROWS), and what it shows always ends on a whole
