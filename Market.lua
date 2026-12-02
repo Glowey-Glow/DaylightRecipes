@@ -260,5 +260,15 @@ end
 
 R.OnPrices(Market.Soon)
 
+-- Glowey's Recipes reads the same history for its Leveling Guide (how many of what a route makes
+-- the Auction House takes): our days, which know how many were listed, handed over read-only.
+-- (A Glowey's Recipes from before R.AddHistory has no use for them.)
+if type(R.AddHistory) == "function" then
+	R.AddHistory(function(itemID)
+		local book = Book()
+		return book and book[itemID] or nil
+	end)
+end
+
 -- (For the tests: the clock.)
 function Market._SetClock(fn) Now = fn or function() return time() end end

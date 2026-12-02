@@ -6,6 +6,7 @@
 - The pickers say what they do: Show Recipes (Known / Known and Learnable) and Spend (10% to 100% of My Gold); the plan's line is "Up to 60g of your 240g."; the last note is one line: "Sales are guessed from your scans: the more days, the better."
 - Controller: Menu-left on a known recipe's row queues one ("Queue 1" in the hint bar), through Glowey's Recipes' window (needs Glowey's Recipes from this pilot).
 - Its words are Glowey's Recipes' (in its Locales), so this needs Glowey's Recipes from the same pilot.
+- Its price history (a day's price and how many were listed) is handed to Glowey's Recipes (its API.AddHistory, when it has it), read-only: the Leveling Guide then knows about how many of what it makes sell a day, and counts on selling only that many on the Auction House.
 
 ## 1.0.0 (in testing)
 - Changed: what binds when it's made (bind on pickup) can't be sold, so Profit leaves it out entirely: it's no longer a row, a pick of the plan, or counted among the recipes with a price. The line under an empty list counts only what can be sold, says "1 recipe has a price" in the singular, and says so when nothing a profession makes can be sold on the Auction House (it said none of the recipes "sells for more than its materials" when the only ones that did were bound). An item the game hadn't sent yet when the list was worked out is looked at again when it comes: bound, the list, the plan and that line are worked out again without it (they kept it until the next price change).
