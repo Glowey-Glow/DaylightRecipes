@@ -397,6 +397,27 @@ function Pages.Missing(d, ctx)
 		end } })
 	if here then d:Line(zone and L["Sold by vendors in %s."]:format(zone) or L["Sold by vendors in this zone."], "small", "ACCENT") end
 	d:Gap(2)
+	-- A recipe picked from elsewhere (Profit's tab) with no detail column: pinned, open, first.
+	local pin = not ctx.detail and ctx.pinSpell or nil
+	if pin then
+		for _, e in ipairs(Where.Missing("")) do
+			if e.spell == pin then
+				local rep, waiting
+				if e.item and (e.unknown or e.hasRep) then rep, waiting = Where.Rep(e.item) end
+				if waiting then d:Wait(e.item) end
+				d:Row({ left = e.name, leftInk = e.reachable and "VALUE" or "OFF",
+					right = e.required and L["Skill %d"]:format(e.required) or "", rightInk = e.reachable and "GOOD" or "OFF",
+					marked = true, tip = e.item and ItemTip(e.item) or SpellTip(e.spell),
+					onClick = function()
+						ctx.pinSpell = nil
+						ctx.redraw()
+					end })
+				Pages.MissingSources(d, e, rep, 12)
+				d:Gap(8)
+				break
+			end
+		end
+	end
 	for i, e in ipairs(list) do
 		if i > st.limit then
 			local left = count - st.limit

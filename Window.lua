@@ -1014,6 +1014,10 @@ local pageCtx = {
 		missingPick = spell
 		if detail then detail:Top() end
 		Window.SetTab("missing")
+		-- (Set after SetTab, which clears it: with no detail column the recipe is pinned, open, at
+		-- the top of the list, whatever the search, the zone switch or the page shows.)
+		pageCtx.pinSpell = spell
+		Window.Render()
 	end,
 }
 
@@ -1309,6 +1313,7 @@ function Window.SetTab(key)
 	if W.tab == key and want == key and not Other() then return end
 	want = key
 	W.alt, W.gather = nil, nil
+	pageCtx.pinSpell = nil
 	if win then DB().tab = key end
 	if pageDoc then pageDoc:Top() end
 	Window.Render()

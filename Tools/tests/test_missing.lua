@@ -342,6 +342,34 @@ T.case("Missing: the compact window's list and its detail column draw for every 
 	T.ok(drawn > 1500, "detail pages drawn: " .. drawn)
 end)
 
+T.case("Missing: a recipe picked from Profit with no detail column is pinned open at the top", function()
+	local line, prof = next(LINES)
+	S.line, S.name, S.skill, S.max, S.linked = line, prof, 1, 300, false
+	ns.Store.version = ns.Store.version + 1
+	Where.Refresh()
+	local all = Where.Missing("")
+	local e = all[#all]   -- (the last: past the first page of the list)
+	T.ok(e ~= nil, "a missing recipe to pick")
+	local d = NewDoc()
+	local redraws = 0
+	-- (A search that hides it: the pin shows it all the same.)
+	local ctx = { filter = "zzzz-nothing-matches", redraw = function() redraws = redraws + 1 end, pinSpell = e.spell }
+	Pages.Missing(d, ctx)
+	local first
+	for _, r in ipairs(d.rows) do if type(r.left) == "string" and r.left ~= "" then first = r break end end
+	T.eq(first and first.left, e.name, "the picked recipe is the first row")
+	T.ok(first and first.marked == true, "marked as the pick")
+	-- Its click lets it go.
+	first.onClick()
+	T.eq(ctx.pinSpell, nil, "a click on it unpins it"); T.eq(redraws, 1, "and redraws")
+	-- With the detail column the pin is not drawn: the column shows it.
+	d = NewDoc()
+	Pages.Missing(d, { filter = "zzzz-nothing-matches", redraw = function() end, detail = function() end, pinSpell = e.spell })
+	local pinned = false
+	for _, r in ipairs(d.rows) do if r.left == e.name then pinned = true end end
+	T.ok(not pinned, "with a detail column: no pin in the list")
+end)
+
 T.case("Where: a trainer record with no name is no one; a source named twice shows once", function()
 	T.eq((Where.Npc(-12345)), nil, "an id the data has no record of: no one, and no error")
 	-- Every trainer the data names for a recipe is someone or no one, never an error.
