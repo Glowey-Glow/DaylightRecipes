@@ -17,11 +17,12 @@ local SHOWN = 25          -- recipes listed before "Show More"
 
 local function Pct(v) return L["%d%%"]:format(math.floor(math.abs(v) * 100 + 0.5)) end
 
--- What the market says of an item, in a few words, and its ink.
+-- What the market says of an item, in a few words, and its ink: the tooltip's "Market: ..." line
+-- (or, with under three days of history, "Price history: 1 day of 3", in the quiet ink).
 local function MarketText(sig)
 	if not sig or not sig.usual then
 		local days = sig and sig.days or 0
-		return Plural(days, "price history: %d day of 3", "price history: %d days of 3"):format(days), "OFF"
+		return Plural(days, "Price history: %d day of 3", "Price history: %d days of 3"):format(days), "OFF", true
 	end
 	local parts, ink = {}, "TEXT"
 	local t = sig.trend or 0
@@ -46,6 +47,22 @@ local function MarketText(sig)
 	return table.concat(parts, " · "), ink
 end
 
+-- The warnings a recipe can have, the most important first: you can't craft it yet (learn it /
+-- buy the recipe), the profit is probably not real (check this price), it may have moved (price is
+-- stale), it may sit on the Auction House (selling slowly). The row's line says the first; the
+-- tooltip the rest (Also: ...), selling slowly left to its Market line.
+local function Warnings(r)
+	local out = {}
+	if not r.known then
+		out[#out + 1] = { key = "learn", text = r.learnHow == "auction" and L["buy the recipe first"] or L["learn it first"] }
+	end
+	if r.suspect then out[#out + 1] = { key = "suspect", text = L["check this price: over six times its materials"] } end
+	if r.stale then out[#out + 1] = { key = "stale", text = L["price is stale"] } end
+	local sig = r.signal
+	if sig and sig.usual and sig.pace == "slow" then out[#out + 1] = { key = "slow", text = L["selling slowly"] } end
+	return out
+end
+
 local function LearnText(r)
 	local cost = (r.learn or 0) > 0 and Money(r.learn) or L["free"]
 	local at = r.learnAt and r.learnAt > 0 and r.learnAt
@@ -63,14 +80,31 @@ local function RowTip(r)
 		if tip.SetItemByID then tip:SetItemByID(r.itemID) else tip:SetSpellByID(r.spell) end
 		tip:AddLine(" ")
 		local each = r.each ~= 1 and (" " .. L["(Makes %s)"]:format(r.each)) or ""
-		tip:AddDoubleLine(L["Materials"], Money(r.cost), 1, 1, 1, 1, 1, 1)
-		tip:AddDoubleLine(L["Sells for, After the 5% Cut"] .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
-		tip:AddDoubleLine(L["Profit"], Money(r.profit), 1, 1, 1, Color("GOOD"))
+		-- (One craft's numbers, labeled as the Leveling Guide's: a craft's sale is all it makes.)
+		tip:AddDoubleLine(L["Materials per Craft"], Money(r.cost), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine(L["Auction House, After the 5% Cut"] .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine(L["Profit per Craft"], Money(r.profit), 1, 1, 1, Color("GOOD"))
 		local s = r.signal
 		if s and s.usual then
 			tip:AddDoubleLine(L["Usual Price (the Week's Median)"], Money(s.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
 		end
 		if s and s.listed then tip:AddDoubleLine(L["Listed at Your Last Scan"], tostring(s.listed), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8) end
+		-- What the row's line leaves out: how to learn it, the other warnings, the market, the margin,
+		-- a cooldown. Warnings first, in the warning ink.
+		local warns = Warnings(r)
+		local also = {}
+		for i, w in ipairs(warns) do
+			if w.key == "learn" then
+				tip:AddLine(L["First, %s."]:format(LearnText(r)), Color("WARN"))
+			elseif i > 1 and w.key ~= "slow" then
+				also[#also + 1] = w.text
+			end
+		end
+		if #also > 0 then tip:AddLine(L["Also: %s"]:format(table.concat(also, " · ")), Color("WARN")) end
+		local words, ink, early = MarketText(s)
+		tip:AddLine(early and words or L["Market: %s"]:format(words), Color(ink))
+		tip:AddLine(L["Returns %s on the gold."]:format(Pct(r.margin or 0)), Color("TEXT"))
+		if r.cooldown then tip:AddLine(L["It's on a cooldown."], Color("TEXT")) end
 		if r.matTrend and math.abs(r.matTrend) >= 0.05 then
 			tip:AddLine((r.matTrend < 0 and L["Its materials are %s under their usual price: a good time to buy."]
 				or L["Its materials are %s over their usual price."]):format(Pct(r.matTrend)), Color(r.matTrend < 0 and "GOOD" or "WARN"))
@@ -93,17 +127,17 @@ local function PlanFor(found, budget)
 end
 
 local function Pickers(d)
-	local scopes = { known = L["Known"], all = L["Learnable Too"] }
+	local scopes = { known = L["Known"], all = L["Known and Learnable"] }
 	local budgets, keys = {}, {}
 	for _, share in ipairs(Profit.SHARES) do
 		local k = tostring(share)
 		keys[#keys + 1] = k
-		budgets[k] = L["%d%%"]:format(share)
+		budgets[k] = L["%d%% of My Gold"]:format(share)
 	end
 	d:Pickers({
-		{ label = L["Recipes"], keys = { "known", "all" }, values = scopes, current = Profit.Scope(),
+		{ label = L["Show Recipes"], keys = { "known", "all" }, values = scopes, current = Profit.Scope(),
 		  onPick = function(k) Profit.SetScope(k) end },
-		{ label = L["Budget"], keys = keys, values = budgets, current = tostring(Profit.Share()),
+		{ label = L["Spend"], keys = keys, values = budgets, current = tostring(Profit.Share()),
 		  onPick = function(k) Profit.SetShare(tonumber(k)) end },
 	})
 end
@@ -114,14 +148,16 @@ local function PlanPart(d, ctx, found)
 	d:Heading(L["Plan"])
 	-- (What it may spend: the share of your gold picked.)
 	if budget then
-		d:Line(L["Up to %s: %d%% of your %s."]:format(Money(math.floor(budget * 10000)), Profit.Share(), Money(math.floor(have * 10000))), "small", "LABEL")
+		d:Line(L["Up to %s of your %s."]:format(Money(math.floor(budget * 10000)), Money(math.floor(have * 10000))), "small", "LABEL")
 	end
 	if #plan.picks == 0 then
 		d:Line(budget and L["Nothing you know pays for itself within this budget right now."]
 			or L["Nothing you know pays for itself right now."], "small", "OFF")
 		return
 	end
-	d:Line(L["Put in %s, about %s profit after the 5%% cut."]:format(Money(plan.cost), Money(plan.profit)), "small", "TEXT")
+	-- (The whole plan's totals, as the Leveling Guide's step card labels them.)
+	d:Row({ left = L["Cost in All"], leftInk = "LABEL", right = Money(plan.cost), rightInk = "VALUE" })
+	d:Row({ left = L["Profit in All"], leftInk = "LABEL", right = Money(plan.profit), rightInk = "GOOD" })
 	d:Buttons({ { text = L["Queue the Plan"], onClick = function()
 		if Profit.QueuePlan(plan) then
 			R.Print(L["The plan is in your crafting queue: the strips at vendors and the Auction House list what to buy."])
@@ -133,9 +169,10 @@ local function PlanPart(d, ctx, found)
 		local name, icon = ItemName(r.itemID, d)
 		local made = {}
 		for _, m in ipairs(p.make) do made[#made + 1] = ("%s x %d"):format(RecipeName(m.spell), m.crafts) end
-		local sub = L["costs %s"]:format(Money(p.cost))
+		-- (A pick's amounts are for all its crafts: said so.)
+		local sub = L["Profit in all"] .. " · " .. L["Cost in all %s"]:format(Money(p.cost))
 		if #made > 0 then sub = sub .. " · " .. L["first make %s"]:format(table.concat(made, ", ")) end
-		d:Row({ icon = icon, left = ("%s x %d"):format(name, p.n), right = "+" .. Money(p.profit), rightInk = "GOOD",
+		d:Row({ icon = icon, left = ("%s x %d"):format(name, p.n), right = Money(p.profit), rightInk = "GOOD",
 			sub = sub, subInk = "TEXT", tip = RowTip(r),
 			onClick = ctx.pick and function() ctx.pick(r.spell) end or nil })
 	end
@@ -198,15 +235,13 @@ function Page.Draw(d, ctx)
 		for i = 1, limit do
 			local r = rows[i]
 			local name, icon = ItemName(r.itemID, d)
-			local words, ink = MarketText(r.signal)
-			local parts = { L["%s margin"]:format(Pct(r.margin)), words }
-			if not r.known then parts[#parts + 1] = LearnText(r) ink = "WARN" end
-			if r.suspect then parts[#parts + 1] = L["check this price: over six times its materials"] ink = "WARN" end
-			if r.cooldown then parts[#parts + 1] = L["on a cooldown"] end
-			if r.stale then parts[#parts + 1] = L["price is stale"] ink = "WARN" end
+			-- One line: the scale of the amount, then the one warning that matters most (Warnings),
+			-- in the warning ink; with none, the line is quiet. The rest is in the tooltip.
+			local warn = Warnings(r)[1]
+			local sub = warn and (L["Profit per craft"] .. " · " .. warn.text) or L["Profit per craft"]
 			local row = { icon = icon, left = name, dim = not r.known,
-				right = L["+%s a craft"]:format(Money(r.profit)), rightInk = r.suspect and "WARN" or "GOOD",
-				sub = table.concat(parts, " · "), subInk = ink, tip = RowTip(r) }
+				right = Money(r.profit), rightInk = r.suspect and "WARN" or "GOOD",
+				sub = sub, subInk = warn and "WARN" or "OFF", tip = RowTip(r) }
 			if r.known then
 				row.onClick = ctx.pick and function() ctx.pick(r.spell) end or nil
 				row.shift = { text = L["Queue 1"], run = function() R.Queue(r.spell, 1) end }
@@ -222,7 +257,7 @@ function Page.Draw(d, ctx)
 		end
 	end
 	d:Gap(6)
-	d:Line(L["The Auction House doesn't say what sells: \"selling well\" and the daily sales are worked out from how many were listed at your scans from one day to the next. The more days you scan, the better they get."], "tiny", "OFF")
+	d:Line(L["Sales are guessed from your scans: the more days, the better."], "tiny", "OFF")
 end
 
 R.RegisterTab("profit", L["Profit"], Page.Draw)
@@ -230,3 +265,4 @@ R.RegisterTab("profit", L["Profit"], Page.Draw)
 -- (For the tests.)
 Page._MarketText = MarketText
 Page._RowTip = RowTip
+Page._Warnings = Warnings

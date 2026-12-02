@@ -1,5 +1,12 @@
 # Glowey's Recipes: Profit
 
+## Pilot (not released)
+- Every amount says its scale: a recipe's row has its profit alone on the right with "Profit per craft" starting the line under it; the plan's rows have "Profit in all · Cost in all 49g 20s"; the plan's totals are two label rows, Cost in All and Profit in All (the Leveling Guide's), instead of a sentence; the tooltip reads Materials per Craft, Auction House, After the 5% Cut, Profit per Craft.
+- One line under each row: "Profit per craft", then the one warning that matters most, in the warning ink (learn it first / buy the recipe first, check this price, price is stale, selling slowly); none: the line is quiet. The rest moves to the tooltip: "First, learn it from a trainer (1g 50s) at 275.", "Also: ...", "Market: ...", "Returns 38% on the gold.", "It's on a cooldown.", or "Price history: 1 day of 3".
+- The pickers say what they do: Show Recipes (Known / Known and Learnable) and Spend (10% to 100% of My Gold); the plan's line is "Up to 60g of your 240g."; the last note is one line: "Sales are guessed from your scans: the more days, the better."
+- Controller: Menu-left on a known recipe's row queues one ("Queue 1" in the hint bar), through Glowey's Recipes' window (needs Glowey's Recipes from this pilot).
+- Its words are Glowey's Recipes' (in its Locales), so this needs Glowey's Recipes from the same pilot.
+
 ## 1.0.0 (in testing)
 - Changed: what binds when it's made (bind on pickup) can't be sold, so Profit leaves it out entirely: it's no longer a row, a pick of the plan, or counted among the recipes with a price. The line under an empty list counts only what can be sold, says "1 recipe has a price" in the singular, and says so when nothing a profession makes can be sold on the Auction House (it said none of the recipes "sells for more than its materials" when the only ones that did were bound). An item the game hadn't sent yet when the list was worked out is looked at again when it comes: bound, the list, the plan and that line are worked out again without it (they kept it until the next price change).
 - Changed: when your gold changes, the page is drawn again only while the Profit tab is on show (with Glowey's Recipes 4.1.1 or later: its API.Showing); when you open the tab later it's drawn then, with the gold you have at that moment. With an older Glowey's Recipes it redraws as before.

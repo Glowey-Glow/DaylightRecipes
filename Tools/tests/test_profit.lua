@@ -254,7 +254,7 @@ T.case("the tab: registered with Glowey's Recipes, history swept after prices ch
 	T.ok(tabs.profit and tabs.profit.draw == ns.Page.Draw, "the Profit tab is Glowey's Recipes' to show")
 	T.eq(tabs.profit.label, "Profit", "its words")
 	T.eq(#heard, 1, "it listens for price changes")
-	T.eq(ns.Page._MarketText({ days = 1 }), "price history: 1 day of 3", "a day's history says so")
+	T.eq(ns.Page._MarketText({ days = 1 }), "Price history: 1 day of 3", "a day's history says so")
 end)
 
 T.case("Daylight UI's daily lows fill the days we lack: a usual price from the first day", function()
@@ -443,17 +443,31 @@ T.case("the page: its two choices in plain sight, the plan and Queue the Plan, t
 	d = Recorder()
 	ns.Page.Draw(d, { pick = function() end })
 	local pickers = Drawn(d, "pickers").a
-	T.eq(pickers[1].label, "Recipes", "the first choice: Recipes")
+	T.eq(pickers[1].label, "Show Recipes", "the first choice says what it does: Show Recipes")
 	T.eq(pickers[1].values[pickers[1].keys[1]], "Known", "Known")
-	T.eq(pickers[1].values[pickers[1].keys[2]], "Learnable Too", "or Learnable Too")
+	T.eq(pickers[1].values[pickers[1].keys[2]], "Known and Learnable", "or Known and Learnable")
 	T.eq(pickers[1].current, "known", "Known to start")
-	T.eq(pickers[2].label, "Budget", "the second: Budget")
+	T.eq(pickers[2].label, "Spend", "the second: Spend")
 	local shown = {}
 	for _, k in ipairs(pickers[2].keys) do shown[#shown + 1] = pickers[2].values[k] end
-	T.eq(table.concat(shown, ","), "10%,25%,50%,75%,100%", "a share of your gold")
+	T.eq(table.concat(shown, ","), "10% of My Gold,25% of My Gold,50% of My Gold,75% of My Gold,100% of My Gold",
+		"a share of your gold, said so")
 	T.eq(pickers[2].current, "50", "half to start")
 	T.ok(Drawn(d, "heading", "Plan"), "the plan's heading")
-	T.ok(Drawn(d, "line", "Up to 500000: 50% of your 1000000."), "what it may spend, in plain words")
+	T.ok(Drawn(d, "line", "Up to 500000 of your 1000000."), "what it may spend, in plain words, the share said once")
+	local cost, gain = Drawn(d, "row", "Cost in All"), Drawn(d, "row", "Profit in All")
+	T.ok(cost and gain and cost.a.leftInk == "LABEL" and gain.a.rightInk == "GOOD",
+		"the plan's totals are the Leveling Guide's label rows: Cost in All, Profit in All")
+	T.ok(not Drawn(d, "line", "Put in 1000, about 900 profit after the 5% cut."), "no sentence with the totals in it")
+	local planRows = 0
+	for _, it in ipairs(d.items) do
+		if it.kind == "row" and type(it.a) == "table" and type(it.a.left) == "string" and it.a.left:find(" x %d+$") then
+			planRows = planRows + 1
+			T.ok(not it.a.right:find("+", 1, true), "a plan row's right side is the amount alone: " .. it.a.right)
+			T.ok(it.a.sub:find("^Profit in all · Cost in all "), "its line says both are for all its crafts: " .. it.a.sub)
+		end
+	end
+	T.ok(planRows > 0, "the plan has rows (" .. planRows .. ")")
 	local buttons = Drawn(d, "buttons").a
 	T.eq(buttons[1].text, "Queue the Plan", "its button")
 	for i = #queue, 1, -1 do queue[i] = nil end
@@ -462,12 +476,13 @@ T.case("the page: its two choices in plain sight, the plan and Queue the Plan, t
 	T.eq(tab, "queue", "and shows the queue")
 	T.ok(Drawn(d, "heading", "Recipes That Sell for More"), "the list's heading")
 	local shirt = Drawn(d, "row", "Item 3000")
-	T.ok(shirt and shirt.a.right == "+300 a craft", "a recipe's row: its profit a craft")
+	T.ok(shirt and shirt.a.right == "300", "a recipe's row: its profit alone on the right")
+	T.ok(shirt.a.sub:find("^Profit per craft"), "and its line says it is per craft: " .. tostring(shirt.a.sub))
 	T.ok(shirt.a.shift and shirt.a.shift.text == "Queue 1", "Shift-click queues one")
 	-- The choices, picked: kept, and the page drawn again.
 	redraws = 0
 	pickers[1].onPick("all")
-	T.eq(Profit.Scope(), "all", "Learnable Too is kept")
+	T.eq(Profit.Scope(), "all", "Known and Learnable is kept")
 	pickers[2].onPick("25")
 	T.eq(Profit.Share(), 25, "25% is kept")
 	T.eq(redraws, 2, "each pick draws the page again")
@@ -599,7 +614,9 @@ T.case("bound when made, its data in late: out of the plan and the counts once i
 	end
 	local plan = Profit.Plan(Profit.Peek(), nil)
 	for _, p in ipairs(plan.picks) do T.ok(p.row.itemID ~= 3000, "nor in the plan worked out again") end
-	T.ok(Says(d, "Put in 1000, about 900 profit after the 5% cut."), "the plan's totals without it: " .. table.concat(Lines(d), " | "))
+	local cost = Drawn(d, "row", "Cost in All")
+	local gain = Drawn(d, "row", "Profit in All")
+	T.ok(cost and cost.a.right == "1000" and gain and gain.a.right == "900", "the plan's totals without it")
 	-- Only the late one made anything sellable: the empty list says what's true once it comes.
 	BIND[2000], BIND[3002] = 1, 1
 	NODATA[3000] = true
@@ -662,12 +679,12 @@ T.case("your gold changes: a redraw only while the Profit tab shows", function()
 	-- The next draw (the tab shown again) has the gold of that moment.
 	GetMoney = function() return 100 * 10000 end
 	local d = DrawDone()
-	T.ok(Says(d, "Up to 500000: 50% of your 1000000."), "100 gold: half of it")
+	T.ok(Says(d, "Up to 500000 of your 1000000."), "100 gold: half of it")
 	GetMoney = function() return 40 * 10000 end
 	watch.scripts.OnEvent(watch, "PLAYER_MONEY")
 	d = Recorder()
 	ns.Page.Draw(d, { pick = function() end })
-	T.ok(Says(d, "Up to 200000: 50% of your 400000."), "shown again at 40 gold: the gold of now, not before")
+	T.ok(Says(d, "Up to 200000 of your 400000."), "shown again at 40 gold: the gold of now, not before")
 	R.Showing, R.Redraw, GetMoney = nil, wasRedraw, nil
 	SHOWING = {}
 end)
@@ -701,13 +718,66 @@ T.case("a recipe's tooltip: its labels in Title Case", function()
 	local r = { spell = 101, itemID = 3000, each = 2, cost = 650, sale = 1900, profit = 1250, known = true,
 		signal = { usual = 1000, listed = 12 } }
 	ns.Page._RowTip(r)(tip)
-	local want = { "Materials", "Sells for, After the 5% Cut (Makes 2)", "Profit", "Usual Price (the Week's Median)",
-		"Listed at Your Last Scan" }
+	local want = { "Materials per Craft", "Auction House, After the 5% Cut (Makes 2)", "Profit per Craft",
+		"Usual Price (the Week's Median)", "Listed at Your Last Scan" }
 	T.eq(table.concat(labels, " | "), table.concat(want, " | "), "the labels")
 	for _, l in ipairs(labels) do
 		local good, word = TitleCase(l)
 		T.ok(good, "'" .. l .. "' is Title Case (" .. tostring(word) .. ")")
 	end
+end)
+
+-- Profit 2: one line under a row (the scale, then the one warning that matters most); the rest in
+-- the tooltip.
+local function TipLines(r)
+	local lines = {}
+	local tip = { SetItemByID = function() end, AddDoubleLine = function() end,
+		AddLine = function(_, text) lines[#lines + 1] = text end }
+	ns.Page._RowTip(r)(tip)
+	return table.concat(lines, " | ")
+end
+T.case("a row's line: Profit per craft and the one warning that matters most", function()
+	Prices()
+	local W = ns.Page._Warnings
+	local base = { spell = 101, itemID = 3000, each = 1, cost = 650, sale = 1900, profit = 1250, margin = 0.38, known = true }
+	local function with(t)
+		local r = {}
+		for k, v in pairs(base) do r[k] = v end
+		for k, v in pairs(t) do r[k] = v end
+		return r
+	end
+	T.eq(#W(with({ signal = { usual = 1000, pace = "selling" } })), 0, "selling well: no warning")
+	local r = with({ known = false, learnHow = "trainer", learn = 15000, learnAt = 275, stale = true,
+		signal = { usual = 1000, pace = "slow", sold = 2 } })
+	local w = W(r)
+	T.eq(w[1].text, "learn it first", "a recipe you don't know: learn it first, before all")
+	T.eq(w[2].text, "price is stale", "then the stale price")
+	T.eq(w[3].text, "selling slowly", "then selling slowly")
+	T.eq(W(with({ learnHow = "auction", known = false }))[1].text, "buy the recipe first", "a recipe from the Auction House: buy the recipe first")
+	T.eq(W(with({ suspect = true, stale = true }))[1].text, "check this price: over six times its materials", "a suspect price before a stale one")
+	-- Its tooltip: how to learn it, the warnings the line left out, the market, the margin.
+	local tip = TipLines(r)
+	T.ok(tip:find("First, learn it from a trainer (15000) at 275.", 1, true), "how to learn it: " .. tip)
+	T.ok(tip:find("Also: price is stale", 1, true), "the warning the line left out")
+	T.ok(not tip:find("Also: price is stale · selling slowly", 1, true), "selling slowly left to the Market line")
+	T.ok(tip:find("Market: at its usual price · selling slowly · about 2 sell a day", 1, true), "the market in one line")
+	T.ok(tip:find("Returns 38% on the gold.", 1, true), "the margin as a sentence")
+	tip = TipLines(with({ cooldown = true, signal = { days = 1 } }))
+	T.ok(tip:find("It's on a cooldown.", 1, true), "a cooldown, said in the tooltip")
+	T.ok(tip:find("Price history: 1 day of 3", 1, true) and not tip:find("Market:", 1, true), "under three days: the history, not Market")
+	-- The page: one line per row.
+	local d = DrawDone()
+	local listed = 0
+	for _, it in ipairs(d.items) do
+		if it.kind == "row" and type(it.a) == "table" and it.a.tip and not tostring(it.a.left):find(" x %d+$") then
+			listed = listed + 1
+			local line = it.a.sub or ""
+			local _, dots = line:gsub(" · ", "")
+			T.ok(line:find("^Profit per craft") and dots <= 1, "one fact and at most one warning: " .. line)
+			T.ok(not line:find("margin", 1, true), "no margin on the line")
+		end
+	end
+	T.ok(listed > 0, "rows were drawn (" .. listed .. ")")
 end)
 
 return T.done()
