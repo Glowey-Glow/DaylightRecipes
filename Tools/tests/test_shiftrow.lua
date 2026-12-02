@@ -56,7 +56,7 @@ local function draw()
 	local r = d:Row({ left = "Item 2320 x 30", right = "Buy 30", rightInk = "VALUE",
 		tip = function(tip) tip:AddLine("the item") end,
 		onClick = function() bought = bought + 1 end,
-		shift = { text = "Remove", tip = "Shift-click to remove this from the list.", run = function() removed = removed + 1 end } })
+		shift = { text = "Remove", tip = "Shift-click to remove from the list.", run = function() removed = removed + 1 end } })
 	return r, plain
 end
 local r = draw()
@@ -70,7 +70,7 @@ local function tipHas(text)
 	end
 	return false
 end
-local LINE = "Shift-click to remove this from the list."
+local LINE = "Shift-click to remove from the list."
 
 -- ---- the mouse on the row, Shift up -------------------------------------------------------------
 enter(r)

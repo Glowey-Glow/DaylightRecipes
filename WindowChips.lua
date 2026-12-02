@@ -254,7 +254,7 @@ function Chips.Build(header)
 		self.Paint(true)
 		local ready = self.ready:IsShown()
 		ns.Host.TipLines(self, function(t)
-			t.Line(L["Your Alts"], "TITLE")
+			t.Line(L["Alts"], "TITLE")
 			t.Line(L["Cooldowns"], "TEXT")
 			t.Line(L["Tracking"], "TEXT")
 			if ready then t.Line(L["Ready to craft"], "GOOD") end

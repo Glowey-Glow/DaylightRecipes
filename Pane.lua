@@ -560,7 +560,7 @@ local function AskProfit()
 		asking = false
 		db.duiProfitAsked = true
 		StaticPopupDialogs.DAYLIGHTRECIPES_DUI_PROFIT = {
-			text = L["Daylight UI's profession window now shows a recipe's materials cost and profit. Leave those to it in the Docked Pane?\n\nThe pane keeps what Daylight UI doesn't show: each material's price, the cost per skill point, and the vendor and disenchant value. You can change this later in Glowey's Recipes' options."],
+			text = L["Daylight UI's profession window now shows materials cost and profit. Leave those to it in the Docked Pane?\n\nThe pane keeps the rest: each material's price, cost per skill point, vendor and disenchant value. Change it later in Glowey's Recipes' options."],
 			button1 = L["Use Daylight UI's"],
 			button2 = L["Keep Both"],
 			OnAccept = function() pcall(DUI.Set, DUI, ADDON, "duiProfit", true) end,

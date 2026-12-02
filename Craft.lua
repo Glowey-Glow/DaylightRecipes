@@ -327,17 +327,17 @@ function Craft.EnchantNext()
 	end
 	local spell, count = NextEnchant()
 	if not spell then
-		ns.Print(L["Enchant Next: pick an enchant, or follow an enchant step of the Leveling Guide."])
+		ns.Print(L["%s: pick an enchant, or follow a Leveling Guide enchant step."]:format(ns.Gold(L["Enchant Next"])))
 		return nil, "none"
 	end
 	local target = Craft.EnchantTarget(spell)
 	if not target then
-		ns.Print(L["Enchant Next: put the item to enchant in the enchant slot first (drag it there, or click the slot to pick one)."])
+		ns.Print(L["%s: put the item in the enchant slot first (drag it, or click the slot to pick)."]:format(ns.Gold(L["Enchant Next"])))
 		return nil, "target"
 	end
 	local can = Craft.Count(spell)
 	if can < 1 then
-		ns.Print(L["Enchant Next: you're short of materials for %s."]:format(ns.SpellName and ns.SpellName(spell) or tostring(spell)))
+		ns.Print(L["%s: short of materials for %s."]:format(ns.Gold(L["Enchant Next"]), ns.SpellName and ns.SpellName(spell) or tostring(spell)))
 		return nil, "short"
 	end
 	if not Craft.Make(spell, math.min(count, can), target) then return nil, "refused" end

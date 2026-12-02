@@ -95,7 +95,7 @@ T.case("Learn Pattern: the step's recipe item in your bags, used from there", fu
 	BAGS[PATTERN] = 1
 	d = NewDoc()
 	Pages.Guide(d, {})
-	T.ok(HasSub(d, "Its recipe is in your bags"), "in your bags: said")
+	T.ok(HasSub(d, "Recipe in bags"), "in your bags: said")
 	T.ok(not HasSub(d, "Buy it from a vendor"), "and no trip to the vendor")
 	local b = Button(d, "Learn Pattern")
 	T.ok(b ~= nil, "a Learn Pattern button")
@@ -177,7 +177,7 @@ T.case("Prices Outdated: said, with its age, and what rests on it grayed", funct
 	Pages.Guide(d, {})
 	T.ok(Has(d.lines, "Prices Outdated"), "Prices Outdated: said")
 	T.eq(d.inks["Prices Outdated"], "WARN", "in the warning ink")
-	T.ok(Has(d.lines, "were seen 2 days ago, so its recipes and cost may change. Scan the Auction House again"),
+	T.ok(Has(d.lines, "were seen 2 days ago, so recipes and cost may change. Scan the Auction House again"),
 		"with how old, and what to do")
 	T.eq(row(d, "Whole Route Cost").rightInk, "OFF", "the whole route's cost grayed")
 	T.eq(row(d, "2.  Make 9 x").rightInk, "OFF", "the step resting on it grayed")
@@ -399,10 +399,10 @@ T.case("Selling: the steps say how many sell and how many are vendored; Gold You
 	T.ok(nxt and nxt.sub and nxt.sub:find("disenchant 5", 1, true), "a later step: disenchant 5")
 	T.ok(nxt and nxt.sub and not nxt.sub:find("sell 0", 1, true), "nothing said of none sold")
 	T.ok(nxt and nxt.sub and nxt.sub:find("price looks too high: counted lower", 1, true), "a price too high to believe: said")
-	local first = row(d, "Gold You Still Need")
+	local first = row(d, "Gold Still Needed")
 	T.eq(first and first.right, "4321c", "Gold You Still Need: the amount alone on the right")
-	T.ok(first and first.sub and first.sub:find("before anything sells", 1, true), "and what it is under it")
-	T.ok(first and first.sub and first.sub:find("the Materials tab", 1, true), "named as the Materials tab's To Buy")
+	T.ok(first and first.sub and first.sub:find("before sales", 1, true), "and what it is under it")
+	T.ok(first and first.sub and first.sub:find("(Materials tab)", 1, true), "named as the Materials tab's To Buy")
 	T.ok(HasSub(d, "if you find its recipe"), "a recipe that only drops: offered if you find it")
 	local ok, long = RightsShort(d)
 	T.ok(ok, "nothing on a right that would wrap (" .. tostring(long) .. ")")
@@ -410,7 +410,7 @@ T.case("Selling: the steps say how many sell and how many are vendored; Gold You
 	ns.Plan.Goal = function() return "cost" end
 	d = NewDoc()
 	Pages.Guide(d, {})
-	first = row(d, "Gold You Still Need")
+	first = row(d, "Gold Still Needed")
 	T.eq(first and first.right, "4321c", "Cheapest: Gold You Still Need too")
 	T.ok(first and first.sub and not first.sub:find("sells", 1, true), "nothing said of selling")
 	local whole = row(d, "Whole Route")
@@ -422,7 +422,7 @@ T.case("Selling: the steps say how many sell and how many are vendored; Gold You
 	inBank[PATTERN] = 1
 	d = NewDoc()
 	Pages.Guide(d, {})
-	T.ok(HasSub(d, "Its recipe is in your bank: take it out to learn it."), "its recipe in the bank: said")
+	T.ok(HasSub(d, "Recipe in the bank: take it out to learn it."), "its recipe in the bank: said")
 	ns.Plan.Peek, ns.Plan.Goal, ns.Store, ns.Plan.RouteStale, ns.Plan.StaleAge, ns.Calc.Materials =
 		saved.Peek, saved.Goal, saved.Store, saved.RouteStale, saved.StaleAge, saved.Materials
 end)
@@ -513,7 +513,7 @@ T.case("A skill point on the Now card; gather and mail on the checklist and the 
 	Pages.Guide(d, {})
 	local point = row(d, "Cost per Skill Point")
 	T.eq(point and point.right, "250c", "the Now card: Cost per Skill Point, the amount alone on the right")
-	T.ok(Has(d.lines, "Picked because you can gather its Item " .. ORE .. " yourself."), "why this step: gathering")
+	T.ok(Has(d.lines, "Picked because you can gather its Item " .. ORE .. "."), "why this step: gathering")
 	local ore = row(d, "Item " .. ORE)
 	T.eq(ore and ore.sub, "gather 33", "the ore: gather 33, not bought")
 	local bar = row(d, "Item " .. BAR)
@@ -530,7 +530,7 @@ T.case("A skill point on the Now card; gather and mail on the checklist and the 
 	Pages.Guide(d, {})
 	point = row(d, "Rated Profit per Point")
 	T.eq(point and point.right, "50c", "a profit: Rated Profit per Point (how the route compares, not the profit a point)")
-	T.ok(point and point.sub and point.sub:find("a profit counts for less when a point is less likely", 1, true), "what it counts, under it")
+	T.ok(point and point.sub and point.sub:find("profit counts less when a point is less likely", 1, true), "what it counts, under it")
 	T.ok(Has(d.lines, "Also Good Right Now"), "Also Good Right Now: one as good")
 	local pick = row(d, "Recipe 4002")
 	T.eq(pick and pick.right, "60c", "its figure alone on the right")
@@ -626,8 +626,8 @@ T.case("Wording: one word a page, buy 9 · Auction House, in the bank, from the 
 	-- buy 3 · Auction House, and the alts in plain words
 	local bar = row(d, "Item " .. BAR)
 	T.ok(bar and bar.sub and bar.sub:find("buy 3 · Auction House", 1, true), "buy 3 · Auction House")
-	T.ok(bar and bar.sub and bar.sub:find("Barnacle has 4 (mail them) · +3 on your other characters", 1, true),
-		"Barnacle has 4 (mail them) · +3 on your other characters (" .. tostring(bar and bar.sub) .. ")")
+	T.ok(bar and bar.sub and bar.sub:find("Barnacle has 4 (mail them) · +3 on alts", 1, true),
+		"Barnacle has 4 (mail them) · +3 on alts (" .. tostring(bar and bar.sub) .. ")")
 	T.ok(bar and bar.sub and not bar.sub:find("[", 1, true), "no brackets")
 	-- the route picker named for its goal
 	local goalPicker = picked and picked[#picked]

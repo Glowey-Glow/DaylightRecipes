@@ -231,7 +231,7 @@ T.case("the Disenchant page: a row an item, a pick, what it gives", function()
 	local d = NewDoc()
 	local drawn = 0
 	DE.Page(d, { redraw = function() drawn = drawn + 1 end })
-	T.ok(Has(d.lines, "until skill 60 (75% now)"), "Enchanting 30: a point three times in four")
+	T.ok(Has(d.lines, "until skill |cffffd10060|r (75% now)"), "Enchanting 30: a point three times in four")
 	T.eq(#d.buttons, 1, "one Disenchant button")
 	local items = {}
 	for _, r in ipairs(d.rows) do if r.onClick then items[#items + 1] = r end end
@@ -251,13 +251,13 @@ T.case("the Disenchant page: a row an item, a pick, what it gives", function()
 	G.known[13262] = nil
 	local d3 = NewDoc()
 	DE.Page(d3, {})
-	T.ok(Has(d3.lines, "You don't know Disenchant"), "without the spell: said")
+	T.ok(Has(d3.lines, "Disenchant not known"), "without the spell: said")
 	G.known[13262] = true
 	G.bags = {}
 	DE.Forget()
 	local d4 = NewDoc()
 	DE.Page(d4, {})
-	T.ok(Has(d4.lines, "Nothing in your bags"), "nothing to disenchant: said")
+	T.ok(Has(d4.lines, "Nothing in bags"), "nothing to disenchant: said")
 end)
 
 T.case("the secure stand-in: placed over its button out of a fight, with its action", function()

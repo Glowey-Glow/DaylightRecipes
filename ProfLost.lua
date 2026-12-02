@@ -418,17 +418,17 @@ local API, L = ns.API, ns.L
 
 local ROWS = {
 	{ key = "guide", label = L["Leveling Guide"],
-	  desc = L["Professionally Lost guides your leveling, and Glowey's Recipes hides its Leveling Guide and Materials tabs for the professions it covers."] },
+	  desc = L["Professionally Lost guides leveling; Glowey's Recipes hides its Leveling Guide and Materials tabs for the professions it covers."] },
 	{ key = "buy", label = L["Buy Lists"],
-	  desc = L["Professionally Lost's Buy for Guide button covers your guide at vendors, and Glowey's Recipes lists only what your crafting queue needs."] },
+	  desc = L["Professionally Lost's Buy for Guide button covers the guide at vendors; Glowey's Recipes lists only the crafting queue's needs."] },
 	{ key = "trainer", label = L["Trainer Panel"],
-	  desc = L["Professionally Lost's guide names the recipes to train, and Glowey's Recipes' trainer strip shows only your next rank."] },
+	  desc = L["Professionally Lost's guide names recipes to train; Glowey's Recipes' trainer strip shows only the next rank."] },
 	{ key = "tooltip", label = L["Guide Line in Item Tooltips"],
-	  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
+	  desc = L["Professionally Lost's tooltip shows what the guides need; Glowey's Recipes drops its guide line."] },
 	{ key = "gather", label = L["Gathering Loot and Farm In"],
-	  desc = L["While Professionally Lost's own creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins and fishing pools) show there, and Glowey's Recipes leaves out its own."] },
+	  desc = L["While Professionally Lost's creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins, fishing pools) show there and Glowey's Recipes omits its own."] },
 	{ key = "step", label = L["Light Up Its Step"],
-	  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
+	  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in the recipe list."] },
 }
 PL.ROWS = ROWS
 
@@ -493,7 +493,7 @@ local function Build()
 	f.lead:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -8)
 	f.lead:SetWidth(W - EDGE * 2)
 	f.lead:SetWordWrap(true)
-	f.lead:SetText(L["Both addons guide your profession leveling, so pick which one does each job: on means Professionally Lost does it. You can change this any time in Plugins > Recipes."])
+	f.lead:SetText(L["Both addons guide profession leveling. Pick which does each job: on means Professionally Lost. Change it any time in %s."]:format(ns.Gold(L["Plugins > Recipes"])))
 	Ink(f.lead, "TEXT")
 	local close = API.Close(f, function() f:Hide() end)
 	close:SetPoint("TOPRIGHT", -10, -10)
@@ -582,9 +582,9 @@ function PL.ShowDialog()
 	if any then
 		for _, key in ipairs(PL.ORDER) do picks[key] = ns.Get(SETTING[key]) == true end
 	end
-	local notes = { L["Your profession window stays Glowey's Recipes' own; Professionally Lost's guide window stands beside it."] }
+	local notes = { L["The profession window stays Glowey's Recipes'; Professionally Lost's guide window stands beside it."] }
 	if pad then
-		notes[#notes + 1] = L["Professionally Lost has no controller support yet, so the first three stay with Glowey's Recipes unless you switch them on."]
+		notes[#notes + 1] = L["Professionally Lost has no controller support yet: the first three stay with Glowey's Recipes unless switched on."]
 	end
 	f.foot:SetText(table.concat(notes, "\n"))
 	local y = EDGE + math.ceil(f.title:GetStringHeight() or 20) + 8 + math.ceil(f.lead:GetStringHeight() or 30) + 12

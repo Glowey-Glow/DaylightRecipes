@@ -4,7 +4,7 @@
 --                      faction's leveling path and a gathering guide's bands, GatherLanes.lua, with
 --                      the zone's spawns that still give points), a click for a waypoint;
 --   In This Zone       what you can gather where you are, a row a material in the game's gathering
---                      color for your skill, with its spawns; "For Your Guides": what your crafting
+--                      color for your skill, with its spawns; "For Leveling Guides": what your crafting
 --                      queue and your Leveling Guides still need that this zone gives;
 --   Plan Another Zone  a picker of every zone: the same list for the one picked;
 --   Leveling Guide     the profession's skill bands first to last, each with its zones and a
@@ -108,7 +108,7 @@ local function FishingRank(d, r, now)
 		if type(title) ~= "string" or title == "" then
 			title = ns.PolestarNames and ns.PolestarNames.quest[r.quest] or L["Quest %d"]:format(r.quest)
 		end
-		text = L["%s comes from a quest, not a trainer: \"%s\" (skill %d, level %d); the fishing trainer in your capital sends you."]:format(
+		text = L["%s comes from a quest, not a trainer: \"%s\" (skill %d, level %d); your capital's fishing trainer sends you."]:format(
 			name, title, r.skill, r.level)
 	end
 	d:Line(text, now and "body" or "small", now and "WARN" or "TEXT")
@@ -219,7 +219,7 @@ function GP.Leveling(d, p)
 	if cap >= 300 and skill >= cap then return end
 	local zones = G.LevelZones(p.game, math.max(1, skill))
 	if #zones == 0 then
-		d:Line(L["No zone is known where your skill gives points now."], "small", "OFF")
+		d:Line(L["No known zone gives points at your skill now."], "small", "OFF")
 		return
 	end
 	d:Gap(2)
@@ -298,7 +298,7 @@ function GP.Needs()
 	return need
 end
 
--- "For Your Guides": what your queue and guides need that a zone gives, a row each (how many, and
+-- "For Leveling Guides": what your queue and guides need that a zone gives, a row each (how many, and
 -- who gives it there); a click sets a waypoint on its busiest spot.
 function GP.ForGuides(d, zone)
 	local G = ns.Gathering
@@ -314,7 +314,7 @@ function GP.ForGuides(d, zone)
 		return a.item < b.item
 	end)
 	d:Gap(4)
-	d:Line(L["For Your Guides"], "small", "LABEL")
+	d:Line(L["For Leveling Guides"], "small", "LABEL")
 	for _, r in ipairs(rows) do
 		local name, icon = Doc.ItemName(r.item, d)
 		local sub
@@ -361,7 +361,7 @@ function GP.Here(d, lines)
 	local zone = G.Here()
 	local name = zone and G.ZoneName(zone)
 	if not name then
-		d:Line(L["There's nothing to gather in the zone you're in, or it isn't known."], "small", "OFF")
+		d:Line(L["Nothing to gather in this zone, or it isn't known."], "small", "OFF")
 		return
 	end
 	d:Line(name, "body", "VALUE")
@@ -394,7 +394,7 @@ function GP.Planner(d, lines)
 	d:Pickers({ { label = L["Zone"], keys = keys, values = values, current = current,
 		onPick = function(key) GP.Plan(tonumber(key)) end } })
 	if current == "" then
-		d:Line(L["Pick any zone to see what your gathering professions find there."], "small", "TEXT")
+		d:Line(L["Pick a zone to see what your gathering professions find there."], "small", "TEXT")
 		return
 	end
 	GP.ZoneRows(d, planned, lines)
@@ -445,8 +445,8 @@ function GP.Guide(d, p)
 	local bands = G.Ladder(line)
 	if #bands == 0 then return end
 	d:Heading(L["Leveling Guide"])
-	d:Line(L["Each skill band with the zones where it gives the most points for your level now: from the gathering guides' zones, your faction's leveling path and what spawns there. Click a zone for a waypoint."], "small", "TEXT")
-	d:Line(L["Right-click a zone (Y on a controller) to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
+	d:Line(L["Each skill band with the zones giving the most points at your level: from gathering guides, your faction's leveling path and what spawns there. Click a zone for a waypoint."], "small", "TEXT")
+	d:Line(L["Right-click a zone (Y on a controller) to pin it: the game's map pin, on the minimap, world map and navigation marker."], "small", "OFF")
 	local stops = GP.Stops(line, d)
 	local said = {}
 	for _, b in ipairs(bands) do
@@ -512,7 +512,7 @@ local function Short(p)
 	local z = G.LevelZones(p.game, math.max(1, skill))[1]
 	local name = z and G.ZoneName(z.zone)
 	if name then return L["Level it in %s"]:format(name), "ACCENT" end
-	return L["No zone is known where your skill gives points now."], "OFF"
+	return L["No known zone gives points at your skill now."], "OFF"
 end
 
 -- The page: a row for each of your gathering professions (a press opens its own page, with its
@@ -532,10 +532,10 @@ function GP.PartPage(d)
 		return
 	end
 	if #mine == 0 then
-		d:Line(L["You have no gathering profession: Herbalism, Mining, Skinning and Fishing are learned from their trainers."], "small", "OFF")
+		d:Line(L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."], "small", "OFF")
 		return
 	end
-	d:Heading(L["Your Gathering Professions"])
+	d:Heading(L["Gathering Professions"])
 	for _, p in ipairs(mine) do
 		local sub, ink = Short(p)
 		d:Row({ icon = p.icon, left = p.name, leftInk = "VALUE",

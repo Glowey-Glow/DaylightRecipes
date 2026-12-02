@@ -453,7 +453,7 @@ local function AskWhisper()
 	if type(dialogs) ~= "table" or type(show) ~= "function" then return end
 	if not dialogs[WHISPER] then
 		dialogs[WHISPER] = {
-			text = L["Whisper your profession's link to:"],
+			text = L["Whisper the profession link to:"],
 			button1 = L["Whisper"], button2 = _G.CANCEL or L["Cancel"],
 			hasEditBox = true, maxLetters = 48, timeout = 0, whileDead = true, hideOnEscape = true,
 			OnShow = function(self)
@@ -537,7 +537,7 @@ local function BuildLink(win)
 	b.Face = Face
 	b:SetScript("OnEnter", function(self)
 		Face(self)
-		ns.Host.Tip(self, L["Link to Chat"], L["Click: post it in a channel, or into the open chat box"], nil, "ANCHOR_TOPLEFT")
+		ns.Host.Tip(self, L["Link to Chat"], L["Click: post to a channel or the open chat box"], nil, "ANCHOR_TOPLEFT")
 	end)
 	b:SetScript("OnLeave", function(self)
 		Face(self)
@@ -733,20 +733,20 @@ local function SideTip(t)
 		end, "ANCHOR_LEFT")
 	elseif t.tabKind == "alts" then
 		ns.Host.TipLines(t, function(tip)
-			tip.Line(L["Your Alts"], "TITLE")
-			tip.Line(L["Click: your alts' professions"], "TEXT")
+			tip.Line(L["Alts"], "TITLE")
+			tip.Line(L["Click: alts' professions"], "TEXT")
 		end, "ANCHOR_LEFT")
 	elseif t.tabKind == "cooldowns" then
 		local ready = t.ready:IsShown()
 		ns.Host.TipLines(t, function(tip)
 			tip.Line(L["Cooldowns"], "TITLE")
-			tip.Line(L["Click: your recipes that can only be made once in a while"], "TEXT")
+			tip.Line(L["Click: recipes with a cooldown"], "TEXT")
 			if ready then tip.Line(L["Ready to craft"], "GOOD") end
 		end, "ANCHOR_LEFT")
 	elseif t.tabKind == "tracking" then
 		ns.Host.TipLines(t, function(tip)
 			tip.Line(L["Tracking"], "TITLE")
-			tip.Line(L["Click: turn your professions' minimap tracking on or off"], "TEXT")
+			tip.Line(L["Click: toggle minimap tracking"], "TEXT")
 		end, "ANCHOR_LEFT")
 	elseif e then
 		local lines = W.Chips.TipLines(e)

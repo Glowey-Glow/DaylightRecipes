@@ -1080,7 +1080,7 @@ local function GamePin(name, place, said)
 	local x, y = place.x / 100, place.y / 100
 	if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then return false end
 	if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(place.mapID) then
-		ns.Print(L["%s is in %s (%d, %d); the map there takes no pins."]:format(name, place.zone, place.x + 0.5, place.y + 0.5))
+		ns.Print(L["%s is in %s (%d, %d); that map takes no pins."]:format(name, place.zone, place.x + 0.5, place.y + 0.5))
 		return false
 	end
 	local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(place.mapID, x, y))

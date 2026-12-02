@@ -801,7 +801,7 @@ local function RowTip(r, more)
 		if where and have and listed and DuiListsHoldings() then
 			where = have.mail > 0 and L["%d in the mail"]:format(have.mail) or nil
 		end
-		if where then tip:AddLine(L["You have %s"]:format(where), Color("TEXT")) end
+		if where then tip:AddLine(L["Held: %s"]:format(where), Color("TEXT")) end
 		if more then more(tip) end
 	end
 end
@@ -1987,7 +1987,7 @@ Shop.Tag = SetTag
 -- whole, whatever tag is picked; nothing is bought. With a controller it is the Menu button on
 -- the left (the strip's padKeys).
 local function Remover(kind, itemID)
-	return { text = L["Remove"], tip = L["Shift-click to remove this from the list."], run = function()
+	return { text = L["Remove"], tip = L["Shift-click to remove from the list."], run = function()
 		if Shop.Remove(kind, itemID) then Redraw() end
 	end }
 end
@@ -2047,7 +2047,7 @@ local function BuyAll(kind, tag)
 		Begin(token, nil, kind, tag)
 		return
 	end
-	local what = Plural(#p, "Buy %d item on your list from this vendor?", "Buy %d items on your list from this vendor?"):format(#p)
+	local what = Plural(#p, "Buy %d listed item from this vendor?", "Buy %d listed items from this vendor?"):format(#p)
 	if #o > 0 then what = what .. "\n" .. L["Not bought in full: %d (gold, stock or bag space)."]:format(#o) end
 	Confirm(vendor, what, t, function() Begin(token, nil, kind, tag) end, { title = L["Buy All Needed"] })
 end
@@ -2141,7 +2141,7 @@ function Shop.Vendor()
 	local count = Hex("ACCENT") .. #here .. "|r"
 	Show(vendor, host, hostKind, TheirButtonUnder(host) and "side" or "below", {
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s Needed Here"]:format(count),
-		cost = #here > 0 and (short and L["In All: %s · You Have %s"]:format(Calc.Money(cost), Calc.Money(money))
+		cost = #here > 0 and (short and L["In All: %s · Gold: %s"]:format(Calc.Money(cost), Calc.Money(money))
 			or L["In All: %s"]:format(Calc.Money(cost))) or nil,
 		-- (Without the "You Have" half, for a strip too narrow for both: Layout.)
 		costShort = #here > 0 and L["In All: %s"]:format(Calc.Money(cost)) or nil,
@@ -2338,7 +2338,7 @@ local function SearchFor(itemID)
 		if SearchDaylight(name) then return true end
 		-- (Daylight UI's search couldn't be reached, a later version having changed it: the press
 		-- isn't silent, the player is told what to type.)
-		ns.Print(L["Couldn't start the search. Type %s in the Auction House's search box."]:format(name))
+		ns.Print(L["Couldn't start the search. Type %s in the Auction House search box."]:format(name))
 		return false
 	end
 	local f = _G.AuctionHouseFrame
@@ -2472,7 +2472,7 @@ function Shop.Auction()
 				ah = ah * r.buy, est = true, stale = old or nil, saved = vend and (vend - ah) * r.buy or 0 }
 		end
 		return { r = r, right = L["No Price"], ink = "OFF",
-			sub = L["Not seen on the Auction House yet: Check Prices reads it"], subInk = "OFF" }
+			sub = L["Not on the Auction House yet: %s reads it"]:format(ns.Gold(L["Check Prices"])), subInk = "OFF" }
 	end
 	-- What the list costs on the Auction House, and what that saves over a vendor. (about: some
 	-- row's cost is an estimate, so the total is one too, and says so.)

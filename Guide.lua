@@ -819,7 +819,7 @@ end
 function Guide.Skip()
 	if not S then return end
 	Finish("skip")
-	Toast(string.format(L["Tour skipped. %s in %s's options shows it again."], Guide.Pop(L["Retake Tour"]), spec and spec.name or ""))
+	Toast(string.format(L["Tour skipped. %s in %s's options replays it."], Guide.Pop(L["Retake Tour"]), spec and spec.name or ""))
 end
 
 -- B on a controller: skips the tour, or ends it on its last card.
@@ -839,7 +839,7 @@ function Guide.Run(id, quiet)
 	local def = tours[id]
 	if not def or S or #def.steps == 0 then return false end
 	if InCombatLockdown() then
-		if not quiet then print((spec and spec.name or "") .. ": " .. L["The tour waits until the fight is over."]) end
+		if not quiet then DEFAULT_CHAT_FRAME:AddMessage((spec and spec.name or "") .. ": " .. L["The tour waits until the fight ends."]) end
 		return false
 	end
 	if quiet and (G().tours[id] or DaylightBusy() or (note and note:IsShown())) then return false end
@@ -1025,7 +1025,7 @@ end
 -- The welcome's words, and its answers (for the note, and for its page in Daylight UI's setup guide).
 local function WelcomeBody()
 	local takes = spec.takes and spec.takes() or {}
-	local head = spec.heading or (CanRevert() and L["What it takes over (you can go back any time with Revert in its options):"]
+	local head = spec.heading or (CanRevert() and L["What it takes over (%s in its options undoes it):"]:format(Guide.Pop(L["Revert"]))
 		or L["What It Takes Over:"])
 	return (spec.intro or "") .. "\n\n" .. head .. "\n" .. Bullets(takes)
 end
@@ -1241,7 +1241,7 @@ end
 function Guide.HelpGroup()
 	local items = {
 		{ type = "button", label = L["Retake Tour"], text = L["Start"],
-		  desc = L["Shows the tour again from its first step."],
+		  desc = L["Replays the tour from its first step."],
 		  func = function() StartTour() end },
 		{ type = "button", label = L["What's New"], text = L["Show"],
 		  desc = L["The changes in the latest versions."],
@@ -1260,7 +1260,7 @@ function Guide.HelpGroup()
 	local r = spec and spec.revert
 	if type(r) == "table" and type(r.label) == "string" and type(r.fn) == "function" then
 		items[#items + 1] = { type = "button", label = r.label, text = r.text or L["Revert"], confirm = true,
-			desc = r.desc or L["Gives back what this plugin took over, as it was before."], func = r.fn,
+			desc = r.desc or L["Gives back what this plugin took over."], func = r.fn,
 			hidden = r.available and function() return not r.available() end or nil }
 	end
 	return { label = L["Help"], items = items }

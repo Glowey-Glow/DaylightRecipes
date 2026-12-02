@@ -229,18 +229,18 @@ for i, step in ipairs(window.steps) do
 		T.ok(ok and resolves(got), ("window step %d (%s): what it points at is there"):format(i, step.title))
 	end
 end
-for _, title in ipairs({ "Your Professions", "Recipes", "Crafting", "Details", "Roll Up", "Leveling Guide", "Each Step",
+for _, title in ipairs({ "Professions", "Recipes", "Crafting", "Details", "Roll Up", "Leveling Guide", "Each Step",
 	"Materials", "Queue", "Missing Recipes", "The Swap Button", "Professionally Lost", "Cost and Profit", "Settings" }) do
 	T.ok(titles[title] ~= nil, "the window's tour has the step: " .. title)
 end
 -- What is new is said where it is met.
-T.ok(words(titles["Your Professions"]):find("Show Your Alts' Professions", 1, true), "the menu's step names the option that hides alts' professions")
+T.ok(words(titles["Professions"]):find("Show Alts' Professions", 1, true), "the menu's step names the option that hides alts' professions")
 T.ok(words(titles["Roll Up"]):find("Craft Next", 1, true) and words(titles["Roll Up"]):find("queue", 1, true),
 	"Roll Up's step says the rolled-up bar is the queue's next, with Craft Next")
 T.ok(words(titles["Leveling Guide"]):find("orange or yellow", 1, true), "the guide's step says a step only uses recipes that give points")
 T.ok(words(titles["Each Step"]):find("Other Choices", 1, true), "and names Other Choices")
 T.ok(words(titles["Queue"]):find("Queue List", 1, true), "the queue's step names the Queue List")
-T.ok(keyOf(titles["Missing Recipes"]):find("pin on your map", 1, true), "the Missing step's key point says how to find a source")
+T.ok(keyOf(titles["Missing Recipes"]):find("pin it on the map", 1, true), "the Missing step's key point says how to find a source")
 -- A missing part is no error: the card stands alone (a part of a window that is not open).
 parts.roll, parts.summary, parts.details = nil, nil, nil
 for i, step in ipairs(window.steps) do
@@ -345,7 +345,7 @@ for i, step in ipairs(pl.steps) do
 	T.eq(step.part, nil, ("proflost step %d: a card alone"):format(i))
 	T.eq(step.enter, nil, ("proflost step %d: opens nothing"):format(i))
 end
-T.ok(words(pl.steps[2]):find("never reads its scanned Auction House prices", 1, true) ~= nil, "it says its prices are never read")
+T.ok(words(pl.steps[2]):find("never reads Professionally Lost's scanned prices", 1, true) ~= nil, "it says its prices are never read")
 T.ok(words(pl.steps[3]):find("Professionally Lost", 1, true) ~= nil and keyOf(pl.steps[3]):find("Put Everything Back", 1, true) ~= nil,
 	"and where the switches are, Put Everything Back its key point")
 DaylightRecipesDB.guide.offered = nil

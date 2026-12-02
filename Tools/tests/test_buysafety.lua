@@ -359,7 +359,7 @@ T.case("L2: on the game's 336-wide vendor window the words never overhang the st
 		T.run(1)
 		local s = strip()
 		T.eq(s.wide, 336, "the strip is as wide as the game's vendor window")
-		T.ok(s.cost:GetText():find("You Have", 1, true), "short of gold: the cost says what you have")
+		T.ok(s.cost:GetText():find("Gold:", 1, true), "short of gold: the cost says what you have")
 		T.eq(s.costRow, true, "too wide for the lead's row: the cost has a row of its own")
 		fits(s, "short of gold")
 		-- Sums too long even for a row of their own: the "You Have" half goes, nothing is cut.

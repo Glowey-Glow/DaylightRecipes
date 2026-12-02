@@ -165,7 +165,7 @@ GAME.settings.askBuyAll = true
 GAME.money = 450
 strip = vendor()
 T.eq(strip.main.text:GetText(), "Buy What I Can Afford", "short of gold, the button says what it will do")
-T.ok(strip.cost:GetText():find("You Have", 1, true), "and the cost shows what you have")
+T.ok(strip.cost:GetText():find("Gold:", 1, true), "and the cost shows what you have")
 strip.main:Click()
 T.ok(confirm:IsShown(), "it still asks")
 confirm.yes:Click()

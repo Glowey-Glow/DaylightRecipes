@@ -334,7 +334,7 @@ T.case("the page: Leveling, In This Zone with For Your Guides, Plan Another Zone
 	for _, r in ipairs(d.rows) do if r.left == "Item 3" and r.right == nil then skinRow = r end end
 	T.eq(skinRow, nil, "the Herbalism page: the leather is no row of its own (another profession's)")
 	-- For Your Guides: the herb (6 queued, 2 held), the leather your Alchemy guide needs; nothing for item 9.
-	T.ok(has(d.lines, "For Your Guides"), "For Your Guides")
+	T.ok(has(d.lines, "For Leveling Guides"), "For Leveling Guides")
 	local guided = {}
 	for _, r in ipairs(d.rows) do if type(r.right) == "string" and r.right:find("^need %d+ more$") then guided[#guided + 1] = r end end
 	T.eq(#guided, 2, "two of what your guides need are here")

@@ -48,7 +48,7 @@ end
 function Pages.NoData(d)
 	if ns.HasData() then return false end
 	d:Line(L["%s is missing or turned off."]:format(ns.DATA_TITLE), "body", "WARN")
-	d:Line(L["The recipes you know still craft. The Missing tab, the Leveling Guide and where recipes come from need it: turn it on in the AddOns list, or install Glowey's Recipes again."], "small", "TEXT")
+	d:Line(L["Known recipes still craft. The Missing tab, Leveling Guide and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."], "small", "TEXT")
 	return true
 end
 
@@ -80,11 +80,11 @@ function Pages.Skill(d, spell)
 	end
 	local ups = Calc.SkillUps(spell)
 	if state == "cap" then
-		d:Line(L["You're at your cap (%d): train the next rank for more points."]:format(S.max), "small", "WARN")
+		d:Line(L["Capped at %s: train the next rank for more points."]:format(ns.Gold(S.max)), "small", "WARN")
 	elseif chance <= 0 then
 		d:Line(L["Gray: it gives no more points."], "small", "OFF")
 	else
-		if ups > 1 then d:Line(L["Each craft that skills up gives %d points."]:format(ups), "small", "TEXT") end
+		if ups > 1 then d:Line(L["Each skill-up craft gives %d points."]:format(ups), "small", "TEXT") end
 		local perPoint = 1 / (chance * ups)
 		if perPoint > 1.05 then d:Line(L["About %.1f crafts a point."]:format(perPoint), "small", "TEXT") end
 	end
@@ -116,7 +116,7 @@ function Pages.AltAlert(have)
 	local first = have.alts[1]
 	local text = L["%s has %d (mail them)"]:format(first.name, first.count)
 	if #have.alts > 1 then
-		text = text .. " · " .. L["+%d on your other characters"]:format(have.altTotal - first.count)
+		text = text .. " · " .. L["+%d on alts"]:format(have.altTotal - first.count)
 	end
 	return text
 end
@@ -217,11 +217,11 @@ function Pages.CostFoot(d, spell, cost, chance, opts)
 	end
 	if not handed then
 		if missing and more > 0 then
-			d:Line(L["%s and %d more have no price yet. Scan the Auction House to price them."]:format(missing, more), "body", "WARN")
+			d:Line(L["%s and %d more have no price. Scan the Auction House to price them."]:format(missing, more), "body", "WARN")
 		elseif missing then
-			d:Line(L["%s has no price yet. Scan the Auction House to price it."]:format(missing), "body", "WARN")
+			d:Line(L["%s has no price. Scan the Auction House to price it."]:format(missing), "body", "WARN")
 		elseif stale then
-			d:Line(L["Some prices here were seen over a day ago. Scan the Auction House to update them."], "body", "WARN")
+			d:Line(L["Some prices here are over a day old. Scan the Auction House to update them."], "body", "WARN")
 		end
 	end
 	if cost.complete and chance and chance > 0 then
@@ -230,7 +230,7 @@ function Pages.CostFoot(d, spell, cost, chance, opts)
 		if points ~= 1 then d:Row({ left = L["Cost per Skill Point"], leftInk = "LABEL", right = Calc.Money(cost.total / points) }) end
 	end
 	if not Calc.HasAH() then
-		d:Line(L["Vendor prices only: scan the Auction House from the Leveling Guide for its prices."], "small", "OFF")
+		d:Line(L["Vendor prices only: scan the Auction House from the Leveling Guide."], "small", "OFF")
 	end
 	return cost
 end
@@ -256,7 +256,7 @@ function Pages.Worth(d, spell, handed)
 	local name, icon = ItemName(worth.itemID, d)
 	local made = worth.count ~= 1 and ("  x" .. (worth.count % 1 == 0 and worth.count or ("%.1f"):format(worth.count))) or ""
 	d:Row({ icon = icon, left = name .. made, tip = ItemTip(worth.itemID) })
-	if worth.bound and not handed then d:Line(L["It binds when made: no Auction House."], "small", "OFF") end
+	if worth.bound and not handed then d:Line(L["Binds when made: no Auction House."], "small", "OFF") end
 	if #worth.routes == 0 then
 		d:Line(L["No price is known for it."], "small", "OFF")
 	end
@@ -359,7 +359,7 @@ function Pages.RepLine(d, rep, indent)
 	local need = Standing(rep.standing)
 	local text, ink
 	if not rep.mine then
-		text, ink = L["Needs %s with %s; you haven't met them yet."]:format(need, rep.name), "WARN"
+		text, ink = L["Needs %s with %s; not met yet."]:format(need, rep.name), "WARN"
 	else
 		text = L["Needs %s with %s (Current Rep: %s)."]:format(need, rep.name, Standing(rep.mine))
 		ink = rep.mine >= rep.standing and "GOOD" or "WARN"
@@ -397,7 +397,7 @@ function Pages.Missing(d, ctx)
 	local st = d.state
 	st.open = st.open or {}
 	if S.linked then
-		d:Line(L["These are someone else's recipes. Missing recipes are listed for your own."], "small", "OFF")
+		d:Line(L["Someone else's recipes: Missing lists only your own."], "small", "OFF")
 		return
 	end
 	if Pages.NoData(d) then return end
@@ -429,7 +429,7 @@ function Pages.Missing(d, ctx)
 			if ns.Set then ns.Set("soldHere", not here) end
 			if ctx.redraw then ctx.redraw() end
 		end } })
-	if here then d:Line(zone and L["Sold by vendors in %s."]:format(zone) or L["Sold by vendors in the zone you're in."], "small", "ACCENT") end
+	if here then d:Line(zone and L["Sold by vendors in %s."]:format(zone) or L["Sold by vendors in this zone."], "small", "ACCENT") end
 	d:Gap(2)
 	for i, e in ipairs(list) do
 		if i > st.limit then
@@ -474,9 +474,9 @@ end
 function Pages.MissingSources(d, e, rep, indent)
 	if e.unknown and rep then
 		Pages.RepLine(d, rep, indent)
-		d:Line(L["The recipe data doesn't say where yet: look for that faction's vendor."], "small", "OFF", indent)
+		d:Line(L["The data doesn't say where yet: look for that faction's vendor."], "small", "OFF", indent)
 	elseif e.unknown then
-		d:Line(L["Where to get this isn't in the recipe data yet."], "small", "OFF", indent)
+		d:Line(L["Not in the recipe data yet."], "small", "OFF", indent)
 	end
 	Pages.SourceGroups(d, e.groups, indent)
 end
@@ -520,7 +520,7 @@ function Pages.Prices(d)
 	if X then
 		d:Line(L["Auction House prices from %s."]:format(X.name), "tiny", "OFF")
 		if X.scans then
-			d:Line(L["Scan the Auction House with %s for fresh prices."]:format(X.name), "tiny", "OFF")
+			d:Line(L["Scan the Auction House with %s for fresh prices."]:format(ns.Gold(X.name)), "tiny", "OFF")
 			return
 		end
 	end
@@ -539,11 +539,11 @@ function Pages.Prices(d)
 			sub = P.LastScan() and L["Last scan %s"]:format(Doc.Ago(P.LastScan())) or L["Prices for materials, from one full scan"],
 			subInk = "TEXT", onClick = function() P.Scan() end })
 	elseif not P.Has() then
-		d:Line(L["No Auction House prices yet: open the Auction House and scan from here, or browse it."], "small", "OFF")
+		d:Line(L["No Auction House prices yet: scan from here at the Auction House, or browse it."], "small", "OFF")
 	elseif P.LastScan() then
 		-- (Prices move: a scan over a day old, Calc.STALE, is said to be, in the warning ink.)
 		local old = time() - P.LastScan() > Calc.STALE
-		d:Line((old and L["Auction House prices from your scan %s: scan again at the Auction House for today's."]
+		d:Line((old and L["Auction House prices from your scan %s: scan again for today's."]
 			or L["Auction House prices from your scan %s."]):format(Doc.Ago(P.LastScan())), old and "small" or "tiny", old and "WARN" or "OFF")
 	end
 end
@@ -602,7 +602,7 @@ function Pages.Shopping(d, plan, ctx)
 		return
 	end
 	d:Line(shop.buyTotal > 0 and (shop.complete and L["To buy: %s"] or L["To buy: %s and up"]):format(Calc.Money(shop.buyTotal))
-		or L["You have everything the route needs."], "small", shop.buyTotal > 0 and "TEXT" or "GOOD")
+		or L["Nothing left to get."], "small", shop.buyTotal > 0 and "TEXT" or "GOOD")
 	local altMats = ns.Plan.AltMats and ns.Plan.AltMats()
 	for _, r in ipairs(shop.rows) do
 		local name, icon = ItemName(r.itemID, d)
@@ -674,7 +674,7 @@ function Pages.FarmLine(d, ctx, itemID)
 		marked = ctx ~= nil and ctx.farmItem == itemID,
 		tip = function(tip)
 			tip:SetText(L["Farm in Zone"])
-			tip:AddLine(L["The zones with the most of it for their size, for your level and skills."], 1, 1, 1, true)
+			tip:AddLine(L["Zones with the most of it for their size, at your level and skills."], 1, 1, 1, true)
 			tip:AddLine(L["Click for the best zones and a waypoint."], Color("LABEL"))
 		end,
 		onClick = function()
@@ -770,13 +770,13 @@ function Pages.FarmDetail(d, itemID)
 	Pages.FarmZones(d, itemID, 0)
 	Pages.PinButtons(d)
 	d:Gap(4)
-	d:Line(L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."], "small", "OFF")
-	d:Line(L["Right-click a zone (Y on a controller) to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
+	d:Line(L["Ranked by how much a zone holds for its size, at your level and skills. Click a zone for a waypoint on its busiest spot."], "small", "OFF")
+	d:Line(L["Right-click a zone (Y on a controller) to pin it: the game's map pin, on the minimap, world map and navigation marker."], "small", "OFF")
 end
 
 -- Why a plan can't be drawn now, or nil.
 local function NoPlan()
-	if S.linked then return L["These are someone else's recipes. The plan is for your own."] end
+	if S.linked then return L["Someone else's recipes: the plan is for your own."] end
 	if not S.line then return L["There's no recipe data for this profession."] end
 end
 
@@ -839,18 +839,18 @@ local function LearnText(s)
 		local teach = Where.Teach(s.spell)
 		local have = teach and ns.Store and ns.Store.Count(teach)
 		if type(have) == "table" and (have.bags or 0) == 0 then
-			if (have.bank or 0) > 0 then return L["Its recipe is in your bank: take it out to learn it."] end
-			if (have.mail or 0) > 0 then return L["Its recipe is in your mail: take it out to learn it."] end
+			if (have.bank or 0) > 0 then return L["Recipe in the bank: take it out to learn it."] end
+			if (have.mail or 0) > 0 then return L["Recipe in the mail: take it out to learn it."] end
 		end
-		return L["Its recipe is in your bags: learn it from there."]
+		return L["Recipe in bags: learn it from there."]
 	end
 	-- (Taught by a trainer, but which one and for how much isn't in the data: said, not guessed.)
 	if s.source == "unknown" then
-		if S.name then return L["First learn it from a %s trainer: the data doesn't say which one teaches it yet."]:format(S.name) end
-		return L["First learn it from a profession trainer: the data doesn't say which one teaches it yet."]
+		if S.name then return L["Learn it first from a %s trainer (the data doesn't say which)."]:format(S.name) end
+		return L["Learn it first from a profession trainer (the data doesn't say which)."]
 	end
-	if S.name then return L["A %s trainer teaches it: it's marked Recommended there."]:format(S.name) end
-	return L["A profession trainer teaches it: it's marked Recommended there."]
+	if S.name then return L["A %s trainer teaches it (marked Recommended)."]:format(S.name) end
+	return L["A profession trainer teaches it (marked Recommended)."]
 end
 
 -- What's in your hands for one material: "12 / 24", whether you have them all, and a line saying
@@ -1056,7 +1056,7 @@ function Pages.LearnButton(itemID)
 			tip:AddLine(L["Uses it from your bags to learn the recipe."], Color("LABEL"))
 		end,
 		onClick = function()
-			if InCombatLockdown() then ns.Print(L["You can't learn a recipe in a fight."]) end
+			if InCombatLockdown() then ns.Print(L["Can't learn a recipe in a fight."]) end
 		end }
 end
 
@@ -1118,12 +1118,12 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf, gather
 			local per = PointPer()
 			local point, pointInk, pointLabel = Net(s.perPoint, per, word)
 			d:Row({ left = pointLabel, leftInk = "LABEL", right = point, rightInk = not old and pointInk or "OFF",
-				sub = per == "rated" and L["How the route compares recipes: a profit counts for less when a point is less likely."] or nil,
+				sub = per == "rated" and L["How the route compares recipes: profit counts less when a point is less likely."] or nil,
 				subInk = "OFF" })
 		end
 		-- Why this one, when what you gather made it the pick (Gather It Yourself).
 		if s.why == "gather" and gathered and #gathered > 0 then
-			d:Line(L["Picked because you can gather its %s yourself."]:format(table.concat(gathered, ", ")), "small", "TEXT")
+			d:Line(L["Picked because you can gather its %s."]:format(table.concat(gathered, ", ")), "small", "TEXT")
 		end
 	end
 	-- Its recipe: to learn first (said first and plainly, with where), or known.
@@ -1135,7 +1135,7 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf, gather
 			local teach = Pages.TeachInBags(s.spell)
 			d:Row({ icon = Pages.BOX, left = L["Learn %s First"]:format(RecipeName(s.spell)), leftInk = "WARN",
 				right = s.learn > 0 and Calc.Money(s.learn) or "", rightInk = "VALUE", tip = SpellTip(s.spell),
-				sub = teach and L["Its recipe is in your bags: learn it from there."] or LearnText(s), subInk = teach and "GOOD" or "WARN" })
+				sub = teach and L["Recipe in bags: learn it from there."] or LearnText(s), subInk = teach and "GOOD" or "WARN" })
 			if teach then
 				d:Gap(2)
 				d:Buttons({ Pages.LearnButton(teach) }, 26)
@@ -1156,7 +1156,7 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf, gather
 		CheckMaterial(d, m[1], m[2] * s.count, madeBefore and madeBefore[m[1]] or nil, s.got and s.got[m[1]] or nil)
 	end
 	if s.kind == "tool" then
-		d:Line(L["The recipes from here on need it: made once, kept in your bags."], "small", "TEXT")
+		d:Line(L["The recipes from here on need it: make one, keep it in your bags."], "small", "TEXT")
 	elseif prep and s.line then
 		-- (Made in another of your professions: its own window makes it, not this one.)
 		local where = ns.Tips and ns.Tips.LineName and ns.Tips.LineName(s.line) or L["Profession"]
@@ -1168,7 +1168,7 @@ local function StepCard(d, ctx, s, n, glowTop, old, madeBefore, numberOf, gather
 		-- (No recipe is orange or yellow over these points: the step is the nearest there is, and
 		-- says so rather than pass for a normal one.)
 		if s.low then
-			d:Line(L["This recipe is green at this skill (a point only now and then): nothing you know or can learn does better here."],
+			d:Line(L["Green at this skill (a point only now and then): nothing you know or can learn does better here."],
 				"small", "WARN")
 			d:Line(L["About %.1f crafts a point."]:format(s.crafts / span), "small", "TEXT")
 		end
@@ -1309,7 +1309,7 @@ local function RankWhere(d, at, cap)
 	local info = Where.RankInfo(S.line, cap)
 	if info and info.how == "book" then
 		local name = info.item and ItemName(info.item, d) or nil
-		d:Line(name and L["It is learned from a book: %s."]:format(name) or L["It is learned from a book."], "small", "TEXT")
+		d:Line(name and L["Learned from a book: %s."]:format(name) or L["Learned from a book."], "small", "TEXT")
 		if info.who then
 			NearestRow(d, L["Nearest Vendor"], info.who, info.cost and info.cost > 0 and Calc.Money(info.cost) or nil)
 		else
@@ -1318,7 +1318,7 @@ local function RankWhere(d, at, cap)
 		return
 	elseif info and info.how == "quest" then
 		local name = QuestTitle(info.quest, info.questName)
-		d:Line(name and L["It is learned from a quest: %s."]:format(name) or L["It is learned from a quest."], "small", "TEXT")
+		d:Line(name and L["Learned from a quest: %s."]:format(name) or L["Learned from a quest."], "small", "TEXT")
 		if info.who then
 			NearestRow(d, L["Quest Giver"], info.who)
 		else
@@ -1326,7 +1326,7 @@ local function RankWhere(d, at, cap)
 		end
 		-- (What the quest has you bring, with what you hold of each.)
 		if type(info.bring) == "table" and #info.bring > 0 then
-			d:Line(L["You Need"], "small", "LABEL")
+			d:Line(L["Bring"], "small", "LABEL")
 			for _, m in ipairs(info.bring) do MaterialRow(d, m[1], m[2], 0) end
 		end
 		return
@@ -1338,7 +1338,7 @@ local function RankWhere(d, at, cap)
 	if who then
 		NearestRow(d, L["Nearest Trainer"], who, info and info.cost and info.cost > 0 and Calc.Money(info.cost) or nil)
 	else
-		d:Line(L["The data doesn't say which trainers train this rank."], "small", "OFF")
+		d:Line(L["The data doesn't say which trainers teach this rank."], "small", "OFF")
 	end
 end
 
@@ -1377,7 +1377,7 @@ local function RankEarly(d, route)
 	if not info or not info.at or skill < info.at then return end
 	local level = UnitLevel and UnitLevel("player") or 0
 	if info.level and level < info.level then return end
-	d:Line(L["You can already learn %s (from skill %d)."]:format(ns.Plan.RankName(nextCap) or L["the next rank"], info.at), "small", "GOOD")
+	d:Line(L["%s is learnable now (from skill %d)."]:format(ns.Plan.RankName(nextCap) or L["the next rank"], info.at), "small", "GOOD")
 	RankWhere(d, cap, nextCap)
 	d:Gap(4)
 end
@@ -1415,14 +1415,14 @@ function Pages.Guide(d, ctx)
 	-- (Worked out a slice a frame when it isn't yet: drawn again when it's done. Plan.Warm)
 	local plan = ns.Plan.Peek()
 	if not plan then
-		if ns.Plan.Working() then d:Line(L["Working out your route..."], "small", "OFF") end
+		if ns.Plan.Working() then d:Line(L["Working out the route..."], "small", "OFF") end
 		return
 	end
 	local skill = S.skill or 0
-	d:Line(L["%s %d to %d"]:format(S.name or L["Your profession"], skill, plan.target), "head", "VALUE")
+	d:Line(L["%s %d to %d"]:format(S.name or L["Profession"], skill, plan.target), "head", "VALUE")
 	GoalPart(d, plan)
 	if skill >= plan.target then
-		d:Line(L["You've reached your goal."], "body", "GOOD")
+		d:Line(L["Goal reached."], "body", "GOOD")
 		Pages.Prices(d)
 		return
 	end
@@ -1449,9 +1449,9 @@ function Pages.Guide(d, ctx)
 			right = whole, rightInk = stale and "OFF" or wholeInk,
 			sub = after[goal] or L["Every material at market price, what you hold too."], subInk = "OFF" })
 		if type(plan.still) == "number" and plan.still > 0 then
-			d:Row({ left = L["Gold You Still Need"], leftInk = "LABEL", right = Calc.Money(plan.still), rightInk = stale and "OFF" or "VALUE",
-				sub = goal ~= "cost" and L["Materials still to buy (the Materials tab) and recipes to learn, before anything sells."]
-					or L["Materials still to buy (the Materials tab) and recipes to learn."], subInk = "OFF" })
+			d:Row({ left = L["Gold Still Needed"], leftInk = "LABEL", right = Calc.Money(plan.still), rightInk = stale and "OFF" or "VALUE",
+				sub = goal ~= "cost" and L["Materials still to buy (Materials tab) and recipes to learn, before sales."]
+					or L["Materials still to buy (Materials tab) and recipes to learn."], subInk = "OFF" })
 		end
 	end
 	-- Prices Missing: some material the route uses has no price (none at all, with no Auction House
@@ -1460,7 +1460,7 @@ function Pages.Guide(d, ctx)
 	if route.crafts > 0 and not route.complete then
 		d:Gap(4)
 		d:Line(L["Prices Missing"], "head", "WARN")
-		d:Line(L["Some materials this route uses have no price yet, so its recipes are picked on a guess and it may cost more. Scan the Auction House to price them."],
+		d:Line(L["Some materials on this route have no price, so recipes are picked on a guess and it may cost more. Scan the Auction House to price them."],
 			"small", "TEXT")
 	end
 	-- Prices Outdated (as Glowey's Gear's list): the route rests on an Auction House price seen over
@@ -1470,7 +1470,7 @@ function Pages.Guide(d, ctx)
 	if stale then
 		d:Gap(4)
 		d:Line(L["Prices Outdated"], "head", "WARN")
-		d:Line(L["Some Auction House prices this route uses were seen %s, so its recipes and cost may change. Scan the Auction House again to update them."]
+		d:Line(L["Some Auction House prices on this route were seen %s, so recipes and cost may change. Scan the Auction House again to update them."]
 			:format(Doc.Ago(time() - stale)), "small", "TEXT")
 	end
 
@@ -1530,11 +1530,11 @@ function Pages.Guide(d, ctx)
 			-- (Nothing in the data gives points there: the route goes on where something does.)
 			-- (rare: some do, but under one craft in five: not a step to send anyone on.)
 			if s.to and s.to > s.at then
-				d:Line((s.rare and L["From %d to %d the recipes in the data give a point less than one craft in five: you'll need one it doesn't know of."]
-					or L["From %d to %d no recipe in the data gives points: you'll need one it doesn't know of."]):format(s.at, s.to),
+				d:Line((s.rare and L["From %d to %d the data's recipes give a point under one craft in five: you'll need one it doesn't know."]
+					or L["From %d to %d no recipe in the data gives points: you'll need one it doesn't know."]):format(s.at, s.to),
 					"small", "WARN", 4)
 			else
-				d:Line((s.rare and L["Past %d the recipes in the data give a point less than one craft in five."]
+				d:Line((s.rare and L["Past %d the data's recipes give a point under one craft in five."]
 					or L["Past %d no recipe in the data gives points yet."]):format(s.at), "small", "OFF", 4)
 			end
 		end
@@ -1558,7 +1558,7 @@ function Pages.Guide(d, ctx)
 	if dePage and not deskilled then
 		d:Gap(4)
 		d:Row({ icon = DE.ICON, left = L["Disenchant Page"], leftInk = "ACCENT",
-			sub = L["What the gear in your bags disenchants into, and what it's worth."], subInk = "TEXT", onClick = dePage })
+			sub = L["What bag gear disenchants into, and its worth."], subInk = "TEXT", onClick = dePage })
 	end
 	d:Gap(6)
 	Pages.Prices(d)
@@ -1582,7 +1582,7 @@ function Pages.Queue(d, ctx)
 	local list = Q.List()
 	if #list == 0 then
 		d:Line(L["Nothing queued."], "body", "OFF")
-		d:Line(L["Queue a recipe from the Recipes tab, or a step of the Leveling Guide."], "small", "OFF")
+		d:Line(L["Queue a recipe from the Recipes tab or a Leveling Guide step."], "small", "OFF")
 		return
 	end
 	local here, at = Q.NextHere()
@@ -1596,7 +1596,7 @@ function Pages.Queue(d, ctx)
 	buttons[#buttons + 1] = { text = L["Clear"], onClick = function() Q.Clear() end }
 	d:Buttons(buttons)
 	if here and ctx.make and Craft.Count(here.spell) < 1 then
-		d:Line(L["You're short of materials for the next one: see below."], "small", "WARN")
+		d:Line(L["Short of materials for the next one: see below."], "small", "WARN")
 	end
 	d:Heading(L["Queued"])
 	for i, e in ipairs(list) do
@@ -1640,12 +1640,12 @@ function Pages.Materials(d, ctx)
 	Pages.Prices(d)
 	local plan = ns.Plan.Peek()
 	if not plan then
-		if ns.Plan.Working() then d:Line(L["Working out your route..."], "small", "OFF") end
+		if ns.Plan.Working() then d:Line(L["Working out the route..."], "small", "OFF") end
 		return
 	end
 	d:Heading(L["For the Route to %d"]:format(plan.target))
 	if (S.skill or 0) >= plan.target then
-		d:Line(L["You've reached your target."], "small", "GOOD")
+		d:Line(L["Target reached."], "small", "GOOD")
 		return
 	end
 	Pages.Shopping(d, plan, ctx)

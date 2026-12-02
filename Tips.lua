@@ -263,7 +263,7 @@ local function RecipeLines(itemID, spell, recipe)
 	local learn = ns.Learn and ns.Learn.For(itemID)
 	if learn or have[recipe[1]] then
 		local who = ns.Store.WhoKnows(spell, true)
-		known = #who > 0 and Short(who) or L["None of your characters know it"]
+		known = #who > 0 and Short(who) or L["No character knows it"]
 		local can = {}
 		for _, e in ipairs(learn and learn.list or {}) do
 			if not e.knows then
@@ -343,11 +343,11 @@ function Tips.SkillUp(line, from, skill, max)
 	local key = line .. ":" .. skill
 	if told[key] then return end
 	told[key] = true
-	local name = LineName(line) or L["Your profession"]
+	local name = LineName(line) or L["Profession"]
 	if max and max > 0 and skill >= max and max < 300 then
 		local nextCap = max + 75
 		local rank = ns.Plan and ns.Plan.RankName(nextCap) or L["the next rank"]
-		ns.Print(L["%s is at its cap (%d): train %s at a %s trainer."]:format(name, max, rank, name))
+		ns.Print(L["%s capped at %d: train %s at a %s trainer."]:format(name, max, ns.Gold(rank), name))
 		return
 	end
 	local new = NewAt(line, from, skill)

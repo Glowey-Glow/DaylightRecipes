@@ -179,7 +179,7 @@ function Menu.Unlearn(p)
 		local ok = pcall(abandon, p.game)
 		if not ok then unlearning = nil end
 	end
-	local text = L["Unlearn %s? Your skill in it and every %s recipe you know are lost. Learning it again starts over at skill 1."]:format(p.name, p.name)
+	local text = L["Unlearn %s? Its skill and every %s recipe you know are lost. Relearning starts at skill 1."]:format(p.name, p.name)
 	local owner = W.win and W.win:IsShown() and W.win or nil
 	-- (The box's title names the profession and the skill that would be lost: "Unlearn Skinning
 	-- (225 / 225)". Nothing is unlearned until its Unlearn button is pressed; No, Escape and a
@@ -981,7 +981,7 @@ function Menu.Entries()
 	return Drawn("entries", key, ReadEntries)
 end
 
--- Your alts' professions on this server (the "Show Your Alts' Professions" option; off: none).
+-- Your alts' professions on this server (the "Show Alts' Professions" option; off: none).
 local function AltRows()
 	local alts = {}
 	for guid, c in pairs(ns.Get("altProfs") ~= false and ns.Store and ns.Store.Alts() or {}) do
@@ -1050,14 +1050,14 @@ local function PaintRows()
 					cast = e.cast, prof = e.prof, onClick = e.onClick, onRight = e.onRight })
 			end
 		end
-		if n == 0 then Heading(L["You have no profession yet."]) end
+		if n == 0 then Heading(L["No profession yet."]) end
 	end
 	-- Disenchant (Disenchant.lua's page): what your bags' gear disenchants into, for a character who
 	-- knows it.
 	local DE = ns.Disenchant
 	if not only and DE and DE.Known() then
 		Heading(L["Enchanting"])
-		Entry({ icon = DE.ICON, name = L["Disenchant"], sub = L["Your bags' gear"], picked = not alt and W.gather == W.DISENCHANT,
+		Entry({ icon = DE.ICON, name = L["Disenchant"], sub = L["Gear in Bags"], picked = not alt and W.gather == W.DISENCHANT,
 			onClick = function()
 				Menu.Close()
 				ns.Window.ShowGather(W.DISENCHANT)
@@ -1073,7 +1073,7 @@ local function PaintRows()
 			if (a.c.name or "") ~= (b.c.name or "") then return (a.c.name or "") < (b.c.name or "") end
 			return a.line < b.line
 		end)
-		Heading(L["Your Alts"])
+		Heading(L["Alts"])
 		for _, a in ipairs(alts) do
 			local color
 			if a.c.class and API.ClassColor then
@@ -1396,7 +1396,7 @@ end
 function Menu.GatherPage(d)
 	local p = Menu.GatherEntry()
 	if not p then
-		d:Line(L["You don't have that profession any more."], "body", "OFF")
+		d:Line(L["That profession is no longer known."], "body", "OFF")
 		return
 	end
 	local Plan = ns.Plan
@@ -1449,7 +1449,7 @@ function Menu.GatherPage(d)
 		ns.Camp.Section(d, p.game, ns.Window.Render)
 	elseif not gathering then
 		d:Heading(L["Recipes"])
-		d:Line(L["%s has no recipes: its skill rises as you gather, so there's no recipe list, Leveling Guide or missing recipes for it."]:format(p.name),
+		d:Line(L["%s has no recipes: its skill rises as you gather, so no recipe list, Leveling Guide or missing recipes."]:format(p.name),
 			"small", "TEXT")
 	end
 	if gathering then
@@ -1476,7 +1476,7 @@ function Menu.IsPartPage(gather) return gather ~= nil and PART_PAGE[gather] == t
 
 -- The page's name and icon (the title bar and the portrait).
 function Menu.PartTitle(kind)
-	local words = { alts = L["Your Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"], gathering = L["Gathering"],
+	local words = { alts = L["Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"], gathering = L["Gathering"],
 		disenchant = L["Disenchant"] }
 	local icon
 	for _, part in ipairs(Menu.Parts()) do if part.kind == kind then icon = part.icon end end
@@ -1489,14 +1489,14 @@ end
 local function AltsPage(d)
 	local alts = AltRows()
 	if #alts == 0 then
-		d:Line(L["None of your alts' professions are known yet: log in on an alt and open its professions once."], "small", "OFF")
+		d:Line(L["No alt professions known yet: log in on an alt and open its professions once."], "small", "OFF")
 		return
 	end
 	table.sort(alts, function(a, b)
 		if (a.c.name or "") ~= (b.c.name or "") then return (a.c.name or "") < (b.c.name or "") end
 		return a.line < b.line
 	end)
-	d:Line(L["Your other characters' professions on this server, as each last saw them. Click one to see its recipes."], "small", "TEXT")
+	d:Line(L["Alts' professions on this server, as last seen. Click one for its recipes."], "small", "TEXT")
 	local last
 	for _, a in ipairs(alts) do
 		if a.c.name ~= last then
@@ -1530,10 +1530,10 @@ end
 local function CooldownsPage(d)
 	local all = ns.Cooldowns and ns.Cooldowns.List() or {}
 	if #all == 0 then
-		d:Line(L["You know no recipe that can only be made once in a while."], "small", "OFF")
+		d:Line(L["No known recipe has a cooldown."], "small", "OFF")
 		return
 	end
-	d:Line(L["Your recipes that can only be made once in a while. Click one to open it."], "small", "TEXT")
+	d:Line(L["Recipes with a cooldown. Click one to open it."], "small", "TEXT")
 	local cooling = false
 	for _, t in ipairs(all) do
 		local ready = t.readyAt == 0
@@ -1562,10 +1562,10 @@ end
 local function TrackingPage(d)
 	local all = TrackingList()
 	if #all == 0 then
-		d:Line(L["None of your professions tracks anything on the minimap."], "small", "OFF")
+		d:Line(L["No profession tracks anything on the minimap."], "small", "OFF")
 		return
 	end
-	d:Line(L["Your professions' minimap tracking. Click one to turn it on or off, or drag it to an action bar."], "small", "TEXT")
+	d:Line(L["Minimap tracking for your professions. Click one to toggle it, or drag it to an action bar."], "small", "TEXT")
 	for _, t in ipairs(all) do
 		d:Row({ icon = t.icon, left = t.name or "?", leftInk = "VALUE",
 			right = t.on and L["On"] or L["Off"], rightInk = t.on and "GOOD" or "OFF",

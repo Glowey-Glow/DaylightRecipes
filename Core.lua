@@ -150,7 +150,7 @@ end
 function ns.OpenKeyBindings()
 	local Set = rawget(_G, "Settings")
 	if InCombatLockdown() or type(Set) ~= "table" or type(Set.OpenToCategory) ~= "function" or not Set.KEYBINDINGS_CATEGORY_ID then
-		ns.Print(L["Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."])
+		ns.Print(L["Set it in the game's Key Bindings: AddOns > Glowey's Recipes > %s."]:format(ns.Gold(L["Enchant Next"])))
 		return false
 	end
 	-- Our binding sits under the game's AddOns section (Bindings.xml: category "ADDONS", a section
@@ -474,7 +474,7 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		-- Glowey's Recipes: Data missing or turned off (DataLink.lua): one line a session, here.
 		if not ns.HasData() then
-			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or turned off: the Missing tab, the Leveling Guide and where recipes come from need it. Turn it on in the AddOns list, or install Glowey's Recipes again."]
+			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or off: the Missing tab, Leveling Guide and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."]
 				:format("|cff66ccff" .. ns.DATA_TITLE .. "|r"))
 		end
 		local M = _G.DaylightMogul
@@ -571,30 +571,30 @@ local WINDOWS = {
 
 local pages = {
 	{ id = "recipes", label = L["Recipes"],
-	  desc = L["Your profession window, leveling plan and missing recipes."],
+	  desc = L["Profession window, leveling plan and missing recipes."],
 	  groups = {
 		{ label = L["Profession Window"], items = {
 			{ type = "dropdown", key = "window", label = L["Profession Window"], values = WINDOWS,
 			  order = ns.CanDock() and { "recipes", "game", "pane" } or { "recipes", "game" },
-			  desc = ns.CanDock() and L["Recipes Window: Glowey's Recipes' own (Daylight UI's profession window is switched off for it). Default Skill Window: Blizzard's own, as the swap button beside the X picks. Docked Pane: Daylight UI's or DaylightMogul's window with a pane beside it."]
-				or L["Recipes Window: Glowey's Recipes' own. Default Skill Window: Blizzard's own, as the swap button beside the X picks."] },
+			  desc = ns.CanDock() and L["Recipes Window: Glowey's Recipes' own (turns off Daylight UI's). Default Skill Window: Blizzard's, via the swap button by the X. Docked Pane: Daylight UI's or DaylightMogul's window with a pane beside it."]
+				or L["Recipes Window: Glowey's Recipes' own. Default Skill Window: Blizzard's, via the swap button by the X."] },
 			{ type = "slider", key = "winScale", label = L["Window Size"], min = 0.7, max = 1.2, step = 0.05,
-			  desc = L["How large Glowey's Recipes' window is."], disabled = WindowOff },
+			  desc = L["Scales Glowey's Recipes' window."], disabled = WindowOff },
 			{ type = "slider", key = "winHeight", label = L["Window Height"], min = 400, max = 720, step = 20,
-			  desc = L["How tall Glowey's Recipes' window is. Dragging its bottom edge sets it too."], disabled = WindowOff },
+			  desc = L["Dragging the window's bottom edge sets it too."], disabled = WindowOff },
 			{ type = "toggle", key = "blizzardLayout", label = L["Blizzard Layout"],
-			  desc = L["The window laid out like the game's own, profession tabs on the left."], disabled = WindowOff },
+			  desc = L["Laid out like the game's window, profession tabs on the left."], disabled = WindowOff },
 			{ type = "toggle", key = "detailsDefault", label = L["Open Details by Default"],
-			  desc = L["Recipe details start open on every tab until you close them there."],
+			  desc = L["Recipe details start open on every tab until closed there."],
 			  -- (The Blizzard Layout's details are always open.)
 			  disabled = function(get) return WindowOff(get) or get("blizzardLayout") == true end },
-			{ type = "toggle", key = "altProfs", label = L["Show Your Alts' Professions"],
-			  desc = L["Your other characters' professions, under Your Alts in the professions menu."], disabled = WindowOff },
+			{ type = "toggle", key = "altProfs", label = L["Show Alts' Professions"],
+			  desc = L["Other characters' professions, under %s in the professions menu."]:format(ns.Gold(L["Alts"])), disabled = WindowOff },
 			{ type = "slider", key = "paneWidth", label = L["Pane Width"], min = 260, max = 400, step = 10,
 			  desc = L["How wide the pane beside Daylight UI's or DaylightMogul's profession window is."], disabled = PaneOff, hidden = NoDock },
 			{ type = "toggle", key = "duiProfit", label = L["Leave Cost and Profit to Daylight UI"],
 			  hidden = function() return not (ns.Pane and ns.Pane.ProfitCould and ns.Pane.ProfitCould()) end, disabled = PaneOff,
-			  desc = L["Beside Daylight UI's window the pane leaves the materials total and Auction House profit to it."] },
+			  desc = L["Beside Daylight UI's window, the pane leaves materials total and Auction House profit to it."] },
 		} },
 		{ label = L["Look"], items = {
 			{ type = "toggle", key = "duiOpacity", label = L["Use Daylight UI's Opacity"], hidden = NoDaylight,
@@ -604,69 +604,69 @@ local pages = {
 		} },
 		{ label = L["Prices"], items = {
 			{ type = "toggle", key = "useAH", label = L["Use Auction House Prices"],
-			  desc = L["Materials, sales and disenchants are priced from the Auction House: DaylightMogul's prices when it's loaded, else what you've browsed or scanned from the Leveling Guide. Off, only vendor prices are used."] },
+			  desc = L["Prices materials, sales and disenchants from the Auction House: DaylightMogul's if loaded, else what you browsed or scanned. Off: vendor prices only."] },
 			{ type = "dropdown", key = "ahSource", label = L["Price Addon"], values = PRICE_ADDONS.CHOICES,
 			  order = PRICE_ADDONS.ORDER, disabled = NoAH, hidden = function() return #PRICE_ADDONS.INSTALLED == 0 end,
-			  desc = L["Whose Auction House prices to use. Automatic: DaylightMogul's when it's loaded, else Glowey's Recipes' own. An item the picked addon has no price for is priced as before."] },
+			  desc = L["Whose Auction House prices to use. Automatic: DaylightMogul's if loaded, else Glowey's Recipes' own. Items the picked addon lacks keep the old price."] },
 			{ type = "dropdown", key = "priceSource", label = L["DaylightMogul's Price"], values = SOURCES,
 			  hidden = function(get) return PRICE_ADDONS.Choice and PRICE_ADDONS.Choice(get) ~= "mogul" end,
-			  desc = L["Which of DaylightMogul's prices to use, when it's loaded."], disabled = NoAH },
-			{ type = "toggle", key = "talents", label = L["Count My Profession Talents"],
-			  desc = L["Overtime raises the skill-up chance and Bartering lowers vendor prices, by the ranks you've bought."] },
+			  desc = L["Which DaylightMogul price to use."], disabled = NoAH },
+			{ type = "toggle", key = "talents", label = L["Count Profession Talents"],
+			  desc = L["Overtime raises skill-up chance and Bartering lowers vendor prices, by the ranks bought."] },
 			{ type = "toggle", key = "gatherSelf", label = L["Gather It Yourself"],
-			  desc = L["The Leveling Guide prefers recipes whose materials you can gather yourself now (with your Herbalism, Mining, Skinning or Fishing, or smelted from ore you can mine): those count at a quarter of their price when it picks recipes. The costs it shows stay the full price."] },
-			{ type = "toggle", key = "altMats", label = L["Use Your Alts' Materials"],
-			  desc = L["The Leveling Guide counts what your other characters on this server and faction hold, to be mailed over, and buys only the rest."] },
+			  desc = L["The Leveling Guide prefers materials you can gather now (Herbalism, Mining, Skinning, Fishing, or smelted from ore you mine): they count at a quarter price when picking. Shown costs stay full price."] },
+			{ type = "toggle", key = "altMats", label = L["Use Alts' Materials"],
+			  desc = L["The Leveling Guide counts what alts on this server and faction hold (to mail over) and buys only the rest."] },
 		} },
 		{ label = L["Enchanting"], items = {
 			{ type = "toggle", key = "deskillStep", label = L["Disenchant Step"],
-			  desc = L["Enchanting's Leveling Guide starts with disenchanting the gear in your bags while that still gives points (up to skill 60), with a Disenchant button."] },
+			  desc = L["Enchanting's Leveling Guide starts by disenchanting bag gear while that gives points (up to skill 60), with a Disenchant button."] },
 			{ type = "button", label = L["Enchant Next Key"], text = L["Key Bindings"],
-			  desc = L["A key that puts the Leveling Guide's current enchant (or the enchant picked) on the item in the enchant slot, one cast a press, and goes on with a run waiting on Next. Set it in the game's Key Bindings, under AddOns > Glowey's Recipes: Enchant Next."],
+			  desc = L["Each press casts the guide's or the picked enchant on the enchant slot's item, like Next in a run. Set in Key Bindings > AddOns > Glowey's Recipes."],
 			  func = function() ns.OpenKeyBindings() end },
 		} },
 		{ label = L["Help Around the Game"], items = {
 			{ type = "toggle", key = "tooltips", label = L["Item Tooltips"],
-			  desc = L["What uses a material, what your plans need of it, and who knows or can learn a recipe item."] },
+			  desc = L["What uses a material, what plans need of it, and who knows or can learn a recipe item."] },
 			{ type = "toggle", key = "vendorMarks", label = L["Mark Recipes at Vendors"],
-			  desc = L["A small square on a recipe at a vendor that you or an alt can learn: bright if you can now."] },
+			  desc = L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] },
 			{ type = "toggle", key = "askBuyAll", label = L["Ask Before Buying All"],
-			  desc = L["Buy All Needed at a vendor shows the total and asks first. A single item on the list never asks."] },
+			  desc = L["%s at a vendor shows the total and asks first. A single item never asks."]:format(ns.Gold(L["Buy All Needed"])) },
 			{ type = "toggle", key = "gatherTips", label = L["Gathering Loot in Tooltips"],
-			  desc = L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in your skill's color."] },
+			  desc = L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in skill color."] },
 			{ type = "toggle", key = "farmTips", label = L["Farm in Zone"],
-			  desc = L["The best zone to farm a raw material, on its tooltip and under the Materials tab's rows."] },
+			  desc = L["Best zone to farm a raw material: in its tooltip and on the Materials tab."] },
 			{ type = "toggle", key = "reminders", label = L["Trainer Reminders"],
-			  desc = L["A chat line when a skill-up opens new recipes at a trainer, or a profession reaches its cap."] },
+			  desc = L["A chat line when a skill-up opens new trainer recipes or a profession hits its cap."] },
 			{ type = "toggle", key = "marks", label = L["Mark the Best Recipe"],
-			  desc = L["A small mark in the recipe list on the cheapest recipe to skill up with now."] },
+			  desc = L["Marks the cheapest recipe to skill up with now in the recipe list."] },
 			{ type = "toggle", key = "guideGlow", label = L["Light Up the Guide's Step"],
 			  hidden = function() return type(API.GlowAround) ~= "function" end,
-			  desc = L["A light runs round the Leveling Guide's current step and round its recipe in the recipe list, in the glow style Daylight UI uses for its main buttons."] },
+			  desc = L["A light runs round the Leveling Guide's current step and its recipe in the list, in Daylight UI's main-button glow."] },
 		} },
 		{ label = L["Missing Recipes"], items = {
-			{ type = "toggle", key = "learnableOnly", label = L["Only Ones My Skill Allows"],
-			  desc = L["List only the recipes your skill is high enough to learn now."] },
+			{ type = "toggle", key = "learnableOnly", label = L["Only Learnable Now"],
+			  desc = L["Hides recipes your skill is too low to learn."] },
 			{ type = "toggle", key = "soldHere", label = L["Sold in This Zone"],
-			  desc = L["List only the recipes a vendor in the zone you're in sells (also a switch on the Missing tab). The list follows you from zone to zone."] },
+			  desc = L["Only recipes a vendor in this zone sells (also a switch on the Missing tab). Follows you zone to zone."] },
 			{ type = "toggle", key = "tomtom", label = L["Waypoints with TomTom"],
-			  desc = L["Clicking a place sets a TomTom waypoint when TomTom is installed. Off, or without it, the game's own map pin is used."] },
+			  desc = L["Clicking a place sets a TomTom waypoint if TomTom is installed. Off or without it: the game's map pin."] },
 		} },
 		-- The same five switches as the first-load window (ProfLost.lua): on = Professionally Lost
 		-- does it. Nothing of Professionally Lost's is changed by any of them.
 		{ label = L["Professionally Lost"], items = {
 			{ type = "toggle", key = "plGuide", label = L["Leveling Guide"], hidden = NoProfLost,
-			  desc = L["Professionally Lost guides your leveling, and Glowey's Recipes hides its Leveling Guide and Materials tabs for the professions it covers."] },
+			  desc = L["Professionally Lost guides leveling; Glowey's Recipes hides its Leveling Guide and Materials tabs for the professions it covers."] },
 			{ type = "toggle", key = "plShop", label = L["Buy Lists"], hidden = NoProfLost, disabled = NoGuideHandOff,
-			  desc = L["Professionally Lost's Buy for Guide button covers your guide at vendors, and Glowey's Recipes lists only what your crafting queue needs."] },
+			  desc = L["Professionally Lost's Buy for Guide button covers the guide at vendors; Glowey's Recipes lists only the crafting queue's needs."] },
 			{ type = "toggle", key = "plTrainer", label = L["Trainer Panel"], hidden = NoProfLost, disabled = NoGuideHandOff,
-			  desc = L["Professionally Lost's guide names the recipes to train, and Glowey's Recipes' trainer strip shows only your next rank."] },
+			  desc = L["Professionally Lost's guide names recipes to train; Glowey's Recipes' trainer strip shows only the next rank."] },
 			{ type = "toggle", key = "plTips", label = L["Guide Line in Item Tooltips"], hidden = NoProfLost,
-			  desc = L["Professionally Lost's tooltip says what your guides need, and Glowey's Recipes drops its own guide line."] },
+			  desc = L["Professionally Lost's tooltip shows what the guides need; Glowey's Recipes drops its guide line."] },
 			{ type = "toggle", key = "plGather", label = L["Gathering Loot and Farm In"], hidden = NoProfLost,
-			  desc = L["While Professionally Lost's own creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins and fishing pools) show there, and Glowey's Recipes leaves out its own."] },
+			  desc = L["While Professionally Lost's creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins, fishing pools) show there and Glowey's Recipes omits its own."] },
 			{ type = "toggle", key = "plStep", label = L["Light Up Its Step"], hidden = NoProfLost, disabled = NoGuideHandOff,
-			  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in your recipe list."] },
+			  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in the recipe list."] },
 			{ type = "button", label = L["Open Professionally Lost"], text = L["Open"],
 			  hidden = function() return not (ns.ProfLost and ns.ProfLost.CanOpenGuide()) end,
 			  desc = L["Brings up Professionally Lost's guide window."],
@@ -676,7 +676,7 @@ local pages = {
 			  desc = L["Opens Professionally Lost's own options page."],
 			  func = function() ns.ProfLost.OpenSettings() end },
 			{ type = "button", label = L["Put Everything Back"], text = L["Put Back"], confirm = true, hidden = NoProfLost,
-			  desc = L["Turns all five off, so Glowey's Recipes does everything itself again."],
+			  desc = L["Turns all five off: Glowey's Recipes does everything again."],
 			  func = function() ns.ProfLost.PutBack() end },
 		} },
 	  } },
@@ -828,7 +828,7 @@ SLASH_DAYLIGHTRECIPES1 = "/recipes"
 SLASH_DAYLIGHTRECIPES2 = "/dr"
 SlashCmdList.DAYLIGHTRECIPES = function()
 	if ns.Get("window") ~= "recipes" then
-		ns.Print(L["The pane beside the profession window is in use: pick Glowey's Recipes' window in its options."])
+		ns.Print(L["The Docked Pane is in use: set %s to %s in the options."]:format(ns.Gold(L["Profession Window"]), ns.Gold(L["Recipes Window"])))
 		return
 	end
 	if ns.Window then ns.Window.Toggle() end

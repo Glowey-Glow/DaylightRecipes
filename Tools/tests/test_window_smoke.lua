@@ -2014,7 +2014,7 @@ Case("3.0.1: the menu carries everything the old sidebar did", function()
 		ok(names["Professions"] and names["Tailoring"] and names["Herbalism"] and names["Fishing"], what .. ": your professions")
 		ok(names["Camping"], what .. ": Camping")
 		ok(names["Camping"].onClick ~= nil, what .. ": which opens its page")
-		ok(names["Your Alts"] and names["Mira"], what .. ": your alts")
+		ok(names["Alts"] and names["Mira"], what .. ": your alts")
 		ok(titles["Cooldowns"], what .. ": the Cooldowns tiles")
 		ok(titles["Tracking"], what .. ": the Tracking tiles")
 		eq(tiles, 3, what .. ": two cooldown tiles and one tracking tile")
@@ -2325,7 +2325,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 		return table.concat(rows, " | "), heads
 	end
 	local all, heads = Rows("the more chip's menu")
-	eq(all, "Your Alts | Mira", "it holds your alts, and none of your professions")
+	eq(all, "Alts | Mira", "it holds your alts, and none of your professions")
 	MENU = nil
 	local tiles = 0
 	for _, o in ipairs(ALL) do
@@ -2867,7 +2867,7 @@ Case("no data addon: Missing, Leveling Guide and Materials say it is missing or 
 		Window.SetTab(tab)
 		Flush()
 		ok(Says("Glowey's Recipes: Data is missing or turned off."), tab .. ": says the data addon is missing or turned off")
-		ok(Says("The recipes you know still craft."), tab .. ": and that crafting still works")
+		ok(Says("Known recipes still craft."), tab .. ": and that crafting still works")
 	end
 	Window.SetTab("recipes")
 	Flush()

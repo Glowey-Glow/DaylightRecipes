@@ -136,7 +136,7 @@ local function HowToMake(d, c, p)
 		end } }, 12)
 	else
 		local spell = ns.SpellName(c.spell) or L["it"]
-		d:Line(L["The game has no recipe window for %s: cast %s from your spellbook, with its materials in your bags."]:format(prof, spell),
+		d:Line(L["No recipe window for %s: cast %s from the spellbook, with its materials in your bags."]:format(prof, spell),
 			"small", "TEXT", 12)
 	end
 end
@@ -183,7 +183,7 @@ local function ItemRow(d, c, p, redraw)
 	d:Gap(6)
 end
 
-local NOTE = L["Placed beside a campfire, a camping item gives everyone at the camp its buff for an hour. All camping features share one hour's cooldown."]
+local NOTE = L["Placed by a campfire, a camping item gives everyone at the camp its buff for an hour. All camping features share a one-hour cooldown."]
 
 -- A profession's camping items, under a heading (a gathering profession's page).
 function Camp.Section(d, line, redraw)

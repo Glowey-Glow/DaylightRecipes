@@ -188,10 +188,10 @@ local function Ask()
 	-- (A first launch: the welcome asks this instead, Start Tour or Keep My Window. Guide.lua)
 	if ns.Guide and not (type(db.guide) == "table" and db.guide.welcomed) then return end
 	StaticPopupDialogs.DAYLIGHTRECIPES_WINDOW = {
-		text = ns.standalone and L["Use Glowey's Recipes' profession window?\n\nIt takes the place of the game's profession window. The swap button beside its X switches to the game's window and back any time. You can change this later in Glowey's Recipes' options."]
-			or L["Use Glowey's Recipes' profession window?\n\nIt takes the place of the game's and Daylight UI's profession windows. The swap button beside its X switches to the game's window and back any time. You can change this later in Glowey's Recipes' options."],
+		text = ns.standalone and L["Use Glowey's Recipes' profession window?\n\nIt replaces the game's profession window. The swap button beside its X switches back and forth any time. Change it later in Glowey's Recipes' options."]
+			or L["Use Glowey's Recipes' profession window?\n\nIt replaces the game's and Daylight UI's profession windows. The swap button beside its X switches back and forth any time. Change it later in Glowey's Recipes' options."],
 		button1 = L["Use Glowey's Recipes"],
-		button2 = L["Keep My Window"],
+		button2 = L["Keep Current Window"],
 		OnAccept = function()
 			if ns.Get("window") == "recipes" then TakeFromDaylightUI() else pcall(DUI.Set, DUI, ADDON, "window", "recipes") end
 		end,

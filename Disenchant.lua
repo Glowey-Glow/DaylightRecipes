@@ -213,7 +213,7 @@ local function Button(e, text)
 		tip = function(tip)
 			tip:SetText(L["Disenchant"])
 			tip:AddLine(e.name or "", 1, 1, 1)
-			tip:AddLine(L["One item each press: the game asks a click or key press for every cast."], nil, nil, nil, true)
+			tip:AddLine(L["One item per press: the game needs a click or key press per cast."], nil, nil, nil, true)
 		end,
 		onClick = function()
 			if InCombatLockdown() then ns.Print(L["You can't disenchant in a fight."]) end
@@ -258,8 +258,8 @@ function DE.StepCard(d, ctx)
 		or L["%s chance"]:format(ns.Doc.Pct(points))
 	d:Row({ icon = DE.ICON, left = Plural(used, "Disenchant %d Item", "Disenchant %d Items"):format(used),
 		leftInk = "VALUE", right = right, rightInk = "GOOD" })
-	d:Line(L["Disenchanting gives Enchanting points up to skill %d: a sure point under %d, then fewer. Any green, blue or purple weapon or armor counts."]
-		:format(DE.GRAY, DE.YELLOW), "small", "TEXT")
+	d:Line(L["Disenchanting gives Enchanting points up to skill %s: a sure point under %s, then fewer. Any green, blue or purple weapon or armor counts."]
+		:format(ns.Gold(DE.GRAY), ns.Gold(DE.YELLOW)), "small", "TEXT")
 	d:Row({ icon = first.icon, left = first.name, leftInk = "TEXT", right = first.de.complete and Calc.Money(first.deValue) or "",
 		rightInk = "VALUE", sub = ValueText(first), subInk = "OFF", tip = Tip(first) })
 	local buttons = { Button(first) }
@@ -274,24 +274,24 @@ end
 function DE.Page(d, ctx)
 	if ns.Pages and ns.Pages.NoData(d) then return end
 	if not DE.Known() then
-		d:Line(L["You don't know Disenchant: it comes with Enchanting."], "small", "OFF")
+		d:Line(L["Disenchant not known: it comes with Enchanting."], "small", "OFF")
 		return
 	end
 	local st = d.state
 	local list = DE.Bag()
 	-- (An item whose info hasn't come yet isn't listed: its arrival draws the page again.)
 	for id in pairs(waiting) do d.waiting[id] = true end
-	d:Line(L["The gear in your bags you can disenchant, the best to disenchant first. Click one to pick it."], "small", "TEXT")
+	d:Line(L["Bag gear you can disenchant, best first. Click one to pick it."], "small", "TEXT")
 	local skill, cap = DE.Skill()
 	if skill and skill < DE.GRAY and not (cap and cap > 0 and skill >= cap) then
-		d:Line(L["Each disenchant can give an Enchanting point until skill %d (%s now)."]:format(DE.GRAY, ns.Doc.Pct(DE.Chance(skill))),
+		d:Line(L["Each disenchant can give an Enchanting point until skill %s (%s now)."]:format(ns.Gold(DE.GRAY), ns.Doc.Pct(DE.Chance(skill))),
 			"small", "GOOD")
 	end
 	-- (Said once, at the top: every Auction House figure below is after its cut.)
 	d:Line(L["Auction House amounts are after its 5% cut."], "small", "LABEL")
 	if #list == 0 then
 		d:Gap(4)
-		d:Line(L["Nothing in your bags can be disenchanted."], "body", "OFF")
+		d:Line(L["Nothing in bags to disenchant."], "body", "OFF")
 		return
 	end
 	local picked

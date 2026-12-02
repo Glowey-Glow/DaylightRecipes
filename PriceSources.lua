@@ -89,7 +89,7 @@ local oeTable = {}
 
 local READERS = {
 	{ id = "auctionator", folder = "Auctionator", name = "Auctionator", scans = true,
-	  desc = L["The lowest buyout from Auctionator's last scan that saw the item."],
+	  desc = L["Lowest buyout from Auctionator's last scan of the item."],
 	  ready = function()
 		local A = _G.Auctionator
 		return Fn(type(A) == "table" and type(A.API) == "table" and A.API.v1 or nil, "GetAuctionPriceByItemID") ~= nil
@@ -109,7 +109,7 @@ local READERS = {
 	  end },
 
 	{ id = "tsm", folder = "TradeSkillMaster", name = "TradeSkillMaster", scans = false,
-	  desc = L["TSM's prices come from the TSM desktop app: without it they are empty and Glowey's Recipes uses its own."],
+	  desc = L["TSM's prices come from the TSM desktop app; without it they're empty and Glowey's Recipes uses its own."],
 	  kinds = { { "DBMarket", L["Market Value"] }, { "DBMinBuyout", L["Lowest Buyout"] },
 		{ "DBRecent", L["Recent Value"] }, { "DBRegionMarketAvg", L["Region Market Average"] } },
 	  ready = function() return Fn(_G.TSM_API, "GetCustomPriceValue") ~= nil end,
@@ -119,7 +119,7 @@ local READERS = {
 	  end },
 
 	{ id = "auctionmaster", folder = "AuctionMaster", name = "AuctionMaster", scans = true,
-	  desc = L["AuctionMaster's market price, built from many scans, or the lowest buyout of its latest scan."],
+	  desc = L["AuctionMaster's market price from many scans, or its latest scan's lowest buyout."],
 	  kinds = { { "market", L["Market Value"] }, { "lowest", L["Lowest Buyout"] } },
 	  ready = function()
 		local M = _G.AuctionMaster
@@ -141,7 +141,7 @@ local READERS = {
 	  end },
 
 	{ id = "ahdb", folder = "AuctionDB", name = "Auction House DataBase", scans = true,
-	  desc = L["AHDB's prices from its own scans, for your faction's Auction House."],
+	  desc = L["AHDB's own scan prices, for your faction's Auction House."],
 	  kinds = { { "median", L["Median of Its Last Scan"] }, { "lowest", L["Lowest Buyout"] },
 		{ "typical", L["30-Day Typical Price"] } },
 	  ready = function()
@@ -165,7 +165,7 @@ local READERS = {
 	  end },
 
 	{ id = "auctioneer", folder = "Auc-Advanced", name = "Auctioneer", scans = true,
-	  desc = L["Auctioneer's market value, blended from its price statistics."],
+	  desc = L["Auctioneer's market value, from its price statistics."],
 	  ready = function()
 		local A = _G.AucAdvanced
 		return Fn(type(A) == "table" and A.API or nil, "GetMarketValue") ~= nil
@@ -176,7 +176,7 @@ local READERS = {
 	  end },
 
 	{ id = "ffauction", folder = "ForeverForge_Auction", name = "ForeverForge Auction", scans = true,
-	  desc = L["ForeverForge Auction's going rate (the average of the cheapest listings), lowest buyout or usual price."],
+	  desc = L["ForeverForge Auction's going rate (average of the cheapest listings), lowest buyout or usual price."],
 	  kinds = { { "rate", L["Going Rate"] }, { "low", L["Lowest Buyout"] }, { "usual", L["Usual Price"] } },
 	  ready = function()
 		local A = _G.ForeverForgeAuction
@@ -200,7 +200,7 @@ local READERS = {
 	  end },
 
 	{ id = "oribos", folder = "OribosExchange", name = "Oribos Exchange", scans = false,
-	  desc = L["Oribos Exchange's prices ship with the addon (no scanning): the 4-day median on your Auction House, or across the region."],
+	  desc = L["Oribos Exchange's prices ship with the addon (no scanning): the 4-day median for your Auction House or the region."],
 	  kinds = { { "market", L["This Auction House"] }, { "region", L["Region Median"] } },
 	  ready = function()
 		if type(_G.OEMarketInfo) ~= "function" then return false end
@@ -462,7 +462,7 @@ local function Build()
 	f.lead:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -8)
 	f.lead:SetWidth(W - EDGE * 2)
 	f.lead:SetWordWrap(true)
-	f.lead:SetText(L["You have an Auction House addon installed. Pick whose prices Glowey's Recipes uses for materials, sales and disenchants. You can change this any time in Plugins > Recipes > Prices."])
+	f.lead:SetText(L["An Auction House addon is installed. Pick whose prices Glowey's Recipes uses for materials, sales and disenchants. Change it any time in Plugins > Recipes > Prices."])
 	Ink(f.lead, "TEXT")
 	local close = API.Close(f, function() f:Hide() end)
 	close:SetPoint("TOPRIGHT", -10, -10)
@@ -471,7 +471,7 @@ local function Build()
 	f.foot = API.Text(f, "small", "LEFT")
 	f.foot:SetWidth(W - EDGE * 2 - 8)
 	f.foot:SetWordWrap(true)
-	f.foot:SetText(L["An item the picked addon has no price for is priced as before, from your own browsing and scans."])
+	f.foot:SetText(L["Items the picked addon lacks keep the old price, from your own browsing and scans."])
 	Ink(f.foot, "LABEL")
 
 	f.apply = API.Button(f, L["Apply"], 26)
@@ -512,7 +512,7 @@ function S.ShowDialog()
 		choices[1] = { id = "mogul", name = "Daylight Mogul", desc = L["DaylightMogul's prices, as before."] }
 	else
 		choices[1] = { id = "own", name = L["Glowey's Recipes' Own"],
-			desc = L["What you browse and scan at the Auction House yourself, and Daylight UI's prices when it has them."] }
+			desc = L["What you browse and scan at the Auction House, plus Daylight UI's prices when it has them."] }
 	end
 	for _, r in ipairs(ready) do choices[#choices + 1] = { id = r.id, name = r.name, desc = r.desc } end
 	local y = EDGE + math.ceil(f.title:GetStringHeight() or 20) + 8 + math.ceil(f.lead:GetStringHeight() or 30) + 12

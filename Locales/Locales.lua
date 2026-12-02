@@ -52,3 +52,10 @@ local GAME = {
 -- know" / "%d recipes you don't know"); few is Russian's 2-4 form, which defaults to many and is
 -- found in ruRU.lua under the key "<many>|few" when a language needs it.
 ns.Locale.New(ADDON, ns, GAME, { plural = "key" })
+
+-- A keyword in a sentence (a setting or button name, an amount) in the game's gold, the same gold
+-- as the tour's key-point band. Passed as a %s argument: color codes never go in the locale strings.
+-- (Tours use Guide.Pop, the accent.)
+function ns.Gold(text)
+	return "|cffffd100" .. tostring(text) .. "|r"
+end

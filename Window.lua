@@ -1059,7 +1059,7 @@ local function Draw(d, fn, ...)
 end
 
 local function NoSession(d)
-	d:Line(L["Open a profession from the title bar above (or cast it from your spellbook)."], "body", "OFF")
+	d:Line(L["Open a profession from the title bar above (or cast it from the spellbook)."], "body", "OFF")
 end
 
 -- The detail column's page for the tab: the picked missing recipe's sources on Missing, the picked
