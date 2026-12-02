@@ -1,7 +1,7 @@
 -- A recipe item's Known By and Can Learn lines (Tips.lua) and the names in them (Store.lua): every
 -- character in full, first and last name (on this client characters can share a first name), a
 -- record saved with the first name alone takes the full one, a hidden (secret) name is never
--- written, and Known By says "Unlearned on Account" when no one on the account knows the recipe.
+-- written, and Known By says "None of your characters know it" when no one on the account knows the recipe.
 -- Store.lua and Tips.lua themselves, loaded over this test's own saved table and game facts.
 -- luacheck: globals UnitGUID UnitName UnitClass GetRealmName issecretvalue GetProfessions GetProfessionInfo
 -- luacheck: read globals T LoadGloweyLib
@@ -85,7 +85,7 @@ local plainLearn = function(list)
 	return { For = function() return { list = list, need = 50 } end, ClassName = function(e) return e.name end }
 end
 
-T.case("Known By: every name in full; Unlearned on Account when no one knows it", function()
+T.case("Known By: every name in full; None of your characters know it when no one knows it", function()
 	W.first, W.last, W.secret = "Aria", "Brightwater", false
 	DaylightRecipesDB = Profile({
 		[W.guid] = Known("Aria Brightwater", "MAGE"),
@@ -100,7 +100,7 @@ T.case("Known By: every name in full; Unlearned on Account when no one knows it"
 	ns = Ns()
 	LoadStore(ns)
 	got = Lines(ns, plainLearn({}))
-	T.eq(got["Known By"], "Unlearned on Account", "no one knows it")
+	T.eq(got["Known By"], "None of your characters know it", "no one knows it")
 end)
 
 T.case("Can Learn: two-word names in full, long lists folded into +N more", function()

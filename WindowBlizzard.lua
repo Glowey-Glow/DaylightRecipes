@@ -102,7 +102,12 @@ function Blz.ChipFit(c, w, inner)
 	end
 	if c.icon then
 		c.icon:ClearAllPoints()
-		c.icon:SetPoint("CENTER", c, at, 0, y)
+		-- (A lit chip's icon with its skill beside it: at the left, where the words would start.)
+		if c.chip and c.skill and c.skill:IsShown() and c.icon:IsShown() then
+			c.icon:SetPoint("LEFT", c, on and "BOTTOMLEFT" or "LEFT", x, y)
+		else
+			c.icon:SetPoint("CENTER", c, at, 0, y)
+		end
 	end
 	for i, dot in ipairs(c.dots or {}) do
 		dot:ClearAllPoints()

@@ -1351,7 +1351,7 @@ function Menu.AltPage(d)
 	local p = type(c.prof) == "table" and c.prof[alt.line] or {}
 	local known = type(c.known) == "table" and c.known[alt.line] or nil
 	if type(known) ~= "table" then
-		d:Line(L["Open this profession on %s once to see what they know."]:format(c.name or L["them"]), "small", "OFF")
+		d:Line(L["Open this profession on %s once to see what they know."]:format(c.name or L["that character"]), "small", "OFF")
 		return
 	end
 	local skill = p.skill or 0

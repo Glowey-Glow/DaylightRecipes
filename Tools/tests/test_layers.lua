@@ -275,7 +275,8 @@ T.case("the report's screen: a head of two lines that never scrolls, and all ele
 	-- Check Prices can run (as at the owner's): it is the strip's button, not a line of the head.
 	C_AuctionHouse = C_AuctionHouse or {}
 	Fire("PLAYER_LOGIN")
-	local s = openAH(464, 2)
+	-- (Each row has its line under it now, 36 tall: eleven of them and the head need 620.)
+	local s = openAH(620, 2)
 	T.eq(s.rows, 1, "the strip is one row")
 	T.eq(s.main.text:GetText(), "Check Prices", "with Check Prices beside List")
 	local lines, right = headOf(s)
@@ -292,12 +293,12 @@ T.case("the report's screen: a head of two lines that never scrolls, and all ele
 	T.ok(not s.head.thumb:IsShown(), "it has no scroll bar")
 	T.eq(s.head.scroll.enabledWheel, false, "and takes no wheel")
 	-- The rows: all eleven, under the head, without a scroll bar.
-	T.eq(s.listAt, "below", "432 under the strip: the list hangs under it")
+	T.eq(s.listAt, "below", "588 under the strip: the list hangs under it")
 	T.eq(#s.doc.marks, 11, "(eleven rows)")
 	T.eq(rowsVisible(s), 11, "all eleven rows show: six is the least a list is given, not the most")
 	T.eq(s.list.h, s.listHead + s.doc.y, "the list is as tall as its head and all its rows")
 	T.ok(not s.doc.thumb:IsShown(), "so the rows have no scroll bar either")
-	T.ok(464 - 32 - s.list.h >= 0, "all of it on the screen")
+	T.ok(620 - 32 - s.list.h >= 0, "all of it on the screen")
 	local at = s.doc.scroll.points[1]
 	T.ok(at[1] == "TOPLEFT" and at[2] == s.list and at[5] == -s.listHead, "the rows start under the head")
 	T.ok(s.head.scroll ~= s.doc.scroll, "one area scrolls, the rows': the head is not part of it")
@@ -308,13 +309,13 @@ T.case("more rows than fit: the rows scroll, the list ends on a whole row, the h
 	eleven()
 	local s = openAH(464, 2)
 	local head = s.listHead
-	-- Room under the strip for the head and 200 more: six rows and more, not all eleven.
-	DaylightUIAuctionHouse.bottom, s.bottom = head + 200 + 4 + 32, head + 200 + 4
+	-- Room under the strip for the head and 300 more: six two-line rows and more, not all eleven.
+	DaylightUIAuctionHouse.bottom, s.bottom = head + 300 + 4 + 32, head + 300 + 4
 	Fire("BAG_UPDATE_DELAYED")
 	T.run(1)
 	T.eq(s.listAt, "below", "the head and six rows fit under the strip: under it")
 	local area = s.list.h - s.listHead
-	T.ok(area <= 200, "no taller than the room (" .. area .. ")")
+	T.ok(area <= 300, "no taller than the room (" .. area .. ")")
 	T.ok(wholeRows(s), "the rows area ends at a row's foot: no row is cut through")
 	T.ok(rowsVisible(s) >= 6 and rowsVisible(s) < 11, "six rows or more show, not all (" .. rowsVisible(s) .. ")")
 	T.ok(s.doc.y > area, "the rest is reached by scrolling the rows")
@@ -448,7 +449,7 @@ end)
 T.case("long tag names (German): the tags wrap whole, the rows keep their six", function()
 	eleven()
 	NAMES = { [COOKING] = "Kochkunst", [FIRST_AID] = "Erste Hilfe", [LEATHER] = "Lederverarbeitung" }
-	local s = openAH(464, 2)
+	local s = openAH(660, 2)
 	local lines, right = headOf(s)
 	T.ok(right <= 320 - 6, "no tag runs past the list's edge (" .. right .. ")")
 	T.ok(lines <= 4, "a tag that does not fit takes a line more, no more than that (" .. lines .. ")")

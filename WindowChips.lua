@@ -28,16 +28,9 @@ local Chips = {}
 ns.WinChips = Chips
 W.Chips = Chips
 
--- The abbreviations, by skill line (the data's lines, ns.LINES, and the gathering ones), and
--- Camping's. Each is a locale key: every language has its own (Locales/*.lua, where a comment says
--- which are the ones players of that language write and which were made up for this bar).
-local ABBR = {
-	[171] = L["Alch"], [164] = L["BS"], [333] = L["Ench"], [202] = L["Eng"], [182] = L["Herb"],
-	[165] = L["LW"], [186] = L["Mine"], [393] = L["Skin"], [197] = L["Tail"], [185] = L["Cook"],
-	[129] = L["FA"], [356] = L["Fish"], [40] = L["Pois"],
-}
-local CAMP_ABBR, GATHER_ABBR = L["Camp"], L["Gather"]
-Chips.ABBR, Chips.CAMP_ABBR, Chips.GATHER_ABBR = ABBR, CAMP_ABBR, GATHER_ABBR
+-- Each chip is its profession's icon (Camping's campfire, Gathering's herb sack), the open one with
+-- its skill beside it; its name is the tooltip's first line. No made-up abbreviations: an entry
+-- with no icon shows its whole name, never a cut one.
 
 local HEIGHT, PADX, GAP = 22, 5, 3
 local ICON = 16
@@ -50,13 +43,10 @@ local chips = {}                -- the chips made so far (reused by place in the
 local plus, more
 local shownList = {}            -- the chips on show now, in order (the tests and the tour)
 
--- A profession's abbreviation, or nil for one with none here.
-function Chips.Abbr(e)
-	if e.camp then return CAMP_ABBR end
-	if e.gathering then return GATHER_ABBR end
-	local p = e.prof
-	if not p then return nil end
-	return ABBR[p.line] or ABBR[p.game]
+-- A profession's abbreviation: none any more (chips show icons). Kept for the Blizzard Layout's
+-- side tabs (WindowLayout.lua), which then show an icon-less entry's whole name.
+function Chips.Abbr(e)   -- luacheck: ignore 212
+	return nil
 end
 
 local function Lit(c, on, over)
@@ -163,29 +153,26 @@ end
 local function Fill(c, e)
 	c.entry, c.lit = e, e.picked == true
 	c.cast, c.prof, c.onClick, c.onRight = e.cast, e.prof, e.onClick, e.onRight
-	local abbr = Chips.Abbr(e)
 	local w
-	if abbr then
-		c.icon:Hide()
-		c.text:SetText(abbr)
-		c.text:Show()
-		w = PADX + math.ceil(c.text:GetUnboundedStringWidth()) + PADX
-		-- (The one on show carries its skill.)
+	c.icon:ClearAllPoints()
+	c.skill:ClearAllPoints()
+	if e.icon then
+		-- Its icon, the one its row in the menu has; the open one carries its skill beside it.
+		c.text:Hide()
+		c.icon:SetTexture(e.icon)
+		c.icon:Show()
 		if c.lit and e.prof and (e.sub or "") ~= "" then
+			c.icon:SetPoint("LEFT", c, "LEFT", PADX, 0)
+			c.skill:SetPoint("LEFT", c.icon, "RIGHT", 5, 0)
 			c.skill:SetText(e.sub)
 			c.skill:SetTextColor(Color("VALUE"))
 			c.skill:Show()
-			w = w + 5 + math.ceil(c.skill:GetUnboundedStringWidth())
+			w = PADX + ICON + 5 + math.ceil(c.skill:GetUnboundedStringWidth()) + PADX
 		else
+			c.icon:SetPoint("CENTER", c, "CENTER", 0, 0)
 			c.skill:Hide()
+			w = ICON + 8
 		end
-	elseif e.icon then
-		-- (No abbreviation for it: its icon alone, the one its row in the menu has.)
-		c.text:Hide()
-		c.skill:Hide()
-		c.icon:SetTexture(e.icon)
-		c.icon:Show()
-		w = ICON + 8
 	else
 		-- (Neither: its whole name, never a cut one.)
 		c.icon:Hide()
@@ -195,7 +182,7 @@ local function Fill(c, e)
 		w = PADX + math.ceil(c.text:GetUnboundedStringWidth()) + PADX
 	end
 	-- (Blizzard Style without Daylight UI: a tab's width and its words' place, WindowBlizzard.lua.)
-	if W.Blz then w = W.Blz.ChipFit(c, w, c.icon:IsShown() and ICON or w - 2 * PADX) end
+	if W.Blz then w = W.Blz.ChipFit(c, w, c.icon:IsShown() and (c.skill:IsShown() and w - 2 * PADX or ICON) or w - 2 * PADX) end
 	c.want = w
 	Lit(c, c.lit, false)
 end

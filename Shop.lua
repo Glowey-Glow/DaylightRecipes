@@ -117,6 +117,8 @@ local LIST_W = 320
 local LIST_ROWS = 6          -- one-line rows a list shows at the least (when it has as many)
 local LIST_MOST = 16         -- and at the most, where there is room: past that it scrolls
 local ROW_H = 22             -- Doc's one-line row: 20, and 2 to the next
+local ROW_H2 = 36            -- a row with its line under it (Doc: 34, and 2): the vendor's and
+                             -- the Auction House's lists, whose rows say what they cover there
 local STEP = 0.2             -- seconds between two purchases of one press (both references' pace)
 
 -- ---------------------------------------------------------------------------------------------
@@ -1168,16 +1170,18 @@ end
 --   (left: the room on the host's left. Not used any more: the list never goes there. Kept in
 --   its place so a caller's numbers still mean what they did.)
 -- Returns "below" | "right" | "up", and the list's height (head and rows).
-function Shop.ListPlace(want, below, right, left, up, head)   -- luacheck: ignore 212
+-- (rowH: one row's height, ROW_H when left out; ROW_H2 for a list of two-line rows.)
+function Shop.ListPlace(want, below, right, left, up, head, rowH)   -- luacheck: ignore 212
 	head = head or 0
+	rowH = rowH or ROW_H
 	-- (All the rows where there is room for them, LIST_MOST at most; six, or all of fewer, at least.)
-	local full = head + math.min(want, 16 + LIST_MOST * ROW_H)
-	local least = head + math.min(want, 16 + LIST_ROWS * ROW_H)
+	local full = head + math.min(want, 16 + LIST_MOST * rowH)
+	local least = head + math.min(want, 16 + LIST_ROWS * rowH)
 	if below == nil or below >= least then return "below", math.min(full, below or full) end
 	-- (Beside the host the list stands on the host's foot: never taller than the screen above it.)
 	if (right or 0) >= LIST_W then return "right", math.min(full, up or full) end
 	-- (Over the host's corner: six rows and a part at most, to cover no more of it than that.)
-	return "up", math.min(head + math.min(want, 16 + (LIST_ROWS + 1) * ROW_H), up or math.huge)
+	return "up", math.min(head + math.min(want, 16 + (LIST_ROWS + 1) * rowH), up or math.huge)
 end
 
 -- Where the strip itself goes at a host that may leave no room under it (Daylight UI 2.0's
@@ -1219,7 +1223,9 @@ local function PlaceList(s, want, head)
 		local r = Edge(beside, "GetRight")
 		right = r and sw - r or nil
 	end
-	local mode, h = Shop.ListPlace(want, below, right, nil, up, head)
+	-- (The vendor's and the Auction House's rows have a line under them: ROW_H2 each.)
+	local rowH = (s.key == "vendor" or s.key == "auction") and ROW_H2 or ROW_H
+	local mode, h = Shop.ListPlace(want, below, right, nil, up, head, rowH)
 	-- (Not all of the rows fit: the list ends at the foot of the last row that does, never
 	-- through one. Doc keeps where each row ends: marks.)
 	if h - head < want then
@@ -2086,20 +2092,37 @@ function Shop.Vendor()
 		local r = h.r
 		local name, icon = Doc.ItemName(r.itemID, d)
 		local left = name .. " x " .. r.buy
-		if h.only and not h.soldOut then left = left .. " · " .. L["Only %d Here"]:format(h.only) end
 		if r.alert then left = left .. " " .. Hex("LABEL") .. r.alert .. "|r" end
 		-- (What a press on this row would buy now.)
 		local p = Shop.Picks({ h }, money, nil, nil)[1]
-		local right, ink
+		-- The right side holds the amount alone; what it buys is the line under the row.
+		local right, ink, sub, subInk
 		if h.soldOut then
 			right, ink = L["Sold Out"], "OFF"
+			sub, subInk = L["Look again after the vendor restocks"], "OFF"
 		elseif not p then
 			right, ink = L["Can't Afford"], "BAD"
 		else
-			right, ink = L["Buy %d · %s"]:format(p.count, Calc.Money(p.price)), "VALUE"
+			right, ink = Calc.Money(p.price), "VALUE"
+			if p.count < r.buy then
+				-- (Fewer here than needed, or fewer than the gold reaches: the line says how many.)
+				if h.only then
+					sub = L["Buys %d of the %d · only %d here"]:format(p.count, r.buy, h.only)
+				else
+					sub = L["Buys %d of the %d"]:format(p.count, r.buy)
+				end
+				subInk = "WARN"
+			elseif p.count > r.buy then
+				-- (Sold in lots: a whole lot is what a press buys.)
+				sub = L["Buys %d"]:format(p.count)
+			elseif p.count == 2 then
+				sub = L["Buys both"]
+			else
+				sub = Plural(p.count, "Buys %d", "Buys all %d"):format(p.count)
+			end
 		end
 		local itemID = r.itemID
-		d:Row({ icon = icon, dim = p == nil, left = left, right = right, rightInk = ink, tip = RowTip(r),
+		d:Row({ icon = icon, dim = p == nil, left = left, right = right, rightInk = ink, sub = sub, subInk = subInk, tip = RowTip(r),
 			shift = Remover(kind, itemID), onClick = p and function() BuyRow(itemID, kind, tag, extra) end or nil })
 	end
 	-- One the vendor doesn't sell: where it comes from.
@@ -2114,9 +2137,10 @@ function Shop.Vendor()
 	local count = Hex("ACCENT") .. #here .. "|r"
 	Show(vendor, host, hostKind, TheirButtonUnder(host) and "side" or "below", {
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s Needed Here"]:format(count),
-		cost = #here > 0 and (short and L["%s · You Have %s"]:format(Calc.Money(cost), Calc.Money(money)) or Calc.Money(cost)) or nil,
+		cost = #here > 0 and (short and L["In All: %s · You Have %s"]:format(Calc.Money(cost), Calc.Money(money))
+			or L["In All: %s"]:format(Calc.Money(cost))) or nil,
 		-- (Without the "You Have" half, for a strip too narrow for both: Layout.)
-		costShort = #here > 0 and Calc.Money(cost) or nil,
+		costShort = #here > 0 and L["In All: %s"]:format(Calc.Money(cost)) or nil,
 		costInk = short and "BAD" or "VALUE",
 		note = #away > 0 and L["+%d Not Sold Here"]:format(#away) or nil,
 		main = (shortOfGold and #picks > 0) and L["Buy What I Can Afford"] or L["Buy All Needed"],
@@ -2391,29 +2415,60 @@ function Shop.Auction()
 	-- vendor sells for less): the vendor's. On the Auction House, with the item's price steps
 	-- known: what r.buy of them cost, step by step (Calc.AHCost), and how many of them are for
 	-- sale; else the count times the lowest price, said as "about" (est). (As 2.7.0's rows.)
+	-- The right side holds the amount alone (or Sold Out / No Price); the line under the row says
+	-- what it covers and where ("Auction House, for all 16"), and any warning, in the warning ink.
+	-- (How many characters an amount takes, written plain: "1g 6s" is 5. The coins are drawn as
+	-- icons, so the text's own length says nothing.)
+	local function CoinChars(copper)
+		copper = math.floor((copper or 0) + 0.5)
+		local parts = {}
+		local g, sv, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+		if g > 0 then parts[#parts + 1] = g .. "g" end
+		if sv > 0 then parts[#parts + 1] = sv .. "s" end
+		if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
+		return #table.concat(parts, " ")
+	end
+	local function For(place, n)
+		if n == 1 then return L["%s, for 1"]:format(place) end
+		return L["%s, for all %d"]:format(place, n)
+	end
 	local function Priced(r)
 		local ah = Calc.AH(r.itemID)
 		local vend = Calc.Vendor(r.itemID)
 		if vend and (r.split == "other" or r.src == "vendor") then
-			return { r = r, right = L["Vendor %s"]:format(Calc.Money(vend * r.buy)), ink = "WARN" }
+			return { r = r, right = Calc.Money(vend * r.buy), ink = "WARN", sub = For(L["Vendor"], r.buy) }
 		end
 		local cost, covered, known = Calc.AHCost(r.itemID, r.buy)
 		if known then
-			if covered <= 0 then return { r = r, right = L["None for sale"], ink = "OFF" } end
-			local right, ink = L["AH %s"]:format(Calc.Money(cost)), "GOOD"
-			if covered < r.buy then
-				right, ink = right .. " · " .. L["only %d for sale"]:format(covered), "WARN"
+			if covered <= 0 then
+				return { r = r, right = L["Sold Out"], ink = "OFF",
+					sub = L["%s · look again later"]:format(For(L["Auction House"], r.buy)), subInk = "OFF" }
 			end
-			return { r = r, right = right, ink = ink, ah = cost, saved = vend and vend * covered - cost or 0 }
+			if covered < r.buy then
+				-- (The amount is what the ones for sale cost: the line says for how many.)
+				return { r = r, right = Calc.Money(cost), ink = "WARN", subInk = "WARN",
+					sub = L["Auction House, for %d of the %d · no more for sale"]:format(covered, r.buy),
+					ah = cost, saved = vend and vend * covered - cost or 0 }
+			end
+			return { r = r, right = Calc.Money(cost), ink = "GOOD", sub = For(L["Auction House"], r.buy),
+				ah = cost, saved = vend and vend * covered - cost or 0 }
 		elseif r.src == "ah" and ah then
-			-- (A price seen over a day ago, Calc.Stale: "Stale" beside it, in the warning ink.)
-			local old = Calc.Stale(r.itemID)
-			local right = L["AH about %s"]:format(Calc.Money(ah * r.buy))
-			if old then right = right .. " · " .. L["Stale"] end
-			return { r = r, right = right, ink = old and "WARN" or "GOOD", ah = ah * r.buy,
-				est = true, stale = old or nil, saved = vend and (vend - ah) * r.buy or 0 }
+			-- An estimate keeps "about" with its amount; past 12 characters the right side keeps the
+			-- coins only and the line says it's a guess. A price seen over a day ago (Calc.Stale):
+			-- "Stale, seen ..." at the end of the line, which is then in the warning ink.
+			local old, age = Calc.Stale(r.itemID)
+			local right = L["about %s"]:format(Calc.Money(ah * r.buy))
+			local sub = For(L["Auction House"], r.buy)
+			if CoinChars(ah * r.buy) + 6 > 12 then
+				right = Calc.Money(ah * r.buy)
+				sub = L["%s · a guess from the lowest price"]:format(sub)
+			end
+			if old and ns.Pages then sub = sub .. " · " .. ns.Pages.StaleText(age) end
+			return { r = r, right = right, ink = old and "WARN" or "GOOD", sub = sub, subInk = old and "WARN" or nil,
+				ah = ah * r.buy, est = true, stale = old or nil, saved = vend and (vend - ah) * r.buy or 0 }
 		end
-		return { r = r, right = L["No Price"], ink = "OFF" }
+		return { r = r, right = L["No Price"], ink = "OFF",
+			sub = L["Not seen on the Auction House yet: Check Prices reads it"], subInk = "OFF" }
 	end
 	-- What the list costs on the Auction House, and what that saves over a vendor. (about: some
 	-- row's cost is an estimate, so the total is one too, and says so.)
@@ -2487,8 +2542,9 @@ function Shop.Auction()
 		if r.alert then left = left .. " " .. Hex("LABEL") .. r.alert .. "|r" end
 		-- (While the mouse, or a controller's cursor, is on the row its right text says what a
 		-- press does: every row here searches. Doc's o.hover; Shift held shows Remove instead.)
-		d:Row({ icon = icon, left = left, right = row.right, rightInk = row.ink, tip = RowTip(r, StaleLine(r, StepLines(r))),
-			hover = { text = L["Left Click to Search"], ink = "ACCENT" },
+		d:Row({ icon = icon, left = left, right = row.right, rightInk = row.ink, sub = row.sub, subInk = row.subInk,
+			tip = RowTip(r, StaleLine(r, StepLines(r))),
+			hover = { text = L["Search"], ink = "ACCENT" },
 			shift = Remover(pick, r.itemID), onClick = function() SearchFor(r.itemID) end })
 	end
 	-- (With a tag picked the strip says whose items it counts, in the place of "To Buy".)
@@ -2500,7 +2556,7 @@ function Shop.Auction()
 		beside = function() return GearBeside(host) end,
 		roomUnder = function(f) return RoomUnder(f, host) end,
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s To Buy"]:format(count),
-		cost = ahTotal > 0 and (about and L["AH about %s"] or L["AH %s"]):format(Calc.Money(ahTotal)) or nil,
+		cost = ahTotal > 0 and (about and L["Auction House, in All: about %s"] or L["Auction House, in All: %s"]):format(Calc.Money(ahTotal)) or nil,
 		-- (While a check runs the note says how far it is; it drops first where the strip is narrow.)
 		-- (Prices seen over a day ago, Calc.Stale: how many, before what the list saves. Check
 		-- Prices reads them again.)

@@ -81,9 +81,18 @@ end
 function Doc.Ago(stamp)
 	local s = time() - (stamp or 0)
 	if s < 3600 then return L["%d min ago"]:format(math.max(1, math.floor(s / 60))) end
-	if s < 86400 then return L["%d h ago"]:format(math.floor(s / 3600)) end
+	if s < 86400 then
+		local h = math.floor(s / 3600)
+		return Plural(h, "%d hour ago", "%d hours ago"):format(h)
+	end
 	local days = math.floor(s / 86400)
 	return Plural(days, "%d day ago", "%d days ago"):format(days)
+end
+
+-- A cooldown of an hour or more, in words: "Ready in 2 hours, 5 minutes".
+function ns.ReadyIn(cd)
+	local h, m = math.floor(cd / 3600), math.floor(cd % 3600 / 60)
+	return L["Ready in %s, %s"]:format(Plural(h, "%d hour", "%d hours"):format(h), Plural(m, "%d minute", "%d minutes"):format(m))
 end
 
 -- An item's name in its quality color and its icon. One not cached yet is noted on the doc, so

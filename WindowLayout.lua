@@ -1510,17 +1510,17 @@ local function Schematic(d, shown)
 	end
 	local cd = TS("GetRecipeCooldown", spell)
 	if type(cd) == "number" and cd > 0 then
-		local words = cd >= 3600 and L["Ready in %d h %d min"]:format(floor(cd / 3600), floor(cd % 3600 / 60))
+		local words = cd >= 3600 and ns.ReadyIn(cd)
 			or L["Ready in %d min"]:format(max(1, floor(cd / 60)))
 		d:Line(words, "small", "WARN")
 	end
 	if type(info) == "table" and info.disabled and info.disabledReason then
 		d:Line(info.disabledReason, "small", "BAD")
 	end
-	-- "Reagents:", a slot for each: have/need and its name, then ours: where you hold it and what
-	-- it costs, with the price at the right.
+	-- "Materials" (the word every other page uses), a slot for each: have/need and its name, then
+	-- ours: where you hold it and what it costs, with the price at the right.
 	d:Gap(6)
-	d:Line(L["Reagents:"], "small", "TITLE")
+	d:Line(L["Materials"], "small", "TITLE")
 	local cost = Calc.Cost(spell)
 	local chance = Calc.Chance(spell, S.skill or 0, S.max)
 	if #cost.rows == 0 then

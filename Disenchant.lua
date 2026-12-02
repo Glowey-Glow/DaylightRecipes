@@ -186,14 +186,15 @@ local function ValueText(e)
 	local parts = {}
 	local function part(label, copper, word)
 		if not copper then return end
-		local text = L["%s: %s"]:format(word, Calc.Money(copper))
+		-- (Disenchanting's figure is an average: "about".)
+		local text = (label == "Disenchant" and L["%s: about %s"] or L["%s: %s"]):format(word, Calc.Money(copper))
 		if e.best == label then text = ns.Doc.Hex(ns.Doc.Color("GOOD")) .. text .. "|r" end
 		parts[#parts + 1] = text
 	end
 	part("Disenchant", e.de.complete and e.deValue or nil, L["Disenchant"])
 	part("Vendor", e.vendor, L["Vendor"])
 	part("Auction House", e.ah, L["Auction House"])
-	if not e.de.complete then parts[#parts + 1] = L["some of what it gives has no price"] end
+	if not e.de.complete then parts[#parts + 1] = L["Disenchant: no price yet for some of what it gives"] end
 	return table.concat(parts, " · ")
 end
 
@@ -286,6 +287,8 @@ function DE.Page(d, ctx)
 		d:Line(L["Each disenchant can give an Enchanting point until skill %d (%s now)."]:format(DE.GRAY, ns.Doc.Pct(DE.Chance(skill))),
 			"small", "GOOD")
 	end
+	-- (Said once, at the top: every Auction House figure below is after its cut.)
+	d:Line(L["Auction House amounts are after its 5% cut."], "small", "LABEL")
 	if #list == 0 then
 		d:Gap(4)
 		d:Line(L["Nothing in your bags can be disenchanted."], "body", "OFF")
@@ -313,9 +316,9 @@ function DE.Page(d, ctx)
 	for _, m in ipairs(picked.de.mats) do
 		local mname, micon = ns.Doc.ItemName(m.itemID, d)
 		local range = m.lo == m.hi and tostring(m.lo) or (m.lo .. "-" .. m.hi)
-		d:Row({ icon = micon, left = mname, right = m.value and Calc.Money(m.value) or "?",
+		d:Row({ icon = micon, left = mname, right = m.value and L["about %s"]:format(Calc.Money(m.value)) or L["No price yet"],
 			rightInk = m.value and "VALUE" or "OFF",
-			sub = L["%s at a time, %s of the time"]:format(range, ns.Doc.Pct(m.chance)), tip = ns.Doc.ItemTip(m.itemID) })
+			sub = L["Per disenchant · %s at a time, %s of the time"]:format(range, ns.Doc.Pct(m.chance)), tip = ns.Doc.ItemTip(m.itemID) })
 	end
 	d:Line(L["Classic yields: not yet checked on Forever."], "tiny", "OFF")
 	d:Gap(4)

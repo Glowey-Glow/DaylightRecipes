@@ -808,6 +808,19 @@ local function BuildPad()
 			run = function()
 				if W.Rolled() then Window.SetRolled(false) else Window.ToggleDetails() end
 			end },
+		-- Menu-left on a page's row with a Shift action (Doc's o.shift: the Profit tab's "Queue 1"):
+		-- what a Shift-click on it does with a mouse, named with the row's own word, as the shop
+		-- strips' Menu-left (Shop.lua). Elsewhere it is hidden and Daylight UI's own Menu-left
+		-- (Search, where a page has a search box) comes after it and takes the key.
+		{ key = "MENU_LEFT",
+			label = function(stop) return type(stop) == "table" and type(stop.shift) == "table" and stop.shift.text or "" end,
+			when = function(stop)
+				return not Menu.Shown() and type(stop) == "table" and type(stop.shift) == "table"
+					and type(stop.shift.run) == "function" and type(stop.shift.text) == "string"
+			end,
+			run = function(stop)
+				if type(stop) == "table" and type(stop.shift) == "table" and type(stop.shift.run) == "function" then stop.shift.run() end
+			end },
 	}
 	Pad.Follow(win, CloseOne)
 	-- Host.Window after the controller: B keeps closing one level at a time (CloseOne), Escape

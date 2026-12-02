@@ -1,5 +1,5 @@
 -- The title bar's profession chips (3.0.2): the rule for which of them show (WindowState.ChipFit,
--- pure arithmetic) and the abbreviations every language file carries for them.
+-- pure arithmetic), and that they are icons, not abbreviations.
 -- luacheck: globals ADDON_ROOT NS
 -- luacheck: read globals T
 local ROOT
@@ -78,47 +78,29 @@ T.case("the open one is never behind +N: it comes forward", function()
 	T.ok(same(list, { 10 }) and left == 9, "the open one alone is the least there can be")
 end)
 
--- ---- the abbreviations ---------------------------------------------------------------------------
-local KEYS = { "Alch", "BS", "Ench", "Eng", "Herb", "LW", "Mine", "Skin", "Tail", "Cook", "FA", "Fish", "Pois", "Camp" }
-local function letters(s)
-	local n = 0
-	for _ in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do n = n + 1 end
-	return n
-end
-T.case("English: the mockup's set, one for every profession the plugin knows and Camping", function()
+-- ---- no abbreviations: icons -------------------------------------------------------------------
+-- (Up to 4.2.0 each chip was a made-up abbreviation, "BS", "LW", "Pois"; now each is its
+-- profession's icon, the open one with its skill, its name the tooltip's first line.)
+local KEYS = { "Alch", "BS", "Ench", "Eng", "Herb", "LW", "Mine", "Skin", "Tail", "Cook", "FA", "Fish", "Pois", "Camp", "Gather" }
+T.case("no made-up abbreviations: a chip is its profession's icon", function()
 	local f = assert(io.open(ROOT .. "/WindowChips.lua", "rb"))
 	local src = f:read("*a")
 	f:close()
-	for _, line in ipairs({ 171, 164, 333, 202, 182, 165, 186, 393, 197, 185, 129, 356, 40 }) do
-		T.ok(src:find("%[" .. line .. "%] = L%[\"%a+\"%]"), "skill line " .. line .. " has an abbreviation")
-	end
 	for _, key in ipairs(KEYS) do
-		T.ok(src:find('L["' .. key .. '"]', 1, true), key .. " is used")
-		T.ok(letters(key) >= 2 and letters(key) <= 5, key .. ": two to five letters")
+		T.ok(not src:find('L["' .. key .. '"]', 1, true), key .. " is no longer a chip's word")
 	end
-	local core = assert(io.open(ROOT .. "/Core.lua", "rb"))
-	local lines = core:read("*a"):match("ns%.LINES = (%b{})")
-	core:close()
-	for line in lines:gmatch("%[(%d+)%]") do
-		T.ok(src:find("%[" .. line .. "%] = L%["), "ns.LINES " .. line .. " has an abbreviation")
-	end
+	T.ok(not src:find("ABBR", 1, true), "no abbreviation table")
+	T.ok(src:find("c.icon:SetTexture(e.icon)", 1, true), "a chip shows its entry's icon")
+	T.ok(src:find('c.skill:SetPoint("LEFT", c.icon, "RIGHT"', 1, true), "the open one its skill beside the icon")
 end)
 for _, loc in ipairs({ "deDE", "frFR", "esES", "ruRU", "koKR", "zhCN" }) do
-	T.case(loc .. ": its own abbreviations, two to five letters, no two alike", function()
+	T.case(loc .. ": no abbreviation lines left", function()
 		local f = assert(io.open(ROOT .. "/Locales/" .. loc .. ".lua", "rb"))
 		local src = f:read("*a")
 		f:close()
-		local seen = {}
 		for _, key in ipairs(KEYS) do
-			local v = src:match('\nL%["' .. key .. '"%] = "([^"\r\n]*)"')
-			T.ok(v ~= nil and v ~= "", key .. " is translated")
-			-- (One sign can be a whole word in Korean and Chinese: "독", poison.)
-			local least = (loc == "koKR" or loc == "zhCN") and 1 or 2
-			T.ok(letters(v) >= least and letters(v) <= 5, key .. " = " .. v .. ": short enough for a chip")
-			T.ok(not seen[v], key .. " = " .. v .. ": not the same as " .. tostring(seen[v]))
-			seen[v] = key
+			T.ok(not src:find('\nL%["' .. key .. '"%] ='), key .. " is gone")
 		end
-		T.ok(src:find("Title bar abbreviations", 1, true), "with a note on which are in players' use")
 	end)
 end
 

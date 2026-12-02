@@ -190,6 +190,11 @@ local function words(step)
 	if type(text) == "function" then text = text() end
 	return text
 end
+local function keyOf(step)
+	local key = step.key
+	if type(key) == "function" then key = key() end
+	return key
+end
 local function sound(id, step, i)
 	local what = ("%s step %d (%s)"):format(id, i, tostring(step.title))
 	T.ok(type(step.title) == "string" and step.title ~= "", what .. ": a title")
@@ -197,6 +202,16 @@ local function sound(id, step, i)
 	T.ok(type(text) == "string" and #text > 20, what .. ": its words")
 	T.ok(not text:find("%%s") and not text:find("%%d"), what .. ": every blank in them is filled")
 	T.ok(#text <= 420, what .. ": short enough for the card (" .. #text .. " letters)")
+	-- Its key point: the one thing to do or remember, one short sentence, not said again above it.
+	local key = keyOf(step)
+	T.ok(type(key) == "string" and #key >= 10, what .. ": a key point")
+	if type(key) == "string" then
+		T.ok(#key <= 90, what .. ": the key point is short (" .. #key .. " letters)")
+		T.ok(key:sub(-1) == ".", what .. ": a whole sentence")
+		T.ok(not text:find(key:sub(1, -2), 1, true), what .. ": the text doesn't say it again")
+	end
+	T.ok(not text:find("auction house", 1, true) and not (key or ""):find("auction house", 1, true),
+		what .. ": one spelling, Auction House")
 end
 
 -- ---- the window's tour ---------------------------------------------------------------------------
@@ -225,7 +240,7 @@ T.ok(words(titles["Roll Up"]):find("Craft Next", 1, true) and words(titles["Roll
 T.ok(words(titles["Leveling Guide"]):find("orange or yellow", 1, true), "the guide's step says a step only uses recipes that give points")
 T.ok(words(titles["Each Step"]):find("Other Choices", 1, true), "and names Other Choices")
 T.ok(words(titles["Queue"]):find("Queue List", 1, true), "the queue's step names the Queue List")
-T.ok(words(titles["Missing Recipes"]):find("pin on your map", 1, true), "the Missing step says how to find a source")
+T.ok(keyOf(titles["Missing Recipes"]):find("pin on your map", 1, true), "the Missing step's key point says how to find a source")
 -- A missing part is no error: the card stands alone (a part of a window that is not open).
 parts.roll, parts.summary, parts.details = nil, nil, nil
 for i, step in ipairs(window.steps) do
@@ -287,11 +302,12 @@ end
 T.ok(words(shopTitles["The Strip"]):find("bottom right corner", 1, true), "the strip's step says where it is at the Auction House")
 T.ok(words(shopTitles["Buying and Learning"]):find("Buy What I Can Afford", 1, true)
 	and words(shopTitles["Buying and Learning"]):find("Learn All Recommended", 1, true), "buying and learning names both buttons")
-T.ok(words(shopTitles["The List"]):find("right end", 1, true) and words(shopTitles["The List"]):find("Left Click to Search", 1, true),
+T.ok(words(shopTitles["The List"]):find("right end", 1, true) and words(shopTitles["The List"]):find("Search", 1, true)
+	and words(shopTitles["The List"]):find("A on a controller", 1, true),
 	"the list's step says where it opens and what a press does at the Auction House")
 T.ok(words(shopTitles["Two Lists"]):find("Queue List", 1, true) and words(shopTitles["Two Lists"]):find("Guide List", 1, true), "the two lists")
 T.ok(words(shopTitles["Check Prices"]):find("about", 1, true) and words(shopTitles["Check Prices"]):find("for sale", 1, true),
-	"Check Prices says what \"about\" and \"only N for sale\" mean")
+	"Check Prices says what \"about\" and \"no more for sale\" mean")
 -- At a vendor with something needed: every step points at the real strip, and the list's steps at
 -- the strip and its list once the list is open.
 GAME.npc = NewObj("Frame", "FakeNpcWindow")
@@ -330,7 +346,8 @@ for i, step in ipairs(pl.steps) do
 	T.eq(step.enter, nil, ("proflost step %d: opens nothing"):format(i))
 end
 T.ok(words(pl.steps[2]):find("never reads its scanned Auction House prices", 1, true) ~= nil, "it says its prices are never read")
-T.ok(words(pl.steps[3]):find("Put Everything Back", 1, true) ~= nil, "and where the switches and Put Everything Back are")
+T.ok(words(pl.steps[3]):find("Professionally Lost", 1, true) ~= nil and keyOf(pl.steps[3]):find("Put Everything Back", 1, true) ~= nil,
+	"and where the switches are, Put Everything Back its key point")
 DaylightRecipesDB.guide.offered = nil
 DaylightRecipesDB.guide.tours.proflost = nil
 Guide.Offer("proflost")
@@ -345,5 +362,40 @@ sound("enchant", enchant.steps[1], 1)
 parts.craft = parts.craft or NewObj("Frame")
 ns.Pane.EnchantPart = function() return nil end
 T.ok(resolves(enchant.steps[1].part()), "it points at the window's craft bar")
+
+-- ---- the key point band (Guide.lua) ---------------------------------------------------------------
+-- A step's key is drawn under its text in a band of the warning color; the card is as much taller.
+-- A step without one has no band.
+Guide.AddTour("band-test", { steps = {
+	{ title = "With", text = "Some words for the card, long enough.", key = "Do this one thing." },
+	{ title = "Without", text = "Some words for the card, long enough." },
+	{ title = "Empty", text = "Some words for the card, long enough.", key = function() return "" end },
+} })
+local tinted = {}
+local realTint = ns.Host.Tint
+ns.Host.Tint = function(tex, role, alpha, vertex)
+	tinted[tex] = { role = role, alpha = alpha }
+	return realTint(tex, role, alpha, vertex)
+end
+Guide.Run("band-test")
+T.run(1)
+local card = Guide._Card()
+T.ok(card and card.key, "the card has a key point band")
+T.ok(card.key:IsShown(), "shown for a step with a key")
+T.eq(card.key.text.textValue, "Do this one thing.", "with the key's words")
+local withH = card:GetHeight()
+local fill, edge = tinted[card.key.fill], tinted[card.key.edges[1]]
+T.ok(fill and fill.role == "WARN" and math.abs(fill.alpha - 0.15) < 0.001, "a faint fill of the warning color (0.15), following the look")
+T.ok(edge and edge.role == "WARN" and math.abs(edge.alpha - 0.6) < 0.001, "a 1 px border of it (0.6)")
+ns.Host.Tint = realTint
+T.eq(card.key:GetHeight(), 14 + 16, "8 px of padding round its words")
+Guide.Next()
+T.run(1)
+T.ok(not card.key:IsShown(), "no band for a step without a key")
+T.eq(withH - card:GetHeight(), 8 + 14 + 16, "and the card is shorter by the band and its gap")
+Guide.Next()
+T.run(1)
+T.ok(not card.key:IsShown(), "an empty key: no band either")
+Guide.Close()
 
 return T.done()

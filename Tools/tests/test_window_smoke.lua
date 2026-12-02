@@ -730,8 +730,8 @@ Window.Select(8762)
 Flush()
 eq(S.recipe, 8762, "a recipe picked from a list row")
 ok(strip(W.summary.name.textValue) == "Silk Headband", "the summary line names it")
-ok(tostring(W.summary.sub.textValue):find("Materials: 4380c", 1, true) and tostring(W.summary.sub.textValue):find("Sells for 6100c", 1, true),
-	"and says what it costs and sells for")
+ok(tostring(W.summary.sub.textValue):find("Materials per craft: 4380c", 1, true) and tostring(W.summary.sub.textValue):find("Sells for 6100c (Auction House)", 1, true),
+	"and says what one craft costs and where it sells for that")
 
 -- ---- details: slide out, remembered per tab ------------------------------------------------------
 Window.ToggleDetails()
@@ -887,7 +887,7 @@ do
 	local entry
 	for _, e in ipairs(Menu.Entries()) do if e.gathering then entry = e end end
 	ok(entry ~= nil, "a Gathering entry beside Camping")
-	eq(W.Chips.Abbr(entry), "Gather", "its chip: Gather")
+	eq(W.Chips.Abbr(entry), nil, "its chip: no abbreviation (its icon)")
 	entry.onClick()
 	Flush()
 	eq(W.gather, W.GATHERING, "its press shows the Gathering page")
@@ -1038,6 +1038,20 @@ Hover("rolled up")
 local a = win.padKeys[1].secure(cb.stop)
 ok(a and a.macrotext == "/stopcasting", "A on Stop is the secure Stop's action")
 eq(win.padKeys[3].label(), "Unroll", "Y unrolls")
+-- Menu-left on a page's row with a Shift action (the Profit tab's "Queue 1"): that action, named
+-- with the row's own word; on any other stop it is not offered (Daylight UI's own Menu-left then).
+do
+	local menuLeft
+	for _, e in ipairs(win.padKeys) do if e.key == "MENU_LEFT" then menuLeft = e end end
+	ok(menuLeft ~= nil, "the window binds Menu-left")
+	local queued = 0
+	local shiftRow = { shift = { text = "Queue 1", run = function() queued = queued + 1 end } }
+	ok(menuLeft.when(shiftRow) == true, "offered on a shiftRow with a Shift action")
+	eq(menuLeft.label(shiftRow), "Queue 1", "named with the shiftRow's own word")
+	menuLeft.run(shiftRow)
+	eq(queued, 1, "and it runs that action")
+	ok(not menuLeft.when(cb.stop) and not menuLeft.when(nil), "not offered elsewhere")
+end
 
 -- A fight starts. The window is moved, unrolled, expanded and closed: the secure Stop is never
 -- touched (the strict mock would raise), and a Stop that takes a click is always one you can see.
@@ -2164,7 +2178,10 @@ Case("3.0.2: your professions are chips across the title bar", function()
 			elseif c.text:IsShown() then
 				out[#out + 1] = strip(c.text.textValue) .. (c.skill:IsShown() and (" " .. strip(c.skill.textValue)) or "")
 					.. (c.lit and "*" or "")
-			else out[#out + 1] = "icon:" .. tostring(c.icon.texture) end
+			else
+				out[#out + 1] = "icon:" .. tostring(c.icon.texture) .. (c.skill:IsShown() and (" " .. strip(c.skill.textValue)) or "")
+					.. (c.lit and "*" or "")
+			end
 		end
 		return table.concat(out, " | ")
 	end
@@ -2177,7 +2194,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	Window.Render()
 	Flush()
 	-- The model: the menu's order (those with recipes first, by name), then Camping, then "more".
-	eq(Labels(), "Cook | FA | Tail 187 / 225* | Fish | Herb | Camp | ...", "a chip each, the open one lit with its skill")
+	eq(Labels(), "icon:10 | icon:9 | icon:6 187 / 225* | icon:8 | icon:7 | icon:4 | ...", "a chip each, its icon, the open one lit with its skill")
 	ok(W.chipBar:IsShown() and not W.nameButton:IsShown(), "the chips stand where the name was")
 	ok(not W.iconHit:IsShown(), "and nothing unseen is left under them to take a press")
 	eq(Window.TourParts().menu, W.chipBar, "the tour's first step lights the row of chips")
@@ -2316,7 +2333,8 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	ns.Cooldowns.List = function() return {} end
 	Window.Render()
 	ok(not W.chipMore:IsShown(), "nothing for its menu (Link to Chat and Unlearn do not count): no more chip")
-	ok(Labels():sub(-4) == "Camp", "the row ends with Camping: " .. Labels())
+	local lastChip = Chips.Shown()[#Chips.Shown()]
+	ok(lastChip and lastChip.entry and lastChip.entry.camp == true and lastChip.icon:IsShown(), "the row ends with Camping, its icon: " .. Labels())
 	ns.Store.Alts, ns.Cooldowns.List, C_Minimap.GetNumTrackingTypes = realAlts, realList, realTypes
 	Window.Render()
 	-- The tooltip: name, skill, two hints at most, each thing once, Unlearn never named.
@@ -2356,8 +2374,6 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	-- Overflow: long words (German), ten professions. Whole chips, the rest behind "+N", the
 	-- open one always on show.
 	local long = { [197] = "Schneiderei", [185] = "Kochkunst", [129] = "Erste Hilfe" }
-	local words = ns.L
-	ns.WinChips.ABBR[197], ns.WinChips.ABBR[185], ns.WinChips.ABBR[129] = "Lederverarb", "Kochkunst", "Erste Hilfe"
 	GetProfessions = function() return 1, 2, 4, 3, 5, 6, 7 end
 	GetProfessionInfo = function(i)
 		if i == 6 then return "Gardening", 77, 10, 75, 0, 70, 9001 end
@@ -2410,7 +2426,6 @@ Case("3.0.2: your professions are chips across the title bar", function()
 		ok(found, "line " .. line .. " open: its chip is on show, lit")
 	end
 	S.line = 197
-	ns.WinChips.ABBR[197], ns.WinChips.ABBR[185], ns.WinChips.ABBR[129] = words["Tail"], words["Cook"], words["FA"]
 	GetProfessions = function() return 1, 2, 4, 3, 5 end
 	GetProfessionInfo = with
 	local _ = long

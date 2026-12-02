@@ -433,6 +433,13 @@ T.case("M8: the list never hangs off the screen", function()
 	T.ok(mode == "below" and h == 56 + 200, "room for the head and some of them (six or more): as tall as the room")
 	mode, h = Shop.ListPlace(16 + 11 * 22, 100, 100, 100, 700, 56)
 	T.ok(mode == "up" and h == 56 + 16 + 7 * 22, "upward over the host's corner: six rows and a part at most, to cover no more of it")
+	-- Two-line rows (the vendor's and the Auction House's, 36 each): the sums by their height.
+	mode, h = Shop.ListPlace(900, nil, nil, nil, nil, 0, 36)
+	T.ok(mode == "below" and h == 16 + 16 * 36, "two-line rows, the room not known: sixteen of them at most, 36 each")
+	mode = Shop.ListPlace(16 + 11 * 36, 16 + 6 * 22 + 4, 1000, 16, 700, 0, 36)
+	T.ok(mode == "right", "room for six one-line rows is not room for six two-line ones: beside the window instead")
+	mode, h = Shop.ListPlace(16 + 11 * 36, 100, 100, 100, 700, 0, 36)
+	T.ok(mode == "up" and h == 16 + 7 * 36, "upward: six two-line rows and a part")
 	-- On a strip 80 above the screen's foot.
 	fresh()
 	GAME.plans = { [197] = { need = { [THREAD] = 5, [VIAL] = 5, [DYE] = 5 } } }

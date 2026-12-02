@@ -120,7 +120,9 @@ local function UsedText(itemID)
 	end
 	table.sort(parts, function(a, b) return a[2] > b[2] end)
 	local out = {}
-	for i = 1, math.min(3, #parts) do out[i] = L["%s %d"]:format(parts[i][1], parts[i][2]) end
+	for i = 1, math.min(3, #parts) do
+		out[i] = Plural(parts[i][2], "%s (%d recipe)", "%s (%d recipes)"):format(parts[i][1], parts[i][2])
+	end
 	if #parts > 3 then out[#out + 1] = "..." end
 	local text = table.concat(out, ", ")
 	usedText[itemID] = text
@@ -249,12 +251,12 @@ local function RecipeLines(itemID, spell, recipe)
 	local learn = ns.Learn and ns.Learn.For(itemID)
 	if learn or have[recipe[1]] then
 		local who = ns.Store.WhoKnows(spell, true)
-		known = #who > 0 and Short(who) or L["Unlearned on Account"]
+		known = #who > 0 and Short(who) or L["None of your characters know it"]
 		local can = {}
 		for _, e in ipairs(learn and learn.list or {}) do
 			if not e.knows then
 				local name = ns.Learn.ClassName(e)
-				if e.short > 0 then name = name .. " " .. Dim(L["(needs %d)"]:format(learn.need)) end
+				if e.short > 0 then name = name .. " " .. Dim(L["(needs skill %d)"]:format(learn.need)) end
 				can[#can + 1] = name
 			end
 		end
@@ -295,7 +297,7 @@ local function ItemLines(lines, data)
 			local n = type(plan) == "table" and plan.need and plan.need[itemID]
 			local theirs = P ~= nil and (P.Handed("tooltip", line) or P.PlanQuiet(line))
 			if n and n > 0 and have[line] and not theirs and not plan.rested then
-				Tips.Put(lines, "item", L["Your %s Guide"]:format(LineName(line) or ""), L["%d (to %d)"]:format(n, plan.target or 0))
+				Tips.Put(lines, "item", L["%s Guide"]:format(LineName(line) or ""), L["needs %d (to skill %d)"]:format(n, plan.target or 0))
 			end
 		end
 	end

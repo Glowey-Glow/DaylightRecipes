@@ -38,8 +38,8 @@ end
 
 -- What a click does: the other window, and the words for the tooltip.
 local function Target()
-	if ns.Get("window") == "recipes" then return "game", L["Use the game's profession window"] end
-	return "recipes", L["Use Glowey's Recipes' window"]
+	if ns.Get("window") == "recipes" then return "game", L["Swap to the Game's Window"] end
+	return "recipes", L["Swap to Glowey's Recipes' Window"]
 end
 
 -- DaylightUI 1.8.4 and later put a swap control of their own beside the X of the windows ours
@@ -58,9 +58,10 @@ local function DaylightAtLeast184()
 end
 
 local function TipWords(b)
-	local to, words = Target()
+	-- (One title in both cases: the button has one name. With Daylight UI's own control beside it,
+	-- a line under the title says what that one does.)
+	local _, words = Target()
 	if not b.dui then return words, nil end
-	words = to == "recipes" and L["Open in Glowey's Recipes' window"] or L["Open in the game's window"]
 	if b.dui == "icon" then
 		return words, L["The swap icon beside it is Daylight UI's own: it switches to the game's window."]
 	end
@@ -189,7 +190,7 @@ local function Ask()
 	StaticPopupDialogs.DAYLIGHTRECIPES_WINDOW = {
 		text = ns.standalone and L["Use Glowey's Recipes' profession window?\n\nIt takes the place of the game's profession window. The swap button beside its X switches to the game's window and back any time. You can change this later in Glowey's Recipes' options."]
 			or L["Use Glowey's Recipes' profession window?\n\nIt takes the place of the game's and Daylight UI's profession windows. The swap button beside its X switches to the game's window and back any time. You can change this later in Glowey's Recipes' options."],
-		button1 = L["Use Recipes' Window"],
+		button1 = L["Use Glowey's Recipes"],
 		button2 = L["Keep My Window"],
 		OnAccept = function()
 			if ns.Get("window") == "recipes" then TakeFromDaylightUI() else pcall(DUI.Set, DUI, ADDON, "window", "recipes") end

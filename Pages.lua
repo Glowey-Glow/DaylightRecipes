@@ -134,7 +134,7 @@ function Pages.MaterialSub(m, have)
 		if type(who) ~= "string" or (isSecret and isSecret(who)) or who == "" then who = L["Vendor"] end
 		sub = L["%s, %s each"]:format(who, Calc.Money(m.unit))
 	else
-		sub = L["No price known"]
+		sub = L["No price yet"]
 	end
 	local subInk = stale and "WARN" or m.unit and "TEXT" or "OFF"
 	if have then
@@ -160,7 +160,7 @@ function Pages.Cost(d, spell, chance, opts)
 		local name, icon = ItemName(m.itemID, d)
 		local sub, subInk = Pages.MaterialSub(m, opts and opts.have)
 		d:Row({ icon = icon, left = name .. (m.count > 1 and ("  x" .. m.count) or ""),
-			right = m.total and Calc.Money(m.total) or "?", rightInk = m.total and "VALUE" or "OFF",
+			right = m.total and Calc.Money(m.total) or nil, rightInk = "VALUE",
 			sub = sub, subInk = subInk, tip = ItemTip(m.itemID) })
 	end
 	Pages.CostFoot(d, spell, cost, chance, opts)
@@ -171,19 +171,36 @@ end
 -- on vendor prices only. Also under the Blizzard Layout's reagent slots (WindowLayout.lua).
 function Pages.CostFoot(d, spell, cost, chance, opts)
 	local handed = opts and opts.handed
-	if not handed then d:Row({ left = L["Total"], leftInk = "LABEL", right = Calc.Money(cost.total) }) end
-	-- (Short, or some material's price stale: Calc.Stale.)
-	local stale = false
-	for _, m in ipairs(cost.rows or {}) do
-		if m.kind == "ah" and Calc.Stale(m.itemID) == true then stale = true break end
+	-- (One craft's cost, the Leveling Guide's label; with a material unpriced, no partial sum.)
+	if not handed then
+		if cost.complete == false then
+			d:Row({ left = L["Cost per Craft"], leftInk = "LABEL", right = L["No price yet"], rightInk = "WARN" })
+		else
+			d:Row({ left = L["Cost per Craft"], leftInk = "LABEL", right = Calc.Money(cost.total) })
+		end
 	end
-	if (not cost.complete or stale) and not handed then
-		d:Line(L["Scan Auction House to Update Price"], "small", "WARN")
+	-- What to do about it, right under the cost, in the warning ink: a material with no price (it
+	-- names the first and how many more), else a price seen over a day ago (Calc.Stale).
+	local stale, missing, more = false, nil, 0
+	for _, m in ipairs(cost.rows or {}) do
+		if m.kind == "ah" and Calc.Stale(m.itemID) == true then stale = true end
+		if not m.total then
+			if missing then more = more + 1 else missing = ItemName(m.itemID, d) end
+		end
+	end
+	if not handed then
+		if missing and more > 0 then
+			d:Line(L["%s and %d more have no price yet. Scan the Auction House to price them."]:format(missing, more), "body", "WARN")
+		elseif missing then
+			d:Line(L["%s has no price yet. Scan the Auction House to price it."]:format(missing), "body", "WARN")
+		elseif stale then
+			d:Line(L["Some prices here were seen over a day ago. Scan the Auction House to update them."], "body", "WARN")
+		end
 	end
 	if cost.complete and chance and chance > 0 then
 		-- (Expected points per craft: the chance times the points one gives.)
 		local points = chance * Calc.SkillUps(spell)
-		if points ~= 1 then d:Row({ left = L["Per Skill Point"], leftInk = "LABEL", right = Calc.Money(cost.total / points) }) end
+		if points ~= 1 then d:Row({ left = L["Cost per Skill Point"], leftInk = "LABEL", right = Calc.Money(cost.total / points) }) end
 	end
 	if not Calc.HasAH() then
 		d:Line(L["Vendor prices only: scan the Auction House from the Leveling Guide for its prices."], "small", "OFF")
@@ -204,7 +221,7 @@ function Pages.Worth(d, spell, handed)
 		end
 		if #routes == 0 and not worth.de then return end
 	end
-	d:Heading(L["Value"])
+	d:Heading(L["Value per Craft"])
 	if not worth then
 		d:Line(L["It makes no item to sell."], "small", "OFF")
 		return
@@ -236,7 +253,9 @@ function Pages.Worth(d, spell, handed)
 		end
 		-- (The label is Calc's English word, text its name in your language. The Auction House's value
 		-- is what you get after its 5% cut: said on its own line, so it never reads as the price.)
-		local left = route.label == "Auction House" and L["Auction House, After the 5% Cut"] or route.text or route.label
+		-- (Disenchanting's value is an average over many disenchants: said.)
+		local left = route.label == "Auction House" and L["Auction House, After the 5% Cut"]
+			or route.label == "Disenchant" and L["Disenchant, on Average"] or route.text or route.label
 		d:Row({ left = left, leftInk = "TEXT", right = Calc.Money(route.value), sub = sub, subInk = ink })
 	end
 	local de = worth.de
@@ -245,9 +264,10 @@ function Pages.Worth(d, spell, handed)
 		for _, m in ipairs(de.mats) do
 			local mname, micon = ItemName(m.itemID, d)
 			local range = m.lo == m.hi and tostring(m.lo) or (m.lo .. "-" .. m.hi)
-			d:Row({ icon = micon, left = mname, right = m.value and Calc.Money(m.value) or "?",
+			-- (One disenchant on average: the chance times the average count times the price.)
+			d:Row({ icon = micon, left = mname, right = m.value and L["about %s"]:format(Calc.Money(m.value)) or L["No price yet"],
 				rightInk = m.value and "VALUE" or "OFF",
-				sub = L["%s at a time, %s of the time"]:format(range, Pct(m.chance)), tip = ItemTip(m.itemID) })
+				sub = L["Per disenchant · %s at a time, %s of the time"]:format(range, Pct(m.chance)), tip = ItemTip(m.itemID) })
 		end
 		d:Line(L["Classic yields: not yet checked on Forever."], "tiny", "OFF")
 	end
@@ -767,7 +787,7 @@ function Pages.FarmDetail(d, itemID)
 	Pages.PinButtons(d)
 	d:Gap(4)
 	d:Line(L["Ranked by how much of it a zone holds for its size, for your level and skills. Click a zone for a waypoint on its busiest spot."], "small", "OFF")
-	d:Line(L["Right-click a zone to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
+	d:Line(L["Right-click a zone (Y on a controller) to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
 end
 
 -- Why a plan can't be drawn now, or nil.

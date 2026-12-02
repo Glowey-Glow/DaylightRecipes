@@ -446,7 +446,7 @@ function GP.Guide(d, p)
 	if #bands == 0 then return end
 	d:Heading(L["Leveling Guide"])
 	d:Line(L["Each skill band with the zones where it gives the most points for your level now: from the gathering guides' zones, your faction's leveling path and what spawns there. Click a zone for a waypoint."], "small", "TEXT")
-	d:Line(L["Right-click a zone to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
+	d:Line(L["Right-click a zone (Y on a controller) to pin it to the minimap: the game's own map pin, on the minimap, the world map and the navigation marker."], "small", "OFF")
 	local stops = GP.Stops(line, d)
 	local said = {}
 	for _, b in ipairs(bands) do

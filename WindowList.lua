@@ -650,7 +650,7 @@ end
 local function Cooldown(spell)
 	local cd = TS("GetRecipeCooldown", spell)
 	if type(cd) ~= "number" or cd <= 0 then return nil end
-	if cd >= 3600 then return L["Ready in %d h %d min"]:format(math.floor(cd / 3600), math.floor(cd % 3600 / 60)) end
+	if cd >= 3600 then return ns.ReadyIn(cd) end
 	return L["Ready in %d min"]:format(math.max(1, math.floor(cd / 60)))
 end
 
@@ -768,12 +768,20 @@ function List.PaintSummary(show)
 	local parts = {}
 	local cost = Calc.Cost(spell)
 	if type(cost) == "table" and #cost.rows > 0 then
-		parts[#parts + 1] = L["Materials: %s"]:format(Calc.Money(cost.total))
+		-- (One craft's materials; with a material unpriced, no partial sum: it would read too low.)
+		if cost.complete == false then
+			parts[#parts + 1] = L["Materials per craft: no price yet"]
+		else
+			parts[#parts + 1] = L["Materials per craft: %s"]:format(Calc.Money(cost.total))
+		end
 	end
 	local worth = Calc.Worth(spell)
 	local sale = type(worth) == "table" and worth.routes[1] or nil
-	if sale and sale.label ~= "Disenchant" then
-		parts[#parts + 1] = L["Sells for %s"]:format(Calc.Money(sale.value))
+	-- (Calc.Worth's first route: the Auction House's after its cut, else the vendor's. Said which.)
+	if sale and sale.label == "Auction House" then
+		parts[#parts + 1] = L["Sells for %s (Auction House)"]:format(Calc.Money(sale.value))
+	elseif sale and sale.label == "Vendor" then
+		parts[#parts + 1] = L["Sells for %s (Vendor)"]:format(Calc.Money(sale.value))
 	end
 	local nameH = math.ceil(b.name:GetStringHeight())
 	b.sub:ClearAllPoints()

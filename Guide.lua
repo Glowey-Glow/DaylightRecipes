@@ -35,7 +35,10 @@
 -- DaylightUI's own "/dui" command (which opens and closes them).
 -- Every Daylight plugin with this file shares one flag (_G.DaylightGuides: its name -> busy), so
 -- two plugins' welcomes or tours never show at once.
--- A tour: { steps = { { title, text (string or function), part() (regions to light; none shown:
+-- A tour: { steps = { { title, text (string or function), key (the one thing to do or remember on
+--   this step: a string, or a function asked as the step shows; nil or "" for none. Drawn under the
+--   text as a "key point" band in the warning color, so it stands out from the rest of the card),
+--   part() (regions to light; none shown:
 --   the card sits in the middle), enter(), leave(), through (the mouse reaches what's under it;
 --   true, or a function asked as the step shows),
 --   done() (it moves on once true), when() (false: left out of this run) } ... },
@@ -318,6 +321,7 @@ local Guide = {}
 ns.Guide = Guide
 
 local CARD_W, EDGE, GAP, BTN_H = 320, 14, 8, 24
+local KEY_PAD, KEY_FILL, KEY_EDGE = 8, 0.15, 0.6   -- the key point band: padding, fill and border alpha
 local PAD, MARGIN, DIM = 6, 8, 0.55
 local WATCH = 0.2
 
@@ -490,6 +494,27 @@ local function BuildLayer()
 	card.text:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -GAP)
 	card.text:SetWidth(CARD_W - 2 * EDGE)
 	card.text:SetWordWrap(true)
+	-- The key point band (step.key) under the text: the card's full inner width, a faint fill of the
+	-- warning color with a 1 px border of it, the words in the bright ink a size up from the body.
+	-- No pulse, no glow; it is no stop for a controller (a plain frame, no mouse).
+	local band = CreateFrame("Frame", nil, card)
+	band:SetPoint("TOPLEFT", card.text, "BOTTOMLEFT", 0, -GAP)
+	band:SetWidth(CARD_W - 2 * EDGE)
+	band:SetHeight(1)
+	band.fill = band:CreateTexture(nil, "BACKGROUND")
+	band.fill:SetAllPoints()
+	band.edges = {}
+	for i = 1, 4 do band.edges[i] = band:CreateTexture(nil, "BORDER") end
+	band.edges[1]:SetPoint("TOPLEFT") band.edges[1]:SetPoint("TOPRIGHT") band.edges[1]:SetHeight(1)
+	band.edges[2]:SetPoint("BOTTOMLEFT") band.edges[2]:SetPoint("BOTTOMRIGHT") band.edges[2]:SetHeight(1)
+	band.edges[3]:SetPoint("TOPLEFT") band.edges[3]:SetPoint("BOTTOMLEFT") band.edges[3]:SetWidth(1)
+	band.edges[4]:SetPoint("TOPRIGHT") band.edges[4]:SetPoint("BOTTOMRIGHT") band.edges[4]:SetWidth(1)
+	band.text = API.Text(band, "head", "LEFT")
+	band.text:SetPoint("TOPLEFT", band, "TOPLEFT", KEY_PAD, -KEY_PAD)
+	band.text:SetWidth(CARD_W - 2 * EDGE - 2 * KEY_PAD)
+	band.text:SetWordWrap(true)
+	band:Hide()
+	card.key = band
 	card.next = Button(card, L["Next"], true)
 	card.next:SetPoint("BOTTOMRIGHT", -EDGE, EDGE)
 	card.next:SetScript("OnClick", function() Guide.Next() end)
@@ -669,6 +694,30 @@ function Guide.Paint(quiet)
 	PlaceCard(box)
 end
 
+-- The band's colors: the warning ink (Host.Tint: painted again after a look change).
+local function KeyColors()
+	local key = card.key
+	local Tint = ns.Host and ns.Host.Tint
+	local function paint(tex, alpha)
+		if Tint then return Tint(tex, "WARN", alpha) end
+		local c = API.Colors().WARN or { 1, 0.82, 0 }
+		tex:SetColorTexture(c[1], c[2], c[3], alpha)
+	end
+	paint(key.fill, KEY_FILL)
+	for i = 1, 4 do paint(key.edges[i], KEY_EDGE) end
+end
+
+-- The step's key point, or nil (none, or "").
+local function KeyOf(step)
+	local key = step.key
+	if type(key) == "function" then
+		local ok, got = pcall(key)
+		key = ok and got or nil
+	end
+	if type(key) ~= "string" or key == "" then return nil end
+	return key
+end
+
 local function Show()
 	local step = Step()
 	card:Show()
@@ -690,7 +739,21 @@ local function Show()
 	Fit(card.next)
 	local th = card.text:GetStringHeight() or 14
 	local tt = math.max(20, card.title:GetStringHeight() or 20)
-	card:SetHeight(math.ceil(EDGE + tt + GAP + th + GAP * 2 + BTN_H + EDGE))
+	-- (The key point band under the text, the card as much taller.)
+	local kh = 0
+	local key = KeyOf(step)
+	if key then
+		card.key.text:SetText(key)
+		Ink(card.key.text, "VALUE")
+		KeyColors()
+		local h = math.ceil(card.key.text:GetStringHeight() or 16) + 2 * KEY_PAD
+		card.key:SetHeight(h)
+		card.key:Show()
+		kh = GAP + h
+	else
+		card.key:Hide()
+	end
+	card:SetHeight(math.ceil(EDGE + tt + GAP + th + kh + GAP * 2 + BTN_H + EDGE))
 	API.Skin(card, { window = true })
 	local through = step.through
 	if type(through) == "function" then
@@ -767,6 +830,8 @@ function Guide.Close()
 end
 
 function Guide.Running() return S ~= nil end
+-- (For the tests: the tour's card, once built.)
+function Guide._Card() return card end
 
 -- Runs a tour from its first step. quiet: a first-time tour (not run in a fight, behind
 -- DaylightUI's own guide, or twice).

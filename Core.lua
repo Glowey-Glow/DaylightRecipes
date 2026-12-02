@@ -596,9 +596,9 @@ local pages = {
 		} },
 		{ label = L["Look"], items = {
 			{ type = "toggle", key = "duiOpacity", label = L["Use Daylight UI's Opacity"], hidden = NoDaylight,
-			  desc = L["Our windows and panels follow Daylight UI's window opacity."] },
+			  desc = L["Glowey's Recipes' windows and strips follow Daylight UI's window opacity."] },
 			{ type = "slider", key = "opacity", label = L["Window Opacity"], min = 0.1, max = 1, step = 0.05, unit = "%",
-			  desc = L["How solid our windows' backgrounds are, with Daylight UI's opacity off."], disabled = FollowOpacity, hidden = NoDaylight },
+			  desc = L["How solid Glowey's Recipes' windows are, with Daylight UI's opacity off."], disabled = FollowOpacity, hidden = NoDaylight },
 		} },
 		{ label = L["Prices"], items = {
 			{ type = "toggle", key = "useAH", label = L["Use Auction House Prices"],

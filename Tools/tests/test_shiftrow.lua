@@ -133,21 +133,21 @@ T.eq(removed, 2, "removing nothing")
 shift = false
 leave(plain)
 
--- ---- a hover hint (the Auction House strip's "Left Click to Search") -----------------------------
+-- ---- a hover hint (the Auction House strip's "Search") ------------------------------------------
 local searched = 0
 d:Begin()
-local h = d:Row({ left = "Item 2589 x 7", right = "AH 210c", rightInk = "GOOD",
-	hover = { text = "Left Click to Search", ink = "ACCENT" },
+local h = d:Row({ left = "Item 2589 x 7", right = "210c", rightInk = "GOOD",
+	hover = { text = "Search", ink = "ACCENT" },
 	shift = { text = "Remove", tip = LINE, run = function() removed = removed + 1 end },
 	onClick = function() searched = searched + 1 end })
-local bare = d:Row({ left = "Item 2589 x 7", right = "AH 210c" })
-T.eq(h.right:GetText(), "AH 210c", "away from the mouse the row reads its own text")
+local bare = d:Row({ left = "Item 2589 x 7", right = "210c" })
+T.eq(h.right:GetText(), "210c", "away from the mouse the row reads its own text")
 T.ok(h.left:GetWidth() < bare.left:GetWidth(), "room is kept for the hint beside the left text")
 -- (The stand-in font is 6 units a character: the hint is 120 wide, 8 clear of the left text.)
-T.ok(h.left:GetWidth() + 8 + 6 * #"Left Click to Search" <= bare.left:GetWidth() + 8 + 6 * #"AH 210c",
+T.ok(h.left:GetWidth() + 8 + 6 * #"Search" <= bare.left:GetWidth() + 8 + 6 * #"210c",
 	"enough for all of it: the hint never runs into the item's name")
 enter(h)
-T.eq(h.right:GetText(), "Left Click to Search", "the mouse on the row: the hint")
+T.eq(h.right:GetText(), "Search", "the mouse on the row: the hint")
 click(h)
 T.eq(searched, 1, "a click there is the row's own press")
 shift = true
@@ -155,9 +155,9 @@ Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
 T.eq(h.right:GetText(), "Remove", "Shift down on it: Remove wins")
 shift = false
 Fire("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
-T.eq(h.right:GetText(), "Left Click to Search", "Shift up, the mouse still on it: the hint again")
+T.eq(h.right:GetText(), "Search", "Shift up, the mouse still on it: the hint again")
 leave(h)
-T.eq(h.right:GetText(), "AH 210c", "the mouse gone: its own text is back")
+T.eq(h.right:GetText(), "210c", "the mouse gone: its own text is back")
 shift = true
 enter(h)
 T.eq(h.right:GetText(), "Remove", "entered with Shift held: Remove")
@@ -165,6 +165,6 @@ click(h)
 T.eq(searched, 1, "and a Shift-click does not search")
 shift = false
 leave(h)
-T.eq(h.right:GetText(), "AH 210c", "left: its own text")
+T.eq(h.right:GetText(), "210c", "left: its own text")
 
 return T.done()
