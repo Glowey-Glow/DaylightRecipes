@@ -410,7 +410,12 @@ local function PaintHead()
 	if alt then
 		local c = ns.Store and ns.Store.Alts()[alt.guid]
 		local p = c and type(c.prof) == "table" and c.prof[alt.line] or {}
-		headIcon:Hide()
+		-- (The profession's own icon, as on your pages: without it the name stood after an empty
+		-- space. Your cooldown's dot isn't theirs: hidden.)
+		local icon = ns.Tips and ns.Tips.LineIcon and ns.Tips.LineIcon(alt.line) or nil
+		headIcon:SetTexture(icon)
+		headIcon:SetShown(icon ~= nil)
+		headDot:Hide()
 		FitName(L["%s's %s"]:format((c and c.name) or "?", ns.Tips and ns.Tips.LineName(alt.line) or ""), vr, vg, vb,
 			("%d / %d"):format(p.skill or 0, p.max or 0))
 		SkillLine((p.max or 0) > 0 and (p.skill or 0) / p.max or nil)

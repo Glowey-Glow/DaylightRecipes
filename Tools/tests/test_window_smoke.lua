@@ -95,7 +95,7 @@ RegisterEvent RegisterForClicks RegisterForDrag RegisterUnitEvent SetAllPoints S
 SetAtlas SetAttribute SetBlendMode SetClampedToScreen SetClipsChildren SetColorTexture SetDesaturated SetFrameLevel
 SetFrameStrata SetHeight SetHorizTile SetIgnoreParentAlpha SetJustifyH SetMinMaxValues SetStatusBarColor SetMovable SetParent
 SetPoint SetScale SetScript SetScrollChild SetShown SetSize SetTexCoord SetText SetTextColor
-SetTexture SetToplevel SetUserPlaced SetValue SetVerticalScroll SetWidth SetWordWrap Show
+SetTexture SetToplevel SetUserPlaced SetValue SetVertexColor SetVerticalScroll SetWidth SetWordWrap Show
 StartMoving StopMovingOrSizing UnregisterEvent
 CreateMaskTexture AddMaskTexture SetClampRectInsets
 GetObjectType
@@ -608,7 +608,8 @@ ns.Plan = {
 		return OWN_STEP
 	end,
 }
-ns.Tips = { Best = function() return 8762 end, LineName = function(line) return line == 171 and "Alchemy" or "Tailoring" end }
+ns.Tips = { Best = function() return 8762 end, LineName = function(line) return line == 171 and "Alchemy" or "Tailoring" end,
+	LineIcon = function(line) return line == 171 and 136240 or nil end }
 ns.Cooldowns = {
 	List = function() return { { spells = { 3839 }, names = { "Mooncloth" }, icon = 1, readyAt = 0, line = 197 },
 		{ spells = { 8762 }, names = { "Transmute" }, icon = 1, readyAt = time() + 4000, line = 171 } } end,
@@ -864,6 +865,16 @@ Window.ShowAlt("Player-1", 171)
 Flush()
 ok(Window.Shown() and #Window.TourParts().tabs == 0, "an alt's recipes: no tabs")
 eq(Window.Mode(), "compact", "and no detail column")
+-- (The header on an alt's page: its profession's icon, not an empty space before the name; not your
+-- cooldown's dot; the menu's chevron our smooth image, not three stacked bars.)
+do
+	Window.ShowAlt("Player-1", 171)
+	Flush()
+	ok(W.headIcon:IsShown() and rawget(W.headIcon, "texture") == 136240, "an alt's page shows its profession's icon")
+	ok(not W.headDot:IsShown(), "and not your cooldown's dot")
+	local chev = W.nameButton.chevron
+	ok(chev.tex and rawget(chev.tex, "texture") == ns.Doc.CHEVRON and chev.bars == nil, "the name's chevron is the image")
+end
 Hover("an alt's recipes")
 Window.ShowGather(182)
 Flush()

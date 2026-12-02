@@ -47,6 +47,18 @@ local function LineName(line)
 end
 function Tips.LineName(line) return LineName(line) or L["Profession"] end
 
+-- A profession's icon by its skill line, known or not (an alt's): its spell's, else the game's
+-- for the line. Nil when neither answers.
+function Tips.LineIcon(line)
+	if not line then return nil end
+	local spell = LINE_SPELL[line]
+	if spell and C_Spell and C_Spell.GetSpellTexture then
+		local ok, icon = pcall(C_Spell.GetSpellTexture, spell)
+		if ok and icon then return icon end
+	end
+	return ns.Ask("GetTradeSkillTexture", line)
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Indexes, made once
 -- ---------------------------------------------------------------------------------------------

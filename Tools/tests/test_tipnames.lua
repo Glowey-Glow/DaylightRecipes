@@ -3,7 +3,7 @@
 -- record saved with the first name alone takes the full one, a hidden (secret) name is never
 -- written, and Known By says "None of your characters know it" when no one on the account knows the recipe.
 -- Store.lua and Tips.lua themselves, loaded over this test's own saved table and game facts.
--- luacheck: globals UnitGUID UnitName UnitClass GetRealmName issecretvalue GetProfessions GetProfessionInfo
+-- luacheck: globals UnitGUID UnitName UnitClass GetRealmName issecretvalue GetProfessions GetProfessionInfo C_Spell
 -- luacheck: read globals T LoadGloweyLib
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local L = setmetatable({}, { __index = function(_, k) return k end })
@@ -177,6 +177,21 @@ T.case("a value too wide for the card's row goes under its label as a sentence",
 	rows = {}
 	Tips.Put({ Row = function(l, v) rows[#rows + 1] = { l, v } end }, "world", "Mining 75", "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0%")
 	T.eq(rows[1][2], "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0%", "no Text: kept in the row")
+end)
+
+T.case("a profession's icon by its skill line, an alt's too", function()
+	DaylightRecipesDB = Profile()
+	local ns = Ns()
+	LoadStore(ns)
+	Lines(ns, plainLearn({}))
+	local Tips = ns.Tips
+	local was = rawget(_G, "C_Spell")
+	C_Spell = { GetSpellTexture = function(id) return id == 3908 and 136249 or nil end }
+	T.eq(Tips.LineIcon(197), 136249, "Tailoring: its spell's icon")
+	ns.Ask = function(fn, line) if fn == "GetTradeSkillTexture" and line == 999 then return 4620 end end
+	T.eq(Tips.LineIcon(999), 4620, "a line with no spell: the game's icon for it")
+	T.eq(Tips.LineIcon(nil), nil, "no line: none")
+	C_Spell = was
 end)
 
 DaylightRecipesDB = nil

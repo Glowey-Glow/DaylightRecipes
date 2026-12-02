@@ -4,7 +4,7 @@
 -- in Pages.lua. Also the small helpers every page uses (colors, item names, tooltips, percentages).
 -- One grid for every page (design\facelift.md, principle 6): type sizes 10 / 12 / 13 / 15 / 18
 -- only (Doc.SIZES), edge padding 14, rows 20 (one line) and 34 (two lines), buttons 24 tall.
-local _, ns = ...
+local ADDON, ns = ...
 if not ns.ok then return end
 local L, Plural = ns.L, ns.Plural
 
@@ -642,20 +642,21 @@ end
 
 -- A small arrow pointing down, drawn from three bars (ours: no art of the game's or DaylightUI's),
 -- for a button that opens a menu.
+-- A small down chevron: our own white image (Media\chevron-down.png, a smooth V drawn at 32x16),
+-- tinted. (It was three stacked bars, 7, 5 and 3 wide: centered at odd widths they fell on half
+-- pixels at most UI scales and drew as a blurred staircase.)
+Doc.CHEVRON = "Interface\\AddOns\\" .. ADDON .. "\\Media\\chevron-down.png"
 function Doc.Chevron(parent)
 	local holder = CreateFrame("Frame", nil, parent)
-	holder:SetSize(7, 6)
-	holder.bars = {}
-	for i = 1, 3 do
-		local bar = holder:CreateTexture(nil, "OVERLAY")
-		bar:SetSize(9 - i * 2, 2)
-		bar:SetPoint("TOP", holder, "TOP", 0, -(i - 1) * 2)
-		holder.bars[i] = bar
-	end
-	-- (Host.Tint: drawn again in the new colors after a look change; "ACCENT" is its "pop".)
+	holder:SetSize(10, 5)
+	holder.tex = holder:CreateTexture(nil, "OVERLAY")
+	holder.tex:SetAllPoints(holder)
+	holder.tex:SetTexture(Doc.CHEVRON)
+	-- (Host.Tint, vertex: the image's white tinted, drawn again in the new colors after a look
+	-- change; "ACCENT" is its "pop".)
 	function holder.Paint(ink)
 		local role = ink == "ACCENT" and "pop" or ink or "LABEL"
-		for _, bar in ipairs(holder.bars) do ns.Host.Tint(bar, role, 1) end
+		ns.Host.Tint(holder.tex, role, 1, true)
 	end
 	holder.Paint()
 	return holder
