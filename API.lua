@@ -4,7 +4,7 @@
 -- Glowey's Recipes is All Rights Reserved, but addons of your own may call this API (LICENSE.md).
 -- Recipes() and the other data calls hand out Glowey's Recipes: Data's tables (GPL-3.0-only).
 --   major                     1 (a change that breaks a call raises it)
---   minor                     1 (6.0.0: the calls marked "minor 1" below; nil before: check it)
+--   minor                     1 (5.1.0: the calls marked "minor 1" below; nil before: check it)
 --   Price(itemID)             the Auction House price in use (the picked addon's, DaylightMogul's,
 --                             Daylight UI's or our own), copper or nil
 --   PriceAge(itemID)          how long ago that price was seen, seconds, or nil (not known)
@@ -58,7 +58,7 @@
 --   OnPrices(fn)              fn() after prices change (once things are quiet), never in a burst
 --   Money(copper), ItemName(itemID, d), RecipeName(spell), Color(ink), PricesNote(d), Print(msg),
 --   L, Plural(n, one, many)   our look's and words' helpers, so a plugin's page reads as ours
--- Minor 1 (6.0.0): one price pipeline, one cost, one profit and its floors (Calc.lua):
+-- Minor 1 (5.1.0): one price pipeline, one cost, one profit and its floors (Calc.lua):
 --   Grade(age, hasSteps)      "exact" | "fresh" | "stale" | "old" | "none" (Calc.Grade's one table)
 --   PriceInfo(itemID)         { price, age, grade, days, usual, listed, source } or nil (a copy);
 --                             also as Confidence(itemID)
@@ -85,10 +85,10 @@
 --   CanCheckPrices()          whether that can start now (the Auction House open, ours in use)
 --   Deposit(itemID, qty)      the deposit of one 24-hour listing, copper, or nil (not told)
 --   AHCut()                   the Auction House's cut: 0.05, or 0.15 with the Auction House Cut
---                             setting on Neutral (newer than 6.0.0: the setting)
+--                             setting on Neutral (newer than 5.1.0: the setting)
 --   RouteMarks()              whether Mark the Route Step is on (Glowey's Gear reads it once, to
 --                             carry the old shared switch over to its own arrow setting). Newer
---                             than 6.0.0: check it's there first.
+--                             than 5.1.0: check it's there first.
 local _, ns = ...
 if not ns.ok then return end
 

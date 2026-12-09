@@ -927,7 +927,7 @@ L["Strips list the queue's materials; each row says what it covers."] = "条栏�
 L["Money says its scale: per craft, in all, per skill point."] = "金额标明计量：每次制作、总计、每个技能点。"
 L["Trainers: the skill and fee each one asks, read at its window."] = "训练师：每位要求的技能和费用，从其窗口读取。"
 L["Tours: each step's key point in its own band."] = "导览：每步的要点单独成条显示。"
--- 2026-12-07 Glowey's Recipes 6.0.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
+-- 2026-12-07 Glowey's Recipes 5.1.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
 L["Route"] = "路线"
 L["Gather It Yourself"] = "自己采集"
 L["Routes plan with gathered materials; gold only for what's bought."] = "路线按采集的材料规划；金币只算购买部分。"
@@ -975,7 +975,7 @@ L["Each step: the recipe, about how many crafts, and its cost in all."] = "每�
 L["Amounts say their scale: per craft or in all."] = "金额都注明单位：每次制作或总计。"
 L["Off: routes price every material. On: counts to gather, gold only for what's bought. In the options under %s."] = "关：每种材料都计价。开：显示要采集的数量，金币只算购买部分。在选项的%s下。"
 L["Off by default."] = "默认关闭。"
--- 2026-12-07 Glowey's Recipes 6.0.0: route pages, gathering, disenchanting, price status (other teams' strings)
+-- 2026-12-07 Glowey's Recipes 5.1.0: route pages, gathering, disenchanting, price status (other teams' strings)
 L["%d Ignored"] = "已忽略 %d 个"
 L["%s is using the Auction House."] = "%s 正在使用拍卖行。"
 L["%s is using the Auction House: prices read so far are kept."] = "%s 正在使用拍卖行：已读取的价格会保留。"
@@ -997,7 +997,7 @@ L["Sell Instead: worth more on the Auction House."] = "建议出售：在拍卖�
 L["Smelt for Route"] = "为路线熔炼"
 L["Too old to plan with, seen %s"] = "太旧，无法用于规划，见于 %s"
 L["Under Profit Floors"] = "低于利润下限"
--- 2026-12-07 Glowey's Recipes 6.0.0: the Route tab, the recipe page and Profit (integration pass)
+-- 2026-12-07 Glowey's Recipes 5.1.0: the Route tab, the recipe page and Profit (integration pass)
 L["%d of 7"] = "7天中%d天"
 L["%d per craft"] = "每次制作%d个"
 L["%d recipe under the floors."] = "%d个配方低于下限。"
@@ -1087,7 +1087,7 @@ L["Working out the route..."] = "正在计算路线..."
 L["%d %s"] = "%d %s"
 L["Merchant's Favor"] = "商人的青睐"
 L["Needs %s %s"] = "需要%s%s"
--- 2026-12-08 Glowey's Recipes 6.0.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
+-- 2026-12-08 Glowey's Recipes 5.1.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
 L["Mark Materials in Bags"] = "标记背包中的材料"
 L["A profession icon on bag and bank items a route or the queue needs."] = "路线或队列需要的背包和银行物品上显示专业图标。"
 L["Gathering Loop on Map"] = "地图上的采集路线"
@@ -1100,10 +1100,10 @@ L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "将 GatherMa
 L["Added %s herb and ore spots from GatherMate2."] = "已从 GatherMate2 添加 %s 个草药和矿石点。"
 L["GatherMate2 has no new herb or ore spots."] = "GatherMate2 没有新的草药或矿石点。"
 
--- 2026-12-08 Glowey's Recipes 6.0.0: Professionally Lost's gathering finds
+-- 2026-12-08 Glowey's Recipes 5.1.0: Professionally Lost's gathering finds
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "登录一个启用了 Professionally Lost 的角色，以导入其采集点。"
 
--- 2026-12-08 Glowey's Recipes 6.0.0: recorded spots as pins on the world map
+-- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
 L["Recorded Spots on Map"] = "地图上的已记录点"
 L["World map: a pin on each recorded herb and ore spot."] = "世界地图：每个已记录的草药和矿石点显示一个标记。"
 L["Recorded Spot"] = "已记录点"

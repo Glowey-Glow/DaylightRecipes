@@ -1,6 +1,6 @@
 # Glowey's Recipes
 
-## Unreleased (6.0.0)
+## 5.1.0
 
 - Professionally Lost: part of Glowey's Recipes now (by PinnoWasHere; its code and art used and changed with its author's permission, 2026-12-04). Once per account its settings come over (Fish for Cooking, Plan for Enchanting, its tooltip switches, its price pick), only where Glowey's Recipes' own setting is still at its default; once per character its specialization picks and disenchant ignore list. Its scanned prices, guide picks and window places are not read.
 - Professionally Lost: each character with it on is asked once, after What's New and never over another guide: Turn Off and Reload turns it off for that character only; Later asks again at the next login. Nothing is asked in a fight. While both load, Professionally Lost stays off and says so once in chat.
@@ -12,13 +12,13 @@
 - Options: a Route group with Gather It Yourself (off by default; counts to gather, gold only for what's bought), Fish for Cooking and Plan for Enchanting. Mark the Best Recipe is now Mark the Route Step.
 - Options: a Profit Floors group: Least Return (20%), Least per Craft (25s), Least per Plan (2g) and Price Days (3). Below them nothing shows as profit.
 - Removed: the Professionally Lost switches (Gathering Loot and Farm In, Light Up Its Step), its hand-off window, Put Everything Back and the Professionally Lost Tour. Its Enchant Again binding is Enchant Next (Key Bindings > AddOns).
-- Tours: a Route Tour under Help; What's New for 6.0.0 with Start Tour (Route, Estimate or Exact).
+- Tours: a Route Tour under Help; What's New for 5.1.0 with Start Tour (Route, Estimate or Exact).
 - Recipe page: Profit per Craft shows only above the profit floors; under them it reads Under Profit Floors with no amount, a loss reads Loss per Craft. Same for the Vendor and Disenchant lines. The list's Sells for line shows only when that way clears the floors. A material made with a known recipe of the same profession is priced by making it when that's cheaper. An old price is said once, on its material's row.
 - Recipe list: one mark on the route step's recipe (the bar at its left edge, and the glow).
 - Gathering: a Route Needs section (what the worked-out routes still need, have and need); leveling stretches give a count of finds or catches. Tooltips: Route Needs on items, nodes and creatures, Smelt for Route on ore, Ore to Mine on bars, Catch Chance on fishing pools.
 - Trainer strip: recommends the route's recipes taught there; Learn All Recommended learns only those and the rank.
 - Disenchant: Ignore takes an item off the list for this character (a row at the end puts it back). An item worth more sold says Sell Instead; its button reads Disenchant Anyway.
-- Crafting: a run of the route step's recipe stops once the skill reaches the step's end.
+- Crafting: picking the route's current step fills the count with the crafts the step still needs (never more than the materials make), and Create never asks for more. The game's repeat can't be stopped once begun, so a run no longer crafts past the step.
 - Auction House: the price scan steps aside while Glowey's Gear or another addon uses the Auction House, and stops when another search takes it over; prices read so far are kept.
 - Route: rank rows say what the rank needs, then when the route plans the visit ("Needs Skill 125 · Visit at Skill 150"). A specialization says the skill it opens at (Leatherworking: 225), not the skill now.
 - Ranks: Leatherworking Expert 50s and Artisan 5g, Tailoring and Blacksmithing Artisan 5g, the Expert Fishing book 1g, all in the route's training total. Cooking's and First Aid's Artisan quests need skill 225 (was 200). Bena Winterhoof (Thunder Bluff) teaches Journeyman Alchemy.
@@ -35,7 +35,6 @@
 - Profession window, Blizzard Style: the round profession icon no longer shows a white edge at its top.
 - Auction House: the shop strip sits flush under the window, as wide as it (under the game's tab row), and its list opens under it at the same width. Upgrades for Sale from Glowey's Gear no longer pushes it aside.
 - Profession window: while the Auction House is open it stands beside it and what is docked to it, tops level, on the right where it fits, else the left. It goes back to its own spot when the Auction House closes. Drag it to keep it where you put it.
-- Craft bar: picking the route's current step fills the count with the crafts the step still needs (never more than the materials make), and Create never asks for more than that. The game's repeat can't be stopped once begun, so a run no longer crafts past the step.
 - Recipes options, Prices > Auction House Cut: 5% (Faction, the default) or 15% (Neutral). The game can't tell an addon which house is open. Every Auction House sale value, the profit and its floors, disenchant values and Glowey's Recipes: Profit follow it, and "After the 5% Cut" says 15% on Neutral.
 - Route: fewer returns to a recipe (A, then B, then A again). The route merges them into one run whenever that costs at most 15% more on the points that change. Blacksmithing's Ornate Thorium Handaxe and Huge Thorium Battleaxe no longer alternate at 264-300. A return around a material maker (Heavy Grinding Stone, Bolt of Runecloth) stays.
 - Mark the Route Step now marks only the route's step in the recipe list. Glowey's Gear's upgrade arrow on the list has its own switch on Gear's page (Arrow in Glowey's Recipes); with Mark the Route Step off before, Gear's arrow starts off too.
@@ -47,6 +46,17 @@
 - Professionally Lost: its saved gathering spots come over at the first login with it on, and before Turn Off and Reload turns it off. On a character where it is off, one chat line says to log in a character that has it on.
 - Map: a pin on each recorded herb and ore spot in the zone the map shows: the herb's or ore's icon, edged in its skill color now, its name and skill on hover. A spot gathered while the map is open shows at once. Gathering > Recorded Spots on Map (on by default). World map only: minimap pins would have to move every frame.
 - Gathering: Cultivation records its herb spots too; mining a creature's corpse no longer saves a spot.
+
+### Profit
+
+- Profit: Glowey's Recipes: Profit now comes in the Glowey's Recipes download, as its own addon (DaylightRecipesProfit). It adds a Profit tab to the profession window; turn it off in the AddOns list to hide the tab.
+- Profit: every price, cost and profit is Glowey's Recipes' own (one price pipeline). The sale is the lower of the price now and the usual price, less the Auction House cut; each material is the cheaper of buying and making it. Profit no longer keeps a price history of its own.
+- Profit floors: a recipe shows only when it makes at least 20% and 25s per craft, from a price seen on 3 of the last 7 days and at most 3 days old. The rest are one line ("12 recipes under the floors.") with a Change Floors link. A plan must make 2g, else "No plan clears the floors." with the best plan and recipe found.
+- Profit floors on the page: Least Return, Least per Craft, Least per Plan and Price Days pickers under Spend (the same settings as Recipes options > Profit Floors).
+- Plan: says Estimate (with how old its prices are) until Check Prices at the Auction House reads the listings, then is worked out again; a pick that no longer clears the floors drops. Best profit per craft first; a suspect price (over 6x its materials) last; no usual price means no crafts; a recipe on cooldown waits until it's ready. Queue the Plan queues it once.
+- Tooltip: Price Days (5 of 7), Deposit If Unsold when the game says it, Sure or Estimate, and why a recipe isn't in the plan. Sales are no longer guessed.
+- Known and Learnable: a recipe to learn says how many crafts pay the learning back.
+- Auction House cut: the sale follows Recipes options > Prices > Auction House Cut (5% Faction, 15% Neutral).
 
 ## 5.0.1
 

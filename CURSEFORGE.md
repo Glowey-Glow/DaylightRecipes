@@ -6,9 +6,15 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.0.1
-- **Cooldowns Fixed:** craft cooldowns show the real time left (Mooncloth read "52d" after a computer restart).
-- **No Tiles for Unknown Recipes:** a cooldown tile shows only for a recipe the character knows.
+## New in 5.1.0
+- **Professionally Lost Joins:** its settings come over once; each character is asked to turn it off. `/proflost` opens the Route tab.
+- **Route Tab:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks. Costs say **Estimate** or **Exact** (after **Check Prices**).
+- **Profit Included:** Glowey's Recipes: Profit now comes in this download. Its Profit tab lists recipes that sell for more than their materials and plans crafts for a budget.
+- **Profit Floors:** nothing counts as profit under 20% and 25s per craft (adjustable in options).
+- **Gathering on the Map:** a gathering loop through a zone's herb and ore spots, and a pin on every spot gathered. GatherMate2's spots import once.
+- **Bag Marks:** a profession icon on bag and bank items a route or the queue needs.
+- **Auction House Cut:** 5% (Faction) or 15% (Neutral) for every sale value.
+- **Data:** trainer fees and vendor pattern prices are the full price; Honored and above take 10% off.
 
 ---
 
@@ -46,6 +52,9 @@ Drag a cheap item into the slot and level on it: enchant after enchant, with the
 ## Professionally Lost
 Professionally Lost by PinnoWasHere is part of Glowey's Recipes now, with its author's permission. Its settings, specialization picks and disenchant ignore list come over once; each character is asked to **Turn Off and Reload** Professionally Lost. `/proflost` opens the Route tab.
 
+## Profit
+**Glowey's Recipes: Profit** comes in the same download, as its own addon. Its **Profit** tab lists the open profession's recipes that sell on the Auction House for more than their materials, above the **Profit Floors** (20% and 25s per craft, from prices seen on 3 of the last 7 days). It plans crafts for a share of the gold carried and queues the plan in one click. Costs say **Estimate** until **Check Prices** reads the listings. Turn it off in the AddOns list to hide the tab.
+
 ---
 
 ## In your language
@@ -58,4 +67,4 @@ Daylight UI options > **Plugins > Recipes**. Help there has the tours, What's Ne
 
 ---
 
-*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms); gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead); routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04). Keep all three folders, DaylightRecipes, DaylightRecipes_Data and DaylightRecipes_GatherData.*
+*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms); gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead); routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04). Keep all three folders, DaylightRecipes, DaylightRecipes_Data and DaylightRecipes_GatherData. Glowey's Recipes: Profit (a fourth folder, DaylightRecipesProfit): All rights reserved (its 1.0.0 beta zips were GPL-3.0 and stay so).*

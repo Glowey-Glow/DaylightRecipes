@@ -1,7 +1,7 @@
 -- luacheck config: run `luacheck .` from this folder.
 std = "lua51"
 max_line_length = false
-exclude_files = { "Libs/", ".release/" }
+exclude_files = { "Libs/", ".release/", "DaylightRecipesProfit/Tools/" }  -- (Profit's tests: excluded in its own config too)
 -- Unused arguments and loop variables named _ or _name are placeholders.
 ignore = { "212/_.*", "213/_.*" }
 

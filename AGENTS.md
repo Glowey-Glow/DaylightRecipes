@@ -4,7 +4,7 @@ Glowey's Recipes is All Rights Reserved (`LICENSE.md`) from version 4.0.0 on; it
 including 3.4.0 were GPL-3.0-or-later and stay so. Its author is Glowey. Plugins may use its public
 API (`DaylightRecipes.API`, `API.lua`).
 
-The repository holds three addons:
+The repository holds four addons:
 
 - `DaylightRecipes` (the root): Glowey's Recipes' own code, All Rights Reserved.
 - `DaylightRecipes_Data/`: **Glowey's Recipes: Data**, an addon of its own (its own `.toc`,
@@ -27,6 +27,13 @@ The repository holds three addons:
   AddOns folder needs junctions `DaylightRecipes_Data` -> `<repo>\DaylightRecipes_Data` and
   `DaylightRecipes_GatherData` -> `<repo>\DaylightRecipes_Data\DaylightRecipes_GatherData` (a copy
   nested inside another addon's folder is not loaded).
+- `DaylightRecipesProfit/`: **Glowey's Recipes: Profit**, an addon of its own (All Rights Reserved,
+  its own `LICENSE.md` and `AGENTS.md`, which hold its rules). Since 5.1.0 it ships in the same
+  download (`.pkgmeta` `move-folders`, its ignore lines there too) and lives here as a git subtree
+  of its old repo (history kept; `git subtree pull`/`split --prefix=DaylightRecipesProfit` to move
+  work in or out). It reads Recipes only through `DaylightRecipes.API`. The AddOns folder needs a
+  junction `DaylightRecipesProfit` -> `<repo>\DaylightRecipesProfit`. Its tests run with Recipes'
+  (`Tools/tests/run.py` calls `DaylightRecipesProfit/Tools/tests/run.py`).
 
 The rules:
 

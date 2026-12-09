@@ -944,7 +944,7 @@ L["Strips list the queue's materials; each row says what it covers."] = "Пол�
 L["Money says its scale: per craft, in all, per skill point."] = "Суммы указывают масштаб: за создание, всего, за очко навыка."
 L["Trainers: the skill and fee each one asks, read at its window."] = "Учителя: навык и плата, которые просит каждый, считываются в его окне."
 L["Tours: each step's key point in its own band."] = "Туры: главное в каждом шаге — на отдельной плашке."
--- 2026-12-07 Glowey's Recipes 6.0.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
+-- 2026-12-07 Glowey's Recipes 5.1.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
 L["Route"] = "Маршрут"
 L["Gather It Yourself"] = "Собирать самому"
 L["Routes plan with gathered materials; gold only for what's bought."] = "Маршруты строятся на собранном; золото только на покупки."
@@ -992,7 +992,7 @@ L["Each step: the recipe, about how many crafts, and its cost in all."] = "Ка�
 L["Amounts say their scale: per craft or in all."] = "Суммы указывают масштаб: за создание или всего."
 L["Off: routes price every material. On: counts to gather, gold only for what's bought. In the options under %s."] = "Выкл.: у каждого материала цена. Вкл.: сколько собрать, золото только на покупки. В настройках, раздел «%s»."
 L["Off by default."] = "По умолчанию выключено."
--- 2026-12-07 Glowey's Recipes 6.0.0: route pages, gathering, disenchanting, price status (other teams' strings)
+-- 2026-12-07 Glowey's Recipes 5.1.0: route pages, gathering, disenchanting, price status (other teams' strings)
 L["%d Ignored"] = "Скрыто: %d"
 L["%s is using the Auction House."] = "%s использует аукцион."
 L["%s is using the Auction House: prices read so far are kept."] = "%s использует аукцион: уже прочитанные цены сохранены."
@@ -1014,7 +1014,7 @@ L["Sell Instead: worth more on the Auction House."] = "Лучше продать
 L["Smelt for Route"] = "Переплавить для маршрута"
 L["Too old to plan with, seen %s"] = "Слишком старо для плана, видели %s"
 L["Under Profit Floors"] = "Ниже порогов"
--- 2026-12-07 Glowey's Recipes 6.0.0: the Route tab, the recipe page and Profit (integration pass)
+-- 2026-12-07 Glowey's Recipes 5.1.0: the Route tab, the recipe page and Profit (integration pass)
 L["%d of 7"] = "%d из 7"
 L["%d per craft"] = "%d за изготовление"
 L["%d recipe under the floors."] = "%d рецепт ниже порогов."
@@ -1109,7 +1109,7 @@ L["Working out the route..."] = "Расчёт маршрута..."
 L["%d %s"] = "%d %s"
 L["Merchant's Favor"] = "Благосклонность торговцев"
 L["Needs %s %s"] = "Нужно: %s, %s"
--- 2026-12-08 Glowey's Recipes 6.0.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
+-- 2026-12-08 Glowey's Recipes 5.1.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
 L["Mark Materials in Bags"] = "Отмечать материалы в сумках"
 L["A profession icon on bag and bank items a route or the queue needs."] = "Значок профессии на предметах в сумках и банке, нужных маршруту или очереди."
 L["Gathering Loop on Map"] = "Круг сбора на карте"
@@ -1122,10 +1122,10 @@ L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "Добавл
 L["Added %s herb and ore spots from GatherMate2."] = "Добавлено мест трав и руды из GatherMate2: %s."
 L["GatherMate2 has no new herb or ore spots."] = "В GatherMate2 нет новых мест трав или руды."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: Professionally Lost's gathering finds
+-- 2026-12-08 Glowey's Recipes 5.1.0: Professionally Lost's gathering finds
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "Войдите персонажем с включённым Professionally Lost, чтобы перенести его точки сбора."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: recorded spots as pins on the world map
+-- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
 L["Recorded Spots on Map"] = "Записанные места на карте"
 L["World map: a pin on each recorded herb and ore spot."] = "Карта мира: метка на каждом записанном месте трав и руды."
 L["Recorded Spot"] = "Записанное место"

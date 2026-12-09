@@ -927,7 +927,7 @@ L["Strips list the queue's materials; each row says what it covers."] = "Les ban
 L["Money says its scale: per craft, in all, per skill point."] = "Les montants disent leur échelle : par fabrication, au total, par point de compétence."
 L["Trainers: the skill and fee each one asks, read at its window."] = "Maîtres : la compétence et le prix demandés par chacun, lus dans sa fenêtre."
 L["Tours: each step's key point in its own band."] = "Visites : le point clé de chaque étape dans son propre encadré."
--- 2026-12-07 Glowey's Recipes 6.0.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
+-- 2026-12-07 Glowey's Recipes 5.1.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
 L["Route"] = "Itinéraire"
 L["Gather It Yourself"] = "Récolter soi-même"
 L["Routes plan with gathered materials; gold only for what's bought."] = "Les itinéraires comptent sur la récolte ; de l'or seulement pour les achats."
@@ -975,7 +975,7 @@ L["Each step: the recipe, about how many crafts, and its cost in all."] = "Chaqu
 L["Amounts say their scale: per craft or in all."] = "Les montants disent leur échelle : par fabrication ou au total."
 L["Off: routes price every material. On: counts to gather, gold only for what's bought. In the options under %s."] = "Désactivé : chaque matériau a un prix. Activé : quantités à récolter, or seulement pour les achats. Dans les options, sous %s."
 L["Off by default."] = "Désactivé par défaut."
--- 2026-12-07 Glowey's Recipes 6.0.0: route pages, gathering, disenchanting, price status (other teams' strings)
+-- 2026-12-07 Glowey's Recipes 5.1.0: route pages, gathering, disenchanting, price status (other teams' strings)
 L["%d Ignored"] = "%d ignoré(s)"
 L["%s is using the Auction House."] = "%s utilise l'hôtel des ventes."
 L["%s is using the Auction House: prices read so far are kept."] = "%s utilise l'hôtel des ventes : les prix déjà lus sont gardés."
@@ -997,7 +997,7 @@ L["Sell Instead: worth more on the Auction House."] = "Vendre plutôt : vaut plu
 L["Smelt for Route"] = "Fondre pour l'itinéraire"
 L["Too old to plan with, seen %s"] = "Trop ancien pour planifier, vu %s"
 L["Under Profit Floors"] = "Sous les seuils"
--- 2026-12-07 Glowey's Recipes 6.0.0: the Route tab, the recipe page and Profit (integration pass)
+-- 2026-12-07 Glowey's Recipes 5.1.0: the Route tab, the recipe page and Profit (integration pass)
 L["%d of 7"] = "%d sur 7"
 L["%d per craft"] = "%d par fabrication"
 L["%d recipe under the floors."] = "%d recette sous les seuils."
@@ -1087,7 +1087,7 @@ L["Working out the route..."] = "Calcul du parcours..."
 L["%d %s"] = "%d %s"
 L["Merchant's Favor"] = "Faveur des marchands"
 L["Needs %s %s"] = "Requiert %s : %s"
--- 2026-12-08 Glowey's Recipes 6.0.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
+-- 2026-12-08 Glowey's Recipes 5.1.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
 L["Mark Materials in Bags"] = "Marquer les matériaux dans les sacs"
 L["A profession icon on bag and bank items a route or the queue needs."] = "Icône de métier sur les objets des sacs et de la banque qu'une route ou la file demande."
 L["Gathering Loop on Map"] = "Boucle de récolte sur la carte"
@@ -1100,10 +1100,10 @@ L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "Ajoute les p
 L["Added %s herb and ore spots from GatherMate2."] = "%s points d'herbes et de minerai ajoutés depuis GatherMate2."
 L["GatherMate2 has no new herb or ore spots."] = "GatherMate2 n'a aucun nouveau point d'herbe ou de minerai."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: Professionally Lost's gathering finds
+-- 2026-12-08 Glowey's Recipes 5.1.0: Professionally Lost's gathering finds
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "Connectez un personnage avec Professionally Lost activé pour récupérer ses points de récolte."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: recorded spots as pins on the world map
+-- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
 L["Recorded Spots on Map"] = "Points notés sur la carte"
 L["World map: a pin on each recorded herb and ore spot."] = "Carte du monde : une punaise sur chaque point d'herbe et de minerai noté."
 L["Recorded Spot"] = "Point noté"

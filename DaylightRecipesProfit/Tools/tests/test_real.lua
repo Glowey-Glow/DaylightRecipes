@@ -1,15 +1,15 @@
 -- Profit on Glowey's Recipes' REAL Calc.lua, Prices.lua, Store.lua and API.lua (its test world,
--- Tools/tests/mocks_prices.lua in the DaylightRecipes repo beside this one), not a stand-in: the
+-- Tools/tests/mocks_prices.lua in the DaylightRecipes repo this folder sits in), not a stand-in: the
 -- numbers on the page are the one pipeline's. Run by run.py in Glowey's Recipes' own harness (its
 -- mocks.lua: the game's stand-in), so ADDON_ROOT is that repo; this plugin's files are read from
--- ../DaylightRecipesProfit.
+-- its DaylightRecipesProfit/ (beside it before 5.1.0).
 --   R5 D4   50 scales at 990 now / 1019 usual: an Estimate at the dearer; Check Prices: exact
 --   C#6     after Check Prices the plan is worked out again: a pick that no longer clears drops
 --   D1/D2   a 2c profit is no row; no usual price (2 days) is no row and no crafts
 -- luacheck: read globals T GAME ADDON_ROOT
 -- luacheck: globals DaylightRecipesProfitDB DaylightRecipes
 local PW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_prices.lua")
-local PROFIT = ADDON_ROOT .. "/../DaylightRecipesProfit"
+local PROFIT = ADDON_ROOT .. "/DaylightRecipesProfit"
 
 local SCALE, BELT = 6522, 6468
 local CLOTH, BOLT = 2589, 2996

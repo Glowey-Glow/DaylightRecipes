@@ -554,7 +554,7 @@ function Bootstrap(ns)
 end
 
 -- ---- Professionally Lost's saved variables, as it leaves them (PL 1.11.1 shapes) ----------------
--- Professionally Lost retired into Glowey's Recipes (6.0.0, Retire.lua): only its saved tables are
+-- Professionally Lost retired into Glowey's Recipes (5.1.0, Retire.lua): only its saved tables are
 -- read now, never its code. InstallRetiredPL{ db = { fishCook = false, ... }, char = { specPicks = ...,
 -- deIgnore = ... }, enabled = true } sets ProfLostDB (its defaults, then db's values: as its
 -- applyDefaults leaves the saved file, Core/Init.lua:40-45) and ProfLostCharDB, and the AddOns list

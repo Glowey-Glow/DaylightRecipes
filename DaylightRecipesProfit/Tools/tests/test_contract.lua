@@ -1,4 +1,4 @@
--- What this plugin counts on in Glowey's Recipes (the repo beside this one, ../DaylightRecipes):
+-- What this plugin counts on in Glowey's Recipes (the repo this folder sits in since 5.1.0, ..):
 --   * its words: every L["..."] and Plural key of ours is a line in each of Glowey's Recipes' six
 --     language files (our words live there, read through DaylightRecipes.API.L);
 --   * its API: every R.Name we call is in its API.lua, and test_profit.lua's stand-in for that API
@@ -13,8 +13,9 @@ local function read(path)
 	f:close()
 	return src
 end
-local RECIPES = ROOT .. "/../DaylightRecipes"
-assert(read(RECIPES .. "/API.lua"), "Glowey's Recipes not found beside this repo (" .. RECIPES .. ")")
+local RECIPES = ROOT .. "/.."
+if not read(RECIPES .. "/API.lua") then RECIPES = ROOT .. "/../DaylightRecipes" end   -- (beside it before 5.1.0)
+assert(read(RECIPES .. "/API.lua"), "Glowey's Recipes not found around this folder (" .. RECIPES .. ")")
 
 -- Our files, as the game loads them (the .toc).
 local FILES = {}

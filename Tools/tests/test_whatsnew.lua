@@ -1,4 +1,4 @@
--- What's New in 6.0.0 and 5.0.0 (RecipesGuide.lua): their lines and the tour of what they add. Every step's
+-- What's New in 5.1.0 and 5.0.0 (RecipesGuide.lua): their lines and the tour of what they add. Every step's
 -- open, target and close run on stand-ins for the window, the strips and Daylight UI's options
 -- (and Glowey's settings window without it); each step's when() leaves it out where it doesn't
 -- apply; a step whose target isn't up is left out of a run by the engine; every L key of the
@@ -91,13 +91,13 @@ local function value(v) if type(v) == "function" then return v() end return v en
 
 -- ---- the note ---------------------------------------------------------------------------------------
 local tour
-T.case("after the update: 6.0.0's and 5.0.0's lines, and Start Tour", function()
+T.case("after the update: 5.1.0's and 5.0.0's lines, and Start Tour", function()
 	Guide.News(false)
 	local n = Note()
 	T.ok(n and n:IsShown(), "the What's New note shows")
 	local text = n.body:GetText()
-	T.ok(text:find("6.0.0", 1, true) and text:find("5.0.0", 1, true), "it names 6.0.0 and 5.0.0")
-	T.ok(text:find("Professionally Lost", 1, true) and text:find("is part of Glowey's Recipes now", 1, true), "6.0.0: Professionally Lost joined")
+	T.ok(text:find("5.1.0", 1, true) and text:find("5.0.0", 1, true), "it names 5.1.0 and 5.0.0")
+	T.ok(text:find("Professionally Lost", 1, true) and text:find("is part of Glowey's Recipes now", 1, true), "5.1.0: Professionally Lost joined")
 	T.ok(text:find("/proflost", 1, true), "and where /proflost goes")
 	T.ok(not text:find("3.2.0", 1, true), "and only what wasn't read")
 	T.ok(not text:find("function", 1, true) and not text:find("%s", 1, true), "every line drawn, every blank filled")
@@ -107,10 +107,10 @@ T.case("after the update: 6.0.0's and 5.0.0's lines, and Start Tour", function()
 	T.eq(bullets, 6 + 8, "six lines and eight")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
 	T.eq(n.main.text:GetText(), "Start Tour", "Start Tour: a step can run")
-	T.eq(DaylightRecipesDB.guide.newsSeen, "6.0.0", "read")
+	T.eq(DaylightRecipesDB.guide.newsSeen, "5.1.0", "read")
 	n:Hide()
 	tour = Guide.Tour(Guide.NEWS_TOUR)
-	T.ok(tour and tour.news and #tour.steps == 7, "the tour of 6.0.0 and 5.0.0: two steps and five (" .. tostring(tour and #tour.steps) .. ")")
+	T.ok(tour and tour.news and #tour.steps == 7, "the tour of 5.1.0 and 5.0.0: two steps and five (" .. tostring(tour and #tour.steps) .. ")")
 end)
 tour = tour or Guide.Tour(Guide.NEWS_TOUR)
 
@@ -290,7 +290,7 @@ T.case("without Daylight UI: the row found by its label and scrolled into view",
 	ns.standalone = nil
 end)
 
--- ---- every word of 6.0.0 and 5.0.0 in the six languages -------------------------------------------------------
+-- ---- every word of 5.1.0 and 5.0.0 in the six languages -------------------------------------------------------
 T.case("every L key of the entry has a line in all six languages", function()
 	local function read(path)
 		local f = assert(io.open(ADDON_ROOT .. "/" .. path, "r"))

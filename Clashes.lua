@@ -12,7 +12,7 @@ local L = ns.L
 local Clash = ns.Clash
 local Settings = ns.Settings.New(ADDON)
 
--- (Professionally Lost is part of Glowey's Recipes since 6.0.0: Retire.lua offers to turn it off;
+-- (Professionally Lost is part of Glowey's Recipes since 5.1.0: Retire.lua offers to turn it off;
 -- nothing of it overlaps.)
 Clash.Declare(ADDON, {
 	id = "window", label = L["Profession Window"], page = "recipes",

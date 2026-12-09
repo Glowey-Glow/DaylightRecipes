@@ -10,8 +10,8 @@ whose English is one of the game's own global strings (the GAME table in Locales
 no line: the client's translation stands in. Left out of the zip players download (.pkgmeta).
 
 Two other readers of these files count as code that uses them:
-  * Glowey's Recipes: Profit (its own addon, ../DaylightRecipesProfit when that repo sits beside
-    this one) reads its text through DaylightRecipes.API.L: its L["..."] and Plural keys are used
+  * Glowey's Recipes: Profit (its own addon, kept in this repo as DaylightRecipesProfit/ since
+    5.1.0) reads its text through DaylightRecipes.API.L: its L["..."] and Plural keys are used
     (and missing when a language has no line for them).
   * GloweyLib (Libs/GloweyLib: Host.lua's settings window, Update.lua) translates its labels through
     the plugin's L by name (T("General"), Words(ns)["Updates"]): a key that is one of its string
@@ -33,7 +33,7 @@ PLURAL = re.compile(r'\bPlural\(\s*[^,]+,\s*' + STRING + r'\s*,\s*' + STRING)
 LINE = re.compile(r'^L\[' + STRING + r'\]\s*=')
 # A string literal, unless it is a bare ("..."):format.
 LITERAL = re.compile(r'((?<![\w.:\]])\()?' + STRING + r'(\)\s*:)?')
-PROFIT = os.path.join(os.path.dirname(ROOT), "DaylightRecipesProfit")
+PROFIT = os.path.join(ROOT, "DaylightRecipesProfit")
 GAME = re.compile(r'^\s*\[' + STRING + r'\]\s*=\s*"[A-Z0-9_]+",')
 
 
@@ -77,7 +77,7 @@ def main():
     library = library_keys()
     game = game_keys()
     if not os.path.isdir(PROFIT):
-        print("(no %s beside this repo: its keys are not counted)" % os.path.basename(PROFIT))
+        print("(no %s in this repo: its keys are not counted)" % os.path.basename(PROFIT))
     failed = False
     for lang in LANGS:
         have = []

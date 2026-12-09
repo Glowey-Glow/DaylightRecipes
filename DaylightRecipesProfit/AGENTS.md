@@ -2,7 +2,8 @@
 
 Glowey's Recipes: Profit is All Rights Reserved (`LICENSE.md`); only its 1.0.0 beta zips were
 GPL-3.0-or-later. Its author is Glowey, and its code may be shared with Glowey's other addons and
-GloweyLib.
+GloweyLib. Since 5.1.0 it ships inside Glowey's Recipes' download and its source lives in the
+DaylightRecipes repo (`DaylightRecipesProfit/`, a git subtree); that repo's `.pkgmeta` packages it.
 
 - It is a plugin for Glowey's Recipes and reads it only through `DaylightRecipes.API` (that addon's
   `API.lua`, which lists every call). Never reach into Glowey's Recipes' own tables: when something

@@ -5,19 +5,21 @@ package-as: DaylightRecipes
 externals:
   Libs/GloweyLib:
     url: https://github.com/Glowey-Glow/GloweyLib.git
-    tag: v1.1.0
+    tag: v1.2.0
 
-# The download holds three addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved),
-# DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md) and
-# DaylightRecipes_GatherData (Glowey's Recipes: Gathering Data, the same, its own LICENSE.md). The
-# data addon is kept in this repo as a subfolder, and the gathering one as a subfolder of that; each
-# is moved out to its own folder beside DaylightRecipes, so the zip has no copy of either left
-# inside another. (The source path starts with the package name: the packager wiki, "Preparing the
+# The download holds four addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved),
+# DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md),
+# DaylightRecipes_GatherData (Glowey's Recipes: Gathering Data, the same, its own LICENSE.md) and
+# DaylightRecipesProfit (Glowey's Recipes: Profit, All Rights Reserved, its own LICENSE.md; since
+# 5.1.0 a git subtree of its old repo). Each is kept in this repo as a subfolder (the gathering one
+# inside the data one) and moved out to its own folder beside DaylightRecipes, so the zip has no
+# copy of any left inside another, and no nested .toc. (The source path starts with the package name: the packager wiki, "Preparing the
 # PackageMeta File", move-folders. The packager moves them in the order listed: the gathering one
 # first, while the data folder is still where it was.)
 move-folders:
   DaylightRecipes/DaylightRecipes_Data/DaylightRecipes_GatherData: DaylightRecipes_GatherData
   DaylightRecipes/DaylightRecipes_Data: DaylightRecipes_Data
+  DaylightRecipes/DaylightRecipesProfit: DaylightRecipesProfit
 
 # Kept in the repo, left out of the zip players download. LICENSE.md and AGENTS.md ship with it,
 # and the data addon's LICENSE.md and README.md (its data format) with it.
@@ -40,6 +42,13 @@ ignore:
   - design
   - NEEDS-shop.md
   - NEEDS-window.md
+  # Profit's own list (the packager reads only this root .pkgmeta, paths from the repo's root;
+  # dotfiles are never copied): its changelog (its lines are in this CHANGELOG.md), the
+  # sell-through checklist and its tests stay out.
+  - DaylightRecipesProfit/README.md
+  - DaylightRecipesProfit/CHANGELOG.md
+  - DaylightRecipesProfit/SELLTEST.md
+  - DaylightRecipesProfit/Tools
 
 manual-changelog:
   filename: CHANGELOG.md

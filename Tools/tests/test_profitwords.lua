@@ -1,7 +1,7 @@
 -- Glowey's Recipes: Profit's words, which live in our Locales (its page reads them through
 -- DaylightRecipes.API.L and API.Plural): each language as the game reads it, through GloweyLib's
 -- real Locale.lua ("key" plurals, Russian's "|few").
---   * The count line under the list (rows hidden by the profit floors, 6.0.0; was the empty list's
+--   * The count line under the list (rows hidden by the profit floors, 5.1.0; was the empty list's
 --     line of 4.1.1) has a singular and a plural, and Plural picks the right one in every language
 --     (Russian one / few / many).
 --   * The recipe tooltip's labels are Title Case keys (4.1.1), each translated; the old
@@ -34,7 +34,7 @@ local OLD = { "%d recipes are priced: none sells for more than its materials cos
 	"Budget", "Up to %s: %d%% of your %s.", "%s margin", "on a cooldown", "price history: %d day of 3", "price history: %d days of 3",
 	"On cooldown.", "Sales are estimated from scans: more days, better estimates.", "selling well", "selling slowly",
 	"about %d sells a day", "about %d sell a day", "Another player's recipes: Profit covers only your own.",
-	-- (6.0.0: the profit floors replaced these.)
+	-- (5.1.0: the profit floors replaced these.)
 	"%d recipe priced: it doesn't sell for more than its materials.",
 	"%d recipes priced: none sells for more than its materials.", "no usual price yet", "under 10% return",
 	"Profit in All", "Profit in all", "stale price", "No known recipe profits right now.",

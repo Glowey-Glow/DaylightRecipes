@@ -201,7 +201,7 @@ local TOUR_5_0_0 = {
 
 ns.WhatsNewTour = TOUR_5_0_0   -- (for the tests: Tools/tests/dui/test_tour.lua)
 
--- ---- What's New in 6.0.0: Professionally Lost joins; the Route tab --------------------------------
+-- ---- What's New in 5.1.0: Professionally Lost joins; the Route tab --------------------------------
 -- The Route tab is RoutePage.lua's (ns.ExtraTabs.route); its parts for a tour come from
 -- Window.TourParts() (routeStep: the step card, routeSteps: the step list, routeTotals: the totals),
 -- each step lighting the tab and its page when a part isn't there.
@@ -219,7 +219,7 @@ local function RoutePart(name)
 	end
 end
 
-local TOUR_6_0_0 = {
+local TOUR_5_1_0 = {
 	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
 	finished = Lower,
 	steps = {
@@ -239,14 +239,14 @@ local TOUR_6_0_0 = {
 		  target = RoutePart("routeTotals") },
 	},
 }
-ns.WhatsNewTour6 = TOUR_6_0_0   -- (for the tests)
+ns.WhatsNewTour51 = TOUR_5_1_0   -- (for the tests)
 
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
-	{ version = "6.0.0", tour = TOUR_6_0_0, lines = {
+	{ version = "5.1.0", tour = TOUR_5_1_0, lines = {
 		function() return L["%s is part of Glowey's Recipes now: routes, specializations, gathering."]:format(Pop("Professionally Lost")) end,
 		function() return L["%s tab: the cheapest steps to the next skill cap, trainers on the way."]:format(Pop(L["Route"])) end,
 		L["Route costs use prices up to 3 days old; older ones are listed, never added."],

@@ -67,7 +67,7 @@ local DEFAULTS = {
 	-- Buy All Needed at a vendor asks first (Shop.lua).
 	askBuyAll = true,
 	-- (plStep, plGather, plGuide, plShop, plTrainer, plTips and plPrices, the hand-offs to
-	-- Professionally Lost before it became part of Glowey's Recipes (6.0.0), may still be in a saved
+	-- Professionally Lost before it became part of Glowey's Recipes (5.1.0), may still be in a saved
 	-- profile: nothing reads them.)
 	-- The route (RouteData.lua, RoutePlan.lua; PL's "collect", "fishCook" and "deEnchant"):
 	-- routeGather plans with what the player gathers (counts to gather, gold only for buys; off by
@@ -77,7 +77,7 @@ local DEFAULTS = {
 	routeGather = false,
 	routeFish = true,
 	routeEnchant = true,
-	-- Professionally Lost's gathering extras (6.0.0): a profession icon on bag and bank slots holding
+	-- Professionally Lost's gathering extras (5.1.0): a profession icon on bag and bank slots holding
 	-- what a route or the queue needs (BagMarks.lua); a gathering loop on the world map
 	-- (GatherLoop.lua, GatherMap.lua); the player's own herb and ore spots saved, with GatherMate2's
 	-- brought in once (GatherFinds.lua). All on by default, as Professionally Lost had them.

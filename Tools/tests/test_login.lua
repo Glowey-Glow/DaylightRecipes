@@ -61,7 +61,7 @@ local function From252()
 	return { guide = { welcomed = true, reset = "2026-11-16", newsSeen = "2.5.0", tours = {} }, chars = {}, lastLine = 197,
 		win = { point = { "CENTER", 0, 0 } } }
 end
-local LATEST = "6.0.0"
+local LATEST = "5.1.0"
 DaylightRecipesDB = From252()
 
 for _, file in ipairs({ "Guide.lua", "RecipesGuide.lua" }) do
@@ -120,7 +120,7 @@ T.case("M4: a player updating from 2.5.2 is told what changed", function()
 	T.ok(body:find("profession tags, Shift-click Remove", 1, true) and body:find("Check Prices", 1, true), "what the strips carry from 2.6 to 2.8, in one line")
 	T.ok(body:find("thin strip", 1, true), "the strips")
 	T.ok(body:find("Tours no longer start on their own", 1, true), "the tours")
-	T.ok(body:find("Professionally Lost", 1, true) and body:find("is part of Glowey's Recipes now", 1, true), "Professionally Lost joined (6.0.0)")
+	T.ok(body:find("Professionally Lost", 1, true) and body:find("is part of Glowey's Recipes now", 1, true), "Professionally Lost joined (5.1.0)")
 	T.ok(not body:find("2.5.0", 1, true), "and not the notes they read before")
 	T.ok(body:find(LATEST, 1, true), "and the newest one's")
 	T.eq(DaylightRecipesDB.guide.newsSeen, LATEST, "read now: not shown again at the next login")

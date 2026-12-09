@@ -6,7 +6,7 @@
 Each test runs in a fresh Lua 5.1 state (lupa) with the small helpers below (T.case, T.ok, T.eq,
 T.done) and a CreateFrame that makes inert frames; the test loads the plugin's own files over its
 stand-in for Glowey's Recipes' API. A test named test_real*.lua runs instead in Glowey's Recipes'
-own harness (the DaylightRecipes repo beside this one: its Tools/tests/run.py and mocks.lua, the
+own harness (the DaylightRecipes repo this folder sits in since 5.1.0: its Tools/tests/run.py and mocks.lua, the
 game's stand-in), so it can load that addon's real Calc.lua, Prices.lua and API.lua and this
 plugin over them. Needs `pip install lupa`. Left out of the zip (.pkgmeta).
 """
@@ -65,7 +65,10 @@ def run(path):
     return load(src, "@" + os.path.basename(path))()
 
 
-RECIPES_RUN = os.path.join(os.path.dirname(ROOT), "DaylightRecipes", "Tools", "tests", "run.py")
+# (Inside the DaylightRecipes repo since 5.1.0; beside it before.)
+RECIPES_RUN = os.path.join(os.path.dirname(ROOT), "Tools", "tests", "run.py")
+if not os.path.exists(RECIPES_RUN):
+    RECIPES_RUN = os.path.join(os.path.dirname(ROOT), "DaylightRecipes", "Tools", "tests", "run.py")
 
 
 def run_real(path):

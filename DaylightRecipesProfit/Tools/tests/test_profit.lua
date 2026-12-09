@@ -1114,7 +1114,7 @@ T.case("another player's recipes, learnable rows, the login line", function()
 	Profit.SetScope("known")
 	PlayFrames(50)
 	R.Redraw = wasRedraw
-	-- Without Glowey's Recipes 6.0.0's API (minor 1): the login line in the game's language.
+	-- Without Glowey's Recipes 5.1.0's API (minor 1): the login line in the game's language.
 	local said
 	local wasLocale, wasDR = rawget(_G, "GetLocale"), DaylightRecipes
 	GetLocale = function() return "deDE" end
@@ -1127,7 +1127,7 @@ T.case("another player's recipes, learnable rows, the login line", function()
 	local f = FRAMES[before + 1]
 	f.UnregisterAllEvents = function() end
 	f.scripts.OnEvent(f, "PLAYER_LOGIN")
-	T.eq(said, "|cffffd100Glowey's Recipes: Profit|r benötigt |cffffd100Glowey's Recipes|r 6.0.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.", "German")
+	T.eq(said, "|cffffd100Glowey's Recipes: Profit|r benötigt |cffffd100Glowey's Recipes|r 5.1.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.", "German")
 	local ns2 = {}
 	DaylightRecipes = nil
 	assert(loadstring(read("Core.lua"), "@Core.lua"))("DaylightRecipesProfit", ns2)

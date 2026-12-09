@@ -1,6 +1,6 @@
 # Glowey's Recipes: Profit
 
-## Unreleased (with Glowey's Recipes 6.0.0)
+## 5.1.0 (in the Glowey's Recipes 5.1.0 download; its lines are in that CHANGELOG.md too)
 - Numbers: every price, cost and profit is Glowey's Recipes' own (one price pipeline): the sale is the lower of the price now and the usual price, less the 5% cut; each material the cheaper of buying and making it, an Auction House material at the higher of now and usual until Check Prices reads its listings. Profit no longer keeps a price history of its own (Glowey's Recipes took it in once).
 - Profit floors: a recipe shows only when it makes at least 20% and 25s per craft, from a price seen on 3 of the last 7 days and at most 3 days old. The rest are one line ("12 recipes under the floors.") with a Change Floors link. A plan must make 2g, else "No plan clears the floors." with the best plan and recipe found.
 - Floors on the page: Least Return, Least per Craft, Least per Plan and Price Days pickers under Spend (the same settings as Options > Glowey's Recipes > Profit Floors).
@@ -9,7 +9,7 @@
 - Plan: best profit per craft first; a suspect price (over 6x its materials) last in the list; a material with a cooldown is made once, the rest bought; "Profit If All Sell".
 - Tooltip: Price Days (5 of 7), Deposit If Unsold when the game says it, and Sure or Estimate.
 - Known and Learnable: a recipe to learn says how many crafts pay the learning back.
-- Needs Glowey's Recipes 6.0.0.
+- Needs Glowey's Recipes 5.1.0.
 - Auction House cut: the sale follows Glowey's Recipes' Auction House Cut setting (5% at a faction house, 15% at a neutral one), and the tooltip's "Sale After the 5% Cut" says which.
 
 ## Pilot (not released)

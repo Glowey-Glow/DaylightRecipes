@@ -6,7 +6,7 @@ crafts-per-row are too many. One week, both houses (US-PvP, US-PvE), one charact
 ## Day 1: pick and post
 1. Scan the Auction House (Profit tab's scan row, or the Queue tab's), open the profession, Profit tab,
    Spend 25%.
-2. Take the **top 3 plan rows** on each house. (Since 6.0.0 a recipe without a usual price is never
+2. Take the **top 3 plan rows** on each house. (Since 5.1.0 a recipe without a usual price is never
    planned, and nothing under the profit floors shows: lower the floors on the page if the plan is
    empty, and note which floors were used.)
 3. Queue the Plan, craft, post everything the plan made at **Profit's price**: the lower of the

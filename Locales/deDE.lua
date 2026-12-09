@@ -927,7 +927,7 @@ L["Strips list the queue's materials; each row says what it covers."] = "Leisten
 L["Money says its scale: per craft, in all, per skill point."] = "Geldbeträge nennen ihren Maßstab: pro Herstellung, insgesamt, pro Fertigkeitspunkt."
 L["Trainers: the skill and fee each one asks, read at its window."] = "Lehrer: Fertigkeit und Gebühr, die jeder verlangt, gelesen an seinem Fenster."
 L["Tours: each step's key point in its own band."] = "Touren: der Kernpunkt jedes Schritts in einem eigenen Band."
--- 2026-12-07 Glowey's Recipes 6.0.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
+-- 2026-12-07 Glowey's Recipes 5.1.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
 L["Route"] = "Route"
 L["Gather It Yourself"] = "Selbst sammeln"
 L["Routes plan with gathered materials; gold only for what's bought."] = "Routen planen mit gesammelten Materialien; Gold nur für Gekauftes."
@@ -975,7 +975,7 @@ L["Each step: the recipe, about how many crafts, and its cost in all."] = "Jeder
 L["Amounts say their scale: per craft or in all."] = "Beträge nennen ihren Maßstab: pro Herstellung oder insgesamt."
 L["Off: routes price every material. On: counts to gather, gold only for what's bought. In the options under %s."] = "Aus: Routen bepreisen jedes Material. An: Mengen zum Sammeln, Gold nur für Gekauftes. In den Optionen unter %s."
 L["Off by default."] = "Standardmäßig aus."
--- 2026-12-07 Glowey's Recipes 6.0.0: route pages, gathering, disenchanting, price status (other teams' strings)
+-- 2026-12-07 Glowey's Recipes 5.1.0: route pages, gathering, disenchanting, price status (other teams' strings)
 L["%d Ignored"] = "%d ignoriert"
 L["%s is using the Auction House."] = "%s nutzt das Auktionshaus."
 L["%s is using the Auction House: prices read so far are kept."] = "%s nutzt das Auktionshaus: Bisher gelesene Preise bleiben."
@@ -997,7 +997,7 @@ L["Sell Instead: worth more on the Auction House."] = "Lieber verkaufen: im Aukt
 L["Smelt for Route"] = "Für Route schmelzen"
 L["Too old to plan with, seen %s"] = "Zu alt zum Planen, gesehen %s"
 L["Under Profit Floors"] = "Unter Gewinnschwellen"
--- 2026-12-07 Glowey's Recipes 6.0.0: the Route tab, the recipe page and Profit (integration pass)
+-- 2026-12-07 Glowey's Recipes 5.1.0: the Route tab, the recipe page and Profit (integration pass)
 L["%d of 7"] = "%d von 7"
 L["%d per craft"] = "%d pro Herstellung"
 L["%d recipe under the floors."] = "%d Rezept unter den Schwellen."
@@ -1087,7 +1087,7 @@ L["Working out the route..."] = "Route wird berechnet..."
 L["%d %s"] = "%d %s"
 L["Merchant's Favor"] = "Händlergunst"
 L["Needs %s %s"] = "Benötigt %s: %s"
--- 2026-12-08 Glowey's Recipes 6.0.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
+-- 2026-12-08 Glowey's Recipes 5.1.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
 L["Mark Materials in Bags"] = "Materialien in Taschen markieren"
 L["A profession icon on bag and bank items a route or the queue needs."] = "Berufssymbol auf Taschen- und Bankgegenständen, die eine Route oder die Warteschlange braucht."
 L["Gathering Loop on Map"] = "Sammelrunde auf der Karte"
@@ -1100,10 +1100,10 @@ L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "Fügt die Kr
 L["Added %s herb and ore spots from GatherMate2."] = "%s Kräuter- und Erzorte aus GatherMate2 hinzugefügt."
 L["GatherMate2 has no new herb or ore spots."] = "GatherMate2 hat keine neuen Kräuter- oder Erzorte."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: Professionally Lost's gathering finds
+-- 2026-12-08 Glowey's Recipes 5.1.0: Professionally Lost's gathering finds
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "Loggt Euch mit einem Charakter ein, bei dem Professionally Lost an ist, um seine Sammelorte zu übernehmen."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: recorded spots as pins on the world map
+-- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
 L["Recorded Spots on Map"] = "Erfasste Orte auf der Karte"
 L["World map: a pin on each recorded herb and ore spot."] = "Weltkarte: eine Nadel an jedem erfassten Kräuter- und Erzort."
 L["Recorded Spot"] = "Erfasster Ort"

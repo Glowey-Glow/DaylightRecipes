@@ -927,7 +927,7 @@ L["Strips list the queue's materials; each row says what it covers."] = "띠에 
 L["Money says its scale: per craft, in all, per skill point."] = "금액에 기준이 붙습니다: 제작당, 전체, 숙련도 1점당."
 L["Trainers: the skill and fee each one asks, read at its window."] = "상급자: 각자가 요구하는 숙련도와 비용을 그 창에서 읽습니다."
 L["Tours: each step's key point in its own band."] = "둘러보기: 각 단계의 핵심이 별도 상자에 나옵니다."
--- 2026-12-07 Glowey's Recipes 6.0.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
+-- 2026-12-07 Glowey's Recipes 5.1.0: Professionally Lost retired (Retire.lua), Route and Profit Floors options, What's New, Route tour
 L["Route"] = "경로"
 L["Gather It Yourself"] = "직접 채집"
 L["Routes plan with gathered materials; gold only for what's bought."] = "경로를 채집한 재료로 계획합니다. 골드는 구매분에만."
@@ -975,7 +975,7 @@ L["Each step: the recipe, about how many crafts, and its cost in all."] = "각 �
 L["Amounts say their scale: per craft or in all."] = "금액에는 기준이 붙습니다: 제작당 또는 전체."
 L["Off: routes price every material. On: counts to gather, gold only for what's bought. In the options under %s."] = "끔: 모든 재료에 가격. 켬: 채집할 수량, 골드는 구매분에만. 설정의 %s 아래."
 L["Off by default."] = "기본값은 끔입니다."
--- 2026-12-07 Glowey's Recipes 6.0.0: route pages, gathering, disenchanting, price status (other teams' strings)
+-- 2026-12-07 Glowey's Recipes 5.1.0: route pages, gathering, disenchanting, price status (other teams' strings)
 L["%d Ignored"] = "%d개 무시"
 L["%s is using the Auction House."] = "%s이(가) 경매장을 사용 중입니다."
 L["%s is using the Auction House: prices read so far are kept."] = "%s이(가) 경매장을 사용 중입니다. 지금까지 읽은 가격은 유지됩니다."
@@ -997,7 +997,7 @@ L["Sell Instead: worth more on the Auction House."] = "판매 추천: 경매장�
 L["Smelt for Route"] = "경로용 제련"
 L["Too old to plan with, seen %s"] = "계획하기엔 오래됨, 확인 %s"
 L["Under Profit Floors"] = "이익 하한 미만"
--- 2026-12-07 Glowey's Recipes 6.0.0: the Route tab, the recipe page and Profit (integration pass)
+-- 2026-12-07 Glowey's Recipes 5.1.0: the Route tab, the recipe page and Profit (integration pass)
 L["%d of 7"] = "7일 중 %d일"
 L["%d per craft"] = "제작 1회당 %d개"
 L["%d recipe under the floors."] = "하한 미만 제조법 %d개."
@@ -1087,7 +1087,7 @@ L["Working out the route..."] = "경로 계산 중..."
 L["%d %s"] = "%d %s"
 L["Merchant's Favor"] = "상인의 호의"
 L["Needs %s %s"] = "%s %s 평판 필요"
--- 2026-12-08 Glowey's Recipes 6.0.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
+-- 2026-12-08 Glowey's Recipes 5.1.0: bag marks, gathering loop on the map, recorded spots, GatherMate2 import
 L["Mark Materials in Bags"] = "가방의 재료 표시"
 L["A profession icon on bag and bank items a route or the queue needs."] = "경로나 대기열에 필요한 가방·은행 아이템에 전문 기술 아이콘."
 L["Gathering Loop on Map"] = "지도에 채집 경로"
@@ -1100,10 +1100,10 @@ L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "GatherMate2�
 L["Added %s herb and ore spots from GatherMate2."] = "GatherMate2에서 약초·광석 위치 %s곳을 추가했습니다."
 L["GatherMate2 has no new herb or ore spots."] = "GatherMate2에 새 약초·광석 위치가 없습니다."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: Professionally Lost's gathering finds
+-- 2026-12-08 Glowey's Recipes 5.1.0: Professionally Lost's gathering finds
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "Professionally Lost가 켜진 캐릭터로 접속하면 채집 위치를 가져옵니다."
 
--- 2026-12-08 Glowey's Recipes 6.0.0: recorded spots as pins on the world map
+-- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
 L["Recorded Spots on Map"] = "지도에 기록된 위치"
 L["World map: a pin on each recorded herb and ore spot."] = "세계 지도: 기록된 약초와 광석 위치마다 핀 표시."
 L["Recorded Spot"] = "기록된 위치"

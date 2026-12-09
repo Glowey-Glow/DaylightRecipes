@@ -1,4 +1,4 @@
--- Glowey's Recipes: Professionally Lost retires into it (6.0.0). Professionally Lost by PinnoWasHere
+-- Glowey's Recipes: Professionally Lost retires into it (5.1.0). Professionally Lost by PinnoWasHere
 -- is part of Glowey's Recipes now (its author's permission, 2026-12-04: LICENSE.md "Portions"):
 -- its routes, specializations and gathering are in the Recipes window. This file is all that is
 -- left of it here:

@@ -397,7 +397,7 @@ function Prices.History(itemID)
 	return out
 end
 
--- Glowey's Recipes: Profit kept a history of its own before 6.0.0 (DaylightRecipesProfitDB.market:
+-- Glowey's Recipes: Profit kept a history of its own before 5.1.0 (DaylightRecipesProfitDB.market:
 -- house -> itemID -> day, price, listed, ... (its first layout) or day, price, ... (marketV 2)).
 -- Folded into ours once (DaylightRecipesDB.historyFolded); Profit's saved data is only read.
 -- True when it folded now.

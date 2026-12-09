@@ -90,6 +90,22 @@ def main():
         import run as dui  # noqa: E402  (Tools/tests/dui/run.py)
         n, f = dui.main(duiWanted, exit=False)
         count, failed = count + n, failed + f
+    # (Then Glowey's Recipes: Profit's own tests, DaylightRecipesProfit/Tools/tests, kept in this repo
+    # since 5.1.0: only with no test named. Its runner prints its own PASS/FAIL lines.)
+    profit = os.path.join(ROOT, "DaylightRecipesProfit", "Tools", "tests", "run.py")
+    if not wanted and os.path.exists(profit):
+        import subprocess  # noqa: E402
+        p = subprocess.run([sys.executable, "-I", profit], cwd=os.path.dirname(os.path.dirname(os.path.dirname(profit))),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        out = p.stdout + p.stderr
+        for line in out.splitlines():
+            if line.startswith(("PASS", "FAIL")):
+                print(line.replace("PASS ", "PASS profit/", 1).replace("FAIL ", "FAIL profit/", 1))
+                count += 1
+                failed += line.startswith("FAIL")
+        if p.returncode != 0 and not any(l.startswith("FAIL") for l in out.splitlines()):
+            failed += 1
+            print("FAIL profit/run.py            " + (out.strip().splitlines() or ["no output"])[-1])
     print("%d tests, %d failed" % (count, failed))
     sys.exit(1 if failed else 0)
 
