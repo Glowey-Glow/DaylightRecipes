@@ -1,0 +1,16 @@
+package-as: DaylightRecipesProfit
+
+ignore:
+  - README.md
+  - CHANGELOG.md
+  - SELLTEST.md
+  - .github
+  - .gitignore
+  - .gitattributes
+  - .pkgmeta
+  - .luacheckrc
+  - Tools
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

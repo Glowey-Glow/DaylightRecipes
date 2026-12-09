@@ -1,0 +1,390 @@
+-- The Profit tab in Glowey's Recipes' window, drawn on its doc as its own pages are (R.RegisterTab:
+-- its Doc.lua's d:Line, d:Row, d:Pickers...): where the prices come from, the pickers (the recipes
+-- searched, the plan's budget, the four profit floors), the plan (what to craft and how many, the
+-- gold it takes and makes if all sell, Estimate or Exact Costs, Check Prices, Queue the Plan), and
+-- every recipe that clears the floors, best first, with one count line for the ones under them and
+-- a Change Floors link. The numbers are Glowey's Recipes' (Profit.lua's header).
+local _, ns = ...
+if not ns.ok then return end
+
+local R, Profit = ns.R, ns.Profit
+local L, Plural = ns.L, ns.Plural
+local ItemName, RecipeName, Money, Color = R.ItemName, R.RecipeName, R.Money, R.Color
+local Page = {}
+ns.Page = Page
+
+local SHOWN = 25          -- recipes listed before "Show More"
+local DAY, HOUR = 86400, 3600
+
+-- A keyword or amount in the game's gold, inside a longer line.
+local function Pop(text) return "|cffffd100" .. tostring(text) .. "|r" end
+
+local function Pct(v) return L["%d%%"]:format(math.floor(math.abs(v) * 100 + 0.5)) end
+
+-- What the market says of an item, in a few words, and its ink: the tooltip's "Market: ..." line
+-- (or, with fewer days of history than Price Days asks, "Price history: 1 day of 3", in the quiet ink).
+local function MarketText(sig)
+	local floors = Profit.Floors and Profit.Floors()
+	local want = math.max(3, tonumber(floors and floors.days) or 3)
+	local days = sig and tonumber(sig.days)
+	if not sig or not sig.usual or (days and days < want) then
+		days = days or 0
+		return Plural(days, "Price history: %d day of %d", "Price history: %d days of %d"):format(days, want), "OFF", true
+	end
+	local t = sig.trend or 0
+	if t >= 0.05 then return L["%s over usual price"]:format(Pct(t)), "TEXT" end
+	if t <= -0.05 then return L["%s under usual price"]:format(Pct(t)), "TEXT" end
+	return L["at usual price"], "TEXT"
+end
+
+-- The notes a recipe's line can have, the most important first: it can't be crafted yet (learn it,
+-- and how many crafts pay that back), the price is probably not real (over 6x its materials), the
+-- costs are an estimate (until Check Prices). The row's line says the first; the tooltip the rest.
+-- warn: said in the warning ink (an estimate isn't a warning: the quiet ink).
+local function Warnings(r)
+	local out = {}
+	if not r.known then
+		local text = r.learnHow == "auction" and L["buy the recipe first"] or L["learn it first"]
+		if r.payback then text = L["%s, pays back in %d crafts"]:format(text, r.payback) end
+		out[#out + 1] = { key = "learn", text = text, warn = true }
+	end
+	if r.suspect then out[#out + 1] = { key = "suspect", text = L["check price: over 6x materials"], warn = true } end
+	if r.confidence ~= "sure" then out[#out + 1] = { key = "estimate", text = L["Estimate"] } end
+	return out
+end
+
+local function LearnText(r)
+	local cost = (r.learn or 0) > 0 and Money(r.learn) or L["free"]
+	local at = r.learnAt and r.learnAt > 0 and r.learnAt
+	if r.learnHow == "vendor" then
+		return at and L["learn from a vendor (%s) at %d"]:format(cost, at) or L["learn from a vendor (%s)"]:format(cost)
+	elseif r.learnHow == "auction" then
+		return L["buy the recipe on the Auction House (%s)"]:format(cost)
+	end
+	return at and L["learn from a trainer (%s) at %d"]:format(cost, at) or L["learn from a trainer (%s)"]:format(cost)
+end
+
+-- Why a recipe known isn't in the plan (Profit.Plan's plan.why), in a few words.
+local WHY = {
+	sales = L["sales not known"],
+	budget = L["over the budget"],
+	floors = L["under the floors at this count"],
+	price = L["a material has no price"],
+	plan = L["plan under Least per Plan"],
+}
+
+-- The Auction House's cut as a whole percent: Glowey's Recipes' Auction House Cut setting (5 at a
+-- faction house, 15 at a neutral one; its API.AHCut), 5 from a Recipes that has no such call.
+local function CutPercent()
+	local cut = type(R.AHCut) == "function" and tonumber(R.AHCut()) or 0.05
+	return math.floor(cut * 100 + 0.5)
+end
+
+-- The tooltip of a recipe's row. why: why it isn't in the plan (a list row; nil on the plan's own
+-- rows). planned: a row of the plan (it has no Shift-click).
+local function RowTip(r, why, planned)
+	return function(tip)
+		if tip.SetItemByID then tip:SetItemByID(r.itemID) else tip:SetSpellByID(r.spell) end
+		tip:AddLine(" ")
+		local each = r.each ~= 1 and (" " .. L["(Makes %s)"]:format(r.each)) or ""
+		tip:AddDoubleLine(L["Materials per Craft"], Money(r.cost), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine(L["Sale After the %d%% Cut"]:format(CutPercent()) .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine(L["Profit per Craft"], Money(r.profit), 1, 1, 1, Color("GOOD"))
+		local s = r.signal
+		if s and s.usual then
+			tip:AddDoubleLine(L["Usual Price (Week's Median)"], Money(s.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+		end
+		if s and s.days then
+			tip:AddDoubleLine(L["Price Days"], L["%d of 7"]:format(s.days), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+		end
+		local listed = R.Listed(r.itemID)
+		if type(listed) == "number" and listed > 0 then
+			tip:AddDoubleLine(L["Listed at Last Scan"], tostring(listed), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+		end
+		-- (Paid back when it sells: never part of the profit. Said only when the game tells it.)
+		local deposit = R.Deposit and R.Deposit(r.itemID, math.max(1, math.floor(r.each or 1)))
+		if type(deposit) == "number" and deposit > 0 then
+			tip:AddDoubleLine(L["Deposit If Unsold"], Money(deposit), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+		end
+		local warns = Warnings(r)
+		local also = {}
+		for i, w in ipairs(warns) do
+			if w.key == "learn" then
+				tip:AddLine(L["First, %s."]:format(LearnText(r)), Color("WARN"))
+			elseif i > 1 and w.key ~= "estimate" then
+				also[#also + 1] = w.text
+			end
+		end
+		if #also > 0 then tip:AddLine(L["Also: %s"]:format(table.concat(also, " · ")), Color("WARN")) end
+		local words, ink, early = MarketText(s)
+		tip:AddLine(early and words or L["Market: %s"]:format(words), Color(ink))
+		tip:AddLine(L["%s return on gold."]:format(Pop(Pct(r.margin or 0))), Color("TEXT"))
+		if r.confidence == "sure" then
+			tip:AddLine(L["Sure: exact costs, a price under a day old, 5 of 7 days."], Color("GOOD"))
+		else
+			tip:AddLine(L["Estimate: costs at the higher of now and usual. Check Prices for exact."], Color("OFF"))
+		end
+		if r.cooldown then
+			local left, wait = Profit.Cooling(r.spell)
+			if left and left > 0 and wait then
+				tip:AddLine(L["On cooldown: %s left."]:format(Pop(wait)), Color("WARN"))
+			end
+		end
+		if why and WHY[why] then tip:AddLine(L["Not in the plan: %s."]:format(WHY[why]), Color("WARN")) end
+		if r.matTrend and math.abs(r.matTrend) >= 0.05 then
+			tip:AddLine((r.matTrend < 0 and L["Materials %s under usual price: good time to buy."]
+				or L["Materials %s over usual price."]):format(Pop(Pct(r.matTrend))), Color(r.matTrend < 0 and "GOOD" or "WARN"))
+		end
+		local lr, lg, lb = Color("OFF")
+		tip:AddLine(L["Sale priced at the lower of now and usual."], lr, lg, lb, true)
+		if planned then
+			tip:AddLine(L["Click: Recipe"], Color("LABEL"))
+		elseif r.known then
+			tip:AddLine(L["Click: Recipe · Shift-click: Queue 1"], Color("LABEL"))
+		end
+	end
+end
+
+-- Whether each recipe with a cooldown is cooling down now, as text: part of what the plan is kept
+-- for (one that comes ready is planned again).
+local function CoolingKey(found)
+	local parts = {}
+	for _, r in ipairs(found.rows) do
+		if r.cooldown then
+			local left = Profit.Cooling(r.spell)
+			parts[#parts + 1] = (left and left > 0) and "1" or "0"
+		end
+	end
+	return table.concat(parts)
+end
+
+-- The plan, kept for one search, budget, set of prices, floors and cooldowns.
+local planOf, planFor
+local function PlanFor(found, budget)
+	local f = Profit.Floors()
+	local key = tostring(found) .. ":" .. tostring(budget) .. ":" .. R.Version() .. ":" .. CoolingKey(found)
+		.. ":" .. tostring(f.plan) .. ":" .. tostring(f.craft) .. ":" .. tostring(f.margin)
+	if planFor ~= key then
+		planOf, planFor = Profit.Plan(found, budget), key
+	end
+	return planOf
+end
+
+-- The four floors' pickers (R.FloorChoices: Glowey's Recipes' choices), each choice's words.
+local FLOOR_LABELS = { margin = L["Least Return"], craft = L["Least per Craft"], plan = L["Least per Plan"],
+	days = L["Price Days"] }
+local function FloorWord(field, v)
+	if field == "margin" then return Pct(v) end
+	if field == "days" then return tostring(v) end
+	return Money(v)
+end
+local function FloorPickers(list)
+	local floors = Profit.Floors()
+	local choices = R.FloorChoices and R.FloorChoices() or {}
+	for _, f in ipairs(choices) do
+		local field = f.field
+		if FLOOR_LABELS[field] then
+			local keys, values = {}, {}
+			for _, v in ipairs(f.choices or {}) do
+				local k = tostring(v)
+				keys[#keys + 1] = k
+				values[k] = FloorWord(field, v)
+			end
+			list[#list + 1] = { label = FLOOR_LABELS[field], keys = keys, values = values,
+				current = tostring(floors[field]), onPick = function(k) Profit.SetFloor(field, tonumber(k)) end }
+		end
+	end
+end
+
+local function Pickers(d)
+	local scopes = { known = L["Known"], all = L["Known and Learnable"] }
+	local budgets, keys = {}, {}
+	for _, share in ipairs(Profit.SHARES) do
+		local k = tostring(share)
+		keys[#keys + 1] = k
+		budgets[k] = L["%d%% of Gold"]:format(share)
+	end
+	local list = {
+		{ label = L["Show Recipes"], keys = { "known", "all" }, values = scopes, current = Profit.Scope(),
+		  onPick = function(k) Profit.SetScope(k) end },
+		{ label = L["Spend"], keys = keys, values = budgets, current = tostring(Profit.Share()),
+		  onPick = function(k) Profit.SetShare(tonumber(k)) end },
+	}
+	FloorPickers(list)
+	d:Pickers(list)
+end
+
+-- The Change Floors link: the floors' pickers are at the top of the page, so it scrolls there.
+-- (A row: the mouse and a controller reach it alike.)
+local function ChangeFloors(d)
+	d:Row({ left = L["Change Floors"], leftInk = "ACCENT", onClick = function()
+		if type(d.Top) == "function" then d:Top() end
+	end })
+end
+
+-- How old the oldest Auction House price a plan buys with is, in words ("Prices 2 Days Old").
+local function AgeWords(plan)
+	local oldest
+	for itemID in pairs(plan.buy or {}) do
+		local s = ns.Market.Signal(itemID)
+		if s and type(s.age) == "number" and (not oldest or s.age > oldest) then oldest = s.age end
+	end
+	if not oldest then return nil end
+	if oldest >= DAY then
+		local n = math.floor(oldest / DAY)
+		return Plural(n, "Prices %d Day Old", "Prices %d Days Old"):format(n)
+	end
+	local n = math.max(1, math.floor(oldest / HOUR))
+	return Plural(n, "Prices %d Hour Old", "Prices %d Hours Old"):format(n)
+end
+
+-- Nothing clears the floors: said, and which floor the best plan missed, with no amount (an amount
+-- under the floors is never drawn: owner decisions 7 and 8). The Change Floors link follows.
+local function NothingClears(d, plan)
+	d:Line(L["No plan clears the floors."], "small", "OFF")
+	if plan.short and plan.short > 0 then
+		d:Line(L["Profit if all sell, under %s"]:format(Pop(L["Least per Plan"])), "small", "OFF")
+	end
+end
+
+local function PlanPart(d, ctx, found)
+	local budget, have = Profit.Spendable()
+	local plan = PlanFor(found, budget)
+	d:Heading(L["Plan"])
+	if budget then
+		d:Line(L["Up to %s of %s."]:format(Money(math.floor(budget * 10000)), Money(math.floor(have * 10000))), "small", "LABEL")
+	end
+	if #plan.picks == 0 then
+		NothingClears(d, plan)
+		return plan
+	end
+	d:Row({ left = L["Cost in All"], leftInk = "LABEL", right = Money(plan.cost), rightInk = "VALUE" })
+	d:Row({ left = L["Profit If All Sell"], leftInk = "LABEL", right = Money(plan.profit), rightInk = "GOOD" })
+	-- Exact only after Check Prices (or vendors); else an Estimate, with how to make it exact.
+	local buttons = {}
+	local queued = Profit.Queued(plan)
+	buttons[1] = { text = queued and L["Plan Queued"] or L["Queue the Plan"], onClick = function()
+		local ok, why = Profit.QueuePlan(plan)
+		if ok then
+			R.Print(L["Plan queued: the vendor and Auction House strips list what to buy."])
+			R.SetTab("queue")
+		elseif why == "queued" then
+			R.Print(L["Plan already queued: see the %s tab."]:format(Pop(L["Queue"])))
+		end
+	end }
+	if plan.exact then
+		d:Line(L["Exact Costs"], "small", "GOOD")
+	elseif R.CanCheckPrices and R.CanCheckPrices() then
+		d:Line(L["Estimate · Check Prices"], "small", "WARN")
+		buttons[2] = { text = L["Check Prices"], onClick = function() Profit.CheckPrices(plan) end }
+	else
+		local age = AgeWords(plan)
+		d:Line(age and (L["Estimate"] .. " · " .. age) or L["Estimate"], "small", "WARN")
+	end
+	d:Buttons(buttons)
+	for _, p in ipairs(plan.picks) do
+		local r = p.row
+		local name, icon = ItemName(r.itemID, d)
+		local made = {}
+		for _, m in ipairs(p.make) do made[#made + 1] = ("%s x %d"):format(RecipeName(m.spell), m.crafts) end
+		local sub = L["Profit if all sell"] .. " · " .. L["Cost in all %s"]:format(Money(p.cost))
+		if #made > 0 then sub = sub .. " · " .. L["first make %s"]:format(table.concat(made, ", ")) end
+		local warn = Warnings(r)[1]
+		local warned = warn and warn.warn
+		if warned then sub = sub .. " · " .. warn.text end
+		d:Row({ icon = icon, left = ("%s x %d"):format(name, p.n), right = Money(p.profit), rightInk = "GOOD",
+			sub = sub, subInk = warned and "WARN" or "TEXT", tip = RowTip(r, nil, true),
+			onClick = ctx.pick and function() ctx.pick(r.spell) end or nil })
+	end
+	return plan
+end
+
+-- Why the list is empty. (The stats count only what can be sold.)
+local function Empty(d, found)
+	local st = found.stats
+	if st.checked == 0 then
+		d:Line(L["Nothing these recipes make can be sold on the Auction House."], "small", "OFF")
+	elseif st.priced == 0 then
+		d:Line(L["Nothing made here has a recent Auction House price: scan the Auction House."], "small", "OFF")
+	elseif st.costed == 0 then
+		d:Line(L["Some products have prices; some materials don't yet."], "small", "OFF")
+	end
+end
+
+function Page.Draw(d, ctx)
+	local prof = R.Profession()
+	if prof and prof.linked then
+		d:Line(L["Another player's recipes: Profit covers only this character's."], "small", "OFF")
+		return
+	end
+	if not prof then
+		d:Line(L["No recipe data for this profession."], "small", "OFF")
+		return
+	end
+	R.PricesNote(d)
+	if not R.HasPrices() then
+		d:Line(L["Needs Auction House prices: turn on %s in the options, then scan or browse the Auction House."]:format(Pop(L["Use Auction House Prices"])), "small", "WARN")
+		return
+	end
+	Pickers(d)
+	local found, working = Profit.Peek()
+	if not found then
+		d:Line(L["Working out what sells..."], "small", "OFF")
+		return
+	end
+	if working then d:Line(L["Updating prices..."], "tiny", "OFF") end
+	for _, id in ipairs(found.unsure or {}) do ItemName(id, d) end
+	local plan = PlanPart(d, ctx, found)
+	d:Heading(L["Recipes That Sell for More"])
+	local rows = {}
+	for _, r in ipairs(found.rows) do
+		if not Profit.Bound(r.itemID) then rows[#rows + 1] = r end
+	end
+	if #rows == 0 then Empty(d, found) end
+	local st = d.state
+	local limit = st.profitMore and #rows or math.min(#rows, SHOWN)
+	for i = 1, limit do
+		local r = rows[i]
+		local name, icon = ItemName(r.itemID, d)
+		-- One line: the scale of the amount, then the one note that matters most (Warnings).
+		local warn = Warnings(r)[1]
+		local sub = warn and (L["Profit per craft"] .. " · " .. warn.text) or L["Profit per craft"]
+		local row = { icon = icon, left = name, dim = not r.known,
+			right = Money(r.profit), rightInk = r.suspect and "WARN" or "GOOD",
+			sub = sub, subInk = (warn and warn.warn) and "WARN" or "OFF", tip = RowTip(r, plan.why[r]) }
+		if r.known then
+			row.onClick = ctx.pick and function() ctx.pick(r.spell) end or nil
+			row.shift = { text = L["Queue 1"], run = function() R.Queue(r.spell, 1) end }
+		elseif ctx.pickMissing then
+			row.onClick = function() ctx.pickMissing(r.spell) end
+		end
+		d:Row(row)
+	end
+	if #rows > limit then
+		d:Row({ left = L["Show %d More"]:format(#rows - limit), leftInk = "ACCENT",
+			onClick = function()
+				st.profitMore = true
+				if ctx.redraw then ctx.redraw() end
+			end })
+	end
+	-- (Under the floors: not listed, one count line and the way to change them.)
+	local under = found.stats.under or 0
+	if under > 0 then
+		d:Line(Plural(under, "%d recipe under the floors.", "%d recipes under the floors."):format(under), "small", "OFF")
+	end
+	-- (Priced, but a material isn't: not listed. Said so, unless the empty list's line says it.)
+	local hidden = found.stats.priced - found.stats.costed
+	if hidden > 0 and found.stats.costed > 0 then
+		d:Line(Plural(hidden, "%d more needs a material price.", "%d more need a material price."):format(hidden), "small", "OFF")
+	end
+	if under > 0 or #plan.picks == 0 then ChangeFloors(d) end
+	d:Gap(6)
+	d:Line(L["Sales aren't known: the plan makes up to a tenth of what's listed."], "tiny", "OFF")
+end
+
+R.RegisterTab("profit", L["Profit"], Page.Draw)
+
+-- (For the tests.)
+Page._MarketText = MarketText
+Page._RowTip = RowTip
+Page._Warnings = Warnings
