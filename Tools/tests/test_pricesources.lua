@@ -112,7 +112,14 @@ Load()
 T.case("every installed addon is offered, in order, after Automatic and our own", function()
 	T.eq(table.concat(S.ORDER, ","), "auto,own,auctionator,tsm,auctionmaster,ahdb,auctioneer,ffauction,oribos", "choices")
 	T.eq(#S.INSTALLED, 7, "seven installed")
-	T.eq(S.CHOICES.ahdb, "Auction House DataBase", "AHDB's name")
+	-- (5.2.0: the dropdown's closed box holds about 15 characters (~108 px). Each addon by its own
+	-- name, short where it has one: AHDB (its CurseForge title, "Auction House DataBase aka AHDB"),
+	-- ForeverForge AH (its /ffah command); measured at 12 px in Daylight UI's fonts: 35 and 99 px.)
+	T.eq(S.CHOICES.ahdb, "AHDB", "AHDB's own short name")
+	T.eq(S.CHOICES.ffauction, "ForeverForge AH", "ForeverForge Auction, short")
+	for id, name in pairs(S.CHOICES) do
+		T.ok(#name <= 16, "dropdown choice fits the closed box: " .. id .. " = " .. name)
+	end
 	T.eq(S.CHOICES.mogul, nil, "no DaylightMogul installed: not offered")
 	local keys = {}
 	for _, k in ipairs(S.KINDS) do keys[#keys + 1] = k.key .. "=" .. k.default end

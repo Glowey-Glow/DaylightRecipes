@@ -271,6 +271,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	load("GatherTips.lua", ns)
 	load("Where.lua", ns)
 	load("Pages.lua", ns)
+	load("GatherLoop.lua", ns)
 	load("GatherPage.lua", ns)
 	local GP = ns.GatherPage
 	local function NewDoc()
@@ -283,6 +284,8 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 			return row
 		end
 		function d:Pickers(list) for _, p in ipairs(list) do self.pickers[#self.pickers + 1] = p end end
+		d.buttons = {}
+		function d:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
 		function d.Gap() end
 		function d.Bar() end
 		return d
@@ -315,6 +318,21 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.ok(herb ~= nil, "the herb here")
 	T.eq(herb.sub, "Herbalism 1 · 30 spawns", "its skill and spawns")
 	T.ok(herb.color ~= nil, "in the game's gathering color")
+	-- 5.2.0 Farm Loop: the zone's herb, a press picks it (the map loop walks only its nodes).
+	T.ok(has(d.lines, "Farm Loop"), "a Farm Loop list")
+	local farm
+	for _, r in ipairs(d.rows) do if r.left == "Item 1" and r.right == "Pick" then farm = r end end
+	T.ok(farm and farm.onClick, "the herb, Pick")
+	farm.onClick()
+	T.eq(ns.GatherLoop.Farm()[1], true, "picked")
+	local dFarm = NewDoc()
+	GP.Sections(dFarm, p)
+	local picked
+	for _, r in ipairs(dFarm.rows) do if r.left == "Item 1" and r.right == "Picked" then picked = r end end
+	T.ok(picked, "shown as Picked")
+	T.ok(dFarm.buttons[1] and dFarm.buttons[1].text == "Clear Picks", "Clear Picks")
+	dFarm.buttons[1].onClick()
+	T.eq(next(ns.GatherLoop.Farm()), nil, "cleared")
 	local skinRow
 	for _, r in ipairs(d.rows) do if r.left == "Item 3" and r.right == nil then skinRow = r end end
 	T.eq(skinRow, nil, "the Herbalism page: the leather is no row of its own (another profession's)")
@@ -446,10 +464,29 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	local dpp = NewDoc()
 	dpp.buttons = {}
 	function dpp:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
+	-- 5.2.0: the route patterns a vendor here sells (RouteExtras.PatternsIn), a row a vendor.
+	rawset(ns.Doc, "RecipeName", function(id) return "Spell " .. id end)
+	local hereWas, wentTo = ns.Where.HereZone, nil
+	ns.Where.HereZone = function() return 100 end
+	local goWas = ns.Where.Go
+	ns.Where.Go = function(name) wentTo = name return true end
+	rawset(ns, "RouteExtras", { PatternsIn = function(zone)
+		return zone == 100 and { { npc = 5, name = "Npc5", place = { mapID = 100, x = 1, y = 1 }, spells = { 7, 8 } } } or {}
+	end })
 	GP.PartPage(dpp)
+	T.ok(has(dpp.lines, "Route Patterns Here"), "Route Patterns Here")
+	local vendorRow
+	for _, r in ipairs(dpp.rows) do if r.left == "Npc5" then vendorRow = r end end
+	T.ok(vendorRow and vendorRow.right == "2" and vendorRow.onClick, "the vendor, how many patterns")
+	vendorRow.onClick()
+	T.eq(wentTo, "Npc5", "a press: a waypoint on the vendor")
+	ns.Where.HereZone, ns.Where.Go = hereWas, goWas
+	rawset(ns, "RouteExtras", nil)
 	local item1 = {}
-	for _, r in ipairs(dpp.rows) do if r.left == "Item 1" and r.right then item1[#item1 + 1] = r.right end end
-	T.eq(#item1, 1, "item 1: one row with a count on the Gathering page")
+	for _, r in ipairs(dpp.rows) do
+		if r.left == "Item 1" and r.right and r.right ~= "Pick" and r.right ~= "Picked" then item1[#item1 + 1] = r.right end
+	end
+	T.eq(#item1, 1, "item 1: one row with a count on the Gathering page (its Farm Loop pick is no count)")
 	T.eq(item1[1], "6 / 40", "the Route Needs row")
 	local leather
 	for _, r in ipairs(dpp.rows) do if r.left == "Item 3" and r.right == "need 4 more" then leather = r end end

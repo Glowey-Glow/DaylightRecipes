@@ -138,6 +138,13 @@ function R.Slash(msg)
 	local word = type(msg) == "string" and msg:match("^%s*(%S*)"):lower() or ""
 	if word == "" then return R.OpenRoute() end
 	if word == "gather" then return R.OpenGather() end
+	-- (Professionally Lost's "/proflost finds": what is recorded, GatherFinds.lua.)
+	if word == "finds" and ns.GatherFinds then
+		local F = ns.GatherFinds
+		local zones, spots = F.Count()
+		ns.Print(L["Recorded: %d spots in %d zones, skins of %d beasts."]:format(spots, zones, F.SkinCount and F.SkinCount() or 0))
+		return
+	end
 	R.OpenOptions()
 end
 

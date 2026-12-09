@@ -150,7 +150,7 @@ local READERS = {
 		return copper, age
 	  end },
 
-	{ id = "ahdb", folder = "AuctionDB", name = "Auction House DataBase", scans = true,
+	{ id = "ahdb", folder = "AuctionDB", name = "AHDB", scans = true,
 	  desc = L["AHDB's own scan prices, for your faction's Auction House."],
 	  kinds = { { "median", L["Last Scan Median"] }, { "lowest", L["Lowest Buyout"] },
 		{ "typical", L["30-Day Typical Price"] } },
@@ -185,7 +185,7 @@ local READERS = {
 		return ok and Copper(copper) or nil, nil
 	  end },
 
-	{ id = "ffauction", folder = "ForeverForge_Auction", name = "ForeverForge Auction", scans = true,
+	{ id = "ffauction", folder = "ForeverForge_Auction", name = "ForeverForge AH", scans = true,
 	  desc = L["ForeverForge Auction's going rate (average of the cheapest listings), lowest buyout or usual price."],
 	  kinds = { { "rate", L["Going Rate"] }, { "low", L["Lowest Buyout"] }, { "usual", L["Usual Price"] } },
 	  ready = function()

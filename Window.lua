@@ -738,7 +738,8 @@ local function BuildPad()
 		{ key = "A", label = function(at)
 				if Menu.Shown() or Menu.PadCast(at) then return nil end
 				-- (A page's secure stand-in, SecureOver.lua: Disenchant. Its own words.)
-				if type(at) == "table" and type(at.padSecure) == "function" and at.text then return at.text:GetText() end
+				-- (A row standing in for one has no words of its own on A: Daylight UI's "Select".)
+				if type(at) == "table" and type(at.padSecure) == "function" then return at.text and at.text:GetText() or nil end
 				return L["Stop"]
 			end,
 			secure = function(at)
@@ -1364,6 +1365,14 @@ function Window.LinkProfession(line, game)
 		Window.LinkOpen()
 		return
 	end
+	-- (The game links only the open trade skill, and a secondary one opens only from its spell under
+	-- a click of the player's: a Shift-click on its row in the menu casts it and links it. Asked
+	-- from here, it would open by line: another one. It says so instead.)
+	if not Window.OpensByLine(line, game) then
+		local p = Window.Prof(line, game)
+		ns.Print(L["Open %s first, then link it."]:format(p.name))
+		return
+	end
 	Window.OpenProfession(line, game)
 	Window.LinkOnceOpen(line)
 end
@@ -1606,8 +1615,48 @@ local function Ensure()
 	Build()
 end
 
--- Opens one of your professions (a press: the game asks for one to open a trade skill). line: the
--- data's skill line; game: the game's own for it, the one the game opens (the same, mostly).
+-- Opening a profession of yours, one way for every button that does it (the route's All
+-- Professions rows, Camping's Open buttons, a gathering page's Open button, the swap button, Link
+-- to Chat). By skill line (C_TradeSkillUI.OpenTradeSkill) the game opens only the two primary
+-- professions: asked for Cooking (185) or First Aid (129) it opened another trade skill, Fishing
+-- (reported 2026-12-08; the menu has cast the spell since 3.0.1). A secondary one opens by its own
+-- spell (W.MyProfessions' p.spell: the game's own profession tabs read and cast it), cast through
+-- a secure button under the player's click: a page's button or row carries Window.OpenAttrs as
+-- its secure action (SecureOver.lua, as Disenchant's; a controller's A the same through the
+-- window's padKeys), the menu's rows Menu.PlaceCaster, the Professions key Key.lua's button
+-- (Window.KeySpell). Out of a fight only: attributes can't change in one.
+
+-- Your profession of a skill line (the data's or the game's): W.MyProfessions' entry, or nil.
+function Window.Prof(line, game)
+	if not (line or game) then return nil end
+	for _, p in ipairs(W.MyProfessions()) do
+		if (line and (p.line == line or p.game == line)) or (game and p.game == game) then return p end
+	end
+	return nil
+end
+
+-- The secure action that opens your profession of `line` ({ type = "spell", spell }), or nil: in a
+-- fight, when it is the one open now (casting it again would close it), or with no spell to cast.
+function Window.OpenAttrs(line, game)
+	if InCombatLockdown() then return nil end
+	local p = Window.Prof(line, game)
+	if not (p and type(p.spell) == "number") then return nil end
+	if S.mode == "win" and S.line == p.line and not Linked() and not Other() then return nil end
+	return { type = "spell", spell = p.spell }
+end
+
+-- Whether the game opens this one when asked by its skill line: a primary one only (and one we
+-- can't place, as before).
+function Window.OpensByLine(line, game)
+	local p = Window.Prof(line, game)
+	return p == nil or p.primary == true
+end
+
+-- Opens one of your professions from a plain click: what's left when no secure button took the
+-- click (in a fight, a cooldown tile, a menu's pick). line: the data's skill line; game: the
+-- game's own for it. A primary one by its line; a secondary one never by line (it opened another
+-- trade skill): its page shows, with its Open button (a secure one out of a fight), and in a fight
+-- a line says it opens after it.
 function Window.OpenProfession(line, game)
 	if not line then return end
 	game = game or line
@@ -1619,6 +1668,12 @@ function Window.OpenProfession(line, game)
 		return
 	end
 	W.alt, W.gather = nil, nil
+	if not Window.OpensByLine(line, game) then
+		local p = Window.Prof(line, game)
+		if InCombatLockdown() then ns.Print(L["%s opens once the fight ends."]:format(p.name)) end
+		Window.ShowGather(p.game)
+		return
+	end
 	local ok, opened = pcall(C_TradeSkillUI.OpenTradeSkill, game)
 	if not ok or opened == false then
 		-- (Its page says how to open it instead, with its skill and rank.)
@@ -1681,6 +1736,44 @@ function Window.ShowGather(game)
 	Window.Render()
 end
 
+-- What /recipes and the Professions key open next: the profession p (W.MyProfessions' entry) last
+-- open, else this character's first primary with recipes, then any with recipes (never a
+-- secondary one first just by its name); or gather, the game's line of a gathering page last
+-- open, while this character still has that profession.
+local function NextPage()
+	local saved = Last() or {}
+	local mine = W.MyProfessions()
+	if saved.gather then
+		for _, p in ipairs(mine) do
+			if p.game == saved.gather and not p.crafts then return nil, p.game end
+		end
+	end
+	for _, p in ipairs(mine) do
+		if saved.line and p.line == saved.line then return p end
+	end
+	for _, p in ipairs(mine) do
+		if p.crafts and p.primary then return p end
+	end
+	for _, p in ipairs(mine) do
+		if p.crafts then return p end
+	end
+	return nil
+end
+
+-- The spell the Professions key casts (Key.lua) to open the page /recipes would: the profession's
+-- own, as the menu's rows and the game's own profession tabs open it. Nil when the key toggles the
+-- window instead: it is up, a trade skill is open, a gathering page is next, or no spell is known.
+-- (By skill line the game opens only the primary professions: OpenTradeSkill(129) or (185) does
+-- not open First Aid or Cooking (reported in game; the menu casts since 3.0.1), and the key asked by line,
+-- so a character whose last page was First Aid or Cooking got another one: Fishing, 2026-12-08.)
+function Window.KeySpell()
+	if Hw.Shown() then return nil end
+	if ns.Take and ((ns.Take.Open and ns.Take.Open()) or ns.Take.OursNow()) then return nil end
+	local p, gather = NextPage()
+	if gather or not p then return nil end
+	return p.spell
+end
+
 -- /recipes: the window, on the profession open now, or the one you had open last.
 -- noGame: the window alone, without asking the game to open a profession (a tour that starts by
 -- itself: the game opens a trade skill only from a click, and blocks it from a timer).
@@ -1695,35 +1788,18 @@ function Window.Toggle(noGame)
 		Hw.Open()
 		return
 	end
-	local saved = Last() or {}
-	local mine = W.MyProfessions()
-	-- (A gathering page last: it again, if you still have that profession.)
-	if saved.gather then
-		for _, p in ipairs(mine) do
-			if p.game == saved.gather and not p.crafts then
-				Window.ShowGather(p.game)
-				return
-			end
-		end
+	local p, gather = NextPage()
+	-- (A gathering page last: it again.)
+	if gather then
+		Window.ShowGather(gather)
+		return
 	end
-	-- (The game's own line for the one last open; else your first primary with recipes, then any
-	-- with recipes: never a secondary one first just by its name.)
-	local game
-	for _, p in ipairs(mine) do
-		if saved.line and p.line == saved.line then game = p.game break end
-	end
-	if not game then
-		for _, p in ipairs(mine) do
-			if p.crafts and p.primary then game = p.game break end
-		end
-	end
-	if not game then
-		for _, p in ipairs(mine) do
-			if p.crafts then game = p.game break end
-		end
-	end
-	if game and not noGame then
-		local ok, opened = pcall(C_TradeSkillUI.OpenTradeSkill, game)
+	-- Asked by its skill line: only a primary profession opens that way. A secondary one (Cooking,
+	-- First Aid) isn't opened by line, and the game opened another trade skill in its place
+	-- (Fishing): the window shows instead, its title bar a press away (the Professions key casts
+	-- its spell: KeySpell).
+	if p and p.primary and not noGame then
+		local ok, opened = pcall(C_TradeSkillUI.OpenTradeSkill, p.game)
 		if ok and opened ~= false then return end
 	end
 	-- No profession to open: the window shows anyway, its menu a press away.

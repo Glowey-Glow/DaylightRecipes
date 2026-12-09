@@ -215,7 +215,9 @@ local function OpenLine()
 	return ns.state and ns.state.line or nil
 end
 
-local function Flip()
+-- cast: the profession was opened by its spell, through the secure button over the swap button
+-- (FlipAttrs): nothing more to open here.
+local function Flip(cast)
 	if InCombatLockdown() then
 		ns.Print(L["Profession windows can be switched once the fight ends."])
 		return
@@ -244,8 +246,27 @@ local function Flip()
 	-- Ours was up with no profession open (a gathering profession's page, an alt's recipes): the
 	-- game's window opens on the profession it showed. Within the click, which the game asks for.
 	if own and own:IsShown() then own:Hide() end
-	if line then pcall(C_TradeSkillUI.OpenTradeSkill, line) end
+	if cast or not line then return end
+	-- (By line the game opens only a primary profession; a secondary one (Cooking, First Aid) opened
+	-- Fishing that way. Its spell is cast instead, by the secure button over this one: FlipAttrs.)
+	local W = ns.Window
+	if W and W.OpensByLine and not W.OpensByLine(line) then return end
+	pcall(C_TradeSkillUI.OpenTradeSkill, line)
 end
+
+-- The secure action a click on the swap button carries (SecureOver.lua): the spell of the
+-- profession ours shows, when the click hands it to the game's window with no trade skill open (a
+-- secondary profession opens only that way: Window.OpenAttrs). Nil otherwise: Flip alone.
+function Swap.FlipAttrs()
+	if InCombatLockdown() or Target() ~= "game" then return nil end
+	if ns.Take and ns.Take.Open() then return nil end
+	local W = ns.Window
+	local line = OpenLine()
+	if not (line and W and W.OpenAttrs) or W.OpensByLine(line) then return nil end
+	local p = W.Prof(line)
+	return p and type(p.spell) == "number" and { type = "spell", spell = p.spell } or nil
+end
+Swap.Flip = Flip
 
 local buttons = {}
 
@@ -276,7 +297,10 @@ local function Make(parent)
 		token = token + 1
 		if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)
-	b:SetScript("OnClick", Flip)
+	b:SetScript("OnClick", function() Flip() end)
+	-- (A secondary profession's spell, when the click opens one: the secure button over this one
+	-- casts it, then Flip does the rest.)
+	if ns.SecureOver then ns.SecureOver.Arm(b, Swap.FlipAttrs, function() Flip(true) end) end
 	Paint(b, false)
 	buttons[#buttons + 1] = b
 	return b

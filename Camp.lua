@@ -120,20 +120,25 @@ local function HowToLearn(d, c, p)
 	end
 end
 
+-- "Open <profession>": its spell, cast through the secure button over it (Window.OpenAttrs:
+-- Cooking, First Aid and Fishing open no other way; asked by skill line the game opened Fishing
+-- for them); its own click, left in a fight, opens by line only a primary one (OpenProfession).
+local function OpenButton(p, prof)
+	return { text = L["Open %s"]:format(prof),
+		secure = function() return ns.Window and ns.Window.OpenAttrs(p.line, p.game) or nil end,
+		onClick = function() if ns.Window then ns.Window.OpenProfession(p.line, p.game) end end }
+end
+
 -- How to make one you know.
 local function HowToMake(d, c, p)
 	local prof = ns.Tips and ns.Tips.LineName(c.line) or L["Profession"]
 	if not p then return end
 	if not GATHERING[c.line] then
 		d:Line(L["Made in the %s recipe window, with its other recipes."]:format(prof), "small", "TEXT", 12)
-		d:Buttons({ { text = L["Open %s"]:format(prof), onClick = function()
-			if ns.Window then ns.Window.OpenProfession(p.line, p.game) end
-		end } }, 12)
+		d:Buttons({ OpenButton(p, prof) }, 12)
 	elseif Camp.CanOpen(p) then
 		d:Line(L["Made in the %s recipe window."]:format(prof), "small", "TEXT", 12)
-		d:Buttons({ { text = L["Open %s"]:format(prof), onClick = function()
-			pcall(C_TradeSkillUI.OpenTradeSkill, p.game)
-		end } }, 12)
+		d:Buttons({ OpenButton(p, prof) }, 12)
 	else
 		local spell = ns.SpellName(c.spell) or L["it"]
 		d:Line(L["No recipe window for %s: cast %s from the spellbook, with its materials in your bags."]:format(prof, spell),

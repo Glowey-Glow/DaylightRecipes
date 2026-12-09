@@ -6,15 +6,15 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.1.0
-- **Professionally Lost Joins:** its settings come over once; each character is asked to turn it off. `/proflost` opens the Route tab.
-- **Route Tab:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks. Costs say **Estimate** or **Exact** (after **Check Prices**).
-- **Profit Included:** Glowey's Recipes: Profit now comes in this download. Its Profit tab lists recipes that sell for more than their materials and plans crafts for a budget.
-- **Profit Floors:** nothing counts as profit under 20% and 25s per craft (adjustable in options).
-- **Gathering on the Map:** a gathering loop through a zone's herb and ore spots, and a pin on every spot gathered. GatherMate2's spots import once.
-- **Bag Marks:** a profession icon on bag and bank items a route or the queue needs.
-- **Auction House Cut:** 5% (Faction) or 15% (Neutral) for every sale value.
-- **Data:** trainer fees and vendor pattern prices are the full price; Honored and above take 10% off.
+## New in 5.2.0
+- **Professionally Lost Retires:** its last features are in Glowey's Recipes; it no longer needs to be installed.
+- **Cooking and First Aid:** open by their spell from the Professions key, All Professions and the swap button (they opened Fishing).
+- **Route:** known recipes still giving skill when no step is left, side crafts from loot on hand, **While There** stops at a far trainer's town, restock times, patterns from bank or mail, and **Route Switches** on the page.
+- **Specializations:** how many recipes each unlocks, with a **Recipe List**; recipes needing one stay out of the route until it's learned.
+- **Plan for Enchanting:** works now; gear that disenchants into dust Enchanting needs leads the Disenchant page.
+- **Gathering:** **Farm Loop** for picked herbs and ores, **Loop on Minimap**, **Route Pattern Vendors** and up to three **Grind Spots** on the world map.
+- **Tooltips:** herbs, ores and beasts say where their color changes next and what they sell for.
+- **Vendors:** asks once a visit to buy the route's patterns; chat counts what a route or the queue still needs after buying.
 
 ---
 

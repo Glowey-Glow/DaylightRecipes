@@ -4,12 +4,16 @@
 -- loop is a nearest-neighbor tour improved by 2-opt over each stop's nearest neighbors (and Or-opt on
 -- small loops), then pruned (a stop whose detour costs far more yards per find than the loop's
 -- average goes), and a loop longer than MAX_YD is built round the densest disc of stops that fits
--- (near the player when the player is on that map). Left out of the port: its walkable-ground grid
--- (a forever ticker), its ring layout, grind spots and the minimap drawing (a per-frame follow).
+-- (near the player when the player is on that map). Every crossing is undone last, and a loop that
+-- runs back alongside itself (an outer ring with a zig-zag inside) is made one ring round the patch
+-- (its ring layout). Left out of the port: its walkable-ground grid (a forever ticker) and the minimap
+-- drawing (a per-frame follow).
 --
 -- Which spots: the zone's herb and ore nodes (the gathering data's points, Glowey's Recipes: Gathering
 -- Data, read through Gathering.lua; plus the player's own spots, GatherFinds.lua) that a gathering
--- profession of the player's can take now (skill reached). When a kept route or the queue needs what
+-- profession of the player's can take now (skill reached). Farm mode first (Professionally Lost's "Farm:
+-- pick what to gather"): items picked on the gathering page (Loop.Farm, saved per character), only the
+-- nodes giving them. Else, when a kept route or the queue needs what
 -- some of them give (BagMarks.lua's needs), only those, each spawn worth its chance of the item;
 -- else the ones that still give skill (orange whole, yellow 0.75, green 0.1: Gathering.lua's guide
 -- weights). None: no loop.
@@ -171,6 +175,33 @@ local function orOpt(t, w, h)
 	end
 end
 
+-- Every crossing left undone: a full 2-opt over all pairs of edges, run until none shortens the loop.
+-- (twoOpt tries each stop's nearest neighbors one way round only, and an Or-opt move may lay a run
+-- across the loop: Loch Modan and Zephras Isle at Herbalism and Mining 1, Ashenvale and the Hinterlands
+-- at 120, kept one each.)
+-- Two edges that cross always swap shorter, so none is left. A bounded burst: n*n/2 pairs a pass, the
+-- loop near its best already, MAX_STOPS stops at most.
+local function uncross(t, w, h)
+	local n = #t
+	if n < 4 then return end
+	local improved, passes = true, 0
+	while improved and passes < 50 do
+		improved, passes = false, passes + 1
+		for i = 1, n - 2 do
+			local a = t[i]
+			for j = i + 2, (i == 1) and n - 1 or n do
+				local b, c, d = t[i + 1], t[j], t[j % n + 1]
+				local delta = dist(a, c, w, h) + dist(b, d, w, h) - dist(a, b, w, h) - dist(c, d, w, h)
+				if delta < -1e-6 then
+					reverse(t, i + 1, j)
+					improved = true
+				end
+			end
+		end
+	end
+end
+Loop.Uncross = uncross
+
 -- Drops stops whose detour costs too many yards per find, then the costliest while the loop is longer
 -- than `maxLength`; how many went.
 local function prune(t, w, h, maxLength)
@@ -249,6 +280,187 @@ local function fit(points, w, h, maxLength, from)
 	return best or short
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- One ring instead of lanes (Professionally Lost's Engine/Route.lua SelfOverlap and ring, by
+-- PinnoWasHere, used and changed with its author's permission, 2026-12-04; left out of the first port)
+-- ---------------------------------------------------------------------------------------------
+
+Loop.LANE_YD = 150      -- stretches this close run alongside each other
+Loop.LANE_GAP_YD = 400  -- unless they are this near along the loop
+Loop.LANE_STEP = 10     -- yards between samples when measuring that
+Loop.LANE_MAX = 0.05    -- a loop running alongside itself for more is made a ring
+Loop.RING_SECTORS = 24  -- wedges round the ring's centre
+Loop.RING_BAND = 150    -- yards per band out from the centre
+Loop.RING_SHIFT = 2     -- bands the ring may move in or out between neighboring wedges
+Loop.RING_SEARCH = 24   -- prices of a yard tried when sizing the ring
+Loop.RING_PRICE_MIN = 1e-4
+Loop.RING_PRICE_MAX = 1
+
+-- Yards from `p` ({ x, y } in yards) to the segment a-b, and how far along a-b (0-1) its nearest point is.
+local function toSegment(p, a, b, w, h)
+	local ax, ay, px, py = a.x * w, a.y * h, p[1], p[2]
+	local dx, dy = b.x * w - ax, b.y * h - ay
+	local l2 = dx * dx + dy * dy
+	local f = l2 > 0 and math.max(0, math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) or 0
+	local ex, ey = ax + f * dx - px, ay + f * dy - py
+	return sqrt(ex * ex + ey * ey), f
+end
+
+-- The share of a closed loop's length running within LANE_YD of a stretch more than LANE_GAP_YD
+-- away along the loop, either way round: 0 for a clean circuit, more where it doubles back
+-- alongside itself (the zig-zag inside a ring). Sampled every LANE_STEP yards.
+function Loop.SelfOverlap(line, w, h)
+	local near, gap, step = Loop.LANE_YD, Loop.LANE_GAP_YD, Loop.LANE_STEP
+	local n = #line
+	if n < 3 then return 0 end
+	local arc = { 0 }
+	for i = 1, n do arc[i + 1] = arc[i] + dist(line[i], line[i % n + 1], w, h) end
+	local total, over = arc[n + 1], 0
+	if total <= 0 then return 0 end
+	-- (Each edge's box in yards, grown by `near`: only edges whose boxes meet are measured.)
+	local box = {}
+	for i = 1, n do
+		local a, b = line[i], line[i % n + 1]
+		local x1, x2, y1, y2 = a.x * w, b.x * w, a.y * h, b.y * h
+		box[i] = { math.min(x1, x2) - near, math.max(x1, x2) + near, math.min(y1, y2) - near, math.max(y1, y2) + near }
+	end
+	for i = 1, n do
+		local a, b = line[i], line[i % n + 1]
+		local len = arc[i + 1] - arc[i]
+		local bi, near_j = box[i], {}
+		for j = 1, i - 1 do
+			local bj = box[j]
+			if bj[1] <= bi[2] and bi[1] <= bj[2] and bj[3] <= bi[4] and bi[3] <= bj[4] then near_j[#near_j + 1] = j end
+		end
+		local s = step / 2
+		while #near_j > 0 and s < len do
+			local f, at = s / len, arc[i] + s
+			local p = { (a.x + (b.x - a.x) * f) * w, (a.y + (b.y - a.y) * f) * h }
+			for _, j in ipairs(near_j) do
+				local d, g = toSegment(p, line[j], line[j % n + 1], w, h)
+				if d < near then
+					local back = at - (arc[j] + g * (arc[j + 1] - arc[j]))
+					if math.min(back, total - back) > gap then
+						over = over + step
+						break
+					end
+				end
+			end
+			s = s + step
+		end
+	end
+	return over / total
+end
+
+-- For one wedge-by-band value table at `lambda` (finds a yard): the band of each wedge on the
+-- cyclic path through the wedges gathering most for its length.
+local function bands(value, at, S, B, lambda)
+	local shift = Loop.RING_SHIFT
+	local bestTotal, bestBand = -math.huge, nil
+	-- (Neighboring wedges are the same turn apart: band to band, one table serves every pair.)
+	local D = {}
+	for b1 = 1, B do
+		D[b1] = {}
+		for b2 = 1, B do
+			local p, q = at[1][b1], at[2][b2]
+			D[b1][b2] = sqrt((p[1] - q[1]) ^ 2 + (p[2] - q[2]) ^ 2)
+		end
+	end
+	local function d(_, b1, _, b2) return D[b1][b2] end
+	for b0 = 1, B do
+		local score, from = { [1] = {} }, { [1] = {} }
+		score[1][b0] = value[1][b0]
+		for s = 2, S do
+			score[s], from[s] = {}, {}
+			for b = 1, B do
+				local top, arg = -math.huge, nil
+				for pb = math.max(1, b - shift), math.min(B, b + shift) do
+					local prev = score[s - 1][pb]
+					if prev then
+						local v = prev - lambda * d(s - 1, pb, s, b)
+						if v > top then top, arg = v, pb end
+					end
+				end
+				if arg then score[s][b], from[s][b] = top + value[s][b], arg end
+			end
+		end
+		for b = math.max(1, b0 - shift), math.min(B, b0 + shift) do
+			local last = score[S][b]
+			if last then
+				local total = last - lambda * d(S, b, 1, b0)
+				if total > bestTotal then
+					bestTotal, bestBand = total, { [S] = b }
+					for s = S, 2, -1 do bestBand[s - 1] = from[s][bestBand[s]] end
+				end
+			end
+		end
+	end
+	return bestBand
+end
+
+-- One ring round the densest spot (near the player): the ground round it cut into RING_SECTORS
+-- wedges and RING_BAND-yard bands, one band a wedge, moving at most RING_SHIFT bands between
+-- neighbors, through the stops there. Every ray from the centre crosses it once, so it never runs
+-- back alongside itself. Of the prices of a yard tried, the ring gathering most within `maxLength`.
+-- A bounded burst: 25 prices, 24 x 7 cells. Nil when no ring fits.
+function Loop.Ring(points, w, h, maxLength, from)
+	local S, band = Loop.RING_SECTORS, Loop.RING_BAND
+	if not maxLength or maxLength == math.huge then return nil end
+	local _, centre = densest(points, w, h, maxLength / (2 * math.pi), from)
+	if not centre then return nil end
+	-- (Bands out to the cap's circle, never past the farthest stop.)
+	local reach = 0
+	for _, p in ipairs(points) do reach = math.max(reach, dist(centre, p, w, h)) end
+	local B = math.max(1, math.min(math.ceil(maxLength / (2 * math.pi) / band), floor(reach / band) + 1))
+	local value, at, members = {}, {}, {}
+	for s = 1, S do
+		value[s], at[s], members[s] = {}, {}, {}
+		local a = (s - 0.5) * 2 * math.pi / S
+		for b = 1, B do
+			local r = (b - 0.5) * band
+			value[s][b], at[s][b], members[s][b] = 0, { r * math.cos(a), r * math.sin(a) }, {}
+		end
+	end
+	local atan2 = math.atan2 or math.atan
+	for _, p in ipairs(points) do
+		local dx, dy = (p.x - centre.x) * w, (p.y - centre.y) * h
+		local b = floor(sqrt(dx * dx + dy * dy) / band) + 1
+		if b <= B then
+			local a = atan2(dy, dx) % (2 * math.pi)
+			local s = math.min(S, floor(a / (2 * math.pi) * S) + 1)
+			value[s][b] = value[s][b] + p.value
+			table.insert(members[s][b], { p, a })
+		end
+	end
+	local best, bestValue, seen = nil, -1, {}
+	local lo, hi, n = Loop.RING_PRICE_MIN, Loop.RING_PRICE_MAX, Loop.RING_SEARCH
+	for k = 0, n do
+		local lambda = k == 0 and 0 or lo * (hi / lo) ^ ((k - 1) / math.max(1, n - 1))
+		local chosen = bands(value, at, S, B, lambda)
+		local key = chosen and table.concat(chosen, ",")
+		if key and not seen[key] then
+			seen[key] = true
+			local t = {}
+			for s = 1, S do
+				local cell = members[s][chosen[s]]
+				table.sort(cell, function(x, y) return x[2] < y[2] end)
+				for _, m in ipairs(cell) do t[#t + 1] = m[1] end
+			end
+			if #t >= 3 then
+				twoOpt(t, w, h)
+				prune(t, w, h, maxLength)
+				local v = 0
+				for _, p in ipairs(t) do v = v + p.value end
+				if v > bestValue and Loop.Length(t, w, h) <= maxLength then best, bestValue = t, v end
+			end
+		end
+	end
+	if not best then return nil end
+	twoOpt(best, w, h)
+	if #best <= Loop.OR_OPT_MAX then orOpt(best, w, h) end
+	return best
+end
+
 -- The loop through `stops` ({ x, y, value }, 0-1 on a zone map `w` x `h` yards): { loop, length,
 -- dropped }. `from` ({ x, y }): the player, when on this map.
 function Loop.Solve(stops, w, h, maxLength, from)
@@ -259,6 +471,17 @@ function Loop.Solve(stops, w, h, maxLength, from)
 	prune(t, w, h, maxLength)
 	twoOpt(t, w, h)
 	if #t <= Loop.OR_OPT_MAX then orOpt(t, w, h) end
+	uncross(t, w, h)
+	-- (A loop through every stop of a dense patch snakes in lanes a stop apart, an outer ring with a
+	-- zig-zag inside: one ring round the patch instead, when the ring is found.)
+	local lanes = #t >= 4 and Loop.SelfOverlap(t, w, h) or 0
+	if lanes > Loop.LANE_MAX then
+		local r = Loop.Ring(stops, w, h, maxLength, from)
+		if r and #r >= 3 then
+			uncross(r, w, h)
+			if Loop.SelfOverlap(r, w, h) < lanes then t = r end
+		end
+	end
 	return { loop = t, length = Loop.Length(t, w, h), dropped = #stops - #t }
 end
 
@@ -324,12 +547,52 @@ end
 -- The points of `zone` worth walking to: { { x, y, value, entry, difficulty } }, and "need" or
 -- "skill". `needed`: { [item] = true } (BagMarks' needs when left out); `skills`: { [line] = rank }
 -- (the player's when left out).
+-- ---------------------------------------------------------------------------------------------
+-- Farm picks: what the player chose to gather (per character)
+-- ---------------------------------------------------------------------------------------------
+
+local localPicks = {}
+local function Picks()
+	local S = ns.Store
+	if S and S.Slot then
+		local ok, t = pcall(S.Slot, "farmPicks")
+		if ok and type(t) == "table" then return t end
+	end
+	return localPicks
+end
+
+-- { [item] = true }: the items the loop is built for, or an empty table (no farm mode).
+function Loop.Farm() return Picks() end
+
+function Loop.FarmOn()
+	return next(Picks()) ~= nil
+end
+
+local function FarmChanged()
+	Loop.Forget()
+	if ns.GatherMap and ns.GatherMap.Refresh then ns.GatherMap.Refresh() end
+	if ns.Changed then ns.Changed() end
+end
+
+-- Pick (on = true) or drop an item; nil clears every pick.
+function Loop.SetFarm(item, on)
+	local t = Picks()
+	if item == nil then
+		for k in pairs(t) do t[k] = nil end
+	else
+		t[item] = on and true or nil
+	end
+	FarmChanged()
+end
+
 function Loop.Points(zone, needed, skills)
 	local G = ns.Gathering
 	local z = G and G.Has() and ns.GatherZones and ns.GatherZones[zone]
 	if not z or z.inst then return {}, nil end
 	skills = skills or G.Skills()
 	if not (skills[HERB] or skills[MINE]) then return {}, nil end
+	local farm = not needed and Loop.FarmOn() and Picks() or nil
+	if farm then needed = farm end
 	if not needed then
 		needed = {}
 		for item in pairs(ns.BagMarks and ns.BagMarks.Needs() or {}) do needed[item] = true end
@@ -365,9 +628,85 @@ function Loop.Points(zone, needed, skills)
 		return out
 	end
 	local pts = Gather(function(t) return NeededLoot(t.node, needed) end)
+	if farm then return pts, #pts > 0 and "farm" or nil end
 	if #pts > 0 then return pts, "need" end
 	pts = Gather(function(t) return Loop.WEIGHT[t.difficulty] or 0 end)
 	return pts, #pts > 0 and "skill" or nil
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Grind spots (Professionally Lost's creature grind spots, RouteMap.lua): for Skinning, the zone's
+-- densest patches of beasts the player can skin, worth what they give (needed leather first, else
+-- skill-ups), GRIND_CELL yards a patch, the GRIND_MAX richest. Asked when the map shows a zone.
+-- ---------------------------------------------------------------------------------------------
+
+Loop.GRIND_CELL = 250
+Loop.GRIND_MAX = 3
+local SKIN = 393
+
+-- { { x, y, value, spawns, need (Skinning skill of the easiest beast there) } }, richest first.
+function Loop.GrindSpots(zone, needed, skills)
+	local G = ns.Gathering
+	local z = G and G.Has() and ns.GatherZones and ns.GatherZones[zone]
+	if not z or z.inst or not z.mobs then return {} end
+	skills = skills or G.Skills()
+	local rank = skills[SKIN]
+	if not rank then return {} end
+	if not needed then
+		needed = {}
+		for item in pairs(ns.BagMarks and ns.BagMarks.Needs() or {}) do needed[item] = true end
+	end
+	local w, h = z.w or 1000, z.h or 1000
+	local cells, any = {}, {}
+	local function add(byNeed)
+		for entry, e in pairs(z.mobs) do
+			local mob = ns.GatherMobs and ns.GatherMobs[entry]
+			for j = 3, #(mob or {}), 2 do
+				if mob[j] == SKIN then
+					local need = G.SkinNeed(mob[2])
+					local diff = G.Difficulty(rank, need)
+					local v = 0
+					if diff >= 1 then
+						if byNeed then
+							local rows = ns.GatherLoot and ns.GatherLoot[mob[j + 1]]
+							for i = 1, #(rows or {}), 3 do
+								if needed[rows[i]] and type(rows[i + 1]) == "number" then v = v + rows[i + 1] / 100 end
+							end
+						else
+							v = Loop.WEIGHT[diff] or 0
+						end
+					end
+					if v > 0 then
+						for _, p in ipairs(G.Points(e[2])) do
+							local cx, cy = floor(p[1] * w / Loop.GRIND_CELL), floor(p[2] * h / Loop.GRIND_CELL)
+							local key = cx * 65536 + cy
+							local c = cells[key]
+							if not c then
+								c = { sx = 0, sy = 0, value = 0, spawns = 0 }
+								cells[key] = c
+								any[#any + 1] = c
+							end
+							c.sx, c.sy = c.sx + p[1], c.sy + p[2]
+							c.value, c.spawns = c.value + v, c.spawns + 1
+							if not c.need or need < c.need then c.need = need end
+						end
+					end
+				end
+			end
+		end
+	end
+	add(true)
+	if #any == 0 then add(false) end
+	table.sort(any, function(a, b)
+		if a.value ~= b.value then return a.value > b.value end
+		return a.sx < b.sx
+	end)
+	local out = {}
+	for i = 1, math.min(#any, Loop.GRIND_MAX) do
+		local c = any[i]
+		out[i] = { x = c.sx / c.spawns, y = c.sy / c.spawns, value = c.value, spawns = c.spawns, need = c.need }
+	end
+	return out
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -385,6 +724,10 @@ local function KeyFor()
 	for item in pairs(ns.BagMarks and ns.BagMarks.Needs() or {}) do items[#items + 1] = item end
 	table.sort(items)
 	parts[#parts + 1] = table.concat(items, ",")
+	local farm = {}
+	for item in pairs(Picks()) do farm[#farm + 1] = item end
+	table.sort(farm)
+	parts[#parts + 1] = "f" .. table.concat(farm, ",")
 	parts[#parts + 1] = tostring(ns.GatherFinds and ns.GatherFinds.Version() or 0)
 	return table.concat(parts, "|")
 end
@@ -402,7 +745,7 @@ local function PlayerOn(zone)
 	return { x = x, y = y }
 end
 
--- `zone`'s loop: { loop = stops in order, length (yards), mode ("need"/"skill"), zone }, or nil.
+-- `zone`'s loop: { loop = stops in order, length (yards), mode ("farm"/"need"/"skill"), zone }, or nil.
 -- Worked out once per zone and kept while what it rests on holds.
 function Loop.For(zone)
 	if type(zone) ~= "number" then return nil end

@@ -1424,6 +1424,13 @@ function Menu.GatherPage(d)
 		-- (The game wouldn't open it from here: its own spell does.)
 		local spell = p.line == 186 and ns.SpellName(SMELTING) or p.name
 		d:Line(L["Cast %s from your spellbook to open its recipes here."]:format(spell or p.name), "small", "TEXT")
+		-- (Its spell, cast through the secure button over this one: a secondary profession opens no
+		-- other way. Window.OpenAttrs; none in a fight, when the click says it opens after it.)
+		if p.spell then
+			d:Buttons({ { text = L["Open %s"]:format(p.name),
+				secure = function() return ns.Window.OpenAttrs(p.line, p.game) end,
+				onClick = function() ns.Window.OpenProfession(p.line, p.game) end } })
+		end
 	elseif ns.Camp and ns.Camp.Has(p.game) then
 		-- (Its only recipes are its camping items: no recipe list or Missing tab.)
 		d:Line(L["%s's skill rises as you gather; its only recipes are its camping items, below."]:format(p.name), "small", "TEXT")

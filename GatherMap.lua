@@ -191,6 +191,13 @@ local function PinEnter(pin)
 	tip:SetOwner(pin, "ANCHOR_RIGHT")
 	local c = pin.color or { 1, 1, 1 }
 	tip:AddLine(tostring(pin.name or ""), c[1], c[2], c[3])
+	if pin.lines then
+		-- (A vendor selling route patterns: RouteExtras.PatternsIn.)
+		for _, line in ipairs(pin.lines) do tip:AddLine(line, 1, 1, 1) end
+		tip:AddLine(pin.foot or ns.L["Route Patterns Here"], 0.6, 0.6, 0.6)
+		tip:Show()
+		return
+	end
 	if pin.need then tip:AddLine(ns.L["Skill %d"]:format(pin.need), 1, 1, 1) end
 	tip:AddLine(ns.L["Recorded Spot"], 0.6, 0.6, 0.6)
 	tip:Show()
@@ -221,15 +228,76 @@ local function NewPin()
 	return pin
 end
 
+Map.VENDOR_ICON = 134939   -- INV_Scroll_03 (a recipe scroll): a vendor selling route patterns
+
+-- Pin `i` placed at (x, y) of the canvas (0-1), with its look.
+local function Place(i, x, y, icon, name, color, need, tipLines, foot)
+	local w, h = canvas:GetWidth(), canvas:GetHeight()
+	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return false end
+	local s = Scale()
+	local pin = pins[i]
+	if not pin then
+		pin = NewPin()
+		pins[i] = pin
+	end
+	drawn.pins = i
+	pin.name, pin.need, pin.color, pin.lines, pin.foot = name, need, color, tipLines, foot
+	pin.icon:SetTexture(icon)
+	pin.edge:SetVertexColor(color[1], color[2], color[3], 1)
+	pin:SetSize(Map.PIN_PX / s, Map.PIN_PX / s)
+	pin.icon:SetSize((Map.PIN_PX - 3) / s, (Map.PIN_PX - 3) / s)
+	pin:ClearAllPoints()
+	pin:SetPoint("CENTER", frame, "TOPLEFT", x * w, -y * h)
+	pin:Show()
+	return true
+end
+
+Map.GRIND_ICON = 134366   -- INV_Misc_Pelt_Wolf_01: a Skinning grind spot
+
+-- Skinning grind spots on the zone shown (with the loop's switch, "mapLoop"), a pin each after `n`.
+local function DrawGrind(n)
+	if not (frame and owner and Map.On()) or Combat() then return n end
+	local zone = Call(owner, "GetMapID")
+	local Loop = ns.GatherLoop
+	if type(zone) ~= "number" or not (Loop and Loop.GrindSpots) then return n end
+	local L = ns.L
+	for _, s in ipairs(Loop.GrindSpots(zone)) do
+		if n >= Map.MAX_PINS then break end
+		local said = { ns.Plural(s.spawns, "%d beast", "%d beasts"):format(s.spawns) .. " · " .. L["Skinning %d"]:format(s.need or 1) }
+		if Place(n + 1, s.x, s.y, Map.GRIND_ICON, L["Grind Spot"], { 0.8, 0.55, 0.3 }, nil, said, L["Skinning"]) then n = n + 1 end
+	end
+	return n
+end
+Map.DrawGrind = DrawGrind
+
+-- Vendors on the map shown selling the kept routes' patterns ("zoneVendors"), a pin each after `n`.
+local function DrawVendors(n)
+	n = DrawGrind(n)
+	if not (frame and owner and ns.Get("zoneVendors") ~= false) then return n end
+	local map = Call(owner, "GetMapID")
+	local X, W = ns.RouteExtras, ns.Where
+	if type(map) ~= "number" or not (X and X.PatternsIn and W and W.ZoneOf) then return n end
+	for _, e in ipairs(X.PatternsIn(W.ZoneOf(map))) do
+		local p = e.place
+		if p and p.mapID == map and type(p.x) == "number" and n < Map.MAX_PINS then
+			local said = {}
+			for _, spell in ipairs(e.spells) do said[#said + 1] = ns.SpellName and ns.SpellName(spell) or tostring(spell) end
+			if Place(n + 1, p.x / 100, p.y / 100, Map.VENDOR_ICON, e.name, { 1, 0.82, 0 }, nil, said) then n = n + 1 end
+		end
+	end
+	return n
+end
+Map.DrawVendors = DrawVendors
+
 -- The recorded spots of the zone the map shows, a pin each (nothing while "mapFinds" is off).
 local function DrawPins()
 	ClearPins()
-	if not (frame and owner and Map.PinsOn()) then return 0 end
+	if not (frame and owner and Map.PinsOn()) then return DrawVendors(0) end
 	local zone = Call(owner, "GetMapID")
 	local F = ns.GatherFinds
-	if type(zone) ~= "number" or not (F and F.All) then return 0 end
+	if type(zone) ~= "number" or not (F and F.All) then return DrawVendors(0) end
 	local spots = F.All(zone)
-	if #spots == 0 then return 0 end
+	if #spots == 0 then return DrawVendors(0) end
 	-- (The nodes' names and icons are in the gathering data: loaded now, or after a fight, when
 	-- OnGather draws again.)
 	local G = ns.Gathering
@@ -257,7 +325,7 @@ local function DrawPins()
 			pins[i] = pin
 		end
 		drawn.pins = i
-		pin.name, pin.need, pin.color = look.name, look.need, look.color
+		pin.name, pin.need, pin.color, pin.lines = look.name, look.need, look.color, nil
 		pin.icon:SetTexture(look.icon)
 		pin.edge:SetVertexColor(look.color[1], look.color[2], look.color[3], 1)
 		pin:SetSize(Map.PIN_PX / s, Map.PIN_PX / s)
@@ -266,11 +334,71 @@ local function DrawPins()
 		pin:SetPoint("CENTER", frame, "TOPLEFT", spot[1] * w, -spot[2] * h)
 		pin:Show()
 	end
-	return drawn.pins
+	return DrawVendors(drawn.pins)
 end
 
 -- The zone the map shows: its loop and its recorded spots. The loop's stop count.
+-- ---------------------------------------------------------------------------------------------
+-- The map's loop switch (Professionally Lost's world map button): a small button of ours in the map
+-- canvas container's top right, under the game's own column there (Blizzard_WorldMap.lua
+-- AddOverlayFrames: its tracking buttons at -2 and -34, 32 apart). A child frame of ours, no hook on
+-- the map. A press flips "mapLoop" (ns.Set; Core.lua redraws). Shown with a gathering profession.
+-- ---------------------------------------------------------------------------------------------
+
+Map.BUTTON_ICON = 136065   -- Trade_Herbalism (client ManifestInterfaceActionIcon row 136065)
+local button
+
+local function ButtonTip(b)
+	local tip = rawget(_G, "GameTooltip")
+	if not tip then return end
+	tip:SetOwner(b, "ANCHOR_LEFT")
+	tip:AddLine(ns.L["Gathering Loop on Map"], 1, 1, 1)
+	local on = Map.On()
+	tip:AddLine(on and ns.L["On"] or ns.L["Off"], on and 0.25 or 0.6, on and 0.75 or 0.6, on and 0.25 or 0.6)
+	tip:Show()
+end
+
+local function ButtonPaint()
+	if not button then return end
+	local G = ns.Gathering
+	local has = G and G.Skills and next(G.Skills()) ~= nil
+	button:SetShown(has and true or false)
+	button.icon:SetDesaturated(not Map.On())
+	button.icon:SetAlpha(Map.On() and 1 or 0.6)
+end
+
+function Map.Button() return button end
+
+local function BuildButton(map)
+	if button or not ns.Set then return end
+	local box = Call(map, "GetCanvasContainer")
+	if type(box) ~= "table" then return end
+	local wm = rawget(_G, "WorldMapFrame")
+	local y = -2
+	if type(wm) == "table" then
+		if wm.WorldMapTrackingOptionsButton then y = y - 32 end
+		if wm.WorldMapTrackingPinButton then y = y - 32 end
+	end
+	local b = CreateFrame("Button", nil, box)
+	b:SetSize(28, 28)
+	b:SetPoint("TOPRIGHT", box, "TOPRIGHT", -6, y - 2)
+	b:SetFrameLevel((box:GetFrameLevel() or 0) + 20)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetAllPoints(b)
+	b.icon:SetTexture(Map.BUTTON_ICON)
+	b:SetScript("OnClick", function()
+		ns.Set("mapLoop", not Map.On())
+		ButtonPaint()
+		if b:IsMouseOver() then ButtonTip(b) end
+	end)
+	b:SetScript("OnEnter", ButtonTip)
+	b:SetScript("OnLeave", PinLeave)
+	button = b
+	ButtonPaint()
+end
+
 function Map.Draw()
+	ButtonPaint()
 	local n = DrawLoop()
 	DrawPins()
 	return n
@@ -284,6 +412,7 @@ function Map.Pin(i) return i <= drawn.pins and pins[i] or nil end
 
 -- Drawn again while the map shows (a setting, new needs, new spots, the data arriving).
 function Map.Refresh()
+	ButtonPaint()
 	if frame and frame:IsVisible() then return Map.Draw() end
 	if not Map.On() then ClearLoop() end
 	if not Map.PinsOn() then ClearPins() end
@@ -311,6 +440,7 @@ local function Build(map)
 	if frame.EnableMouse then frame:EnableMouse(false) end
 	local level = Level()
 	if level then frame:SetFrameLevel(level) end
+	BuildButton(map)
 end
 
 -- Adds the provider to the world map once it exists (Blizzard_WorldMap), out of a fight.

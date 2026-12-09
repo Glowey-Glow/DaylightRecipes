@@ -995,6 +995,19 @@ do
 		r = RowOf(8762)
 		ok(r and not lit[r], "and none round another")
 		ok(r and not r.mark:IsShown(), "nor a mark")
+		-- 5.2.0: a later step's recipe: the same bar, faint, never the glow.
+		local laterWas = ns.Tips.Later
+		ns.Tips.Later = function() return { [8762] = true } end
+		r = RowOf(8762)
+		ok(r and r.mark:IsShown(), "a later step's recipe: its bar")
+		local alpha
+		rawset(r.mark, "SetColorTexture", function(_, _, _, _, a) alpha = a end)
+		Window.Render()
+		Flush()
+		eq(alpha, 0.35, "faint")
+		rawset(r.mark, "SetColorTexture", nil)
+		ok(r and not lit[r], "no glow on it")
+		ns.Tips.Later = laterWas
 		ns.API.GlowAround = glowAround
 		W.list.h = listH
 	end
@@ -1974,8 +1987,10 @@ Case("3.0.1: a profession's row opens it by its spell", function()
 	cooking.scripts.OnEnter(cooking)          -- (the strict stand-in raises on any protected call now)
 	ok(not cast:IsShown(), "in a fight it stays away")
 	eq(Menu.PadCast(cooking), nil, "and A has no spell")
+	local before = #asked
 	cooking:Click()
-	eq(asked[#asked], 185, "in a fight the row's own click asks the game by line, as before")
+	-- (5.2.0: by line the game opened Fishing for Cooking. Never asked; Cooking's page instead.)
+	eq(#asked, before, "in a fight the row's own click never asks the game for Cooking by line")
 	ok(not Menu.Shown(), "and closes the menu")
 	FIGHT = false
 end, function()
@@ -2288,9 +2303,13 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	cook.scripts.OnEnter(cook)
 	Window.Render()                      -- (the strict stand-in raises on any protected call now)
 	ok(not cast:IsShown(), "in a fight it stays away")
+	local askedBefore = #asked
 	ChipOf("Cooking"):Click()
-	eq(asked[#asked], 185, "and the chip's own click asks the game by skill line")
+	eq(#asked, askedBefore, "and the chip's own click never asks for Cooking by skill line (5.2.0: it opened Fishing)")
+	eq(W.gather, 185, "Cooking's page shows instead")
 	FIGHT = false
+	ChipOf("Tailoring"):Click()          -- (back on the open one: its own click shows its recipes)
+	eq(W.gather, nil, "Tailoring's chip: back on its recipes")
 	-- A right-click (Y on a controller): the profession's More menu.
 	MENU = nil
 	local tail = ChipOf("Tailoring")
@@ -3165,7 +3184,8 @@ Case("4.0.0: /recipes opens on this character's last page", function()
 	-- the one it had open
 	last.line = 185
 	Closed(); wipe(asked); Window.Toggle()
-	eq(asked[1], 185, "Cooking, when that was the last open")
+	eq(#asked, 0, "Cooking last: not asked by line (the game opens only primaries that way; 5.1.1)")
+	ok(Window.Shown(), "the window shows, its title bar a press away")
 	-- a gathering page last: that page, with nothing asked of the game
 	last.line, last.gather = primary.line, 356
 	Closed(); wipe(asked); Window.Toggle()
@@ -3176,6 +3196,164 @@ Case("4.0.0: /recipes opens on this character's last page", function()
 	GetProfessions, GetProfessionInfo = realProfessions, realProfessionInfo
 	ns.Take.OursNow = realOurs
 	C_TradeSkillUI.OpenTradeSkill = realOpen
+end)
+
+-- 5.1.1: the Professions key always opened Fishing (2026-12-08). The character's last page was
+-- First Aid (its SavedVariables: last = { line = 129 }); the key ran /recipes' toggle, which asked
+-- the game by skill line, OpenTradeSkill(129). The game opens only the primary professions by line
+-- (3.0.1: Cooking and First Aid did not open from the menu that way), and opened another trade
+-- skill: Fishing. Now the key casts the profession's own spell (Key.lua, Window.KeySpell), and
+-- /recipes never asks by line for a secondary profession.
+Case("5.1.1: First Aid last: the key casts First Aid, nothing is asked by line", function()
+	local asked = {}
+	C_TradeSkillUI.OpenTradeSkill = function(line) asked[#asked + 1] = line return true end
+	-- (As this client lists them: two primaries, then First Aid, Fishing, Cooking.)
+	GetProfessions = function() return 1, 2, 4, 3, 5 end
+	GetProfessionInfo = function(i)
+		if i == 3 then return "Fishing", 8, 120, 150, 0, 30, 356 end
+		if i == 4 then return "First Aid", 9, 79, 150, 0, 60, 129 end
+		if i == 5 then return "Cooking", 10, 153, 225, 0, 40, 185 end
+		local name, icon, skill, max, n, _, line = realProfessionInfo(i)
+		return name, icon, skill, max, n, i * 10, line
+	end
+	ns.LINES[185], ns.LINES[129] = true, true
+	Enum = { SpellBookSpellBank = { Player = 0 } }
+	C_SpellBook = { GetSpellBookItemInfo = function(slot) return { spellID = 5000 + slot } end }
+	-- (Herbalism's spell shows no crafting window; Fishing's does, as on Forever.)
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = function(spell) return spell ~= 5021 end
+	ns.Take.OursNow = function() return false end   -- (no trade skill open)
+	local function Closed() if Window.Shown() then Window.Toggle() end end
+	local last = Window.Last()
+	Closed()
+	last.line, last.gather = 129, nil
+	-- /recipes (no spell can be cast from a slash command): never OpenTradeSkill(129).
+	wipe(asked)
+	Window.Toggle()
+	eq(asked[1], nil, "/recipes doesn't ask the game for First Aid by line (it opened Fishing)")
+	ok(Window.Shown(), "the window shows instead")
+	ok(Window.KeySpell == nil or Window.KeySpell() == nil, "with the window up the key casts nothing: it closes it")
+	Closed()
+	-- The key: First Aid's spell, the game's own way to open it.
+	eq(Window.KeySpell and Window.KeySpell(), 5061, "the key casts First Aid's spell (its first in the spellbook)")
+	-- A primary last: by line, as before (the game opens those); the key casts its spell.
+	last.line = 197
+	eq(Window.KeySpell(), 5011, "Tailoring last: the key casts Tailoring's spell")
+	wipe(asked)
+	Window.Toggle()
+	eq(asked[1], 197, "/recipes asks for Tailoring by line")
+	Closed()
+	-- Fishing's page last: the key toggles (no spell), and the page shows.
+	last.gather = 356
+	eq(Window.KeySpell(), nil, "a gathering page last: nothing cast")
+	last.gather = nil
+	-- A trade skill open: the key only shows our window, never casts (that would close it).
+	ns.Take.OursNow = function() return true end
+	eq(Window.KeySpell(), nil, "a trade skill open: nothing cast")
+	ns.Take.OursNow = function() return false end
+end, function()
+	local last = Window.Last()
+	if last then last.line, last.gather = 197, nil end
+	GetProfessions, GetProfessionInfo = realProfessions, realProfessionInfo
+	ns.Take.OursNow = function() return TAKE.ours end
+	C_TradeSkillUI.OpenTradeSkill = realOpen
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = nil
+	C_SpellBook, Enum = nil, nil
+	ns.LINES[185], ns.LINES[129] = nil, nil
+end)
+
+-- Fishing as the last page, then Tailoring cast (TRADE_SKILL_SHOW with Tailoring's info): our
+-- window shows Tailoring, and Tailoring is the last page from then on.
+Case("5.1.1: Fishing's page last, Tailoring cast: Tailoring shows", function()
+	local last = Window.Last()
+	Window.ShowGather(356)
+	eq(last.gather, 356, "Fishing's page is the last page")
+	if Window.Shown() then Window.Toggle() end
+	S.mode, S.line, S.name = nil, 197, "Tailoring"
+	Window.SessionStarted()
+	ok(Window.Shown(), "the window is up")
+	eq(W.gather, nil, "not on Fishing's page")
+	eq(S.mode, "win", "on the trade skill the game opened")
+	eq(S.line, 197, "Tailoring")
+	eq(last.line, 197, "Tailoring is the last page now")
+	eq(last.gather, nil, "Fishing's page no longer is")
+end, function()
+	Flush()
+end)
+
+-- 5.2.0: every other way the window opens a profession (2026-12-08 triage, the key's cause): a
+-- plain click asked the game by skill line, and for Cooking or First Aid the game opened Fishing.
+-- Window.OpenAttrs gives the spell (cast through a secure button); OpenProfession and
+-- LinkProfession never ask a secondary one by line; the page shown instead has an Open button that
+-- stands in for the secure cast; a Doc row carries one too (the route's All Professions rows).
+Case("5.2.0: Cooking and First Aid open by their spell, never by line", function()
+	local asked, printed = {}, {}
+	C_TradeSkillUI.OpenTradeSkill = function(line) asked[#asked + 1] = line return true end
+	GetProfessions = function() return 1, 2, 4, 3, 5 end
+	GetProfessionInfo = function(i)
+		if i == 3 then return "Fishing", 8, 120, 150, 0, 30, 356 end
+		if i == 4 then return "First Aid", 9, 79, 150, 0, 60, 129 end
+		if i == 5 then return "Cooking", 10, 153, 225, 0, 40, 185 end
+		local name, icon, skill, max, n, _, line = realProfessionInfo(i)
+		return name, icon, skill, max, n, i * 10, line
+	end
+	ns.LINES[185], ns.LINES[129] = true, true
+	Enum = { SpellBookSpellBank = { Player = 0 } }
+	C_SpellBook = { GetSpellBookItemInfo = function(slot) return { spellID = 5000 + slot } end }
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = function(spell) return spell ~= 5021 end
+	local realPrint = ns.Print
+	ns.Print = function(m) printed[#printed + 1] = m end
+	-- The secure action: each profession's own spell; a primary's too.
+	local cookAttrs = Window.OpenAttrs(185)
+	eq(cookAttrs and cookAttrs.spell, 5041, "Cooking: its spell")
+	eq(cookAttrs and cookAttrs.type, "spell", "cast as a spell")
+	local fa = Window.OpenAttrs(129)
+	eq(fa and fa.spell, 5061, "First Aid: its spell")
+	eq(S.line, 197, "(Tailoring is the one open)")
+	eq(Window.OpenAttrs(197), nil, "the one open now: none (casting it again would close it)")
+	FIGHT = true
+	eq(Window.OpenAttrs(185), nil, "in a fight: no secure action (attributes can't change)")
+	FIGHT = false
+	-- A plain click (none of the secure ones took it): never by line for a secondary one.
+	wipe(asked)
+	Window.OpenProfession(185, 185)
+	Flush()
+	eq(asked[1], nil, "OpenProfession(Cooking) doesn't ask by line (it opened Fishing)")
+	eq(W.gather, 185, "Cooking's own page shows instead")
+	local open
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and o.text and type(o.text.textValue) == "string" and o.text.textValue == "Open %s"
+			or (o.kind == "Button" and o.text and o.text.textValue == "Open Cooking") then
+			if o:IsVisible() then open = o end
+		end
+	end
+	ok(open ~= nil and type(open.padSecure) == "function", "its page: an Open button standing in for the secure cast")
+	local pa = open and open.padSecure()
+	eq(pa and pa.spell, 5041, "which casts Cooking's spell (the mouse's secure button and a controller's A)")
+	FIGHT = true
+	wipe(printed)
+	Window.OpenProfession(129, 129)
+	FIGHT = false
+	eq(asked[1], nil, "in a fight: still never by line")
+	ok(printed[1] ~= nil and printed[1]:find("First Aid", 1, true) ~= nil, "a line says First Aid opens after the fight")
+	-- Link to Chat on a secondary one not open: nothing asked by line, a line says how.
+	wipe(printed)
+	Window.LinkProfession(185, 185)
+	Flush()
+	eq(asked[1], nil, "Link to Chat on Cooking doesn't ask by line")
+	ok(printed[1] ~= nil and printed[1]:find("Cooking", 1, true) ~= nil, "a line says to open Cooking first")
+	-- A primary one: by line, as before.
+	Window.OpenProfession(197, 197)
+	eq(asked[1], nil, "Tailoring, the one open: nothing asked")
+	eq(W.gather, nil, "its recipes show again")
+	ns.Print = realPrint
+end, function()
+	GetProfessions, GetProfessionInfo = realProfessions, realProfessionInfo
+	C_TradeSkillUI.OpenTradeSkill = realOpen
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = nil
+	C_SpellBook, Enum = nil, nil
+	ns.LINES[185], ns.LINES[129] = nil, nil
+	FIGHT = false
+	Flush()
 end)
 
 if #FAILED > 0 then error(#FAILED .. " case(s) failed: " .. table.concat(FAILED, " || ")) end

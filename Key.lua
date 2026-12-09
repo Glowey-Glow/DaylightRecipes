@@ -11,10 +11,18 @@
 -- UI's) again.
 --
 -- How: an override binding on the key's current keys (never the player's saved bindings; gone on
--- a reload or when it no longer applies) clicks a plain button of ours, and its click runs
--- Window.Toggle. A key press counts as the player's own action, so the game lets it open a trade
--- skill, as it does for /recipes. Bindings are changed out of a fight only; one changed in a
--- fight waits for its end. Keys are read again when the player rebinds (UPDATE_BINDINGS).
+-- a reload or when it no longer applies) clicks a secure button of ours (SecureActionButtonTemplate,
+-- UIParent's child, never shown). Out of a fight its PreClick gives it the spell of the profession
+-- to open (Window.KeySpell): the press casts it, the way the game's own profession tabs and our
+-- menu's rows open a profession (SECURE_ACTIONS.spell, Blizzard_FrameXML/SecureTemplates.lua), and
+-- TRADE_SKILL_SHOW brings our window up on it. Asked by skill line (OpenTradeSkill), the game opens
+-- only the primary professions: with First Aid or Cooking last, the key opened Fishing instead
+-- (2026-12-08). With no spell to cast (the window up: it closes; a gathering page; in a fight, when
+-- attributes can't change) its PostClick runs Window.Toggle, as /recipes does. PostClick clears the
+-- spell again, so the button rests with none and a press in a fight never casts. On key down only
+-- (AnyDown + useOnKeyDown, as Daylight UI's own key: an up would cast again and close it).
+-- Bindings are changed out of a fight only; one changed in a fight waits for its end. Keys are
+-- read again when the player rebinds (UPDATE_BINDINGS).
 local ADDON, ns = ...
 if not ns.ok then return end
 
@@ -44,10 +52,27 @@ local function Wanted()
 end
 
 local function Make()
-	button = CreateFrame("Button", NAME, UIParent)
+	button = CreateFrame("Button", NAME, UIParent, "SecureActionButtonTemplate")
 	button:Hide()
 	button:RegisterForClicks("AnyDown")
-	button:SetScript("OnClick", function()
+	button:SetAttribute("useOnKeyDown", true)
+	local cast = nil   -- the spell this press casts (set in PreClick, out of a fight only)
+	button:SetScript("PreClick", function(self)
+		cast = nil
+		if InCombatLockdown() then return end
+		local W = ns.Window
+		cast = W and type(W.KeySpell) == "function" and W.KeySpell() or nil
+		self:SetAttribute("type", cast and "spell" or nil)
+		self:SetAttribute("spell", cast)
+	end)
+	button:SetScript("PostClick", function(self)
+		local casted = cast
+		cast = nil
+		if not InCombatLockdown() then
+			self:SetAttribute("type", nil)
+			self:SetAttribute("spell", nil)
+		end
+		if casted then return end
 		if ns.Window and type(ns.Window.Toggle) == "function" then ns.Window.Toggle() end
 	end)
 	owner = CreateFrame("Frame")

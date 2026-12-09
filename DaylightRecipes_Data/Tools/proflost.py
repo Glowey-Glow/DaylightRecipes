@@ -6,6 +6,7 @@ knows whether to load them). Run from the DaylightRecipes_Data folder with Profe
 (its addon, as installed):
 
 	python -I Tools/proflost.py "D:/World of Warcraft/_forever_/Interface/AddOns/ProfessionallyLost" [--uimap FILE] [--gatherlite FILE] [--report FILE]
+		[--gamedata DIR] [--tact TACTTool.exe] [--wow "D:/World of Warcraft"] [--no-shapes]
 
 Professionally Lost's generated data files are GPL-3.0 under its LICENSE.txt (derived from CMaNGOS
 classic-db, GPL-3.0): Data/Gather.lua, Data/Disenchant.lua and Data/Guides/*.lua. Only its
@@ -47,12 +48,18 @@ in Mulgore, Burning Steppes' Black Lotus at the top edge of Elwynn Forest's map;
 points sit in two zones or more). The game client's own UiMapAssignment table (build BUILD below,
 read through wago.tools as Tools/client.py reads the client's tables: game data, facts) gives each
 zone map's world rectangle, so every point is put back into world coordinates and a spawn listed by
-several zones is found as one. It is kept in one zone only: the one whose levels fit it (a creature's
-levels, a node's skill as levels at 5 skill a level, against the zone's), and of those the one it sits
-deepest inside (its distance in yards to that zone map's nearest edge). The client's table has one
-row a zone map, the whole map (UiMin 0,0 to UiMax 1,1, with the zone's own AreaID): nothing finer than
-the rectangles, so a spawn that only one zone lists stays where it is. Without --uimap FILE (the
-table's CSV, https://wago.tools/db2/UiMapAssignment/csv?build=BUILD) it is downloaded.
+several zones is found as one. It is kept in one zone only: of the zones whose ground it stands on
+(zone_shapes: the highlight the world map lays over each zone on its continent, the client's
+UiMapArt.HighlightFileDataID texture, read from the local client export and the game's files through
+tools/gamedata's TACTTool), else of those whose ground isn't known, else of all, the one whose levels
+fit it (a creature's levels, a node's skill as levels at 5 skill a level, against the zone's), and of
+those the one it sits deepest inside (its distance in yards to that zone map's nearest edge). (Levels
+first, the Barrens' herbs round Lushwater Oasis went to Mulgore: Peacebloom's skill sits nearer
+Mulgore's levels.) The client's UiMapAssignment has one row a zone map, the whole map (UiMin 0,0 to
+UiMax 1,1, with the zone's own AreaID), so a spawn that only one zone lists stays where it is. Without
+--uimap FILE (the table's CSV, https://wago.tools/db2/UiMapAssignment/csv?build=BUILD; the local
+export's uimapassignment.csv with its X[0] columns renamed X_0 serves too) it is downloaded.
+--no-shapes leaves the ground out (the rule before 5.2.0).
 """
 import csv, io, os, re, sys, urllib.request
 
@@ -68,8 +75,12 @@ def opt(name):
 GATHERLITE = opt('--gatherlite')
 REPORT = opt('--report')
 UIMAP = opt('--uimap')
-SKIP = {GATHERLITE, REPORT, UIMAP}
 BUILD = '1.60.1.71309'      # the client build of Professionally Lost 1.11.1's data (its ForeverDB line)
+GAMEDATA = opt('--gamedata') or 'E:/daylight/gamedata/' + BUILD
+TACT = opt('--tact') or 'E:/daylight/tools/gamedata/bin/TACTTool/TACTTool.exe'
+WOW = opt('--wow') or 'D:/World of Warcraft'
+SHAPES = '--no-shapes' not in ARGS
+SKIP = {GATHERLITE, REPORT, UIMAP, opt('--gamedata'), opt('--tact'), opt('--wow')}
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PL = next((a for a in ARGS if not a.startswith('--') and a not in SKIP),
 	r'D:\World of Warcraft\_forever_\Interface\AddOns\ProfessionallyLost')
@@ -244,6 +255,72 @@ def uimap_rects():
 	return rects
 
 
+# A zone's own ground, from the client: the highlight the world map lays over a zone on its continent
+# (UiMapXMapArt -> UiMapArt.HighlightFileDataID, interface/worldmap/<zone>/<zone>highlight.blp). It is
+# the zone map's 1002 x 668 drawn into the texture's width (so its top 668/1002 of the rows), lit where
+# the zone's ground is: Mulgore's is the valley between its ridges. Read from the local client export
+# (game-data skill: E:/daylight/gamedata/<build>/DBFilesClient) and, for the texture, the game's own
+# files through TACTTool (tools/gamedata/bin), cached in the export's worldmap-highlight folder.
+# Pillow decodes BLP. Facts from the game, used to sort points only; nothing of it is written out.
+SHAPE_GROW = 1      # texels a lit texel reaches (about 50 yards on a zone map): the ridge at its edge
+SHAPE_SLACK = 6     # rows a texture may be lit past its map's rows (blur) before it doesn't fit the rule
+
+
+def zone_shapes(zone_ids):
+	"""uiMapID -> (width, rows, set of (x, y) lit texels, grown): a zone's ground. A zone without a
+	highlight (or one not laid out as above) is left out: no shape known."""
+	try:
+		from PIL import Image
+	except ImportError:
+		sys.exit('zone shapes need Pillow (pip install pillow): or pass --no-shapes to keep the old rule')
+	tables = os.path.join(GAMEDATA, 'DBFilesClient')
+	if not os.path.isdir(tables):
+		sys.exit('zone shapes: no client export at %s (game-data skill: tools/gamedata/extract.py), '
+			'or pass --gamedata DIR / --no-shapes' % GAMEDATA)
+	art = {}
+	with open(os.path.join(tables, 'uimapxmapart.csv'), encoding='utf-8') as fh:
+		for row in csv.DictReader(fh):
+			if row['PhaseID'] == '0':
+				art.setdefault(int(row['UiMapID']), row['UiMapArtID'])
+	with open(os.path.join(tables, 'uimapart.csv'), encoding='utf-8') as fh:
+		file_of = {row['ID']: row['HighlightFileDataID'] for row in csv.DictReader(fh)}
+	cache = os.path.join(GAMEDATA, 'worldmap-highlight')
+	os.makedirs(cache, exist_ok=True)
+	shapes, none = {}, []
+	for zid in sorted(zone_ids):
+		fid = file_of.get(art.get(zid), '0')
+		if fid in ('', '0'):
+			none.append(zid)
+			continue
+		path = os.path.join(cache, fid + '.blp')
+		if not os.path.exists(path):
+			import subprocess
+			subprocess.run([TACT, '-p', 'wowf', '-d', WOW, '-m', 'fdid', '-i', fid, '-o', path],
+				capture_output=True)
+		if not os.path.exists(path):
+			sys.exit('zone shapes: TACTTool could not read file %s (%s)' % (fid, TACT))
+		img = Image.open(path).convert('L')
+		w, h = img.size
+		rows = round(w * 668 / 1002)
+		px = img.load()
+		lit = {(x, y) for y in range(h) for x in range(w) if px[x, y] > 0}
+		if not lit or max(y for _, y in lit) >= rows + SHAPE_SLACK:
+			none.append(zid)
+			continue
+		grown = {(x + dx, y + dy) for x, y in lit
+			for dx in range(-SHAPE_GROW, SHAPE_GROW + 1) for dy in range(-SHAPE_GROW, SHAPE_GROW + 1)}
+		shapes[zid] = (w, rows, grown)
+	say('zone shapes (world map highlights): %d zones; none known for %s'
+		% (len(shapes), ', '.join(map(str, none)) or 'none'))
+	return shapes
+
+
+def on_ground(shape, mx, my):
+	"""True when the zone-map point (0-1) is on the zone's ground, False when not."""
+	w, rows, grown = shape
+	return (min(int(mx * w), w - 1), min(int(my * rows), rows - 1)) in grown
+
+
 def level_gap(lo, hi, zlo, zhi):
 	return max(0, zlo - hi, lo - zhi)
 
@@ -253,6 +330,7 @@ def assign_zones(zones, mobs, nodes):
 	strings rewritten). Returns (points dropped, by kind)."""
 	rects = uimap_rects()
 	say('UiMapAssignment (client build %s): %d zone maps' % (BUILD, len(rects)))
+	shapes = zone_shapes([z for z in zones if 'inst' not in zones[z]]) if SHAPES else {}
 	CELL = 4                 # yards: a spawn's spot in two zones differs by under a yard
 	groups = {}              # (kind, entry, continent, cell x, cell y) -> [ { zone, at, deep } ]
 	where = []               # every point: (zone, kind, entry, cluster index, group)
@@ -280,6 +358,8 @@ def assign_zones(zones, mobs, nodes):
 						found = {'wx': wx, 'wy': wy, 'in': {}}
 						groups.setdefault((kind, entry, m, cx, cy), []).append(found)
 					found['in'].setdefault(zid, deep)
+					if zid in shapes:
+						found.setdefault('ground', {})[zid] = on_ground(shapes[zid], mx, my)
 					where.append((zid, kind, entry, i, found))
 
 	def fit(kind, entry, zid):
@@ -298,7 +378,12 @@ def assign_zones(zones, mobs, nodes):
 	for zid, kind, entry, i, g in where:
 		if id(g) in owner or len(g['in']) < 2:
 			continue
-		owner[id(g)] = min(g['in'], key=lambda zz: (fit(kind, entry, zz), -g['in'][zz], zz))
+		# (On the ground of one or more of the zones: one of those; else one whose ground isn't known;
+		# else any. Of those, the levels' rule, then the deepest.)
+		ground = g.get('ground', {})
+		pick = ([zz for zz in g['in'] if ground.get(zz)] or [zz for zz in g['in'] if zz not in ground]
+			or list(g['in']))
+		owner[id(g)] = min(pick, key=lambda zz: (fit(kind, entry, zz), -g['in'][zz], zz))
 	drop = {}
 	for zid, kind, entry, i, g in where:
 		if len(g['in']) > 1 and owner[id(g)] != zid:

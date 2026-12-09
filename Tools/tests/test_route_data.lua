@@ -279,4 +279,28 @@ T.case("review: RouteSourcing has no item-event listener of its own", function()
 	T.eq(w.ns.Items.Waiting(item), false, "and lets go")
 end)
 
+-- Parity (design/route_parity.py, 2026-12-08): a material something gives (ns.GatherItems: leather from
+-- skinning) is no prep. As prep, Rugged Leather (made by 22331, learned at 250) kept every Rugged Leather
+-- recipe out of the route until 250, and 245-250 went to Skulker's Leather Bracers at 20g a hide.
+T.case("parity: gathered leather is bought, not only made; Rugged Leather recipes from 225", function()
+	local w = RW.World{ line = 165, skill = 225, max = 300 }
+	local guide = w.RD.Refresh(w.RD.Build(165))
+	T.eq(guide.prep[8170], nil, "Rugged Leather: no prep")
+	T.eq(guide.prep[4304], nil, "Thick Leather: no prep")
+	T.ok(guide.prep[4236], "Cured Heavy Hide: still prep (only made)")
+	w.PriceAll(100)
+	w.price[249428] = 200000   -- Pristine Hide, dear
+	w.SetSkill(225, 300)
+	local plan = w.Route.Solve(165)
+	local rugged = false
+	for _, st in ipairs(plan.steps) do
+		local r = st.spell and guide.recipes[st.spell]
+		if r and st.from < 250 then
+			for _, pair in ipairs(r.reagents) do if pair[1] == 8170 then rugged = true end end
+		end
+		T.ok(st.spell ~= 1255053, "no Skulker's Leather Bracers at 20g a hide")
+	end
+	T.ok(rugged, "a Rugged Leather recipe before 250")
+end)
+
 return T.done()

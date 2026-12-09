@@ -158,7 +158,7 @@ local READ = {
 	-- Data/GatherItems.lua
 	"GatherItems",
 	-- Data/VendorLimited.lua
-	"VendorLimited",
+	"VendorLimited", "VendorRestock",
 	-- Data/Specs.lua
 	"SpecTrainers",
 	-- Data/NpcFactions.lua

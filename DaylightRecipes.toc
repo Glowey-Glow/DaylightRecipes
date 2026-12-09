@@ -57,6 +57,7 @@ RouteGuide.lua
 RouteSpecs.lua
 RouteSolver.lua
 RoutePlan.lua
+RouteExtras.lua
 Queue.lua
 Libs\GloweyLib\TipFallback.lua
 Tips.lua
@@ -66,6 +67,7 @@ GatherFinds.lua
 BagMarks.lua
 GatherLoop.lua
 GatherMap.lua
+GatherFollow.lua
 Learn.lua
 SecureOver.lua
 Doc.lua

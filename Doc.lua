@@ -481,7 +481,8 @@ end
 -- rightClick (onClick hears right clicks too), onDouble(row) (a left double click),
 -- shift = { text, tip, run } (a Shift action: above MakeRow), hover = { text, ink } (a hint in the
 -- right text's place while the mouse is on the row: RowFace), drag(row) (a left-button drag: puts
--- something on the cursor, such as a spell for the action bars).
+-- something on the cursor, such as a spell for the action bars), secure, after (a secure action's
+-- stand-in, as D:Buttons' are: SecureOver.Arm).
 function D:Row(o)
 	local child = self.child
 	local r = self:Take("row", function() return MakeRow(child) end)
@@ -492,6 +493,9 @@ function D:Row(o)
 	r.shift = type(o.shift) == "table" and o.shift or nil
 	r.hover = type(o.hover) == "table" and o.hover or nil
 	r.drag = type(o.drag) == "function" and o.drag or nil
+	-- (A secure action's stand-in: the row's own click is what's left without it. Pooled rows drop it
+	-- when drawn for anything else.)
+	if ns.SecureOver then ns.SecureOver.Arm(r, type(o.secure) == "function" and o.secure or nil, o.after) end
 	if r.drag then r:RegisterForDrag("LeftButton") else r:RegisterForDrag() end
 	if o.marked then
 		local ar, ag, ab = API.Accent()

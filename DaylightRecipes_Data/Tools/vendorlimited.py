@@ -99,10 +99,12 @@ def main():
 	say('ForeverRecipes: %d items with a Forever vendor' % len(forever))
 
 	limited = {}                 # (npc, item) -> maxcount
+	restock = {}                 # (npc, item) -> incrtime (seconds between restocks)
 	for row in sql_rows(text, 'npc_vendor'):
 		npc, item, most = int(row[0]), int(row[1]), int(row[2])
 		if most > 0:
 			limited[(npc, item)] = most
+			restock[(npc, item)] = int(row[3] or 0)
 	direct = len(limited)
 	ctcols = columns(text, 'creature_template')
 	te, tv = ctcols.index('Entry'), ctcols.index('VendorTemplateId')
@@ -115,16 +117,20 @@ def main():
 		t, item, most = int(row[0]), int(row[1]), int(row[2])
 		if most > 0:
 			for npc in by_template.get(t, ()):
-				limited.setdefault((npc, item), most)
+				if (npc, item) not in limited:
+					limited[(npc, item)] = most
+					restock[(npc, item)] = int(row[3] or 0)
 	say('CMaNGOS: %d limited (vendor, item) rows (%d direct, %d through vendor templates)'
 		% (len(limited), direct, len(limited) - direct))
 
-	out, dropped = {}, 0
+	out, dropped, every = {}, 0, {}
 	for (npc, item), most in limited.items():
 		if item not in forever:
 			continue
 		if npc in forever[item]:
 			out.setdefault(item, {})[npc] = most
+			if restock.get((npc, item), 0) > 0:
+				every.setdefault(item, []).append(restock[(npc, item)])
 		else:
 			dropped += 1
 	say('kept: %d items, %d vendors rows; left out (vendor not on ForeverRecipes\' list for the item): %d'
@@ -136,7 +142,8 @@ def main():
 		"-- npc_vendor_template maxcount; kept only where ForeverRecipes' Data/Sources.lua (by Ismail, GPL-3.0,",
 		"-- from ForeverDB.app) lists the same vendor for the item on Forever.",
 		"-- Data: ForeverDB.net (https://foreverdb.net). Reuse requires this credit (GPL-3.0 section 7(b)).",
-		"-- item -> { [vendor npc] = most it holds at once }",
+		"-- item -> { [vendor npc] = most it holds at once }; VendorRestock: item -> { fastest, slowest } seconds",
+		"-- between restocks (incrtime) across those vendors.",
 		"local _, ns = ...",
 		"",
 		"ns.VendorLimited = {",
@@ -144,6 +151,12 @@ def main():
 	for item in sorted(out):
 		parts = ', '.join('[%d] = %d' % (npc, out[item][npc]) for npc in sorted(out[item]))
 		lines.append('\t[%d] = { %s },' % (item, parts))
+	lines.append('}')
+	lines.append('')
+	lines.append('ns.VendorRestock = {')
+	for item in sorted(every):
+		lo, hi = min(every[item]), max(every[item])
+		lines.append('	[%d] = { %d, %d },' % (item, lo, hi))
 	lines.append('}')
 	path = os.path.join(ROOT, 'Data', 'VendorLimited.lua')
 	with open(path, 'w', encoding='utf-8', newline='\n') as fh:

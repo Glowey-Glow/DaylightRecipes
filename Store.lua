@@ -717,10 +717,55 @@ function Store.Won(itemID)
 end
 
 -- `count` of an item bought at the Auction House just now.
+-- 5.2.0 (Professionally Lost's ShopTab "bought N X (have / need)"): one chat line per item a route
+-- or the queue needs, its purchases summed once a burst of them goes quiet (one timer for the burst,
+-- BOUGHT_QUIET seconds after its first purchase; nothing runs between bursts).
+Store.BOUGHT_QUIET = 0.6
+local boughtSum, boughtOrder, boughtTimer = {}, {}, false
+
+-- What a route (as worked out already) and the queue need of `item`, or nil.
+local function NeedOf(item)
+	local n = 0
+	local R = ns.Route
+	local needs = R and R.Needs and R.Needs(true)
+	local e = type(needs) == "table" and needs[item]
+	if type(e) == "table" then n = n + (tonumber(e.need) or 0) end
+	local Q = ns.Queue
+	local ok, q = false, nil
+	if Q and Q.Needs then ok, q = pcall(Q.Needs) end
+	if ok and type(q) == "table" then n = n + (q[item] or 0) end
+	return n > 0 and n or nil
+end
+
+function Store.SayBought()
+	boughtTimer = false
+	local sum, order = boughtSum, boughtOrder
+	boughtSum, boughtOrder = {}, {}
+	for _, item in ipairs(order) do
+		local need = NeedOf(item)
+		if need and ns.Print then
+			local name = ns.ItemNameOf and ns.ItemNameOf(item) or ("item " .. item)
+			local have = Store.Count(item).mine or 0
+			ns.Print(ns.L["Bought %d %s (%d/%d)"]:format(sum[item], name, math.min(have, need), need))
+		end
+	end
+end
+
+local function NoteBoughtLine(itemID, count)
+	if not boughtSum[itemID] then boughtOrder[#boughtOrder + 1] = itemID end
+	boughtSum[itemID] = (boughtSum[itemID] or 0) + count
+	if not boughtTimer and C_Timer and C_Timer.After then
+		boughtTimer = true
+		C_Timer.After(Store.BOUGHT_QUIET, Store.SayBought)
+	end
+end
+Store.NoteBoughtLine = NoteBoughtLine
+
 function Store.NoteWon(itemID, count)
 	if type(itemID) ~= "number" or type(count) ~= "number" or count <= 0 then return end
 	local c = Store.Char()
 	if not c then return end
+	NoteBoughtLine(itemID, count)
 	c.won = type(c.won) == "table" and c.won or {}
 	local w = c.won[itemID]
 	c.won[itemID] = { n = (type(w) == "table" and w.n or 0) + count, at = time() }
@@ -940,9 +985,62 @@ local function Soon(what, fn, delay)
 	end)
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Taking an item out of the bank or the mailbox (Professionally Lost's "Fetch pattern": the route's
+-- Take Pattern button). Only from a player's press, with the bank or the mailbox open:
+-- C_Container.UseContainerItem on a bank tab's slot moves the item to the bags while the bank is open
+-- (ContainerDocumentation.lua: SecretArguments AllowedWhenUntainted), TakeInboxItem takes a letter's
+-- attachment (Blizzard_MailFrame/MailFrame.lua's own call). Nothing happens otherwise.
+-- ---------------------------------------------------------------------------------------------
+
+local mailOpen = false
+function Store.BankOpen() return bankOpen end
+function Store.MailOpen() return mailOpen end
+
+-- The bank tabs (bag indexes): the character's, then the account's (Store.Count counts both).
+local function BankBags()
+	local fetch = C_Bank and C_Bank.FetchPurchasedBankTabIDs
+	local types = Enum and Enum.BankType
+	if not (fetch and types) then return {} end
+	local out = {}
+	for _, kind in ipairs({ types.Character, types.Account }) do
+		local ok, list = pcall(fetch, kind)
+		if ok and type(list) == "table" then
+			for _, bag in ipairs(list) do out[#out + 1] = bag end
+		end
+	end
+	return out
+end
+
+-- Takes one stack of `item` from the bank (open) or the mailbox (open): "bank", "mail" or nil.
+function Store.Fetch(item)
+	local C = C_Container
+	if bankOpen and C and C.GetContainerNumSlots and C.GetContainerItemID and C.UseContainerItem then
+		for _, bag in ipairs(BankBags()) do
+			for slot = 1, C.GetContainerNumSlots(bag) or 0 do
+				if C.GetContainerItemID(bag, slot) == item then
+					if pcall(C.UseContainerItem, bag, slot) then return "bank" end
+				end
+			end
+		end
+	end
+	if mailOpen and GetInboxNumItems and GetInboxItem and TakeInboxItem then
+		for i = 1, (GetInboxNumItems()) or 0 do
+			local cod = GetInboxHeaderInfo and select(6, GetInboxHeaderInfo(i))
+			if not cod or cod == 0 then
+				for j = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
+					local _, itemID = GetInboxItem(i, j)
+					if itemID == item and pcall(TakeInboxItem, i, j) then return "mail" end
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GAME_RULES_CHANGED", "NEUTRAL_FACTION_SELECT_RESULT", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-	"PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MERCHANT_SHOW",
+	"PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "MERCHANT_SHOW",
 	"COMMODITY_PURCHASED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "ITEM_PURCHASED" }) do
 	pcall(f.RegisterEvent, f, e)
 end
@@ -989,9 +1087,14 @@ f:SetScript("OnEvent", function(_, event, a, b)
 		Soon("bank", ReadBank, 0.2)
 	elseif event == "BANKFRAME_CLOSED" then
 		bankOpen = false
+		if ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 	elseif event == "PLAYERBANKSLOTS_CHANGED" then
 		if bankOpen then Soon("bank", ReadBank) end
+	elseif event == "MAIL_CLOSED" then
+		mailOpen = false
+		if ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 	elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
+		mailOpen = true
 		inboxListed = event == "MAIL_INBOX_UPDATE"
 		Soon("mail", ReadMail)
 	elseif event == "MERCHANT_SHOW" then

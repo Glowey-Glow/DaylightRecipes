@@ -13,6 +13,8 @@
 --     item   the book
 --     quests { { id, name (English; the game's own is shown when it has it), side "A" | "H" | nil,
 --              who = { NPC id }, bring = { { itemID, count }, ... } } }
+--     trainer { side, at, level, who }: a trainer of one side that teaches a book or quest rank
+--              sooner (Fishing's Katoom); the route takes it for that side
 --   }
 --
 -- Sources, and what each is good for:
@@ -152,14 +154,21 @@ ns.Ranks = {
 	-- Fishing (moved here from GatherPage.lua's FISHING_RANKS, its facts unchanged): Journeyman from
 	-- any fishing trainer, Expert from the Expert Fishing book Old Man Heming sells in Booty Bay,
 	-- Artisan from Nat Pagle's quest in Dustwallow Marsh (the capitals' fishing trainers send you).
-	-- (Katoom the Angler as a Horde Artisan trainer from 200, as Professionally Lost has it, waits for
-	-- a second source: not here.)
+	-- Katoom the Angler (14740, Horde, The Hinterlands) also trains Artisan Fishing to the Horde from
+	-- skill 200, level 35: SOURCE Professionally Lost (Data/Gather.lua fishing.ranks, generated from
+	-- CMaNGOS classic-db; PinnoWasHere's permission, 2026-12-04). No second source: the client's tables
+	-- name no trainer list, gossip or quest for him (Artisan Fishing 18248 is taught by spells 18249 and
+	-- 19890, neither tied to an NPC; CollectableSourceVendorSparse has him only as a vendor at The
+	-- Hinterlands 47), ForeverDB.net and Polestar's Codex list him as a fishing trainer with no rank,
+	-- and the wow-professions.com / warcrafttavern.com Forever guides name him for Journeyman only (pl-merge
+	-- verify/facts-B.md, 2026-12-07). Added on the owner's word (2026-12-08: PL is a valid source).
+	-- Ranks.ForRoute gives him to the Horde (learnable at 200, before the quest's 225, as PL picks).
 	[356] = {
 		[150] = { at = 50, level = 10 },
 		[225] = { how = "book", at = 125, level = 20, cost = 10000, item = 16083, who = { 2626 } },
 		[300] = { how = "quest", at = 225, level = 35, quests = {
 			{ id = 6607, name = "Nat Pagle, Angler Extreme", who = { 12919 } },
-		} },
+		}, trainer = { side = "H", at = 200, level = 35, who = { 14740 } } },
 	},
 }
 
@@ -193,7 +202,11 @@ function Ranks.ForRoute(line)
 		if type(rec) == "table" and type(rec.at) == "number" then
 			local rank = { skill = rec.at, cap = newCap - 75, newCap = newCap, kind = rec.how or "trainer",
 				name = Ranks.RankName(line, newCap), fee = rec.cost, npcs = rec.who, level = rec.level, item = rec.item }
-			if rec.how == "quest" and type(rec.quests) == "table" then
+			-- (A trainer of this side's that teaches the rank sooner than the book or quest: Katoom.)
+			local t = type(rec.trainer) == "table" and rec.trainer or nil
+			if t and (not t.side or t.side == side) and type(t.at) == "number" and t.at < rec.at then
+				rank.skill, rank.kind, rank.npcs, rank.level, rank.fee, rank.item = t.at, "trainer", t.who, t.level or rec.level, t.cost, nil
+			elseif rec.how == "quest" and type(rec.quests) == "table" then
 				for _, q in ipairs(rec.quests) do
 					if not q.side or q.side == side then
 						rank.quest, rank.questName, rank.npcs = q.id, q.name, q.who

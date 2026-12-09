@@ -366,6 +366,62 @@ function GP.ZoneRows(d, zone, lines, skip)
 	GP.ForQueue(d, zone, skip)
 end
 
+-- Farm Loop (Professionally Lost's "Farm: pick what to gather"): the zone's herbs and ore, a press
+-- picks or drops one; with any picked, the map's loop walks only the nodes giving them
+-- (GatherLoop.Farm). Picks are kept per character, whatever the zone.
+function GP.Farm(d, zone, lines)
+	local G, Loop = ns.Gathering, ns.GatherLoop
+	if not (Loop and Loop.SetFarm) then return end
+	if lines and not (lines[HERB] or lines[MINE]) then return end
+	local picks = Loop.Farm()
+	local rows, seen = {}, {}
+	for _, r in ipairs(zone and G.ZoneList(zone) or {}) do
+		if (r.line == HERB or r.line == MINE) and (not lines or lines[r.line]) and not seen[r.item] then
+			seen[r.item] = true
+			rows[#rows + 1] = r
+		end
+	end
+	-- (A pick from another zone still counts: listed so it can be dropped.)
+	for item in pairs(picks) do
+		if not seen[item] then rows[#rows + 1] = { item = item } end
+	end
+	if #rows == 0 then return end
+	d:Gap(4)
+	d:Line(L["Farm Loop"], "small", "LABEL")
+	d:Line(L["Picked items set the map loop."], "tiny", "TEXT")
+	for _, r in ipairs(rows) do
+		local on = picks[r.item] == true
+		d:Row({ icon = Icon(r.item), left = PlainName(r.item, d), right = on and L["Picked"] or L["Pick"],
+			rightInk = on and "GOOD" or "ACCENT", indent = 8,
+			onClick = function() Loop.SetFarm(r.item, not on) end })
+	end
+	if Loop.FarmOn() then
+		d:Buttons({ { text = L["Clear Picks"], onClick = function() Loop.SetFarm(nil) end } }, 8)
+	end
+end
+
+-- Route Patterns Here: the kept routes' patterns a vendor in this zone sells (RouteExtras.PatternsIn),
+-- a row a vendor; a press sets a waypoint on it.
+function GP.Patterns(d)
+	local X, W = ns.RouteExtras, ns.Where
+	local zone = W and W.HereZone and W.HereZone()
+	local list = X and X.PatternsIn and zone and X.PatternsIn(zone) or {}
+	if #list == 0 then return end
+	d:Heading(L["Route Patterns Here"])
+	for _, e in ipairs(list) do
+		local names = {}
+		for _, spell in ipairs(e.spells) do names[#names + 1] = Doc.RecipeName(spell) end
+		d:Row({ left = e.name, leftInk = "VALUE", right = tostring(#e.spells), rightInk = "ACCENT",
+			sub = table.concat(names, ", "), subInk = "TEXT",
+			tip = function(tip)
+				tip:SetText(e.name)
+				for _, n in ipairs(names) do tip:AddLine(n, 1, 1, 1) end
+				tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
+			end,
+			onClick = function() if W.Go then W.Go(e.name, e.place) end end })
+	end
+end
+
 -- In This Zone: what you can gather where you are.
 function GP.Here(d, lines, skip)
 	local G = ns.Gathering
@@ -379,6 +435,7 @@ function GP.Here(d, lines, skip)
 	end
 	d:Line(name, "body", "VALUE")
 	GP.ZoneRows(d, zone, lines, skip)
+	GP.Farm(d, zone, lines)
 end
 
 -- Plan Another Zone: a picker of every zone, and the same list for the one picked (kept while you
@@ -626,6 +683,7 @@ function GP.PartPage(d)
 	end
 	if ns.Pages and ns.Pages.PinButtons then ns.Pages.PinButtons(d) end
 	local shown = GP.RouteNeeds(d)
+	GP.Patterns(d)
 	GP.Here(d, nil, shown)
 	GP.Planner(d, nil, shown)
 end

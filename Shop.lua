@@ -177,6 +177,8 @@ end
 
 local function NoteBought(itemID, count)
 	if count <= 0 then return end
+	-- (The "Bought N X" chat line, Store.lua.)
+	if ns.Store and ns.Store.NoteBoughtLine then ns.Store.NoteBoughtLine(itemID, count) end
 	-- (An older note is settled first: what of it arrived is taken off, one out of time dropped.)
 	Shop.Bought(itemID)
 	local b = flight[itemID]
@@ -1794,6 +1796,7 @@ local function Confirm(owner, what, total, onYes, opts)
 	-- (Whose question it is: a vendor closing takes only the vendor's away, not the Unlearn question
 	-- WindowMenu.lua asks through here.)
 	f.owner = owner
+	f.patterns = opts and opts.patterns or nil
 	f.yes.text:SetText(opts and opts.yes or L["Yes"])
 	local yesW = math.max(90, math.ceil(f.yes.text:GetStringWidth()) + 24)
 	f.yes:SetWidth(yesW)
@@ -2835,7 +2838,36 @@ end
 -- The question put away, if it is `owner`'s (a strip's): the Unlearn question, asked over the
 -- profession window through the same box (WindowMenu.lua), stays up when a vendor closes.
 local function HideQuestion(owner)
-	if confirm and owner ~= nil and confirm.owner == owner then confirm:Hide() end
+	if confirm and ((owner ~= nil and confirm.owner == owner) or confirm.patterns) then confirm:Hide() end
+end
+
+-- A vendor selling the routes' patterns (RouteExtras.PatternsOnShelf; Professionally Lost's
+-- UI/Buying.lua second question): asked once a visit, "Route Pattern Vendors" on. Yes buys each one
+-- (BuyMerchantItem, the first inside the press, the rest STEP apart as a run's are).
+local askedPatterns
+function Shop.AskPatterns()
+	if not merchantOpen or askedPatterns == session or ns.Get("zoneVendors") == false then return true end
+	local X = ns.RouteExtras
+	local list = X and X.PatternsOnShelf and X.PatternsOnShelf(Shop.Shelf()) or {}
+	if #list == 0 then return true end
+	askedPatterns = session
+	local names, total = {}, 0
+	for _, p in ipairs(list) do
+		names[#names + 1] = Name(p.item)
+		total = total + p.price
+	end
+	local token = session
+	Confirm(nil, table.concat(names, "\n"), total, function()
+		for i, p in ipairs(list) do
+			local function buy()
+				if session ~= token or not merchantOpen then return end
+				local s = Shop.Shelf()[p.item]
+				if s and s.unit * (s.stack or 1) <= Money() then pcall(BuyMerchantItem, s.index) end
+			end
+			if i == 1 then buy() else C_Timer.After((i - 1) * STEP, buy) end
+		end
+	end, { title = Plural(#list, "Buy %d Route Pattern?", "Buy %d Route Patterns?"):format(#list), yes = L["Buy"], patterns = true })
+	return true
 end
 
 local events = CreateFrame("Frame")
@@ -2857,6 +2889,7 @@ events:SetScript("OnEvent", function(_, event)
 		NewSession(true)
 		HideQuestion(vendor)
 		Soon(Shop.Vendor)
+		Soon(Shop.AskPatterns)
 	elseif event == "MERCHANT_CLOSED" then
 		NewSession(false)
 		HideStrip(vendor)

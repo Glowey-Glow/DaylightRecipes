@@ -70,7 +70,8 @@ function Rec:Heading(text)
 end
 function Rec:Row(o)
 	local e = { kind = "row", left = PG.Plain(o.left), right = o.right and PG.Plain(o.right) or nil, sub = o.sub and PG.Plain(o.sub) or nil,
-		leftInk = o.leftInk, rightInk = o.rightInk, subInk = o.subInk, onClick = o.onClick, marked = o.marked, indent = o.indent }
+		leftInk = o.leftInk, rightInk = o.rightInk, subInk = o.subInk, onClick = o.onClick, marked = o.marked, indent = o.indent,
+		secure = o.secure }
 	self.items[#self.items + 1] = e
 	return { right = { SetTextColor = function() end } }
 end

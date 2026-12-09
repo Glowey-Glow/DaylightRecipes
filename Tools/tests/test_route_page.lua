@@ -219,6 +219,172 @@ T.case("a price over three days old is named, never in an amount", function()
 	T.ok(d:Find("Known Cost in All"), "the step's cost is Known")
 end)
 
+-- 5.2.0: Professionally Lost's fallbacks on the page. No step to do: the learned recipes that still
+-- give points. A pattern step not learned: what to craft without the pattern.
+T.case("fallbacks: no step to do, and a pattern step's stand-in", function()
+	local plan = PG.Plan()
+	plan.steps = { { from = 150, to = 300, crafts = 0, gap = true } }
+	plan.fallbacks = { { spell = 3914, chance = 1, can = 3 }, { spell = 2394, chance = 0.4, can = 0 } }
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	T.ok(d:Find("No Recipe Gives Skill Here"), "the gap card")
+	local head = d:Find("Known Recipes Still Giving Skill")
+	T.ok(head and head.right == "Chance", "the list's heading, its column")
+	local a, b = d:Find("Spell 3914"), d:Find("Spell 2394")
+	T.ok(a and a.right == "100%" and a.sub == "Can Make 3", "a sure one first, what the bags make")
+	T.ok(b and b.right == "40%" and b.sub == nil, "then the next, its chance")
+	T.ok(a and a.onClick ~= nil, "a click shows the recipe (a controller stop)")
+	Rules(d, "fallbacks")
+	-- The end of the route: the same list under "No steps left."
+	plan.steps = {}
+	d = World({ [197] = plan }).Draw()
+	T.ok(d:Line1("No steps left.") and d:Find("Known Recipes Still Giving Skill"), "no steps left: the list too")
+	-- A pattern step: its stand-in.
+	local p2 = PG.Plan()
+	p2.steps[1].fallback = { spell = 3915, crafts = 12, upto = 160, learned = false }
+	d = World({ [197] = p2 }).Draw()
+	T.ok(d:Find("No Pattern? Or Craft"), "the stand-in's label")
+	local f = d:Find("Spell 3915")
+	T.ok(f and f.right == "About 12", "its crafts")
+	T.eq(f and f.sub, "Until Skill 160 · Learn at Trainer", "where it goes gray, and how it's learned")
+	Rules(d, "pattern fallback")
+end)
+
+T.case("5.2.0 route extras on the card: side craft, supplements, while there, dust for Enchanting", function()
+	local plan = PG.Plan()
+	local first = plan.steps[1]
+	first.side = { spell = 3915, crafts = 3, upto = 160, rare = 13468 }
+	first.supplements = { { spell = 2394, crafts = 8, points = 8.4, covers = false, learned = true },
+		{ spell = 2395, crafts = 15, points = 15, covers = true, learned = false, fee = 900 } }
+	plan.steps[2].side = { spell = 3916, crafts = 2, rare = 13468 }
+	plan.steps[2].learn = { how = "trainer", fee = 2000, npcs = { 3004 } }
+	local w = World({ [197] = plan })
+	local ns = w.ns
+	PG.Load(ns, "RouteExtras.lua")
+	-- (The kept solve, Enchanting's wants and the map the player is on: stand-ins.)
+	local guide = { recipes = { [3839] = { makes = 7000 }, [8762] = { learn = 150 } } }
+	w.R.Kept = function(line) return line == 197 and { plan = plan, ctx = { guide = guide } } or nil end
+	w.R.KeptLines = function() return { 197 } end
+	w.R.EnchantWants = function() return { [10940] = 27 } end
+	ns.Calc.Disenchant = function(item) return item == 7000 and { mats = { { itemID = 10940 } } } or nil end
+	rawset(_G, "C_Map", { GetBestMapForUnit = function() return 1411 end })
+	local d = w.Draw()
+	local side = d:Find("Or Craft Instead")
+	T.ok(side and side.leftInk == "LABEL", "the side craft's label")
+	local s = d:Find("Spell 3915")
+	T.ok(s and s.right == "3 Crafts" and s.sub == "Uses Item 13468 on Hand · Until Skill 160", "the side craft: crafts, the stock it uses")
+	T.ok(s and s.onClick, "a click shows the recipe (a controller stop)")
+	T.ok(d:Find("Extra Points from Loot on Hand"), "the supplements' label")
+	local a, b = d:Find("Spell 2394"), d:Find("Spell 2395")
+	T.ok(a and a.right == "8 Crafts" and a.sub == "Skill 150-158", "a supplement: crafts and the points it gives")
+	T.ok(b and b.sub == "Skill 150-165 · Covers the Step · Learn at Trainer", "covering the step, from a trainer")
+	T.ok(d:Find("While There"), "a far trainer: while there")
+	local train = d:Find("Train")
+	T.ok(train and train.sub == "Spell 8762", "the other recipe the trainer has")
+	local cost = d:Find("Trip Cost in All")
+	T.ok(cost and cost.right == w.Money(2000), "the gold to bring, in all")
+	local dust = d:Find("Disenchant for Enchanting")
+	T.ok(dust and dust.sub == "Item 10940 x27", "the dust Enchanting still needs from this gear")
+	local later = d:Find("165-190  Spell 8762")
+	T.ok(later and later.sub and later.sub:find("Or Craft: Spell 3916", 1, true), "a later step's side craft in the list")
+	Rules(d, "route extras")
+	rawset(_G, "C_Map", nil)
+end)
+
+T.case("5.2.0 Cooking's fish: where it bites, or bought; the no-fish and with-fish rows", function()
+	local plan = PG.Plan({ gather = true })
+	plan.fishing = true
+	plan.steps[1].noFish = { spell = 2545, crafts = 9, upto = 160, learned = false }
+	local w = World({ [197] = plan })
+	w.ns.RouteExtras = { IsFish = function(item) return item == 4306 end,
+		FishWater = function() return 40, "Westfall", 0.3 end }
+	local d = w.Draw()
+	T.ok(d:Find("Item 4306").sub:find("Fish 28 in Westfall", 1, true), "the fish: how many to catch, and where (36 need, 8 held)")
+	T.ok(d:Find("No Fish? Or Craft"), "a recipe without fish")
+	local nf = d:Find("Spell 2545")
+	T.ok(nf and nf.right == "About 9" and nf.sub == "Until Skill 160 · Learn at Trainer", "its crafts, where it goes gray")
+	plan.fishing = false
+	plan.steps[1].noFish = nil
+	plan.steps[1].withFish = { spell = 2546, crafts = 4, learned = true }
+	d = w.Draw()
+	T.ok(d:Find("Item 4306").sub:find("Buy or Fish", 1, true), "fish not planned: buy or fish")
+	T.ok(d:Find("With Fishing: Or Craft") and d:Find("Spell 2546"), "the fish recipe beside the step")
+	Rules(d, "fish")
+end)
+
+T.case("5.2.0 changed because: the professions behind a step, and what each gives it", function()
+	local plan = PG.Plan()
+	plan.steps[1].cause = { lines = { 164, 333 }, items = { { item = 2840, line = 164, kind = "make" } } }
+	plan.steps[2].cause = { lines = { 164 }, items = {} }
+	local d = World({ [197] = plan }).Draw()
+	local row = d:Find("Changed by Blacksmithing, Tailoring")
+	T.ok(row, "the card names them")
+	T.eq(row and row.sub, "Blacksmithing makes Item 2840 · Its gear disenchants for Enchanting", "what each gives the step")
+	local later = d:Find("165-190  Spell 8762")
+	T.ok(later.sub and later.sub:find("Changed by Blacksmithing", 1, true), "a later step says it in the list")
+	Rules(d, "changed because")
+end)
+
+T.case("5.2.0 a pattern in the bank or the mailbox: Take Pattern; a material short in the bags, in the bank", function()
+	local plan = PG.Plan()
+	plan.steps[1].learn = { how = "vendor", fee = 5500, npcs = { 3004 }, item = 7114 }
+	plan.steps[1].gate = nil
+	local w = World({ [197] = plan })
+	local held = { [7114] = { bank = 1 }, [4306] = { bags = 2, bank = 30 } }
+	local open, fetched = false, nil
+	w.ns.Store = { Count = function(id) local h = held[id] or {} return { bags = h.bags or 0, bank = h.bank or 0, mail = h.mail or 0 } end,
+		BankOpen = function() return open end, MailOpen = function() return false end,
+		Fetch = function(item) fetched = item return "bank" end }
+	local d = w.Draw()
+	local learn = d:Find("Learn Pattern")
+	T.ok(learn and learn.sub == "In Bank" and learn.right == nil, "bought already: in the bank, no price")
+	local take = d:Button("Take Pattern")
+	T.ok(take and take.off, "Take Pattern, off with the bank shut")
+	T.eq(d:Button("Go"), nil, "no trip to the vendor")
+	open = true
+	d = w.Draw()
+	take = d:Button("Take Pattern")
+	T.ok(take and not take.off, "the bank open: on")
+	take.onClick()
+	T.eq(fetched, 7114, "takes the pattern")
+	T.ok(d:Find("Item 4306").sub:find("30 in Bank", 1, true), "a material short in the bags: what the bank holds")
+	held[7114] = { mail = 1 }
+	d = w.Draw()
+	T.eq(d:Find("Learn Pattern").sub, "In Mail", "in the mailbox")
+	Rules(d, "fetch")
+end)
+
+T.case("5.2.0 keep for later and skill-ups: on the card and in the list", function()
+	local plan = PG.Plan()
+	plan.steps[1].keep = { count = 12, spells = { 2546 } }
+	plan.steps[1].ups = 5
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	local keep = d:Find("Keep 12 for Later")
+	T.ok(keep and type(keep.sub) == "string" and keep.sub ~= "", "Keep 12 for Later, naming the recipe")
+	T.eq(d:Find("Crafts").sub, "5 for skill-ups", "how many crafts give points")
+	Rules(d, "keep")
+end)
+
+T.case("5.2.0 the route's switches on the page: one press each", function()
+	local w = World({ [197] = PG.Plan(), [185] = PG.Plan() })
+	local set = { routeEnchant = true }
+	w.ns.Get = function(k) return set[k] end
+	w.ns.Set = function(k, v) set[k] = v return true end
+	local d = w.Draw()
+	T.ok(d:Find("Route Switches"), "the heading")
+	local g = d:Find("Gather It Yourself")
+	T.eq(g and g.right, "Off", "Gather It Yourself: off")
+	T.eq(d:Find("Plan for Enchanting").right, "On", "Plan for Enchanting: on")
+	T.eq(d:Find("Fish for Cooking"), nil, "not Cooking: no fish switch")
+	g.onClick()
+	T.eq(set.routeGather, true, "a press turns it on")
+	d = w.Draw(185)
+	T.eq(d:Find("Gather It Yourself").right, "On", "drawn on")
+	T.ok(d:Find("Fish for Cooking"), "Cooking with Gather It Yourself: the fish switch")
+	Rules(d, "switches")
+end)
+
 T.case("the step list, ranks, gap row and totals", function()
 	local w = World({ [197] = PG.Plan() })
 	local d = w.Draw()
@@ -330,6 +496,18 @@ T.case("limited stock and its or rows", function()
 	local d = w.Draw()
 	T.ok(d:Find("Limited Stock"), "Limited Stock")
 	T.ok(d:Find("Or Craft: Spell 8762"), "Or Craft: the other recipe")
+	-- 5.2.0: when it restocks (VendorRestock), and the pattern on the Auction House (the price pipeline).
+	local plan = PG.Plan({ limited = true })
+	plan.steps[1].learn = { how = "vendor", fee = 5500, npcs = { 3004 }, item = 7114 }
+	local w2 = World({ [197] = plan }, { priced = { [7114] = 12000 } })
+	w2.ns.VendorRestock = { [7114] = { 1200, 7200 }, [14630] = { 9000, 9000 } }
+	d = w2.Draw()
+	T.eq(d:Find("Limited Stock").sub, "Restocks Every ~20 min-2 h", "the restock, across its vendors")
+	local ah = d:Find("Buy Pattern on Auction House")
+	T.ok(ah and ah.right == w2.Money(12000), "the pattern's Auction House price")
+	T.eq(w2.RP.RestockText(14630), "Restocks Every ~2.5 h", "one vendor: ~2.5 h")
+	T.eq(w2.RP.RestockText(1), "Restocks Over Time", "no interval known")
+	Rules(d, "limited stock")
 end)
 
 T.case("Gather It Yourself: counts, and gold only for what is bought", function()
@@ -381,6 +559,46 @@ T.case("a specialization: picked in two presses, an unpriced turn-in named", fun
 	d:Click("Cancel")
 	T.eq(#w.R.calls, 1, "Cancel saves nothing")
 	Rules(d, "specs")
+end)
+
+-- 5.2.0: nothing priced showed "Known Turn-In Cost in All 0c" over the "No price" line.
+T.case("a specialization's turn-ins, none priced: no amount, only the No price line", function()
+	local w = World({ [164] = PG.Plan() })
+	w.ns.state.line = 164
+	w.R.specs[164] = { { group = "main", state = "available", at = 200, level = 40, list = {
+		{ spell = 9788, unlocks = 2, turnIns = { { 776, 10 }, { 777, 4 } } } } } }
+	local d = w.Draw(164)
+	T.ok(not d:Find("Known Turn-In Cost in All") and not d:Find("Turn-In Cost in All"), "no cost row with nothing priced")
+	for _, e in ipairs(d.items) do T.ok(e.right ~= w.Money(0), "never an amount of 0c: " .. tostring(e.left)) end
+	T.ok(d:Line1("No price: Item 776, Item 777") or d:Line1("No price: Item 776"), "the unpriced turn-ins named")
+end)
+
+-- 5.2.0: the recipes a specialization unlocks (Specs.Recipes) were counted but never named. A
+-- fold-out under each one lists them by name (PL's SpecPreview).
+T.case("a specialization's recipe list: folded, then each recipe by name", function()
+	local w = World({ [164] = PG.Plan() })
+	w.ns.state.line = 164
+	w.R.specs[164] = { { group = "main", state = "available", at = 200, level = 40, list = {
+		{ spell = 9788, unlocks = 2, recipes = { 9974, 9959 }, turnIns = {} },
+		{ spell = 9787, unlocks = 0, recipes = {}, turnIns = {} } } } }
+	local d = w.Draw(164)
+	local fold = d:Find("Recipe List")
+	T.ok(fold ~= nil and fold.right == "Show", "a Recipe List row under the one with recipes, folded")
+	T.ok(not d:Find("Spell 9974"), "its recipes not listed while folded")
+	local count = 0
+	for _, e in ipairs(d.items) do if e.kind == "row" and e.left == "Recipe List" then count = count + 1 end end
+	T.eq(count, 1, "none under the one with no recipes")
+	T.ok(fold and fold.onClick ~= nil, "a click on it (a controller stop)")
+	fold.onClick()
+	d = w.d
+	T.eq(d:Find("Recipe List").right, "Hide", "open: Hide")
+	local a, b = d:Find("Spell 9959"), d:Find("Spell 9974")
+	T.ok(a and b, "each recipe by name")
+	local ia, ib
+	for i, e in ipairs(d.items) do if e == a then ia = i elseif e == b then ib = i end end
+	T.ok(ia and ib and ia < ib, "by name")
+	d:Find("Recipe List").onClick()
+	T.ok(not w.d:Find("Spell 9974"), "a second click folds them again")
 end)
 
 T.case("all professions: each one's next step, its cost in all", function()

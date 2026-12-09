@@ -208,4 +208,43 @@ T.case("GatherTerritory and GatherSides: whose ground, whose farm", function()
 	end
 end)
 
+-- 5.2.0: each spawn in the zone whose ground it is on (Tools/proflost.py zone_shapes: the world map's
+-- zone highlights), before the levels' rule. Before, the Barrens' herbs round Lushwater Oasis and the
+-- Wailing Caverns went to Mulgore (levels 6-9 nearer Peacebloom's than the Barrens' 10-25), and
+-- Mulgore's gathering loop was drawn past its eastern ridge.
+T.case("5.2.0 each spawn in the zone it stands in: Lushwater Oasis's herbs in the Barrens, not Mulgore", function()
+	local DIG = {}
+	local n = 0
+	for b = 33, 126 do
+		if b ~= 34 and b ~= 92 then DIG[b] = n n = n + 1 end
+	end
+	local function each(zone, entry, fn)
+		for e, row in pairs(ns.GatherZones[zone].nodes) do
+			if not entry or e == entry then
+				local s = row[2]
+				for i = 1, #s - 4, 5 do
+					local a, b, c, d = s:byte(i, i + 3)
+					fn((DIG[a] * 92 + DIG[b]) / 8463, (DIG[c] * 92 + DIG[d]) / 8463)
+				end
+			end
+		end
+	end
+	-- (Bounds from the client's WorldMapOverlay: Mulgore's eastmost explored area, The Rolling Plains,
+	-- ends at x 494 + 253 of 1002; the Barrens' Lushwater Oasis covers x 365-621, y 177-433 of 1002 x 668.)
+	local MULGORE, BARRENS, SERPENTBLOOM = 1412, 1413, 13891
+	local east = 0
+	each(MULGORE, nil, function(x) if x > 747 / 1002 then east = east + 1 end end)
+	T.ok(east <= 1, ("Mulgore: no herb or ore past its eastern ridge but the one only it lists (%d)"):format(east))
+	local oasis = 0
+	each(BARRENS, nil, function(x, y)
+		if x > 365 / 1002 and x < 621 / 1002 and y > 177 / 668 and y < 433 / 668 then oasis = oasis + 1 end
+	end)
+	T.ok(oasis >= 350, ("the Barrens keep Lushwater Oasis's herbs and ores (%d points)"):format(oasis))
+	local inMulgore, inBarrens = 0, 0
+	each(MULGORE, SERPENTBLOOM, function() inMulgore = inMulgore + 1 end)
+	each(BARRENS, SERPENTBLOOM, function() inBarrens = inBarrens + 1 end)
+	T.eq(inMulgore, 0, "no Serpentbloom (the Wailing Caverns' mouth) in Mulgore")
+	T.ok(inBarrens > 0, "Serpentbloom in the Barrens")
+end)
+
 return T.done()

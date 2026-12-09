@@ -309,6 +309,29 @@ T.case("Sell Instead, Disenchant Anyway, and the ignore list", function()
 	GetProfessions, GetProfessionInfo = nil, nil
 end)
 
+T.case("5.2.0: gear made for Enchanting's dust leads, never Sell Instead", function()
+	Reset()
+	G.bags = { 2300, 900001 }
+	G.info = { [2300] = { q = 2, lvl = 12, sell = 50 }, [900001] = { q = 2, lvl = 10, sell = 20 } }
+	for _, p in pairs(ns.DisenchantProfiles) do for _, m in ipairs(p) do AH[m[1]] = 100 end end
+	AH[2300] = 100000   -- worth far more sold
+	ns.RouteExtras = { MadeForDust = function() return { [2300] = true } end }
+	local list = DE.Bag()
+	T.eq(list[1].itemID, 2300, "made for Enchanting: first")
+	T.eq(list[1].dust, true, "marked")
+	T.eq(list[1].sell, nil, "never Sell Instead")
+	local d = NewDoc()
+	DE.Page(d, {})
+	T.eq(d.buttons[1].text, "Disenchant Item2300", "the plain Disenchant button")
+	T.ok(not Has(d.lines, "Sell Instead"), "no Sell Instead")
+	local row
+	for _, r in ipairs(d.rows) do if r.left == "Item2300" then row = r end end
+	T.ok(row and row.sub:find("Made for Enchanting", 1, true) and row.right == "Disenchant", "its row says why")
+	ns.RouteExtras = nil
+	AH = {}
+	ns.Prices.Get = function(id) return AH[id] end
+end)
+
 T.case("the secure stand-in: placed over its button out of a fight, with its action", function()
 	local b = CreateFrame("Button", nil, UIParent)
 	b.w, b.h = 120, 24

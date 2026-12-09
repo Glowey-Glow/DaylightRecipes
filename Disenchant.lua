@@ -110,10 +110,14 @@ end
 -- again after the bags or prices change. Second answer: the ignored ones (DE.Ignored), same shape.
 local keptIgnored
 function DE.Bag()
-	local key = version * 100000 + (Calc.version or 0)
+	local key = version * 100000 + (Calc.version or 0) + (ns.Route and ns.Route.version or 0) * 1e10
 	if kept and keptAt == key then return kept, keptIgnored end
 	local out, ignored = {}, {}
 	local skip = DE.Ignored() or {}
+	-- (Gear another route makes now for Enchanting's dust: first, and never Sell Instead. Professionally
+	-- Lost's Made for Enchanting: RouteExtras.MadeForDust.)
+	local X = ns.RouteExtras
+	local forDust = X and X.MadeForDust and X.MadeForDust() or {}
 	local C = C_Container
 	if C and C.GetContainerNumSlots and C.GetContainerItemInfo then
 		for bag = 0, (NUM_BAG_SLOTS or 4) do
@@ -149,14 +153,17 @@ function DE.Bag()
 						-- (Sell Instead only on a full disenchant value: a guess with no price for some
 						-- of what it gives says nothing either way.)
 						e.sell = e.de.complete and e.best ~= nil and e.best ~= "Disenchant" or nil
+						if forDust[id] then e.dust, e.sell = true, nil end
 						if skip[id] then ignored[#ignored + 1] = e else out[#out + 1] = e end
 					end
 				end
 			end
 		end
 	end
-	-- Best to disenchant first: what it gains over selling, then the cheaper item.
+	-- Best to disenchant first: gear made for Enchanting's dust, then what it gains over selling, then
+	-- the cheaper item.
 	local function Order(a, b)
+		if (a.dust or false) ~= (b.dust or false) then return a.dust == true end
 		if a.gain ~= b.gain then return a.gain > b.gain end
 		if a.itemID ~= b.itemID then return a.itemID < b.itemID end
 		if a.bag ~= b.bag then return a.bag < b.bag end
@@ -310,9 +317,12 @@ function DE.Page(d, ctx)
 	if InCombatLockdown() then d:Line(L["You can't disenchant in a fight."], "small", "WARN") end
 	d:Heading(Plural(#list, "%d Item", "%d Items"):format(#list))
 	for _, e in ipairs(list) do
+		local sub = ValueText(e)
+		if e.dust then sub = ns.Doc.Hex(ns.Doc.Color("ACCENT")) .. L["Made for Enchanting"] .. "|r · " .. sub end
 		d:Row({ icon = e.icon, left = e.name, leftInk = "VALUE",
-			right = e.best and BEST_WORD[e.best] or "", rightInk = e.best == "Disenchant" and "GOOD" or "TEXT",
-			sub = ValueText(e), subInk = "TEXT", marked = e == picked, tip = Tip(e), link = e.link,
+			right = e.dust and L["Disenchant"] or (e.best and BEST_WORD[e.best] or ""),
+			rightInk = (e.dust or e.best == "Disenchant") and "GOOD" or "TEXT",
+			sub = sub, subInk = "TEXT", marked = e == picked, tip = Tip(e), link = e.link,
 			onClick = function()
 				st.dePick, st.deItem = e.bag .. ":" .. e.slot, e.itemID
 				Redraw()

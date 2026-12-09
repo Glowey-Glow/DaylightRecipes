@@ -61,7 +61,7 @@ local function From252()
 	return { guide = { welcomed = true, reset = "2026-11-16", newsSeen = "2.5.0", tours = {} }, chars = {}, lastLine = 197,
 		win = { point = { "CENTER", 0, 0 } } }
 end
-local LATEST = "5.1.0"
+local LATEST = "5.2.0"
 DaylightRecipesDB = From252()
 
 for _, file in ipairs({ "Guide.lua", "RecipesGuide.lua" }) do
@@ -129,6 +129,25 @@ T.case("M4: a player updating from 2.5.2 is told what changed", function()
 	n.other:Click()
 	T.ok(not NoteUp(), "Okay closes it")
 	T.eq(Guide.Running(), false, "without a tour")
+end)
+
+T.case("M4b: a renamed pre-release seen (6.0.0, released as 5.1.0): no note listing every release", function()
+	local db = From252()
+	db.guide.newsSeen = "6.0.0"
+	Reset(db)
+	Login()
+	T.run(6)
+	local up = NoteUp() and Note().title:GetText() or ""
+	T.ok(not up:find("What's New", 1, true), "no What's New note (owner saw every release back to 2.2.0, 2026-12-08): " .. up)
+	T.eq(DaylightRecipesDB.guide.newsSeen, LATEST, "newsSeen moves to the newest")
+	Reset(From252())
+	DaylightRecipesDB.guide.newsSeen = "5.0.5"
+	Login()
+	T.run(6)
+	T.ok(NoteUp() and Note().title:GetText():find("What's New", 1, true), "seen 5.0.5 (not a release): the What's New note")
+	local body = NoteUp() and Note().body:GetText() or ""
+	T.ok(body:find(LATEST, 1, true) and not body:find("5.0.0", 1, true) and not body:find("2.2.0", 1, true),
+		"only what's newer than 5.0.5")
 end)
 
 T.case("What's New first, the question only after it is closed", function()

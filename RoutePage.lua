@@ -82,6 +82,15 @@ local function Holds(item)
 	return type(c) == "table" and (c.bags or 0) or 0
 end
 
+-- What the bank and the mailbox hold of an item: bank, mail.
+local function Stored(item)
+	local St = ns.Store
+	if not (St and St.Count) then return 0, 0 end
+	local c = St.Count(item)
+	if type(c) ~= "table" then return 0, 0 end
+	return c.bank or 0, c.mail or 0
+end
+
 -- The steps that hold a recipe (gap rows left out), and where `st` is among them.
 local function Counted(plan, st)
 	local n, at = 0, nil
@@ -218,11 +227,15 @@ local function LearnRows(d, st)
 	local name, place, where = Npc(learn.npcs)
 	-- (A currency price is words, too long for the right side: under the row, before the place.)
 	local right, parts = nil, {}
-	if not inBags then
+	-- (Bought already, in the bank or the mailbox: Professionally Lost's "In your bank/mail".)
+	local bank, mail = 0, 0
+	if not inBags and learn.item then bank, mail = Stored(learn.item) end
+	if bank > 0 then parts[#parts + 1] = L["In Bank"] elseif mail > 0 then parts[#parts + 1] = L["In Mail"] end
+	if not inBags and bank == 0 and mail == 0 then
 		if fee and fee > 0 then right = Money(fee) elseif learn.words then parts[#parts + 1] = learn.words end
 	end
 	parts[#parts + 1] = RepNeed(learn.rep)
-	parts[#parts + 1] = where
+	if bank > 0 or mail > 0 then word = L["Learn Pattern"] else parts[#parts + 1] = where end
 	local sub = #parts > 0 and table.concat(parts, " · ") or nil
 	d:Row({ left = word, leftInk = "LABEL", right = right, sub = sub, subInk = "TEXT" })
 	local buttons = {}
@@ -232,8 +245,18 @@ local function LearnRows(d, st)
 			secure = function() return { type = "item", item = "item:" .. item } end,
 			after = function() if ns.Changed then ns.Changed() end end }
 	end
+	if bank > 0 or mail > 0 then
+		local St = ns.Store
+		local open = St and ((bank > 0 and St.BankOpen and St.BankOpen()) or (mail > 0 and St.MailOpen and St.MailOpen()))
+		buttons[#buttons + 1] = { text = L["Take Pattern"], off = not open,
+			tip = function(tip)
+				tip:SetText(L["Take Pattern"])
+				tip:AddLine(bank > 0 and L["Open the bank first."] or L["Open the mailbox first."], nil, nil, nil, true)
+			end,
+			onClick = function() if St and St.Fetch then St.Fetch(learn.item) end end }
+	end
 	local go = GoButton(name, place)
-	if go then buttons[#buttons + 1] = go end
+	if go and bank == 0 and mail == 0 then buttons[#buttons + 1] = go end
 	if #buttons > 0 then d:Buttons(buttons, 4) end
 end
 
@@ -254,8 +277,9 @@ local function GateRows(d, st)
 end
 
 -- The materials of a step in all: have/need on the right, the count a craft takes under it.
-local function MaterialRows(d, st, gather)
+local function MaterialRows(d, st, gather, fishing)
 	local all = st.all or {}
+	local X = ns.RouteExtras
 	for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do
 		local item, n, made = m[1], m[2], m[3]
 		local need = all.need and all.need[item]
@@ -263,8 +287,22 @@ local function MaterialRows(d, st, gather)
 		local sub = L["%d per craft"]:format(n)
 		if made then sub = sub .. " · " .. L["Made on the route"] end
 		if gather and all.gather and all.gather[item] then sub = sub .. " · " .. L["To gather"] end
+		-- (Cooking's fish, under Gather It Yourself: where it bites, or bought when fish aren't planned.)
+		if gather and X and X.IsFish and X.IsFish(item) then
+			local short = (need or 0) - (all.have and all.have[item] or 0)
+			local _, zone = X.FishWater(item)
+			if fishing and short > 0 and zone then
+				sub = sub .. " · " .. L["Fish %d in %s"]:format(short, zone)
+			elseif not fishing then
+				sub = sub .. " · " .. L["Buy or Fish"]
+			end
+		end
 		local right
 		if need then right = ("%d/%d"):format(math.min(all.have and all.have[item] or 0, need), need) end
+		-- (Short in the bags with more in the bank: Professionally Lost's "Bank: X xN".)
+		local inBags = Holds(item)
+		local bank = need and inBags < need and select(1, Stored(item)) or 0
+		if bank > 0 then sub = sub .. " · " .. L["%d in Bank"]:format(bank) end
 		d:Row({ icon = icon, left = name, right = right, rightInk = "VALUE", sub = sub, subInk = "OFF",
 			tip = Doc.ItemTip(item) })
 	end
@@ -333,6 +371,171 @@ local function RouteItems(plan, first)
 	return out
 end
 
+-- No step applies (the route's end, or no allowed recipe gives the next point): the learned
+-- recipes that still give points (plan.fallbacks: RoutePlan's Fallbacks, Professionally Lost's
+-- Fallback list), each with its skill-up chance; "Can Make n" when the bags hold the materials.
+-- A click shows the recipe, as a step's does.
+local function FallbackRows(d, plan, ctx, line)
+	local list = plan.fallbacks
+	if type(list) ~= "table" or #list == 0 then return end
+	d:Gap(4)
+	d:Row({ left = L["Known Recipes Still Giving Skill"], leftInk = "LABEL", right = L["Chance"], rightInk = "LABEL" })
+	for _, e in ipairs(list) do
+		local spell = e.spell
+		d:Row({ left = Doc.RecipeName(spell), leftInk = "TEXT", right = Doc.Pct(math.min(1, e.chance or 0)),
+			rightInk = (e.chance or 0) >= 1 and "GOOD" or "VALUE",
+			sub = (e.can or 0) > 0 and L["Can Make %d"]:format(e.can) or nil, subInk = "OFF", tip = Doc.SpellTip(spell),
+			onClick = function() RoutePage.Pick(line, spell, ctx) end })
+	end
+end
+
+-- A step on a pattern not learned yet (not limited stock): what to craft if the pattern can't be
+-- had (st.fallback: a known or trainer recipe over the step's points; Professionally Lost's
+-- "If you can't get the pattern above").
+local function PatternFallbackRows(d, st, ctx, line)
+	local f = st.fallback
+	if type(f) ~= "table" or not f.spell then return end
+	d:Row({ left = L["No Pattern? Or Craft"], leftInk = "LABEL" })
+	local parts = {}
+	if f.upto and f.upto < st.to then parts[#parts + 1] = L["Until Skill %d"]:format(f.upto) end
+	if not f.learned then parts[#parts + 1] = L["Learn at Trainer"] end
+	d:Row({ left = Doc.RecipeName(f.spell), leftInk = "TEXT", indent = 8, right = L["About %d"]:format(f.crafts or 0),
+		rightInk = "VALUE", sub = #parts > 0 and table.concat(parts, " · ") or nil, subInk = "OFF", tip = Doc.SpellTip(f.spell),
+		onClick = function() RoutePage.Pick(line, f.spell, ctx) end })
+end
+
+-- How often a limited pattern's vendors restock (Data/VendorLimited.lua's VendorRestock, CMaNGOS
+-- classic-db incrtime: Professionally Lost's "Restocks every ~2 h"): "Restocks Every ~2 h",
+-- "~20 min-2 h" across vendors that differ, or "Restocks Over Time" without a known interval.
+local function Span(secs)
+	if secs < 3600 then return L["%d min"]:format(math.max(1, math.floor(secs / 60 + 0.5))) end
+	if secs >= 2 * 86400 then return L["%d days"]:format(math.floor(secs / 86400 + 0.5)) end
+	local h = math.floor(secs / 1800 + 0.5) / 2
+	return L["%s h"]:format(h == math.floor(h) and tostring(h) or ("%.1f"):format(h))
+end
+function RoutePage.RestockText(item)
+	local r = item and ns.VendorRestock and ns.VendorRestock[item]
+	if type(r) ~= "table" then return L["Restocks Over Time"] end
+	local lo, hi = Span(r[1]), Span(r[2])
+	return L["Restocks Every ~%s"]:format(lo == hi and lo or (lo .. "-" .. hi))
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The route's extras (RouteExtras.lua: Professionally Lost's side crafts, supplements, "While
+-- you're there" and the dust its gear gives Enchanting), on the step card
+-- ---------------------------------------------------------------------------------------------
+
+local function CraftsWord(n) return Plural(n, "%d Craft", "%d Crafts"):format(n) end
+
+-- Why the step differs from the plan without the character's other professions (st.cause:
+-- RoutePlan's Plain, Professionally Lost's "Changed because..."): which, and what each gives it.
+local function CauseWords(cause)
+	local names = {}
+	for _, l in ipairs(cause.lines or {}) do names[#names + 1] = LineName(l) end
+	return table.concat(names, ", ")
+end
+local function CauseRows(d, st)
+	local cause = st.cause
+	if type(cause) ~= "table" or #(cause.lines or {}) == 0 then return end
+	local parts, seen = {}, {}
+	for _, it in ipairs(cause.items or {}) do
+		if not seen[it.item] then
+			seen[it.item] = true
+			local word = it.kind == "gather" and L["%s gathers %s"] or L["%s makes %s"]
+			parts[#parts + 1] = word:format(LineName(it.line), (Doc.ItemName(it.item, d)))
+		end
+	end
+	for _, l in ipairs(cause.lines) do
+		if l == 333 and not seen.dust then
+			seen.dust = true
+			parts[#parts + 1] = L["Its gear disenchants for Enchanting"]
+		end
+	end
+	d:Row({ left = L["Changed by %s"]:format(CauseWords(cause)), leftInk = "LABEL", sub = table.concat(parts, " · "), subInk = "TEXT" })
+end
+
+-- Cooking: a recipe without fish beside a fish step (st.noFish), or, fish left out of the plan,
+-- the fish recipe for the step's points (st.withFish).
+local function FishRows(d, st, ctx, line)
+	local f, label = st.noFish, L["No Fish? Or Craft"]
+	if not f then f, label = st.withFish, L["With Fishing: Or Craft"] end
+	if type(f) ~= "table" or not f.spell then return end
+	d:Row({ left = label, leftInk = "LABEL" })
+	local parts = {}
+	if f.upto then parts[#parts + 1] = L["Until Skill %d"]:format(f.upto) end
+	if not f.learned then parts[#parts + 1] = L["Learn at Trainer"] end
+	d:Row({ left = Doc.RecipeName(f.spell), leftInk = "TEXT", indent = 8, right = L["About %d"]:format(f.crafts or 0),
+		rightInk = "VALUE", sub = #parts > 0 and table.concat(parts, " · ") or nil, subInk = "OFF", tip = Doc.SpellTip(f.spell),
+		onClick = function() RoutePage.Pick(line, f.spell, ctx) end })
+end
+
+-- A stock-only material the bags hold, used by a known recipe instead of the step (st.side).
+local function SideRows(d, st, ctx, line)
+	local s = st.side
+	if type(s) ~= "table" or not s.spell then return end
+	d:Row({ left = L["Or Craft Instead"], leftInk = "LABEL" })
+	local parts = { L["Uses %s on Hand"]:format((Doc.ItemName(s.rare, d))) }
+	if s.upto then parts[#parts + 1] = L["Until Skill %d"]:format(s.upto) end
+	d:Row({ left = Doc.RecipeName(s.spell), leftInk = "TEXT", indent = 8, right = CraftsWord(s.crafts or 0), rightInk = "VALUE",
+		sub = table.concat(parts, " · "), subInk = "OFF", tip = Doc.SpellTip(s.spell),
+		onClick = function() RoutePage.Pick(line, s.spell, ctx) end })
+end
+
+-- Known (or trainer) recipes giving points now from loot already in the bags (st.supplements).
+local function SupplementRows(d, st, ctx, line, skill)
+	local list = st.supplements
+	if type(list) ~= "table" or #list == 0 then return end
+	d:Row({ left = L["Extra Points from Loot on Hand"], leftInk = "LABEL" })
+	local from = math.max(skill or 0, st.from)
+	for _, s in ipairs(list) do
+		local parts = { L["Skill %s"]:format(("%d-%d"):format(from, math.floor(from + (s.points or 0)))) }
+		if s.covers then parts[#parts + 1] = L["Covers the Step"] end
+		if not s.learned then parts[#parts + 1] = L["Learn at Trainer"] end
+		d:Row({ left = Doc.RecipeName(s.spell), leftInk = "TEXT", indent = 8, right = CraftsWord(s.crafts or 0), rightInk = "VALUE",
+			sub = table.concat(parts, " · "), subInk = "OFF", tip = Doc.SpellTip(s.spell),
+			onClick = function() RoutePage.Pick(line, s.spell, ctx) end })
+	end
+end
+
+-- A step sending the player to a far trainer or vendor: what else that town has for the routes.
+local function TripRows(d, plan, st, line)
+	local R, X = Route(), ns.RouteExtras
+	if not (X and X.Trip and R and R.Kept) then return end
+	local k = R.Kept(line)
+	if not k then return end
+	local others = {}
+	for _, other in ipairs(R.KeptLines and R.KeptLines() or {}) do
+		local ok = other ~= line and R.Kept(other)
+		if ok then others[#others + 1] = { line = other, plan = ok.plan, guide = ok.ctx.guide } end
+	end
+	local level = UnitLevel and UnitLevel("player")
+	local trip = X.Trip(plan, st, k.ctx.guide, others, type(level) == "number" and level or nil)
+	if not trip then return end
+	local function names(list) return X.Names(list, function(spell) return Doc.RecipeName(spell) end) end
+	d:Row({ left = L["While There"], leftInk = "LABEL" })
+	if #trip.train > 0 then d:Row({ left = L["Train"], leftInk = "TEXT", indent = 8, sub = names(trip.train), subInk = "OFF" }) end
+	if #trip.buy > 0 then d:Row({ left = L["Buy Pattern"], leftInk = "TEXT", indent = 8, sub = names(trip.buy), subInk = "OFF" }) end
+	for _, o in ipairs(trip.others) do
+		d:Row({ left = L["%s Trainer"]:format(LineName(o.line)), leftInk = "TEXT", indent = 8, sub = names(o.items), subInk = "OFF" })
+	end
+	if trip.gold > 0 then
+		d:Row({ left = L["Trip Cost in All"], leftInk = "LABEL", indent = 8, right = Money(trip.gold),
+			sub = trip.unpriced and L["Plus the patterns"] or nil, subInk = "WARN" })
+	end
+end
+
+-- What the step's gear disenchants into that Enchanting's route still needs (Plan for Enchanting).
+local function DustRows(d, st, line)
+	local R, X = Route(), ns.RouteExtras
+	if not (X and X.DustFor and R and R.EnchantWants and R.Kept) then return end
+	local k = R.Kept(line)
+	local dust = k and X.DustFor(k.ctx.guide, st.spell, R.EnchantWants(line))
+	if not dust then return end
+	local parts = {}
+	for _, pair in ipairs(dust) do parts[#parts + 1] = ("%s x%d"):format((Doc.ItemName(pair[1], d)), pair[2]) end
+	d:Row({ left = L["Disenchant for Enchanting"], leftInk = "GOOD", sub = table.concat(parts, ", "), subInk = "TEXT" })
+end
+
 -- The step card for `plan` (Route.Get's), ctx: the page's (redraw). page (the whole Route page
 -- under it, RoutePage.Draw): { said (the page's price-state set), check (the route's items) }.
 local function DrawCard(d, plan, ctx, line, page)
@@ -344,6 +547,7 @@ local function DrawCard(d, plan, ctx, line, page)
 		else
 			d:Line(L["No steps left."], "body", "OFF")
 		end
+		FallbackRows(d, plan, ctx, line)
 		return
 	end
 	local at, n = Counted(plan, st)
@@ -354,23 +558,45 @@ local function DrawCard(d, plan, ctx, line, page)
 		rightInk = "LABEL", sub = L["Skill %s"]:format(Range(st)), subInk = "TEXT", tip = Doc.SpellTip(st.spell),
 		onClick = function() RoutePage.Pick(line, st.spell, ctx) end })
 	local crafts = st.crafts or 0
-	d:Row({ left = L["Crafts"], leftInk = "LABEL", right = st.sure and tostring(crafts) or L["About %d"]:format(crafts) })
+	-- (More crafts than the skill range takes: the rest are made for later steps. 5.2.0)
+	d:Row({ left = L["Crafts"], leftInk = "LABEL", right = st.sure and tostring(crafts) or L["About %d"]:format(crafts),
+		sub = st.ups and L["%d for skill-ups"]:format(st.ups) or nil, subInk = "TEXT" })
+	if st.keep then
+		local names = {}
+		for _, spell in ipairs(st.keep.spells) do names[#names + 1] = Doc.RecipeName(spell) end
+		d:Row({ left = L["Keep %d for Later"]:format(st.keep.count), leftInk = "WARN", sub = table.concat(names, ", "), subInk = "TEXT" })
+	end
 	if st.learn then LearnRows(d, st) end
 	if st.gate then GateRows(d, st) end
 	local gather = plan.mode == "gather"
 	d:Heading(L["Materials in All"])
-	MaterialRows(d, st, gather)
+	MaterialRows(d, st, gather, plan.fishing)
 	MoneyRows(d, st, gather)
 	local per = st.perCraft or {}
 	RoutePage.PriceState(d, { exact = st.all and st.all.exact, unpriced = per.unpriced, old = per.old, items = StepItems(st),
 		check = page and page.check or nil, said = page and page.said or nil, showExact = not gather,
 		redraw = ctx and ctx.redraw })
 	if st.limited then
-		d:Row({ left = L["Limited Stock"], leftInk = "WARN" })
+		local item = st.learn and st.learn.item
+		d:Row({ left = L["Limited Stock"], leftInk = "WARN", sub = RoutePage.RestockText(item), subInk = "TEXT" })
 		for _, spell in ipairs(st.ors or {}) do
 			d:Row({ left = L["Or Craft: %s"]:format(Doc.RecipeName(spell)), leftInk = "TEXT", indent = 8, tip = Doc.SpellTip(spell) })
 		end
+		-- (A pattern that trades: its Auction House price, from the one price pipeline.)
+		local info = item and rawget(_G, "GetItemInfo")
+		local bound = info and select(14, info(item)) == 1   -- (bindType 1: binds when picked up)
+		local ah = item and not bound and ns.Calc.PlanCost and ns.Calc.PlanCost(item, 1)
+		if ah and ah > 0 then
+			d:Row({ left = L["Buy Pattern on Auction House"], leftInk = "TEXT", indent = 8, right = Money(ah) })
+		end
 	end
+	CauseRows(d, st)
+	PatternFallbackRows(d, st, ctx, line)
+	FishRows(d, st, ctx, line)
+	SideRows(d, st, ctx, line)
+	SupplementRows(d, st, ctx, line, plan.skill)
+	DustRows(d, st, line)
+	if st.learn or (st.gate and st.gate.rank) then TripRows(d, plan, st, line) end
 	local R = Route()
 	local buttons = { { text = L["Queue This Step"], off = crafts <= 0, onClick = function()
 		R.QueueStep(line)
@@ -452,6 +678,16 @@ local function StepList(d, plan, ctx, line, card)
 			end
 			if st.spell then learned[st.spell] = true end
 			if missing then sub = (sub and (sub .. " · ") or "") .. L["Known Cost"] end
+			if st.keep and not (card and st == current) then
+				sub = (sub and (sub .. " · ") or "") .. L["Keep %d for Later"]:format(st.keep.count)
+			end
+			if st.cause and not (card and st == current) then
+				sub = (sub and (sub .. " · ") or "") .. L["Changed by %s"]:format(CauseWords(st.cause))
+			end
+			-- (A side craft from stock on hand, said on the card for the current step.)
+			if st.side and st.side.spell and not (card and st == current) then
+				sub = (sub and (sub .. " · ") or "") .. L["Or Craft: %s"]:format(Doc.RecipeName(st.side.spell))
+			end
 			local spell = st.spell
 			local mark = not marked and ((show and spell == show) or (not show and st == current))
 			if mark then marked = true end
@@ -513,6 +749,28 @@ local function TurnInCost(e)
 	return sum, unpriced
 end
 
+-- The recipes a specialization unlocks, folded under it (a click shows them, another folds them
+-- again; kept while the window is open): each by name, its tooltip on the mouse.
+local function SpecRecipes(d, e, ctx)
+	local list = e.recipes
+	if type(list) ~= "table" or #list == 0 then return end
+	local st = d.state
+	st.specOpen = st.specOpen or {}
+	local open = st.specOpen[e.spell] == true
+	d:Row({ left = L["Recipe List"], leftInk = "LABEL", right = open and L["Hide"] or L["Show"], rightInk = "ACCENT", indent = 8,
+		onClick = function()
+			st.specOpen[e.spell] = not open or nil
+			if ctx and ctx.redraw then ctx.redraw() end
+		end })
+	if not open then return end
+	local names = {}
+	for _, id in ipairs(list) do names[#names + 1] = { id = id, name = Doc.RecipeName(id) or tostring(id) } end
+	table.sort(names, function(a, b) return a.name < b.name end)
+	for _, n in ipairs(names) do
+		d:Row({ left = n.name, leftInk = "TEXT", indent = 16, tip = Doc.SpellTip(n.id) })
+	end
+end
+
 local function SpecRows(d, line, ctx)
 	local R = Route()
 	local rows = R.Specs and R.Specs(line) or {}
@@ -532,10 +790,14 @@ local function SpecRows(d, line, ctx)
 				right = isPick and L["Picked"] or nil, rightInk = "GOOD", sub = sub, subInk = "OFF", tip = Doc.SpellTip(e.spell) })
 			if e.turnIns and #e.turnIns > 0 then
 				local sum, unpriced = TurnInCost(e)
-				d:Row({ left = #unpriced > 0 and L["Known Turn-In Cost in All"] or L["Turn-In Cost in All"], leftInk = "LABEL",
-					right = Money(sum), indent = 8 })
+				-- (Nothing priced: no amount, only the line naming what has no price.)
+				if sum > 0 then
+					d:Row({ left = #unpriced > 0 and L["Known Turn-In Cost in All"] or L["Turn-In Cost in All"], leftInk = "LABEL",
+						right = Money(sum), indent = 8 })
+				end
 				if #unpriced > 0 then d:Line(L["No price: %s"]:format(Names(unpriced, d)), "small", "WARN", 8) end
 			end
+			SpecRecipes(d, e, ctx)
 			local waiting = confirm and confirm.line == line and confirm.group == row.group and confirm.spell == e.spell
 			if waiting then
 				d:Buttons({
@@ -571,11 +833,40 @@ local function AllProfessions(d, line)
 	for _, e in ipairs(list) do
 		local st = e.step
 		local all = st and st.all or {}
-		local open = ns.Window and ns.Window.OpenProfession
+		local W = ns.Window
+		local other = W and W.OpenProfession and e.line ~= line
+		-- (Its spell under the click, through the secure button over the row: Window.OpenAttrs. Asked
+		-- by line, Cooking's and First Aid's opened Fishing.)
 		d:Row({ left = LineName(e.line) .. "  " .. (e.skill or 0), leftInk = e.line == line and "VALUE" or "TEXT",
 			right = all.cost and all.cost > 0 and Money(all.cost) or nil,
 			sub = st and st.spell and Doc.RecipeName(st.spell) or nil, subInk = "OFF",
-			onClick = (open and e.line ~= line) and function() open(e.line) end or nil })
+			secure = other and W.OpenAttrs and function() return W.OpenAttrs(e.line) end or nil,
+			onClick = other and function() W.OpenProfession(e.line) end or nil })
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The route's switches, one press each (Professionally Lost's guide-window checkboxes): the same
+-- settings as Options > Route; a press writes it (ns.Set) and Core.lua's SettingChanged plans again.
+-- ---------------------------------------------------------------------------------------------
+
+local COOKING = 185
+local SWITCHES = {
+	{ key = "routeGather", label = "Gather It Yourself" },
+	{ key = "routeFish", label = "Fish for Cooking", show = function(line) return line == COOKING and ns.Get("routeGather") == true end },
+	{ key = "routeEnchant", label = "Plan for Enchanting" },
+}
+
+function RoutePage.Switches(d, line)
+	if not ns.Set then return end
+	d:Gap(6)
+	d:Row({ left = L["Route Switches"], leftInk = "LABEL" })
+	for _, s in ipairs(SWITCHES) do
+		if not s.show or s.show(line) then
+			local on = ns.Get(s.key) == true
+			d:Row({ left = L[s.label], leftInk = "TEXT", right = on and L["On"] or L["Off"], rightInk = on and "GOOD" or "OFF",
+				onClick = function() ns.Set(s.key, not on) end })
+		end
 	end
 end
 
@@ -672,6 +963,7 @@ function RoutePage.Draw(d, ctx, line)
 	DrawCard(d, plan, ctx, line, page)
 	StepList(d, plan, ctx, line, true)
 	Totals(d, plan, ctx, line, page.said)
+	RoutePage.Switches(d, line)
 	SpecRows(d, line, ctx)
 	AllProfessions(d, line)
 end

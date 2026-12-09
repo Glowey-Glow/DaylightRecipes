@@ -321,8 +321,14 @@ local function Build(line, side)
 			end
 		end
 	end
+	-- (A material something gives (ns.GatherItems: a node, a creature's skin or loot, open water, cloth)
+	-- is bought or gathered, never only made: Light to Rugged Leather. As prep the solver could use it
+	-- only from its maker's learn skill on (Rugged Leather's 22331 at 250 kept every Rugged Leather
+	-- recipe out of 225-250: design/route_parity.py, 2026-12-08). Professionally Lost's guides list no
+	-- leather as prep either.)
+	local gathered = type(ns.GatherItems) == "table" and ns.GatherItems or {}
 	for item, info in pairs(g.items) do
-		if not info.unlimited then
+		if not info.unlimited and not gathered[item] then
 			local best
 			for _, spell in ipairs(by[item] or {}) do
 				local r = g.recipes[spell]

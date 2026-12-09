@@ -309,6 +309,41 @@ T.case("review: a skill point later, Route.Step still answers from the kept rout
 	T.ok(next(w.Route.Needs()) ~= nil, "Route.Needs still answers")
 end)
 
+T.case("5.2.0 keep for later: a step making what later steps use; how many of its crafts give points", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	local guide = { recipes = {
+		[1] = { makes = 500, yield = 1, reagents = { { 2589, 2 } }, learn = 1, yellow = 20, grey = 40 },
+		[2] = { makes = 600, reagents = { { 500, 3 } } },
+		[3] = { makes = 700, reagents = { { 500, 1 }, { 2589, 1 } } },
+	} }
+	local steps = {
+		{ spell = 1, from = 10, to = 15, crafts = 20 },
+		{ spell = 2, from = 15, to = 20, crafts = 4 },
+		{ spell = 3, from = 20, to = 25, crafts = 5 },
+	}
+	w.Route.Keep(guide, steps)
+	T.ok(steps[1].keep, "the maker keeps some")
+	T.eq(steps[1].keep.count, 3 * 4 + 1 * 5, "what the two later steps use")
+	T.eq(table.concat(steps[1].keep.spells, ","), "2,3", "for those recipes")
+	T.ok(steps[1].ups and steps[1].ups < 20, "fewer crafts give points: " .. tostring(steps[1].ups))
+	T.eq(steps[2].keep, nil, "a step whose make nothing later uses: nothing kept")
+end)
+
+T.case("5.2.0 Route.Later: the later steps' recipes, not the current one's; the kept plan only", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	T.eq(next(w.Route.Later(129)), nil, "nothing worked out: nothing")
+	local plan = w.Route.Solve(129)
+	local first = plan.steps[1].spell
+	local later = w.Route.Later(129)
+	T.eq(later[first], nil, "the current step's recipe: not faint")
+	local n, want = 0, {}
+	for _, st in ipairs(plan.steps) do if st.spell and st.spell ~= first then want[st.spell] = true end end
+	for spell in pairs(later) do n = n + 1 T.ok(want[spell], "a later step's recipe") end
+	for spell in pairs(want) do T.ok(later[spell], "each later recipe marked") end
+	T.ok(n > 0, "some later steps")
+end)
+
 -- A price over three days old steers no more than none: a fresh dearer material wins.
 T.case("review: an old cheap material does not win the route over a fresh one", function()
 	local w = RW.World{ line = 129, skill = 1, max = 300 }

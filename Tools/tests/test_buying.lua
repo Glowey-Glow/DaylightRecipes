@@ -112,6 +112,8 @@ local function vendor()
 end
 
 GAME.money = 100000
+local noted = {}
+rawset(ns.Store, "NoteBoughtLine", function(item, n) noted[item] = (noted[item] or 0) + n end)
 local strip = vendor()
 T.ok(strip:IsShown(), "the strip is up")
 strip.main:Click()
@@ -135,6 +137,7 @@ T.eq(#GAME.bought, 2 + 1 + 1, "40 in two purchases, one lot, one purchase of 6")
 T.eq(cost, 400 + 500 + 24, "what was spent")
 T.eq(GAME.money, 100000 - 924, "and paid")
 T.ok(printed("Left out:") and printed("Item 3371 x 4"), "chat says what was left out: 4 the vendor didn't have")
+T.eq(noted[2320], 40, "5.2.0: each purchase handed to the Bought chat line (Store.NoteBoughtLine)")
 -- The strip is drawn again after the run, from what is still needed: the 4 the vendor ran out of.
 T.ok(strip:IsShown(), "the strip stays up: one needed item is left, sold out here")
 T.ok(strip.lead:GetText():find("1 Needed Here", 1, true) or strip.lead:GetText():find("1|r Needed Here", 1, true), "it counts that one item")
@@ -248,5 +251,38 @@ Fire("MERCHANT_CLOSED")
 T.run(5)
 T.eq(#GAME.bought, 1, "closing the vendor ends the run")
 T.noErrors("a run cut short")
+
+-- 5.2.0: a vendor selling the routes' patterns asks once a visit (RouteExtras.PatternsOnShelf);
+-- Yes buys them.
+local extrasWas = ns.RouteExtras
+rawset(ns, "RouteExtras", { PatternsOnShelf = function(shelf)
+	local s = shelf[9001]
+	return s and { { item = 9001, spell = 1, index = s.index, price = s.unit } } or {}
+end })
+GAME.settings.askBuyAll = nil
+GAME.queue = {}
+GAME.bought = {}
+GAME.money = 100000
+GAME.merchant = true
+GAME.shelf = { { id = 9001, price = 1500, stack = 1, max = 1 } }
+Fire("MERCHANT_SHOW")
+T.run(2)
+confirm = _G.DaylightRecipesConfirm
+T.ok(confirm and confirm:IsShown(), "the route's pattern here: asked")
+T.eq(confirm.title:GetText(), "Buy 1 Route Pattern?", "how many")
+confirm.yes:Click()
+T.run(1)
+T.eq(GAME.bought[1] and GAME.bought[1].itemID, 9001, "Yes buys it")
+Fire("MERCHANT_CLOSED")
+T.run(1)
+GAME.settings.zoneVendors = false
+GAME.merchant = true
+Fire("MERCHANT_SHOW")
+T.run(2)
+T.ok(not confirm:IsShown(), "Route Pattern Vendors off: not asked")
+Fire("MERCHANT_CLOSED")
+T.run(1)
+GAME.settings.zoneVendors = nil
+rawset(ns, "RouteExtras", extrasWas)
 
 return T.done()

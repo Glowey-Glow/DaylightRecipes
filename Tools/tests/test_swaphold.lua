@@ -4,7 +4,7 @@
 -- header row of Daylight UI's window: joined only from 1.8.4 and only while its fields read as such;
 -- else beside the X's neighbour, nothing of Daylight UI's written. On a stand-in for Daylight UI here;
 -- run against Daylight UI 2.5.4's real Core/API/Craft/Windows files in the validation of 2026-11-30.
--- luacheck: globals DaylightRecipesDB DaylightUI C_AddOns
+-- luacheck: globals DaylightRecipesDB DaylightUI C_AddOns C_TradeSkillUI InCombatLockdown
 -- luacheck: read globals T NewObj ADDON_ROOT
 local Any
 Any = setmetatable({}, { __index = function() return Any end, __call = function() return Any end })
@@ -173,4 +173,37 @@ T.eq(f.headerRight, f.swap, "a headerRoom not a number: headerRight untouched")
 T.eq(f.headerRoom, "wide", "nor the room")
 f = header("2.5.4", function(w) w.headerRight = {} end)
 T.eq(type(f.headerRight.GetPoint), "nil", "a headerRight that is no frame: left alone")
+
+-- 5.2.0: ours showing Cooking's page (no trade skill open), swapped to the game's window: the
+-- profession opened by skill line, OpenTradeSkill(185), and the game opened Fishing. Now a
+-- secondary one is cast by the secure button over the swap button (FlipAttrs), never by line.
+do
+	world(true, "recipes", {})
+	local asked = {}
+	local wasTS, wasFight = rawget(_G, "C_TradeSkillUI"), rawget(_G, "InCombatLockdown")
+	C_TradeSkillUI = { OpenTradeSkill = function(line) asked[#asked + 1] = line return true end,
+		GetBaseProfessionInfo = function() return nil end }
+	InCombatLockdown = function() return false end
+	ns.state = { line = 185 }
+	ns.Take = { Open = function() return false end, ToScreen = function() end }
+	local profs = { [185] = { name = "Cooking", line = 185, game = 185, primary = false, spell = 2550 },
+		[197] = { name = "Tailoring", line = 197, game = 197, primary = true, spell = 3908 } }
+	ns.Window = { Prof = function(line) return profs[line] end,
+		OpensByLine = function(line) return not profs[line] or profs[line].primary end,
+		OpenAttrs = function(line) return profs[line] and { type = "spell", spell = profs[line].spell } end }
+	local a = ns.Swap.FlipAttrs and ns.Swap.FlipAttrs()
+	T.ok(a and a.type == "spell" and a.spell == 2550, "Cooking's page: the swap carries Cooking's spell")
+	ns.Swap.Flip()
+	T.eq(asked[1], nil, "the swap never asks for Cooking by line (it opened Fishing)")
+	world(true, "recipes", {})
+	ns.state = { line = 197 }
+	ns.Take = { Open = function() return false end, ToScreen = function() end }
+	ns.Window = { Prof = function(line) return profs[line] end,
+		OpensByLine = function(line) return not profs[line] or profs[line].primary end,
+		OpenAttrs = function(line) return profs[line] and { type = "spell", spell = profs[line].spell } end }
+	T.eq(ns.Swap.FlipAttrs(), nil, "a primary one: no secure cast")
+	ns.Swap.Flip()
+	T.eq(asked[1], 197, "it opens by line, as before")
+	C_TradeSkillUI, InCombatLockdown = wasTS, wasFight
+end
 return T.done() .. " (" .. sets .. ")"

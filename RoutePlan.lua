@@ -15,7 +15,10 @@
 --        perPoint, learn = { how, fee, words (a currency price), npcs, item, level,
 --          rep = { faction, standing } } | nil,
 --        gate = { rank = { name, fee, npcs, kind, cap }, level, spec } | nil,
---        limited, ors = { spell... }, locked } },
+--        limited, ors = { spell... }, fallback = { spell, crafts, upto, learned } | nil, locked,
+--        side = { spell, crafts, upto, rare } | nil (Gather It Yourself: RouteExtras.Sides),
+--        supplements = { { spell, crafts, points, covers, learned, fee } } | nil (the first step only) } },
+--     fallbacks = { { spell, chance, can } } | nil (no step to do: learned recipes still giving points),
 --     ranks = { { rank, before, at, capped, levelShort, visit } }, visits = { RouteGuide.TrainStops' },
 --     total = { cost, training, unpriced = n, old = n, exact, toSkill, toBuy },
 --     better = { saves = copper } | nil, stale (a newer solve is under way) }
@@ -36,6 +39,8 @@ Route.BETTER_BY = 0.10       -- the shown route changes only for one at least th
 Route.SLICE_BUDGET = 1       -- solver slices a frame while a solve is spread over frames
 local GATHER_VENDOR = 0.1    -- a vendor good's steer weight under Gather It Yourself (loots a unit)
 local GATHER_CRAFTED = 1     -- a material another profession of the player's makes
+local ENCHANTING = 333
+local MIN_SHARE = 0.25       -- a credited craft still steers at no less than this share of its cost
 
 local kept = {}      -- line -> { key, plan, alt (the cheaper route not taken), costs }
 local forgets = 0    -- bumped by Route.Forget: every kept plan is old
@@ -140,6 +145,37 @@ local function Get(key)
 	return ns.Get and ns.Get(key)
 end
 
+-- What Enchanting's kept route still needs, net of what the character holds: { [item] = n } and a
+-- signature for the cache key, or nil (the routeEnchant setting off, no Enchanting, no kept
+-- Enchanting route yet, `line` Enchanting itself). Read from the kept plan only: never a solve.
+-- Third: true when Enchanting's route isn't kept yet (a cold start): Route.Get and Route.Solve
+-- solve Enchanting's first (Professionally Lost's Shared.EnchantingNeeds asks for it on demand).
+-- (Professionally Lost's Shared.EnchantingNeeds, read off Recipes' kept route. No disenchant skill
+-- gate: on Forever any green disenchants from Enchanting 1, Disenchant.lua's header.)
+local function EnchantNeeds(line, skills)
+	if line == ENCHANTING or Get("routeEnchant") == false or not (skills and skills[ENCHANTING]) then return nil end
+	local k = kept[ENCHANTING]
+	local plan = k and k.plan
+	if not plan then return nil, nil, true end
+	local skill = max(plan.skill or 0, (Route.SkillOf(ENCHANTING)) or 0)
+	local needs, list = nil, {}
+	for _, st in ipairs(plan.steps or {}) do
+		if st.to > skill and st.all then
+			for item, n in pairs(st.all.need or {}) do
+				local owed = n - (st.all.have and st.all.have[item] or 0)
+				if owed > 0 then
+					needs = needs or {}
+					needs[item] = (needs[item] or 0) + owed
+				end
+			end
+		end
+	end
+	if not needs then return nil end
+	for item, n in pairs(needs) do list[#list + 1] = item .. "x" .. n end
+	table.sort(list)
+	return needs, table.concat(list, ",")
+end
+
 -- Everything a solve of `line` hangs on: nil when it can't be planned now.
 local function Context(line)
 	local skill, cap = Route.SkillOf(line)
@@ -165,9 +201,11 @@ local function Context(line)
 	local ctx = { line = line, skill = skill, cap = cap, level = Level(), guide = guide, learned = learned,
 		held = held, gather = gather, fishing = gather and Get("routeFish") ~= false, soldOut = soldOut,
 		skills = Skills() }
+	local enchantKey
+	ctx.enchantNeeds, enchantKey, ctx.enchantCold = EnchantNeeds(line, ctx.skills)
 	if Calc and Calc.Expire then Calc.Expire() end
 	ctx.key = table.concat({ line, skill, cap, ctx.level or 0, LearnedKey(learned), HeldKey(held),
-		gather and 1 or 0, ctx.fishing and 1 or 0, Get("routeEnchant") == false and 0 or 1,
+		gather and 1 or 0, ctx.fishing and 1 or 0, Get("routeEnchant") == false and 0 or 1, enchantKey or "",
 		table.concat(soldKey, ","), ns.RouteSpecs and ns.RouteSpecs.HeldKey(line) or "",
 		Calc and Calc.version or 0, ns.RouteData.version, TF and TF.version or 0, forgets }, "|")
 	return ctx
@@ -212,6 +250,48 @@ local function GatherPrice(guide, ctx)
 		return nil
 	end
 end
+
+-- Plan for Enchanting (routeEnchant; Professionally Lost's Shared.CreditFor / CreditTake, ported):
+-- in another profession's route, a craft whose product disenchants into dust Enchanting's kept route
+-- still needs steers as if it cost less, by that dust's worth at the solve's own price (never below
+-- MIN_SHARE of its cost); once the crafts picked so far make the dust needed, it earns nothing more.
+-- A steer weight only: RouteSolver's opts.credit. The costs shown are Dress's, from Calc.
+-- Nil without Enchanting's needs (EnchantNeeds) or with nothing to price the dust by.
+local function EnchantCredit(ctx, price)
+	local needs = ctx.enchantNeeds
+	local Calc = ns.Calc
+	if not (needs and Calc and Calc.Disenchant) then return nil end
+	local terms = {}
+	local function Terms(r)
+		local t = terms[r]
+		if t then return t end
+		t = {}
+		local ok, de = false, nil
+		if r.makes then ok, de = pcall(Calc.Disenchant, r.makes) end
+		for _, m in ipairs(ok and type(de) == "table" and de.mats or {}) do
+			local want = needs[m.itemID]
+			local worth = want and price(m.itemID)
+			if type(worth) == "number" and worth > 0 and (m.each or 0) > 0 then
+				t[#t + 1] = { item = m.itemID, count = m.each * (r.yield or 1), want = want, worth = worth }
+			end
+		end
+		terms[r] = t
+		return t
+	end
+	local function credit(_, r, cost, spent)
+		local c = 0
+		for _, term in ipairs(Terms(r)) do
+			if term.want - (spent and spent[term.item] or 0) > 0 then c = c + term.count * term.worth end
+		end
+		if c <= 0 then return cost end
+		return max(cost * MIN_SHARE, cost - c)
+	end
+	local function take(spent, r, crafts)
+		for _, term in ipairs(Terms(r)) do spent[term.item] = (spent[term.item] or 0) + term.count * crafts end
+	end
+	return credit, take
+end
+Route.EnchantCredit = EnchantCredit   -- (the tests')
 
 -- ---------------------------------------------------------------------------------------------
 -- The shown route kept (commit/lock, BETTER_BY)
@@ -341,6 +421,124 @@ local function Ors(ctx, allow, price, st)
 	return spells
 end
 
+-- Fallbacks (Professionally Lost's Plan.AddFallbacks and Engine/Fallback.lua, ported):
+-- A step on a pattern not yet learned, not limited stock, at least MIN_FALLBACK points long: one
+-- known or trainer recipe that gives points over its range, in case the pattern can't be had
+-- (dropped, sold elsewhere, a standing not reached). Counted up to where it goes gray inside the
+-- step; the next step's own recipe is none (the route moves to it anyway); cheapest over its points
+-- first (Ors' order). { spell, crafts, upto, learned } or nil.
+Route.MIN_FALLBACK = 5
+local function PatternFallback(ctx, allow, price, st, nextSpell)
+	local guide = ctx.guide
+	local r = st.spell and guide.recipes[st.spell]
+	if not r or ctx.learned[st.spell] or r.limited or r.src == "trainer" or r.src == "auto" then return nil end
+	if st.to - st.from < Route.MIN_FALLBACK then return nil end
+	local best
+	for id, a in pairs(guide.recipes) do
+		local learned = ctx.learned[id] == true
+		if id ~= st.spell and id ~= nextSpell and (learned or a.src == "trainer" or a.src == "auto")
+			and allow(id, a) and (learned or (a.learn or 0) <= st.from) then
+			local upto = min(st.to, a.grey or st.to)
+			local crafts = upto > st.from and Guide.Crafts(a, st.from, upto) or huge
+			if crafts > 0 and crafts < huge then
+				local cost = ns.RouteSolver.CraftCost(guide, a, price) * crafts / (upto - st.from)
+				if not best or cost < best.cost or (cost == best.cost and id < best.spell) then
+					best = { spell = id, crafts = crafts, upto = upto, learned = learned, cost = cost }
+				end
+			end
+		end
+	end
+	if best then best.cost = nil end
+	return best
+end
+
+-- No step applies (the route's end, or no allowed recipe gives the next point): the learned
+-- recipes that still give points at the skill, sure ones first, then those the bags can make now,
+-- then by name (Professionally Lost's Fallback.Rank). { { spell, chance, can } }, at most 8.
+Route.FALLBACK_MAX = 8
+local function Fallbacks(ctx)
+	local guide, skill, out = ctx.guide, ctx.skill, {}
+	for id in pairs(ctx.learned) do
+		local r = guide.recipes[id]
+		local chance = r and r.yellow and r.grey and Guide.Chance(r, skill) or 0
+		if chance > 0 then
+			local can = huge
+			for _, pair in ipairs(r.reagents or {}) do
+				can = min(can, floor(Have(pair[1]) / max(1, pair[2])))
+			end
+			if can == huge then can = 0 end
+			out[#out + 1] = { spell = id, chance = chance, can = can, name = ns.SpellName and ns.SpellName(id) or tostring(id) }
+		end
+	end
+	table.sort(out, function(a, b)
+		local ao, bo = a.chance >= 1, b.chance >= 1
+		if ao ~= bo then return ao end
+		if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
+		if a.chance ~= b.chance then return a.chance > b.chance end
+		if a.name ~= b.name then return a.name < b.name end
+		return a.spell < b.spell
+	end)
+	for i = #out, Route.FALLBACK_MAX + 1, -1 do out[i] = nil end
+	for _, e in ipairs(out) do e.name = nil end
+	return out
+end
+Route.Fallbacks = Fallbacks   -- (the tests')
+
+-- "Changed because..." (Professionally Lost's CAUSE_* lines, GuideTab.lua; RouteSolver's opts.plain):
+-- the character without its other professions (no other gathering or crafting skill, no fishing, no
+-- Enchanting credit). A recipe is `touched` when one of those lets it in, prices one of its
+-- materials, or credits it; `causes` names those professions. The solver then also solves the plain
+-- plan (steps.plain), and a shown step whose recipe the plain plan doesn't use at its start says why.
+local function PlainCtx(ctx, guide, opts, allow, price)
+	local RS = ns.RouteSourcing
+	local pctx = {}
+	for k, v in pairs(ctx) do pctx[k] = v end
+	pctx.skills, pctx.fishing, pctx.enchantNeeds = { [ctx.line] = ctx.skill }, false, nil
+	local pAllow = RS.Filter(guide, pctx)
+	local pPrice = ctx.gather and GatherPrice(guide, pctx) or BuyPrice(guide)
+	-- (GatherPrice wrote each item's steer source on the guide: the same for both.)
+	local credit = opts.credit
+	local memo = {}
+	local function Why(id, r)
+		local m = memo[id]
+		if m then return m end
+		m = { lines = {}, items = {} }
+		local seen = {}
+		local function add(line, item, kind)
+			if line and not seen[line] then
+				seen[line] = true
+				m.lines[#m.lines + 1] = line
+			end
+			if item then m.items[#m.items + 1] = { item = item, line = line, kind = kind } end
+		end
+		if ctx.gather then
+			for _, pair in ipairs(r.reagents or {}) do
+				local item = pair[1]
+				local info = guide.items[item]
+				if (price(item, info)) ~= (pPrice(item, info)) then
+					local RD = ns.RouteData
+					local kind = RD and RD.Gather and RD.Gather(item)
+					local line = kind and RD.KIND_LINE[kind]
+					if line and line ~= ctx.line and ctx.skills[line] then
+						add(line, item, "gather")
+					else
+						for _, other in ipairs(info and info.craftedBy or {}) do
+							if other ~= ctx.line and ctx.skills[other] then add(other, item, "make") break end
+						end
+					end
+				end
+			end
+		end
+		if credit and credit(nil, r, 1) < 1 then add(ENCHANTING, nil, "dust") end
+		memo[id] = m
+		return m
+	end
+	return { allow = pAllow, price = pPrice,
+		touched = function(id, r) return #Why(id, r).lines > 0 or (allow(id, r) and not pAllow(id, r)) end,
+		causes = function(id, r) return Why(id, r).lines end,
+		why = Why }
+end
+
 -- Solves `ctx` (the solver's per-point loop; `pause` spreads it over frames). Returns the steps,
 -- the kept and candidate routes, and the steer costs.
 local function Solve(ctx, pause)
@@ -360,7 +558,15 @@ local function Solve(ctx, pause)
 	local prefer = {}
 	local opts = { fees = not ctx.gather, fillGaps = true, rareFromStock = ctx.gather, locked = locked,
 		candidate = candidate, maker = maker, fixed = fixed, cuts = cuts, yield = pause }
+	opts.credit, opts.creditTake = EnchantCredit(ctx, price)
+	-- (The extras read the same filter and steer prices: RouteExtras.lua, after Dress.)
+	ctx.allow, ctx.price = allow, price
+	-- (Only when another profession can change the plan: under Gather It Yourself, or with the
+	-- Enchanting credit.)
+	local plain = (ctx.gather or opts.credit) and PlainCtx(ctx, guide, opts, allow, price) or nil
+	opts.plain = plain
 	local steps, costs = ns.RouteSolver.Plan(guide, ctx.skill, ctx.learned, price, allow, prefer, ctx.held, opts)
+	local plainSteps = steps.plain
 	steps = Guide.SplitAtCaps(guide, steps, ctx.cap, ctx.level, ctx.learned, ctx.held)
 	if pause then pause() end
 	-- Keep the shown route unless the new one is BETTER_BY cheaper or the shown one can't be done.
@@ -388,9 +594,22 @@ local function Solve(ctx, pause)
 			if fixed and st.spell and fixed[st.from] == st.spell then steps[i].locked = true end
 		end
 	end
-	for _, st in ipairs(shown) do
+	-- Why a step differs from the plain plan: the professions behind it and what they give it.
+	local function PlainAt(skill)
+		for _, p in ipairs(plainSteps or {}) do
+			if p.spell and p.from <= skill and skill < p.to then return p.spell end
+		end
+		return nil
+	end
+	for i, st in ipairs(shown) do
 		local r = st.spell and guide.recipes[st.spell]
+		if r and plain and plainSteps and PlainAt(st.from) ~= st.spell then
+			local why = plain.why(st.spell, r)
+			if #why.lines > 0 then st.cause = why end
+		end
 		if r and r.limited and not ctx.learned[st.spell] then st.ors = Ors(ctx, allow, price, st) end
+		local nextStep = shown[i + 1]
+		st.fallback = PatternFallback(ctx, allow, price, st, nextStep and nextStep.spell)
 	end
 	return shown, alt, costs, take
 end
@@ -586,13 +805,43 @@ local function RankRows(ctx, steps, visits)
 end
 
 -- The plan from a solve's shown steps.
+-- 5.2.0 (Professionally Lost's GuideTab "Keep N for X" and "N for skill-ups"): a step whose crafts
+-- make what later steps use keeps that many for them (st.keep = { count, spells }), and when its
+-- crafts are more than its skill range takes, says how many of them give points (st.ups).
+function Route.Keep(guide, steps)
+	for i, st in ipairs(steps) do
+		local r = st.spell and guide.recipes[st.spell]
+		local item = r and r.makes
+		if item and (st.crafts or 0) > 0 then
+			local need, spells, seen = 0, {}, {}
+			for j = i + 1, #steps do
+				local later = steps[j]
+				local lr = later.spell and later.spell ~= st.spell and guide.recipes[later.spell]
+				for _, pair in ipairs(lr and lr.reagents or {}) do
+					if pair[1] == item then
+						need = need + pair[2] * (later.crafts or 0)
+						if not seen[later.spell] then seen[later.spell] = true spells[#spells + 1] = later.spell end
+					end
+				end
+			end
+			local made = st.crafts * (r.yield or 1)
+			if need > 0 then
+				st.keep = { count = math.min(made, need), spells = spells }
+				local ok, ups = pcall(Guide.Crafts, r, st.from, st.to)
+				if ok and type(ups) == "number" and ups ~= huge and ups < st.crafts then st.ups = ups end
+			end
+		end
+	end
+end
+
 local function Make(ctx, shown, alt)
 	local guide = ctx.guide
 	local steps, target = {}, ctx.skill
 	for _, st in ipairs(shown) do
 		if st.to > ctx.skill then
 			local from = max(st.from, ctx.skill)
-			local copy = { spell = st.spell, from = from, to = st.to, crafts = st.crafts, locked = st.locked, ors = st.ors }
+			local copy = { spell = st.spell, from = from, to = st.to, crafts = st.crafts, locked = st.locked, ors = st.ors,
+				fallback = st.fallback, cause = st.cause }
 			local r = st.spell and guide.recipes[st.spell]
 			if r and from ~= st.from then copy.crafts = Guide.Crafts(r, from, st.to) end
 			if copy.crafts == huge then copy.crafts = 0 end
@@ -604,10 +853,24 @@ local function Make(ctx, shown, alt)
 	if target < Route.TOP and (steps[1] or ctx.skill < Route.TOP) then
 		steps[#steps + 1] = { from = target, to = Route.TOP, crafts = 0, gap = true }
 	end
+	Route.Keep(guide, steps)
 	local visits = Guide.TrainStops(guide, steps, ctx.learned, ctx.skill, ctx.held)
 	local plan = { line = ctx.line, skill = ctx.skill, cap = ctx.cap, target = target, mode = ctx.gather and "gather" or "buy",
 		solvedAt = GetTime and GetTime() or 0, steps = steps, visits = visits, ranks = RankRows(ctx, steps, visits) }
+	-- (No step to do from the skill: the learned recipes that still give points.)
+	if not (steps[1] and steps[1].spell) then plan.fallbacks = Fallbacks(ctx) end
 	Dress(ctx, plan)
+	-- Side crafts and supplements (RouteExtras.lua), with what every route still needs: the other
+	-- kept routes' and this one's.
+	local X = ns.RouteExtras
+	if X and X.Dress and ctx.gather then
+		local needs = {}
+		for item, e in pairs(Route.Needs(true, ctx.line)) do needs[item] = e.need end
+		for _, st in ipairs(plan.steps) do
+			for item, n in pairs(st.all and st.all.need or {}) do needs[item] = (needs[item] or 0) + n end
+		end
+		X.Dress(ctx, plan, Have, needs)
+	end
 	if alt then
 		local other = { steps = {}, visits = {}, ranks = {}, target = target }
 		for _, st in ipairs(alt) do
@@ -713,12 +976,41 @@ function Route.Get(line, cachedOnly)
 		if k then k.plan.stale = true end
 		return k and k.plan or nil, "combat"
 	end
-	Start(line, ctx)
+	-- (Plan for Enchanting, cold: Enchanting's route first, over the next frames as any solve; its
+	-- end draws the page again (Finish), and this line's is solved then with Enchanting's needs.)
+	local warm = ctx.enchantCold and Context(ENCHANTING)
+	if warm then
+		Start(ENCHANTING, warm)
+	else
+		Start(line, ctx)
+	end
 	if k then
 		k.plan.stale = true
 		return k.plan, "solving"
 	end
 	return nil, "solving"
+end
+
+-- `line`'s kept solve, read only: { plan, ctx (guide, learned, skill...) } or nil. (RouteExtras:
+-- the trip's other routes, the gear made for Enchanting.)
+function Route.Kept(line)
+	local k = kept[line]
+	return k and k.plan and k.ctx and { plan = k.plan, ctx = k.ctx } or nil
+end
+
+-- The lines with a kept solve, in order (never starts one).
+function Route.KeptLines()
+	local out = {}
+	for line in pairs(kept) do out[#out + 1] = line end
+	table.sort(out)
+	return out
+end
+
+-- What Enchanting's kept route still needs that `line`'s crafts could disenchant into:
+-- { [item] = n } or nil (Plan for Enchanting off, no Enchanting, nothing kept, `line` Enchanting).
+function Route.EnchantWants(line)
+	local needs = EnchantNeeds(line, Skills())
+	return needs
 end
 
 -- Solves `line` now, in one go (a click that needs the answer at once, and the tests).
@@ -729,10 +1021,33 @@ function Route.Solve(line)
 		job = nil
 		if driver then driver:SetScript("OnUpdate", nil) end
 	end
+	-- (Plan for Enchanting, cold: Enchanting's route first, in the same go.)
+	local warm = ctx.enchantCold and Context(ENCHANTING)
+	if warm then
+		Run(ENCHANTING, warm)
+		ctx = Context(line) or ctx
+	end
 	return Run(line, ctx)
 end
 
 -- The current step of `line`'s kept route (cached only), or nil.
+-- 5.2.0 (Professionally Lost's UI/CraftRows.lua: "faint for later steps"): the recipes of the route's
+-- steps after the current one, spell -> true. The kept plan only, never a solve.
+function Route.Later(line)
+	local plan = Route.Get(line, true)
+	local out = {}
+	if not plan then return out end
+	local skill = max(plan.skill or 0, (Route.SkillOf(line)) or 0)
+	local current
+	for _, st in ipairs(plan.steps) do
+		if st.spell and st.to > skill then
+			if current and st.spell ~= current then out[st.spell] = true end
+			current = current or st.spell
+		end
+	end
+	return out
+end
+
 function Route.Step(line)
 	local plan = Route.Get(line, true)
 	if not plan then return nil end
@@ -769,11 +1084,11 @@ function Route.All()
 end
 
 -- What the kept routes still need to their end: { [item] = { need, have, lines = { [line] = n } } }.
--- (Tooltips pass cachedOnly: never a solve.)
-function Route.Needs(cachedOnly)
+-- (Tooltips pass cachedOnly: never a solve.) skip: a line left out (the one being solved).
+function Route.Needs(cachedOnly, skip)
 	local out = {}
 	for line in pairs(kept) do
-		local plan = Route.Get(line, cachedOnly ~= false)
+		local plan = line ~= skip and Route.Get(line, cachedOnly ~= false)
 		local skill = plan and max(plan.skill or 0, (Route.SkillOf(line)) or 0) or 0
 		for _, st in ipairs(plan and plan.steps or {}) do
 			-- (A step the skill has passed since the plan was made needs nothing more.)

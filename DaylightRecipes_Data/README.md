@@ -165,10 +165,14 @@ holds it, so neighbors bled into each other (about half of all points were in tw
 creatures in Mulgore, Burning Steppes' Black Lotus at the top of Elwynn Forest's map). `Tools/proflost.py`
 puts every point back into world coordinates with the game client's own map rectangles (its UiMapAssignment
 table, build 1.60.1.71037, read through wago.tools: game data, used as facts and not shipped) and keeps a spawn
-several zones list in one only: the zone whose levels fit it (a node's skill counted as levels, 5 skill a
-level), and of those the one it sits deepest inside. The client's table has one rectangle a zone and no finer
-shape, so a spawn only one zone lists stays where it is: about 2% of creature spawns are still more than 8
-levels outside their zone's range (21% before).
+several zones list in one only: of the zones whose ground it stands on (the world map's highlight of each
+zone on its continent, the client's own texture, UiMapArt.HighlightFileDataID: game data, used as facts and
+not shipped), the zone whose levels fit it (a node's skill counted as levels, 5 skill a level), and of those
+the one it sits deepest inside. (Since 2026-12-08. Before, levels came first, and the Barrens' herbs round
+Lushwater Oasis went to Mulgore. Now 41 zones have a known ground; of their points, the share on their own
+ground rose from 81% to 100% in Mulgore and from 72% to 98% in the Barrens.) The client's map table has one
+rectangle a zone, so a spawn only one zone lists stays where it is: about 2% of creature spawns are still
+more than 8 levels outside their zone's range (21% before).
 
 Re-imported from Professionally Lost 1.11.1 (data build 1.60.1.71309, 2026-12-07). Its "t<zone>" rows
 (open-water catches ItemTree's players recorded) are left out like the "i<entry>" ones: those zones keep the

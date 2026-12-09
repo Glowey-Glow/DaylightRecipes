@@ -77,6 +77,8 @@ local DEFAULTS = {
 	routeGather = false,
 	routeFish = true,
 	routeEnchant = true,
+	-- specNotes: a note when a specialization is learned or unlearned (RouteSpecs.lua, 5.2.0).
+	specNotes = true,
 	-- Professionally Lost's gathering extras (5.1.0): a profession icon on bag and bank slots holding
 	-- what a route or the queue needs (BagMarks.lua); a gathering loop on the world map
 	-- (GatherLoop.lua, GatherMap.lua); the player's own herb and ore spots saved, with GatherMate2's
@@ -86,6 +88,11 @@ local DEFAULTS = {
 	recordFinds = true,
 	-- (A pin on the world map for each recorded spot: GatherMap.lua.)
 	mapFinds = true,
+	-- 5.2.0 (Professionally Lost's vendor alerts and minimap loop): a chat line and world map pins for
+	-- vendors in the zone selling the routes' patterns (RouteExtras.lua); the loop's next stop as the
+	-- game's map pin, moved on by each herb or ore gathered (GatherFollow.lua).
+	zoneVendors = true,
+	followLoop = false,
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},
 }
@@ -674,6 +681,8 @@ local pages = {
 			  desc = L["With Fishing, Cooking routes plan fish you catch."] },
 			{ type = "toggle", key = "routeEnchant", label = L["Plan for Enchanting"],
 			  desc = L["Other routes favor crafts that disenchant into what Enchanting needs."] },
+			{ type = "toggle", key = "specNotes", label = L["Specialization Notes"],
+			  desc = L["A note when a specialization is learned or unlearned."] },
 		} },
 		-- Professionally Lost's gathering extras (BagMarks.lua, GatherLoop.lua, GatherMap.lua,
 		-- GatherFinds.lua). The import row shows only with GatherMate2 loaded.
@@ -686,6 +695,10 @@ local pages = {
 			  desc = L["Saves where herbs and ore are gathered; the map loop uses them."] },
 			{ type = "toggle", key = "mapFinds", label = L["Recorded Spots on Map"],
 			  desc = L["World map: a pin on each recorded herb and ore spot."] },
+			{ type = "toggle", key = "zoneVendors", label = L["Route Pattern Vendors"],
+			  desc = L["Chat line and map pins for vendors here selling route patterns."] },
+			{ type = "toggle", key = "followLoop", label = L["Loop on Minimap"], disabled = function(get) return get("mapLoop") == false end,
+			  desc = L["Minimap pin on the loop's next stop; moves on each gather."] },
 			{ type = "button", label = L["GatherMate2 Spots"], text = L["Import"], alsoKeys = { "gm2Import" },
 			  hidden = function() return not (ns.GatherFinds and ns.GatherFinds.GatherMate()) end,
 			  disabled = function(get) return get("recordFinds") == false end,
@@ -812,8 +825,14 @@ me.On("SettingChanged", function(scope, path)
 		if ns.BagMarks then ns.BagMarks.Refresh() ns.BagMarks.PaintGame() end
 		return
 	end
-	if path == "mapLoop" or path == "mapFinds" then
+	if path == "mapLoop" or path == "mapFinds" or path == "zoneVendors" then
 		if ns.GatherMap then ns.GatherMap.Refresh() end
+		-- (Loop on Minimap follows the map loop: off takes its pin away, on puts it back.)
+		if path == "mapLoop" and ns.GatherFollow then ns.GatherFollow.Changed() end
+		return
+	end
+	if path == "followLoop" then
+		if ns.GatherFollow then ns.GatherFollow.Changed() end
 		return
 	end
 	if path == "recordFinds" then return end

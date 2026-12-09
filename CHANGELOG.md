@@ -1,5 +1,30 @@
 # Glowey's Recipes
 
+## 5.2.0
+
+- Professions key: opens the profession last open again, by casting its spell as the game's own tabs do. With First Aid or Cooking last, it opened Fishing (the game opens only the two main professions that way). /recipes with First Aid or Cooking last opens the window, with the professions a click away.
+- What's New: after an update it lists only the releases newer than the last one read, by version number. A version that's no longer in the list (a test build renamed before its release) no longer makes it list every release back to the first.
+- Route: specializations show how many recipes each unlocks (Armorsmith: 26), with a Recipe List row that shows them by name, and the turn-in cost in all. Turn-ins with no price show only the No price line, never 0c. Recipes that need a specialization stay out of the route until it's learned, now for every Blacksmithing, Leatherworking and Engineering specialization and master school.
+- Route: Plan for Enchanting works. With Enchanting known, other routes favor crafts that disenchant into what Enchanting still needs (Enchanting's route is worked out first). Shown costs don't change.
+- Route: Cooking and First Aid open from All Professions, Camping and the swap button by casting their spell; they opened Fishing. In a fight the click says the profession opens once the fight ends. Shift-click linking Cooking or First Aid asks to open it first.
+- Route: with no step to do, Known Recipes Still Giving Skill lists the learned recipes that still give points, with each one's chance and how many the bags can make. A step on a pattern not learned yet shows No Pattern? Or Craft: a known or trainer recipe over the same points.
+- Route: Or Craft Instead beside a step uses a stock-only material on hand (Black Lotus style). Extra Points from Loot on Hand lists up to two known or trainer recipes giving cheaper points from loot in the bags under a hard-to-gather step. Both only with Gather It Yourself on.
+- Route: While There lists what a far trainer's or vendor's town also has for the routes (recipes to train, ranks, patterns to buy, other professions' trainers) and the Trip Cost in All.
+- Route: a step whose gear disenchants into dust Enchanting still needs says Disenchant for Enchanting with the dust and count. Disenchant page: that gear leads the list as Made for Enchanting and never says Sell Instead.
+- Price addons: AHDB and ForeverForge AH by their short names in the price pick (the full names were cut off).
+- Route: Leatherworking plans leather as bought or skinned, not only made: Rugged Leather recipes are planned from 225, not 250 (a 20g-a-hide step at 245 is gone).
+- Professionally Lost: its last features are in Glowey's Recipes; it no longer needs to be installed.
+- Gathering: Farm Loop on the Gathering page: pick herbs and ores and the map loop is made for them (Clear Picks goes back to route needs). Route Patterns Here lists vendors in the zone selling patterns the routes use, with a chat line on entering and a scroll pin on the world map (option Route Pattern Vendors). Up to three Grind Spots on the world map: the densest beasts to skin for the route.
+- Gathering: the map loop stays in the zone shown. Herbs and ores near a zone's edge count for the zone they grow in: Mulgore's loop ran past its eastern ridge into the Barrens. The loop is one ring round its patch: its lines never cross or zig-zag back beside each other.
+- Gathering: Loop on Minimap (option, off by default) puts the game's own map pin on the loop's nearest stop and moves it to the next one after each herb or ore. A small button in the world map's corner turns the map loop on and off.
+- Tooltips: herbs, ores and beasts say where their color changes next (Orange Until 125) and what their main item sells for on the Auction House. A fishing pool says the casts a route's still-needed fish take. A beast the data has no skins for shows Recorded Chances once it has been skinned 5 times. `/proflost finds` says what is recorded.
+- Route: Limited Stock says how often the vendor restocks (Restocks Every ~20 min-2 h) and, for a pattern that trades, Buy Pattern on Auction House with its price. Cooking's fish say where to catch them (Fish 20 in Westfall) or Buy or Fish, with No Fish? Or Craft and With Fishing: Or Craft rows.
+- Route: a step the other professions changed says so (Changed by Mining: Mining gathers Copper Ore). A step making what later steps use says Keep 12 for Later, and how many of its crafts give points (5 for skill-ups).
+- Route: a pattern already bought shows In Bank or In Mail; Take Pattern moves it to the bags with the bank or mailbox open. A material short in the bags says how many are in the bank.
+- Route: Route Switches on the page turn Gather It Yourself, Fish for Cooking and Plan for Enchanting on and off in one press.
+- Vendors: a vendor selling patterns the routes use asks once a visit to buy them (Buy 2 Route Patterns?). Buying something a route or the queue needs says so in chat once the purchases stop (Bought 20 Light Leather (20/35)).
+- Route: learning or unlearning a specialization shows a note saying what the route does now (option Specialization Notes). The recipe list marks later steps' recipes with a faint bar.
+
 ## 5.1.0
 
 - Professionally Lost: part of Glowey's Recipes now (by PinnoWasHere; its code and art used and changed with its author's permission, 2026-12-04). Once per account its settings come over (Fish for Cooking, Plan for Enchanting, its tooltip switches, its price pick), only where Glowey's Recipes' own setting is still at its default; once per character its specialization picks and disenchant ignore list. Its scanned prices, guide picks and window places are not read.

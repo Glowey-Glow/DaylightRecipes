@@ -386,6 +386,7 @@ PaintList = function()
 	end
 	-- The route's step, lit wherever its row is (rows are reused as it scrolls).
 	local step = StepSpell()
+	local laterSet = step and ns.Tips and ns.Tips.Later and ns.Tips.Later() or {}
 	local glow = Doc.GlowStyle() and step or nil
 	local ar, ag, ab = API.Accent()
 	for i = 1, shown + 1 do
@@ -478,9 +479,13 @@ PaintList = function()
 				else
 					r.ground:Hide()
 				end
-				-- (The route's step: one mark, the bar at the row's left edge, and the glow above.)
+				-- (The route's step: one mark, the bar at the row's left edge, and the glow above. A later
+				-- step's recipe: the same bar, faint (5.2.0, Professionally Lost's CraftRows).)
 				if e.spell == step then
 					r.mark:SetColorTexture(ar, ag, ab, 1)
+					r.mark:Show()
+				elseif step and laterSet[e.spell] then
+					r.mark:SetColorTexture(ar, ag, ab, ns.Tips and ns.Tips.LATER_ALPHA or 0.35)
 					r.mark:Show()
 				else
 					r.mark:Hide()

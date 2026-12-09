@@ -495,6 +495,20 @@ local function Best()
 end
 Tips.Best = Best
 
+-- The route's later steps' recipes (Route.Later), kept like Best's answer.
+Tips.LATER_ALPHA = 0.35
+local later, laterLine, laterSkill, laterVersion
+function Tips.Later()
+	local S = ns.state
+	local R = ns.Route
+	if not (S and S.line and R and type(R.Later) == "function") then return {} end
+	local skill, version = S.skill or 0, R.version
+	if laterLine ~= S.line or laterSkill ~= skill or laterVersion ~= version or later == nil then
+		later, laterLine, laterSkill, laterVersion = R.Later(S.line), S.line, skill, version
+	end
+	return later
+end
+
 -- Whether what a recipe makes would be a gear upgrade for this character, by Glowey's Gear when
 -- it is installed (its GloweyGearAPI.Upgrade: a global of its own, nothing of it is read or
 -- copied): true and its words ("+12% over your Chest"), or false. The recipe list's arrow.
@@ -587,9 +601,15 @@ local function Mark(frame, _, info)
 		m:SetPoint("LEFT", holder, "LEFT", 1, 0)
 		marks[holder] = m
 	end
-	local on = ns.Get("marks") and type(info) == "table" and info.recipeID and info.recipeID == Best()
-	if on then m:SetColorTexture(API.Accent()) end
-	m:SetShown(on and true or false)
+	local id = type(info) == "table" and info.recipeID or nil
+	local on = ns.Get("marks") and id and id == Best()
+	-- (5.2.0: a later step's recipe, the same mark, faint.)
+	local faint = not on and ns.Get("marks") and id and Tips.Later()[id]
+	if on or faint then
+		local r, g, b = API.Accent()
+		m:SetColorTexture(r, g, b, on and 1 or Tips.LATER_ALPHA)
+	end
+	m:SetShown((on or faint) and true or false)
 end
 
 -- ---------------------------------------------------------------------------------------------

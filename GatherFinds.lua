@@ -237,6 +237,7 @@ local function Where()
 end
 
 local pending   -- { cast, name }: the gather cast under way
+local skinning  -- { cast, npc, landed }: the skinning cast under way (recorded skin chances, below)
 
 function F.Sent(unit, target, castGUID, spellID)
 	if unit ~= "player" or not F.On() then return end
@@ -259,6 +260,90 @@ end
 
 function F.Failed(unit, castGUID)
 	if unit == "player" and pending and plain(castGUID) == pending.cast then pending = nil end
+	if unit == "player" and skinning and plain(castGUID) == skinning.cast then skinning = nil end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- 5.2.0 Recorded skin chances (Professionally Lost's Engine/Finds.lua Looted and Gather.SkinLoot):
+-- what each skinning gave, per creature, for the creatures the gathering data has no skinning loot
+-- for. DaylightRecipesDB.skinLoot[npc] = { n = skins seen, items = { [item] = skins it was in } }.
+-- A skinning cast is one of the client's spells with Effect 95 (skinning) on skill line 393:
+-- 8613, 8617, 8618, 10768 (SpellEffect, build 1.60.1.71309). Its creature: the target's or the
+-- mouseover's GUID when its name is the cast's target. The loot: LOOT_READY within F.LOOT_WAIT
+-- seconds of the cast landing (GetNumLootItems, GetLootSlotType, GetLootSlotLink: the game's own
+-- LootFrame.lua calls). Setting "recordFinds".
+-- ---------------------------------------------------------------------------------------------
+
+F.SKIN_SPELLS = { [8613] = true, [8617] = true, [8618] = true, [10768] = true }
+F.LOOT_WAIT = 3
+F.RECORDED_MIN = 5   -- skins seen before recorded chances stand in for the data (PL's RECORDED_MIN_SKINS)
+
+local function SkinDB() return ns.Store and ns.Store.Slot and ns.Store.Slot("skinLoot", true) or nil end
+
+-- Creatures with recorded skins.
+function F.SkinCount()
+	local n = 0
+	for _ in pairs(SkinDB() or {}) do n = n + 1 end
+	return n
+end
+
+-- The recorded skins of creature `npc`: { n, items } or nil.
+function F.SkinLoot(npc)
+	local db = SkinDB()
+	return db and db[npc] or nil
+end
+
+local function CreatureNamed(name)
+	local G = ns.Gathering
+	for _, unit in ipairs({ "target", "mouseover" }) do
+		if type(UnitName) == "function" and plain(UnitName(unit)) == name and type(UnitGUID) == "function" then
+			local npc = G and G.NpcOf and G.NpcOf(UnitGUID(unit))
+			if npc then return npc end
+		end
+	end
+	return nil
+end
+
+function F.SkinSent(unit, target, castGUID, spellID)
+	if unit ~= "player" or not F.On() then return end
+	target, castGUID, spellID = plain(target), plain(castGUID), plain(spellID)
+	if not F.SKIN_SPELLS[spellID] or type(target) ~= "string" or castGUID == nil then return end
+	local npc = CreatureNamed(target)
+	if npc then skinning = { cast = castGUID, npc = npc } end
+end
+
+function F.SkinSucceeded(unit, castGUID)
+	local s = skinning
+	if unit ~= "player" or not s or plain(castGUID) ~= s.cast then return end
+	s.landed = GetTime and GetTime() or 0
+end
+
+-- The loot window just opened after a skinning: each item counted once against the creature.
+function F.Looted()
+	local s = skinning
+	if not (s and s.landed) then return end
+	skinning = nil
+	if (GetTime and GetTime() or 0) - s.landed > F.LOOT_WAIT then return end
+	local num = GetNumLootItems and plain(GetNumLootItems()) or 0
+	if type(num) ~= "number" or num == 0 then return end
+	local items = {}
+	local itemType = Enum and Enum.LootSlotType and Enum.LootSlotType.Item or 1
+	for slot = 1, num do
+		local kind = GetLootSlotType and plain(GetLootSlotType(slot))
+		local link = GetLootSlotLink and plain(GetLootSlotLink(slot))
+		if (kind == nil or kind == itemType) and type(link) == "string" then
+			local id = tonumber(link:match("item:(%d+)"))
+			if id then items[id] = true end
+		end
+	end
+	if not next(items) then return end
+	local db = SkinDB()
+	if not db then return end
+	local r = db[s.npc] or { n = 0, items = {} }
+	db[s.npc] = r
+	r.n = r.n + 1
+	for id in pairs(items) do r.items[id] = (r.items[id] or 0) + 1 end
+	return r
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -388,7 +473,7 @@ end
 
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
-	for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED" }) do pcall(f.RegisterEvent, f, e) end
+	for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "LOOT_READY" }) do pcall(f.RegisterEvent, f, e) end
 	if type(f.RegisterUnitEvent) == "function" then
 		pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SENT", "player")
 		pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -401,8 +486,12 @@ if type(CreateFrame) == "function" then
 	f:SetScript("OnEvent", function(_, event, ...)
 		if event == "UNIT_SPELLCAST_SENT" then
 			F.Sent(...)
+			F.SkinSent(...)
 		elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
 			F.Succeeded(...)
+			F.SkinSucceeded(...)
+		elseif event == "LOOT_READY" then
+			F.Looted()
 		elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
 			F.Failed(...)
 		elseif event == "PLAYER_REGEN_ENABLED" then

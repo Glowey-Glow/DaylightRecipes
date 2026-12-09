@@ -48,6 +48,17 @@ for key, label in pairs({ bagMarks = "Mark Materials in Bags", mapLoop = "Gather
 		and g.item.label == label and g.item.type == "toggle", g and (g.page .. " / " .. g.group))
 	check(label .. ": on by default", mod.defaults[key] == true and ns.Get(key) ~= false)
 end
+-- 5.2.0: Specialization Notes (Route, on), Route Pattern Vendors (Gathering, on), Loop on Minimap
+-- (Gathering, off; grayed only while Gathering Loop on Map is off).
+for key, w in pairs({ specNotes = { "Route", "Specialization Notes", true },
+	zoneVendors = { "Gathering", "Route Pattern Vendors", true }, followLoop = { "Gathering", "Loop on Minimap", false } }) do
+	local g = groupOf[key]
+	check(w[2] .. ": on the Recipes page, in " .. w[1], g and g.page == "recipes" and g.group == w[1]
+		and g.item.label == w[2] and g.item.type == "toggle" and g.item.hidden == nil, g and (g.page .. " / " .. g.group))
+	check(w[2] .. ": default " .. tostring(w[3]), mod.defaults[key] == w[3] and (ns.Get(key) ~= false) == w[3])
+end
+local fl = groupOf.followLoop
+check("Loop on Minimap: not grayed with the map loop on", fl and fl.item.disabled(function(k) return ns.Get(k) end) == false)
 local gm2
 for _, p in ipairs(mod.options.pages) do
 	for _, g in ipairs(p.groups) do
@@ -61,7 +72,7 @@ local ok, err = pcall(P.Show, "DaylightRecipes.recipes")
 Advance(1)
 check("the Recipes page opens", ok and P.IsShown() == true, tostring(err) .. " " .. tostring(P.Current()))
 local pf = P.PageFrame and P.PageFrame()
-for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds" }) do
+for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds", "specNotes", "zoneVendors", "followLoop" }) do
 	local card, row
 	if pf and pf.Find then card, row = pf.Find(key) end
 	check(key .. ": a row Daylight UI built, shown", type(row) == "table" and card:IsVisible() == true
@@ -70,7 +81,8 @@ for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "
 	local label = row and row.item and row.item.label
 	local want = ({ ahCut = "Auction House Cut", marks = "Mark the Route Step", bagMarks = "Mark Materials in Bags",
 		mapLoop = "Gathering Loop on Map", recordFinds = "Record Gathering Spots",
-		mapFinds = "Recorded Spots on Map" })[key]
+		mapFinds = "Recorded Spots on Map", specNotes = "Specialization Notes", zoneVendors = "Route Pattern Vendors",
+		followLoop = "Loop on Minimap" })[key]
 	check(key .. ": labeled " .. tostring(label), label == want)
 end
 check("Auction House Cut reads Faction (5%) by default", ns.Get("ahCut") == "faction" and ns.Calc.Cut() == 0.05,

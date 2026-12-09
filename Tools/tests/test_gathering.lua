@@ -189,7 +189,8 @@ T.case("a node's GUID before its name, through Daylight UI's world lines", funct
 	local lines = { Row = function(l, v, c) rows[#rows + 1] = { l, v, c } end }
 	pre(GameTooltip, { guid = "GameObject-0-1-0-1-1731-0000000001" })
 	registered.world(lines, { name = "Kupferader" })
-	T.eq(#rows, 1, "a copper vein on a German client: found by its GUID")
+	local function Lines(t) local n = 0 for _, r in ipairs(t) do if r[3] then n = n + 1 end end return n end
+	T.eq(Lines(rows), 1, "a copper vein on a German client: found by its GUID (5.2.0: plus where its color changes)")
 	rows = {}
 	registered.world(lines, { name = "Kupferader" })
 	T.eq(#rows, 0, "the next tooltip without its own GUID: not the last one's")
@@ -208,11 +209,12 @@ T.case("through Daylight UI's unit and world lines, with the switch", function()
 	local rows = {}
 	local lines = { Row = function(l, v, c) rows[#rows + 1] = { l, v, c } end }
 	registered.unit(lines, { unit = "mouseover" })
-	T.eq(#rows, 1, "the boar: its Skinning line")
+	local function Lines(t) local n = 0 for _, r in ipairs(t) do if r[3] then n = n + 1 end end return n end
+	T.eq(Lines(rows), 1, "the boar: its Skinning line (5.2.0: plus where its color changes)")
 	T.eq(rows[1][1], "Kürschnerei 1", "labelled")
 	rows = {}
 	registered.world(lines, { name = "Friedensblume" })
-	T.eq(#rows, 1, "a herb by its German name: its Herbalism line")
+	T.eq(Lines(rows), 1, "a herb by its German name: its Herbalism line")
 	rows = {}
 	settings.gatherTips = false
 	registered.unit(lines, { unit = "mouseover" })
@@ -261,13 +263,28 @@ T.case("Professionally Lost is gone: our lines always show; a pool's catch chanc
 	ns.Route = { Needs = function(cachedOnly) askedCached = cachedOnly return { [2318] = { need = 30, have = 12, lines = { [165] = 30 } } } end }
 	local boar = GT.ForUnit("mouseover")
 	local extra = GT.Extra(boar[1])
+	local function Row(got, label) for _, r in ipairs(got) do if r[1] == label then return r end end end
 	T.eq(askedCached, true, "the routes already worked out only")
-	T.eq(extra[1] and extra[1][1], "Route Needs", "Route Needs")
-	T.eq(extra[1] and extra[1][2], "Leichtes Leder 18", "the game's item name, and how many more")
+	T.eq(Row(extra, "Route Needs") and Row(extra, "Route Needs")[2], "Leichtes Leder 18", "Route Needs: the game's item name, and how many more")
+	-- 5.2.0: where the color changes next, and what the main item sells for.
+	local band = boar[1].difficulty
+	local words = ({ "Orange Until", "Yellow Until", "Green Until" })[band]
+	T.ok(words and Row(extra, words) and tonumber(Row(extra, words)[2]) > 30, "the skill its color changes at (" .. tostring(words) .. ")")
+	local calcWas = ns.Calc
+	ns.Calc = { PlanCost = function(item) return item == boar[1].loot[1] and 1250 or nil end, Money = function(c) return c .. "c" end }
+	local ah = Row(GT.Extra(boar[1]), "Auction House")
+	T.ok(ah and ah[2]:find("1250c each", 1, true), "the Auction House price, each")
+	ns.Calc = calcWas
 	ns.Route = { Needs = function() return { [2318] = { need = 5, have = 5 } } end }
-	T.eq(#GT.Extra(boar[1]), 0, "had already: no line")
+	T.eq(Row(GT.Extra(boar[1]), "Route Needs"), nil, "had already: no line")
 	ns.Route = nil
-	T.eq(#GT.Extra(boar[1]), 0, "no route engine: no line")
+	T.eq(Row(GT.Extra(boar[1]), "Route Needs"), nil, "no route engine: no line")
+	-- A pool: the casts a still-needed fish takes (its share of the catch, the bites that land).
+	local fish = { line = 356, bite = 50, loot = { 2318, 40, 1 } }
+	ns.Route = { Needs = function() return { [2318] = { need = 10, have = 0 } } end }
+	local casts = Row(GT.Extra(fish), "Casts for 10")
+	T.eq(casts and casts[2], "50", "10 / 40% / 50% = 50 casts")
+	ns.Route = nil
 	GetProfessions, GetProfessionInfo, UnitGUID = nil, nil, nil
 	G.Forget()
 end)

@@ -166,12 +166,31 @@ end
 -- What a creature or a node gives
 -- ---------------------------------------------------------------------------------------------
 
+-- 5.2.0: a creature the data has no skinning loot for, skinned often enough by the player
+-- (GatherFinds.SkinLoot, F.RECORDED_MIN skins): its recorded loot, in the data's shape (item,
+-- percent, 1), most often first. Nil otherwise.
+function G.RecordedSkin(npc)
+	local F = ns.GatherFinds
+	local r = F and F.SkinLoot and F.SkinLoot(npc)
+	if not (r and (r.n or 0) >= (F.RECORDED_MIN or 5)) then return nil end
+	local list = {}
+	for item, seen in pairs(r.items or {}) do list[#list + 1] = { item, seen } end
+	table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+	local loot = {}
+	for _, e in ipairs(list) do
+		loot[#loot + 1] = e[1]
+		loot[#loot + 1] = 100 * e[2] / r.n
+		loot[#loot + 1] = 1
+	end
+	return loot, r.n
+end
+
 function G.UnitLoot(npc, have, level)
-	local mob = G.Has() and ns.GatherMobs and ns.GatherMobs[npc]
-	if not mob then return nil end
+	if not G.Has() then return nil end
+	local mob = ns.GatherMobs and ns.GatherMobs[npc]
 	have = have or G.Skills()
-	local out
-	for i = 3, #mob, 2 do
+	local out, skinned
+	for i = 3, #(mob or {}), 2 do
 		local line, key = mob[i], mob[i + 1]
 		local loot = ns.GatherLoot[key]
 		if GATHER[line] and have[line] and loot then
@@ -179,6 +198,15 @@ function G.UnitLoot(npc, have, level)
 			local need = G.SkinNeed(level or mob[2])
 			out = out or {}
 			out[#out + 1] = { line = line, need = need, difficulty = G.Difficulty(have[line], need), loot = loot }
+			if line == SKIN then skinned = true end
+		end
+	end
+	if not skinned and have[SKIN] then
+		local loot, n = G.RecordedSkin(npc)
+		if loot then
+			local need = (level or (mob and mob[2])) and G.SkinNeed(level or mob[2]) or nil
+			out = out or {}
+			out[#out + 1] = { line = SKIN, need = need, difficulty = need and G.Difficulty(have[SKIN], need) or nil, loot = loot, recorded = n }
 		end
 	end
 	return out

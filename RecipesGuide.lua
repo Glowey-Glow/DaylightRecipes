@@ -246,6 +246,16 @@ ns.WhatsNewTour51 = TOUR_5_1_0   -- (for the tests)
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	{ version = "5.2.0", lines = {
+		L["Cooking and First Aid open by their spell, never Fishing."],
+		function() return L["%s: known recipes still giving skill when no step is left, and a stand-in for a pattern not learned."]:format(Pop(L["Route"])) end,
+		function() return L["%s: side crafts and extra points from loot on hand, with %s."]:format(Pop(L["Route"]), Pop(L["Gather It Yourself"])) end,
+		function() return L["%s: what a far trainer's town also has, and the gold to bring."]:format(Pop(L["While There"])) end,
+		function() return L["%s: gear that disenchants into dust Enchanting needs leads the Disenchant page."]:format(Pop(L["Plan for Enchanting"])) end,
+		function() return L["Specializations: a %s of what each unlocks."]:format(Pop(L["Recipe List"])) end,
+		function() return L["%s: farm loop, minimap pin, pattern vendors, grind spots."]:format(Pop(L["Gathering"])) end,
+		function() return L["%s: switches on the page, restock times, patterns from bank or mail."]:format(Pop(L["Route"])) end,
+	} },
 	{ version = "5.1.0", tour = TOUR_5_1_0, lines = {
 		function() return L["%s is part of Glowey's Recipes now: routes, specializations, gathering."]:format(Pop("Professionally Lost")) end,
 		function() return L["%s tab: the cheapest steps to the next skill cap, trainers on the way."]:format(Pop(L["Route"])) end,

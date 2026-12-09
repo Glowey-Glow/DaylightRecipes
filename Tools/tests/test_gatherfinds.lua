@@ -5,7 +5,8 @@
 -- herb and ore nodes come in once, through its own methods, one zone a frame; Professionally Lost's
 -- saved finds once.
 -- luacheck: globals ADDON_ROOT C_Map C_Spell IsInInstance issecretvalue LibStub GetProfessions
--- luacheck: globals GetProfessionInfo ProfLostDB InCombatLockdown
+-- luacheck: globals GetProfessionInfo ProfLostDB InCombatLockdown UnitName UnitGUID GetNumLootItems GetLootSlotType
+-- luacheck: globals GetLootSlotLink GetTime
 -- luacheck: globals EVENTS PRINTS
 -- luacheck: read globals T Fire ALL
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
@@ -49,7 +50,7 @@ local function Fresh()
 	}
 	C_Spell = { GetSpellName = function(id) return ({ [2366] = "Herbalism", [2575] = "Mining", [133] = "Fireball",
 		[99999] = "Herbalism" })[id] end }
-	for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
+	for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "LOOT_READY", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
 		"UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
 		EVENTS[e] = nil
 	end
@@ -62,6 +63,52 @@ local function Gather(spell, name, guid, done)
 	Fire("UNIT_SPELLCAST_SENT", "player", name, guid, spell)
 	if done ~= false then Fire("UNIT_SPELLCAST_SUCCEEDED", "player", guid, spell) end
 end
+
+T.case("5.2.0 recorded skin chances: a creature the data has no skins for, skinned 5 times", function()
+	local ns, F = Fresh()
+	local was = { GetProfessions, GetProfessionInfo, UnitName, UnitGUID, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetTime }
+	GetProfessions = function() return 1 end
+	GetProfessionInfo = function() return "Skinning", nil, 80, 150, 0, 0, 393 end
+	ns.Gathering.Forget()
+	ns.Gathering.Has = function() return true end
+	local loot = {}
+	UnitName = function(u) return u == "target" and "Ghost Wolf" or nil end
+	UnitGUID = function(u) return u == "target" and "Creature-0-1-0-1-77777-0000000001" or nil end
+	GetNumLootItems = function() return #loot end
+	GetLootSlotType = function() return 1 end
+	GetLootSlotLink = function(slot) return "|Hitem:" .. loot[slot] .. ":::|h[x]|h" end
+	local now = 100
+	GetTime = function() return now end
+	local function Skin(items, i)
+		loot = items
+		Fire("UNIT_SPELLCAST_SENT", "player", "Ghost Wolf", "Skin-" .. i, 8617)
+		Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Skin-" .. i, 8617)
+		Fire("LOOT_READY")
+	end
+	for i = 1, 4 do Skin({ 2318, i <= 2 and 783 or 2318 }, i) end
+	T.eq(F.SkinLoot(77777).n, 4, "four skins recorded")
+	T.eq(ns.Gathering.UnitLoot(77777), nil, "fewer than five: no chances yet")
+	Skin({ 2318 }, 5)
+	local list = ns.Gathering.UnitLoot(77777)
+	T.ok(list and list[1].line == 393 and list[1].recorded == 5, "five: a Skinning line from the recorded skins")
+	T.eq(list[1].loot[1], 2318, "most often first")
+	T.eq(list[1].loot[2], 100, "in every skin")
+	T.eq(list[1].loot[5], 40, "Ruined Leather Scraps: 2 of 5")
+	-- Herbalism's cast, a loot after the wait, the switch off: nothing recorded.
+	now = 200
+	loot = { 2318 }
+	Fire("UNIT_SPELLCAST_SENT", "player", "Ghost Wolf", "Skin-6", 8617)
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Skin-6", 8617)
+	now = 210
+	Fire("LOOT_READY")
+	T.eq(F.SkinLoot(77777).n, 5, "a loot long after the skinning: not counted")
+	Fire("UNIT_SPELLCAST_SENT", "player", "Ghost Wolf", "Herb-1", 2366)
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Herb-1", 2366)
+	Fire("LOOT_READY")
+	T.eq(F.SkinLoot(77777).n, 5, "not a skinning: not counted")
+	GetProfessions, GetProfessionInfo, UnitName, UnitGUID, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetTime =
+		was[1], was[2], was[3], was[4], was[5], was[6], was[7], was[8]
+end)
 
 T.case("a herb picked: saved where the player stands, under the node's entry", function()
 	local _, F = Fresh()

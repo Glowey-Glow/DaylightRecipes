@@ -85,9 +85,24 @@ end
 -- The rows under a profession's line: { { label, value } }: a pool's Catch Chance, and how many of
 -- what it gives the routes still need (Route.Needs(true): the routes already worked out, never a
 -- solve).
+-- 5.2.0 (Professionally Lost's node and pool tooltips, WorldTips.lua): the skill where the node's
+-- color changes next ("Orange Until 125"), what its main item sells for on the Auction House (the
+-- one price pipeline, Calc.PlanCost), and on a pool the casts a route's still-needed fish take.
+local UNTIL = { [1] = { 25, L["Orange Until"] }, [2] = { 50, L["Yellow Until"] }, [3] = { 100, L["Green Until"] } }
 function GT.Extra(e)
 	local out = {}
 	if e.bite then out[#out + 1] = { L["Catch Chance"], L["%d%%"]:format(e.bite + 0.5) } end
+	-- (Chances from the player's own skins: Gathering.RecordedSkin.)
+	if e.recorded then out[#out + 1] = { L["Recorded Chances"], ns.Plural(e.recorded, "%d skin", "%d skins"):format(e.recorded) } end
+	local band = e.need and UNTIL[e.difficulty]
+	if band then out[#out + 1] = { band[2], tostring(e.need + band[1]) } end
+	local main = e.loot and e.loot[1]
+	local Calc = ns.Calc
+	if main and Calc and Calc.PlanCost then
+		local ok, copper = pcall(Calc.PlanCost, main, 1)
+		local name = ok and type(copper) == "number" and copper > 0 and ItemName(main)
+		if name then out[#out + 1] = { L["Auction House"], L["%s: %s each"]:format(name, Calc.Money(copper)) } end
+	end
 	local R = ns.Route
 	local needs = R and R.Needs and R.Needs(true)
 	if type(needs) == "table" then
@@ -98,7 +113,13 @@ function GT.Extra(e)
 			if not seen[item] and type(n) == "table" and (tonumber(n.need) or 0) > (tonumber(n.have) or 0) then
 				seen[item] = true
 				local name = ItemName(item)
-				if name then out[#out + 1] = { L["Route Needs"], L["%s %d"]:format(name, n.need - (tonumber(n.have) or 0)) } end
+				local short = n.need - (tonumber(n.have) or 0)
+				if name then out[#out + 1] = { L["Route Needs"], L["%s %d"]:format(name, short) } end
+				-- (A pool: the casts those take, at this item's share and the bites that land here.)
+				local pct = e.loot[i + 1]
+				if name and e.bite and e.bite > 0 and type(pct) == "number" and pct > 0 then
+					out[#out + 1] = { L["Casts for %d"]:format(short), tostring(math.ceil(short / (pct / 100) / (e.bite / 100))) }
+				end
 			end
 		end
 	end

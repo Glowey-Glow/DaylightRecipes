@@ -210,4 +210,26 @@ T.case("Bena Winterhoof teaches Journeyman Alchemy in Thunder Bluff", function()
 	T.eq(place and place.mapID, 1456, "in Thunder Bluff")
 end)
 
+-- Katoom the Angler (14740): Artisan Fishing for the Horde from 200 (Professionally Lost's Data/Gather.lua,
+-- the owner's word, 2026-12-08); the Alliance keeps Nat Pagle's quest at 225.
+T.case("Katoom the Angler: the Horde's Artisan Fishing trainer from 200; the Alliance keeps the quest", function()
+	faction = "Horde"
+	local rank = ns.Ranks.ForRoute(356)[3]
+	T.eq(rank.kind, "trainer", "Horde: a trainer")
+	T.eq(rank.npcs and rank.npcs[1], 14740, "Katoom the Angler")
+	T.eq(rank.skill, 200, "from skill 200")
+	T.eq(rank.cap, 225, "lifts the cap from 225")
+	T.eq(rank.level, 35, "level 35")
+	T.eq(rank.quest, nil, "no quest for the Horde")
+	local who, place = Where.Npc(14740)
+	T.eq(who, "Katoom the Angler", "placed for the Horde")
+	T.eq(place and place.mapID, 1425, "in The Hinterlands (map 1425)")
+	faction = "Alliance"
+	rank = ns.Ranks.ForRoute(356)[3]
+	T.eq(rank.kind, "quest", "Alliance: Nat Pagle's quest")
+	T.eq(rank.quest, 6607, "quest 6607")
+	T.eq(rank.skill, 225, "at 225")
+	faction = "Horde"
+end)
+
 return T.done()

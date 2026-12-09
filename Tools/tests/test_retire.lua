@@ -407,6 +407,14 @@ T.case("/proflost: the Route tab, the gathering page, the options", function()
 	did = { shown = true }
 	SlashCmdList.PROFLOST("options")
 	T.eq(table.concat(did, ","), "options recipes", "any other word: the options")
+	-- 5.2.0 "finds": what is recorded, in chat.
+	local said
+	local printWas, findsWas = ns.Print, ns.GatherFinds
+	ns.Print = function(m) said = m end
+	ns.GatherFinds = { Count = function() return 3, 42 end, SkinCount = function() return 7 end }
+	SlashCmdList.PROFLOST("finds")
+	T.eq(said, "Recorded: 42 spots in 3 zones, skins of 7 beasts.", "finds: the counts")
+	ns.Print, ns.GatherFinds = printWas, findsWas
 	-- Its addon menu entry, while the guard is ours.
 	did = { shown = true }
 	ProfLost_Open()
@@ -450,6 +458,10 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 		routeGather = { "Route", "Gather It Yourself", false },
 		routeFish = { "Route", "Fish for Cooking", true },
 		routeEnchant = { "Route", "Plan for Enchanting", true },
+		-- (5.2.0: the rest of Professionally Lost's features.)
+		specNotes = { "Route", "Specialization Notes", true },
+		zoneVendors = { "Gathering", "Route Pattern Vendors", true },
+		followLoop = { "Gathering", "Loop on Minimap", false },
 		profitMargin = { "Profit Floors", "Least Return", 0.2, "20%" },
 		profitCraft = { "Profit Floors", "Least per Craft", 2500, "25" },
 		profitPlan = { "Profit Floors", "Least per Plan", 20000, "2" },

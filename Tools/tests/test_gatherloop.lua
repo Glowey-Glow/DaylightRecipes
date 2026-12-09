@@ -41,14 +41,17 @@ local function Patch(cx, cy)
 	return s
 end
 local WORLD = {
-	GatherLoot = { g1 = { 1, 100, 1 }, g2 = { 2, 100, 1 }, m1 = { 3, 100, 1 } },
+	GatherLoot = { g1 = { 1, 100, 1 }, g2 = { 2, 100, 1 }, m1 = { 3, 100, 1 }, s1 = { 4, 100, 1 } },
+	-- (Beast 20, level 8, skinned for item 4: Skinning 1.)
+	GatherMobs = { [20] = { 5, 8, 393, "s1" } },
 	GatherNodes = { [10] = { 1, "g1", 182, "Testbloom" }, [11] = { 100, "g2", 182, "Highweed" },
 		[12] = { 1, "m1", 186, "Test Vein" } },
 	GatherZones = {
 		[100] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = {
 			[10] = { 36, Patch(0.2, 0.2) .. Patch(0.5, 0.2) .. Patch(0.8, 0.2) .. Patch(0.2, 0.8) },
 			[11] = { 3, P(0.9, 0.9) .. P(0.91, 0.9) .. P(0.92, 0.9) },
-			[12] = { 2, P(0.5, 0.5) .. P(0.51, 0.5) } } },
+			[12] = { 2, P(0.5, 0.5) .. P(0.51, 0.5) } },
+			mobs = { [20] = { 9, Patch(0.7, 0.7) } } },
 		[300] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, inst = 300, nodes = { [10] = { 1, P(0.5, 0.5) } } },
 	},
 }
@@ -150,6 +153,25 @@ T.case("the spots: skill-ups while nothing is needed; a red or gray node never; 
 	profs = { { 182, 50 } }
 	Fire("SKILL_LINES_CHANGED")
 	T.eq(select(2, Loop.Points(300)), nil, "an instance: none")
+end)
+
+T.case("5.2.0 farm mode: picked items set the loop, over what's needed", function()
+	local _, Loop = Fresh()
+	profs = { { 182, 150 }, { 186, 1 } }
+	Fire("SKILL_LINES_CHANGED")
+	needed = { [3] = 186 }
+	T.ok(Loop.SetFarm, "farm picks")
+	Loop.SetFarm(2, true)
+	local pts, mode = Loop.Points(100)
+	T.eq(mode, "farm", "a pick: farm mode")
+	local by = {}
+	for _, p in ipairs(pts) do by[p.entry] = true end
+	T.ok(by[11] and not by[12] and not by[10], "only Highweed (item 2), not the needed ore")
+	local loop = Loop.For(100)
+	T.eq(loop and loop.mode, "farm", "the kept loop is the farm loop")
+	Loop.SetFarm(nil)
+	T.eq(select(2, Loop.Points(100)), "need", "cleared: back to what's needed")
+	T.eq(Loop.For(100).mode, "need", "and the kept loop is worked out again")
 end)
 
 T.case("the player's own spots join the data's", function()
@@ -264,6 +286,121 @@ T.case("the world map: one provider; the loop's lines and dots on the zone shown
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 
+T.case("5.2.0 the map's loop switch: a button of ours in the map's corner; a press flips Gathering Loop on Map", function()
+	profs = { { 182, 50 } }
+	local ns = Fresh()
+	ns.Set = function(k, v) settings[k] = v return true end
+	local map = FakeMap(100)
+	local box = NewObj("Frame", nil, UIParent)
+	function map.GetCanvasContainer() return box end
+	map.WorldMapTrackingOptionsButton, map.WorldMapTrackingPinButton = {}, {}
+	Fire("PLAYER_LOGIN")
+	local b = ns.GatherMap.Button()
+	T.ok(b ~= nil, "the button")
+	T.eq(b:GetParent(), box, "on the map's canvas container (a child of ours)")
+	T.ok(b:IsShown(), "shown with Herbalism")
+	settings.mapLoop = true
+	b:Click()
+	T.eq(settings.mapLoop, false, "a press: off")
+	b:Click()
+	T.eq(settings.mapLoop, true, "again: on")
+	ns.Set = nil
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("5.2.0 grind spots: Skinning's densest beasts, a pin each on the map", function()
+	profs = { { 182, 50 } }
+	local ns, Loop = Fresh()
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	ns.Plural = function(n, one, many) return n == 1 and one or many end
+	T.ok(Loop.GrindSpots, "grind spots")
+	T.eq(#Loop.GrindSpots(100), 0, "no Skinning: none")
+	profs = { { 393, 10 } }
+	Fire("SKILL_LINES_CHANGED")
+	local spots = Loop.GrindSpots(100)
+	T.eq(#spots, 1, "one patch of beasts")
+	T.ok(math.abs(spots[1].x - 0.705) < 0.01 and spots[1].spawns == 9 and spots[1].need == 1, "at the beasts' middle, 9 of them, Skinning 1")
+	local map = FakeMap(100)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local pins = select(3, ns.GatherMap.Drawn())
+	T.eq(pins, 1, "a pin on the map")
+	T.eq(ns.GatherMap.Pin(1).name, "Grind Spot", "named Grind Spot")
+	settings.mapLoop = false
+	map.providers[1]:RefreshAllData(true)
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "the loop's switch off: none")
+	settings.mapLoop = true
+	-- Vendors selling route patterns: a pin where the vendor stands (RouteExtras.PatternsIn).
+	profs = { { 182, 50 } }
+	Fire("SKILL_LINES_CHANGED")
+	ns.SpellName = function(id) return "Spell " .. id end
+	ns.Where = { ZoneOf = function(m) return m end }
+	ns.RouteExtras = { PatternsIn = function(zone)
+		return zone == 100 and { { npc = 5, name = "Vendor", place = { mapID = 100, x = 30, y = 40 }, spells = { 7 } } } or {}
+	end }
+	map.providers[1]:RefreshAllData(true)
+	local vendor
+	for i = 1, select(3, ns.GatherMap.Drawn()) do if ns.GatherMap.Pin(i).name == "Vendor" then vendor = ns.GatherMap.Pin(i) end end
+	T.ok(vendor and vendor.lines[1] == "Spell 7", "the vendor's pin, its pattern in the tooltip")
+	settings.zoneVendors = false
+	map.providers[1]:RefreshAllData(true)
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "Route Pattern Vendors off: no pin")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("5.2.0 loop on the minimap: the game's pin on the next stop, moved on by each gather", function()
+	profs = { { 182, 50 } }
+	local ns, Loop = Fresh()
+	ns.GatherFinds.GATHER = { [2366] = "herb" }
+	load("GatherFollow.lua", ns)
+	local F = ns.GatherFollow
+	T.ok(F, "GatherFollow loaded")
+	local pinned = {}
+	C_Map.SetUserWaypoint = function(p) pinned[#pinned + 1] = p end
+	C_Map.ClearUserWaypoint = function() pinned[#pinned + 1] = "clear" end
+	rawset(_G, "UiMapPoint", { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end })
+	T.eq(F.Step(false), nil, "off by default: nothing")
+	T.eq(#pinned, 0, "no pin")
+	settings.followLoop = true
+	local loop = Loop.For(100).loop
+	local s = loop[3]
+	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return s.x, s.y end } end
+	T.eq(F.Step(false), 3, "on: the stop where the player stands")
+	T.ok(pinned[1] and pinned[1].m == 100 and pinned[1].x == s.x, "the game's pin on it")
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 2366)
+	T.ok(pinned[2] and pinned[2].x == loop[4].x, "a herb gathered: the next stop")
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 133)
+	T.eq(#pinned, 2, "another spell: nothing")
+	settings.followLoop = false
+	F.Changed()
+	T.eq(pinned[3], "clear", "off: our pin taken away")
+	-- A waypoint the player set since ours stays when the option goes off; ours still goes.
+	settings.followLoop = true
+	F.Step(false)
+	local n = #pinned
+	C_Map.GetUserWaypoint = function() return { uiMapID = 200, position = { x = 0.5, y = 0.5 } } end
+	settings.followLoop = false
+	F.Changed()
+	T.eq(#pinned, n, "the player's own waypoint stays")
+	settings.followLoop = true
+	F.Step(false)
+	C_Map.GetUserWaypoint = function() local q = pinned[#pinned]; return { uiMapID = q.m, position = { x = q.x, y = q.y } } end
+	settings.followLoop = false
+	F.Changed()
+	T.eq(pinned[#pinned], "clear", "our own pin still taken away")
+	C_Map.GetUserWaypoint = nil
+	-- Into a zone with no loop: the old zone's pin goes.
+	settings.followLoop = true
+	F.Step(false)
+	local here = ns.Gathering.Here
+	ns.Gathering.Here = function() return 999 end
+	T.eq(F.Step(false), nil, "a zone with no loop: no stop")
+	T.eq(pinned[#pinned], "clear", "a zone with no loop: the old zone's pin taken away")
+	ns.Gathering.Here = here
+	settings.followLoop = false
+	rawset(_G, "UiMapPoint", nil)
+end)
+
 T.case("on the real data: Elwynn Forest at Herbalism and Mining 1, worked out in a burst", function()
 	local data = {}
 	load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", data)
@@ -288,6 +425,125 @@ T.case("on the real data: Elwynn Forest at Herbalism and Mining 1, worked out in
 	end
 	T.ok(worst < 0.1, ("the slowest zone (%s) under 0.1 s: %.3f s"):format(tostring(at), worst))
 	TIMING = (" (Elwynn %.3f s, slowest zone %s %.3f s)"):format(took, tostring(at), worst)
+end)
+
+-- Two edges of a closed loop crossing (in yards; drawn on the map, a scaled copy, the same).
+local function Crossings(loop, w, h)
+	local n, found = #loop, 0
+	local function side(a, b, q) return ((b.x - a.x) * w) * ((q.y - a.y) * h) - ((b.y - a.y) * h) * ((q.x - a.x) * w) end
+	for i = 1, n do
+		for j = i + 2, n do
+			if not (i == 1 and j == n) then
+				local a, b, c, d = loop[i], loop[i % n + 1], loop[j], loop[j % n + 1]
+				if side(c, d, a) * side(c, d, b) < 0 and side(a, b, c) * side(a, b, d) < 0 then found = found + 1 end
+			end
+		end
+	end
+	return found
+end
+
+-- 5.2.0 (the owner's Mulgore map): the loop was drawn past Mulgore's eastern ridge, round the Barrens'
+-- Lushwater Oasis, whose spawns the data had put in Mulgore (test_gatherdata.lua has the data's side).
+T.case("5.2.0 on the real data: Mulgore's loop on Mulgore's ground, of Mulgore's nodes", function()
+	local data = {}
+	load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", data)
+	local z = data.GatherZones[1412]
+	for _, skill in ipairs({ 1, 50, 100 }) do
+		profs = { { 182, skill }, { 186, skill } }
+		local _, Loop = Fresh(data)
+		local res = Loop.For(1412)
+		T.ok(res and #res.loop >= 10, ("skill %d: a loop (%d stops)"):format(skill, res and #res.loop or 0))
+		local east, foreign = 0, 0
+		for _, s in ipairs(res and res.loop or {}) do
+			-- (Mulgore's eastmost explored area, The Rolling Plains, ends at x 747 of 1002: client
+			-- WorldMapOverlay. Past it: the ridge, then the Barrens.)
+			if s.x > 747 / 1002 or s.x < 0 or s.y < 0 or s.y > 1 then east = east + 1 end
+			for entry in pairs(s.entries or {}) do
+				if not (z.nodes[entry]) then foreign = foreign + 1 end
+				if entry == 13891 then foreign = foreign + 1 end   -- Serpentbloom: the Wailing Caverns' mouth
+			end
+		end
+		T.eq(east, 0, ("skill %d: no stop past the eastern ridge"):format(skill))
+		T.eq(foreign, 0, ("skill %d: only nodes Mulgore's data has, no Serpentbloom"):format(skill))
+		T.eq(Crossings(res.loop, z.w, z.h), 0, ("skill %d: the loop never crosses itself"):format(skill))
+	end
+end)
+
+T.case("5.2.0 on the real data: no zone's loop crosses itself (skill 1 and 120)", function()
+	local data = {}
+	load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", data)
+	local crossed = {}
+	for _, skill in ipairs({ 1, 120 }) do
+		profs = { { 182, skill }, { 186, skill } }
+		local _, Loop = Fresh(data)
+		for zone, z in pairs(data.GatherZones) do
+			if not z.inst then
+				local res = Loop.For(zone)
+				local c = res and #res.loop >= 4 and Crossings(res.loop, z.w or 1000, z.h or 1000) or 0
+				if c > 0 then crossed[#crossed + 1] = ("%d at %d: %d"):format(zone, skill, c) end
+			end
+		end
+	end
+	table.sort(crossed)
+	T.eq(#crossed, 0, "no crossing (" .. table.concat(crossed, ", ") .. ")")
+	-- A loop handed over crossed: undone, every stop kept.
+	local _, Loop = Fresh()
+	local t = { { x = 0, y = 0 }, { x = 0.1, y = 0.1 }, { x = 0.1, y = 0 }, { x = 0, y = 0.1 } }
+	T.eq(Crossings(t, 1000, 1000), 1, "the given order crosses")
+	Loop.Uncross(t, 1000, 1000)
+	T.eq(#t, 4, "four stops still")
+	T.eq(Crossings(t, 1000, 1000), 0, "uncrossed")
+end)
+
+-- 5.2.0 (the owner's second Mulgore map, Herbalism about 55: Earthroot yellow, Peacebloom and
+-- Silverleaf green): an outer ring of yellow stops with the green ones zig-zagging inside it, legs
+-- running back beside each other. Professionally Lost's ring layout (left out of the first port) makes
+-- such a loop one ring round the patch.
+T.case("5.2.0 one ring, not lanes: Mulgore at Herbalism 55, and no zone's loop a ring would clean", function()
+	local data = {}
+	load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", data)
+	local z = data.GatherZones[1412]
+	-- (The owner's recorded spots by the road north of Bloodhoof, from the SavedVariables.)
+	local finds = { [1412] = { [1617] = { { 0.4505, 0.5644 } }, [1618] = { { 0.4227, 0.5558 }, { 0.4158, 0.5007 } } } }
+	for _, skill in ipairs({ 30, 55, 75 }) do
+		profs = { { 182, skill } }
+		local _, Loop = Fresh(data, finds)
+		C_Map.GetPlayerMapPosition = function() return { GetXY = function() return 0.46, 0.60 end } end
+		local res = Loop.For(1412)
+		T.ok(res and #res.loop >= 10, ("Herbalism %d: a loop (%d stops)"):format(skill, res and #res.loop or 0))
+		local lanes = Loop.SelfOverlap(res.loop, z.w, z.h)
+		T.ok(lanes <= Loop.LANE_MAX, ("Herbalism %d: never runs back beside itself (%.0f%% of it did)"):format(skill, lanes * 100))
+		T.eq(Crossings(res.loop, z.w, z.h), 0, ("Herbalism %d: no crossing"):format(skill))
+		T.ok(res.length <= Loop.MAX_YD, ("Herbalism %d: within the cap (%d yards)"):format(skill, res.length))
+	end
+	-- Every zone: a loop running back beside itself only where one ring round the same stops is no cleaner.
+	local fixable = {}
+	for _, skill in ipairs({ 1, 55, 120 }) do
+		profs = { { 182, skill }, { 186, skill } }
+		local _, Loop = Fresh(data)
+		for zone, zz in pairs(data.GatherZones) do
+			if not zz.inst then
+				local res = Loop.For(zone)
+				if res and #res.loop >= 4 then
+					local lanes = Loop.SelfOverlap(res.loop, zz.w, zz.h)
+					if lanes > Loop.LANE_MAX then
+						local stops = Loop.Merge(Loop.Points(zone), zz.w, zz.h)
+						if #stops > Loop.MAX_STOPS then   -- (as Loop.For trims them)
+							table.sort(stops, function(a, b) return a.value > b.value end)
+							for i = #stops, Loop.MAX_STOPS + 1, -1 do stops[i] = nil end
+						end
+						local ring = Loop.Ring(stops, zz.w, zz.h, Loop.MAX_YD)
+						if ring then
+							Loop.Uncross(ring, zz.w, zz.h)
+							if Loop.SelfOverlap(ring, zz.w, zz.h) < lanes then fixable[#fixable + 1] = ("%d at %d"):format(zone, skill) end
+						end
+					end
+				end
+			end
+		end
+	end
+	table.sort(fixable)
+	T.eq(#fixable, 0, "no loop left in lanes a ring would clean (" .. table.concat(fixable, ", ") .. ")")
 end)
 
 C_Map, GetProfessions, GetProfessionInfo, InCombatLockdown = nil, nil, nil, nil

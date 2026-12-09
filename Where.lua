@@ -864,6 +864,8 @@ local function NpcIn(id, zone)
 	return false
 end
 
+Where.NpcIn = NpcIn
+
 local soldIn = {}         -- recipe -> { zone, sold }: the answer for the zone it was asked in
 -- Whether a missing recipe (Where.Missing's entry) is sold by a vendor in the zone you're in.
 function Where.SoldHere(e)

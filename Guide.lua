@@ -1437,17 +1437,39 @@ local function ShowInSetup()
 	return ok and shown == true
 end
 
--- The notes newer than the last ones read (all = every release's).
+-- Whether version a is newer than b ("1.10.0" over "1.9.2"); nil when either has no numbers.
+local function VersionNewer(a, b)
+	if type(a) ~= "string" or type(b) ~= "string" then return nil end
+	local pa, pb = {}, {}
+	for d in a:gmatch("%d+") do pa[#pa + 1] = tonumber(d) end
+	for d in b:gmatch("%d+") do pb[#pb + 1] = tonumber(d) end
+	if #pa == 0 or #pb == 0 then return nil end
+	for i = 1, math.max(#pa, #pb) do
+		local x, y = pa[i] or 0, pb[i] or 0
+		if x ~= y then return x > y end
+	end
+	return false
+end
+
+-- The notes newer than the last ones read (all = the newest NEWS_MAX releases', for the Help card).
+-- The last read version may be gone from the list (a build renamed before its release: 6.0.0 became
+-- 5.1.0): then only versions newer than it are listed, by number, never every release back to the
+-- first. An update from long ago still lists every release since (the catch-up is on purpose).
+local NEWS_MAX = 3
 function Guide.News(all)
 	local seen = G().newsSeen
 	local parts, shown = {}, {}
 	for _, n in ipairs(spec.news or {}) do
-		if not all and n.version == seen then break end
+		if not all and (n.version == seen or VersionNewer(n.version, seen) == false) then break end
 		shown[#shown + 1] = n
 		parts[#parts + 1] = Guide.Pop(n.version) .. "\n" .. Bullets(n.lines)
-		if all and #parts >= 3 then break end
+		if all and #parts >= NEWS_MAX then break end
 	end
-	if #parts == 0 then return end
+	if #parts == 0 then
+		-- (Nothing newer than what was read: mark the newest read, so it isn't asked again each login.)
+		if spec.news and spec.news[1] then G().newsSeen = spec.news[1].version end
+		return
+	end
 	local latest = spec.news[1].version
 	G().newsSeen = latest
 	-- (A tour of what the listed versions add: Start Tour first, then Okay.)

@@ -54,7 +54,7 @@ ns.DATA_TABLES = {
 	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones", "GatherTerritory", "GatherSides",
 	-- Vendor patterns sold in limited stock (Data/VendorLimited.lua: CMaNGOS classic-db's npc_vendor
 	-- maxcount, kept where ForeverRecipes' sellers confirm the vendor; read by the route)
-	"VendorLimited",
+	"VendorLimited", "VendorRestock",
 	-- The trainers that teach only a profession specialization's recipes (Data/Specs.lua, from
 	-- ForeverRecipes' Trainers; read by RouteSpecs.lua)
 	"SpecTrainers",
