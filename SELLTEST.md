@@ -6,8 +6,9 @@ crafts-per-row are too many. One week, both houses (US-PvP, US-PvE), one charact
 ## Day 1: pick and post
 1. Scan the Auction House (Profit tab's scan row, or the Queue tab's), open the profession, Profit tab,
    Spend 25%.
-2. Take the **top 3 plan rows** on each house. Prefer one row with "no usual price yet" if the plan has
-   one (that's the 1-craft rule under test).
+2. Take the **top 3 plan rows** on each house. (Since 6.0.0 a recipe without a usual price is never
+   planned, and nothing under the profit floors shows: lower the floors on the page if the plan is
+   empty, and note which floors were used.)
 3. Queue the Plan, craft, post everything the plan made at **Profit's price**: the lower of the
    lowest listing now and the tooltip's Usual Price (the lowest listing when there's no usual price),
    48 h duration. No undercut.
@@ -30,7 +31,6 @@ crafts-per-row are too many. One week, both houses (US-PvP, US-PvE), one charact
 - **Plan size too big** if rows sold some but not all within 7 days (say 30-80% sell-through) at a
   steady price: the "tenth of what's listed" guess overshoots; lower it (e.g. a twentieth, max 5).
 - **Leave it** if 80%+ sold within two posts and gold in > gold out on each row.
-- **"No usual price yet" rows**: if they sold no worse than the others, the 1-craft cap can stay; if
-  they mostly expired, leave such rows out of the plan instead.
+- **Floors**: note whether rows near Least Return / Least per Craft sold as well as the others.
 - Any row that lost gold overall (deposits lost + mats > gold in): note why (undercut war, wrong
   price, slow item) before deciding.

@@ -5,9 +5,13 @@
 
 Each test runs in a fresh Lua 5.1 state (lupa) with the small helpers below (T.case, T.ok, T.eq,
 T.done) and a CreateFrame that makes inert frames; the test loads the plugin's own files over its
-stand-in for Glowey's Recipes' API. Needs `pip install lupa`. Left out of the zip (.pkgmeta).
+stand-in for Glowey's Recipes' API. A test named test_real*.lua runs instead in Glowey's Recipes'
+own harness (the DaylightRecipes repo beside this one: its Tools/tests/run.py and mocks.lua, the
+game's stand-in), so it can load that addon's real Calc.lua, Prices.lua and API.lua and this
+plugin over them. Needs `pip install lupa`. Left out of the zip (.pkgmeta).
 """
 import glob
+import importlib.util
 import os
 import sys
 
@@ -61,6 +65,22 @@ def run(path):
     return load(src, "@" + os.path.basename(path))()
 
 
+RECIPES_RUN = os.path.join(os.path.dirname(ROOT), "DaylightRecipes", "Tools", "tests", "run.py")
+
+
+def run_real(path):
+    """A test_real*.lua: in Glowey's Recipes' harness (its run.py's run())."""
+    if not os.path.exists(RECIPES_RUN):
+        raise RuntimeError("Glowey's Recipes not found beside this repo (" + RECIPES_RUN + ")")
+    spec = importlib.util.spec_from_file_location("recipes_tests_run", RECIPES_RUN)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    result = mod.run(path)
+    if not (isinstance(result, str) and result.startswith("ok")):
+        raise RuntimeError("the test did not return its ok line (got %r)" % (result,))
+    return result
+
+
 def main():
     names = sys.argv[1:]
     paths = sorted(glob.glob(os.path.join(HERE, "test_*.lua")))
@@ -71,7 +91,8 @@ def main():
     for p in paths:
         name = os.path.basename(p)
         try:
-            print("PASS %-24s %s" % (name, run(p)))
+            result = run_real(p) if name.startswith("test_real") else run(p)
+            print("PASS %-24s %s" % (name, result))
         except Exception as e:  # noqa: BLE001 - every failure is reported, none stops the run
             failed += 1
             print("FAIL %-24s %s" % (name, e))

@@ -64,7 +64,7 @@ for name, args in apiSrc:gmatch("\nfunction API%.([%w_]+)%(([^)]*)%)") do
 	API[name] = n
 end
 for name in apiSrc:gmatch("\nAPI%.([%w_]+)%s*=") do API[name] = API[name] or false end
-API.major = false   -- (local API = { major = 1 })
+API.major, API.minor = false, false   -- (local API = { major = 1, minor = 1 })
 
 T.case("every call we make is in Glowey's Recipes' API", function()
 	local missing = {}

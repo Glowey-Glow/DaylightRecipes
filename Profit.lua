@@ -1,40 +1,38 @@
--- Profit: which of the open profession's recipes sell on the Auction House for more than their
--- materials cost, and a plan of what to craft and how many for the gold you put in.
+-- Profit: which of the open profession's recipes clear the profit floors on the Auction House, and
+-- a plan of what to craft and how many for the gold put in.
 -- (The idea, a whole profession searched for profit and the picks turned into a shopping list,
 -- is OneForAll's Profit page, by Smoergi (GPL-3.0). Only the idea: none of its code is used, and
--- this addon is All Rights Reserved (LICENSE.md). Worked out here in our own way, on our own prices
--- and Glowey's Recipes' API.)
---   Sells for  Market.SellPrice: the lower of the price now and the usual one (the week's median),
---              so one undercut or one dear listing doesn't make a recipe look better than it is;
---              times what a craft makes, less the Auction House's 5% cut. (The deposit isn't taken
---              off: it's paid back when the item sells.)
---   Costs      each material the cheaper of buying it (R.Unit: a vendor or the Auction House)
---              and making it with a recipe of this profession you know (a bolt from cloth, a bar
---              from ore), two levels down. What you own isn't free here: it could be sold instead.
---   Market     Market.Signal's trend for what it makes, and how many the market takes
---              (Market.Takes: a small guess from what's listed, 0 when nothing says).
---   Plan       Profit.Plan: the best return on the gold first (profit over cost), each as many
---              crafts as the market takes and the budget allows, and one at most while what it
---              makes has no usual price yet (one sighting isn't a market). Bought in bulk, a material costs
---              what its price steps say (R.BuyCost, when they're fresh: the dearer listings
---              too), across the whole plan, so two recipes using the same cloth don't both count
---              the cheapest stack; a pick that stops paying is cut down until it pays again.
---              Queued (Profit.QueuePlan), the materials made on the way come first, and the
---              strips at vendors and the Auction House then list what's left to buy. What one
---              pick makes to sell and another would buy is counted once (Settle): the queue uses
---              those rather than buy them, so they are neither sold nor bought in the totals.
--- Left out entirely: what's bound when made (Profit.Bound: it can't be sold), so it's no row, no
--- pick, and not counted in the search's stats (the "N recipes have a price" line) or any total.
--- Listed but left out of the plan: a price over six times its materials (a bad price more often
--- than a bargain; shown with a warning), a margin under MIN_MARGIN (a price's day-to-day wobble or
--- one undercut takes it), what nothing says the market takes (Market.Takes 0), and a recipe
--- cooling down now (R.ReadyIn); one with a cooldown that's ready is planned one craft at a time.
--- Profit.Plan says why of each (plan.why). Recipes you don't know yet are searched with "Learnable Too",
--- never planned: only the ones you could learn now, your skill at or past what they ask (R.LearnAt; not one whose
--- requirement isn't known, or that asks a character level).
+-- this addon is All Rights Reserved (LICENSE.md).)
+-- Every number is Glowey's Recipes' (its API, minor 1: one price pipeline, one cost, one profit and
+-- its floors), never worked out here a second way:
+--   A row      R.Worth(spell)'s Auction House way: the sale is the lower of the price now and the
+--              usual one, times what a craft makes, less the Auction House's cut (5%, or 15% with
+--              Glowey's Recipes' Auction House Cut on Neutral) (no deposit: paid back on a
+--              sale); each material the cheaper of buying it (an Auction House price at the dearer of
+--              now and usual, an Estimate, until Check Prices reads its listings) and making it with
+--              a recipe of this profession the character knows, two levels down (R.MakeOrBuy).
+--              Listed only when R.WorthIt passes: the product seen on Price Days of the last 7 and
+--              priced at most 3 days ago, something listed, every material priced at most 3 days
+--              ago, Least Return and Least per Craft met. The rest are one count line.
+--   The plan   the best profit per craft first, each as many crafts as the market takes
+--              (Market.Takes) and the budget allows, each pick checked again at its real count
+--              (R.PlanCost over the whole plan: a material two picks use isn't counted cheapest
+--              twice), halved until it clears Least Return and Least per Craft, dropped when it
+--              can't; the whole plan must make Least per Plan, else no plan. A recipe cooling down
+--              isn't planned; one with a cooldown that's ready is planned one craft at a time.
+--              Queued (Profit.QueuePlan), the materials made on the way come first. What one pick
+--              makes to sell and another would buy is counted once (Settle).
+--   Exact      a plan's costs are Exact only when every material's cost is (fresh price steps
+--              from Check Prices, or vendors); otherwise Estimate. After Check Prices the plan is
+--              worked out again from the new prices, so a pick that no longer clears the floors
+--              leaves it.
+-- Left out entirely: what's bound when made (Profit.Bound). Listed but not planned: a price over
+-- six times its materials (a bad price more often than a bargain), what nothing says the market
+-- takes, a recipe cooling down, recipes not known yet ("Known and Learnable": listed with what
+-- learning costs and how many crafts pay it back).
 -- Worked out a slice at a time (SLICE_MS a frame) when the Profit tab asks and the answer is
--- out of date (prices, recipes known, the profession, the scope), then kept: nothing runs while
--- nobody looks. Glowey's Recipes is read through its API only (R, Core.lua).
+-- out of date (prices, floors, recipes known, the profession, the scope), then kept: nothing runs
+-- while nobody looks. Glowey's Recipes is read through its API only (R, Core.lua).
 local _, ns = ...
 if not ns.ok then return end
 
@@ -44,11 +42,10 @@ ns.Profit = Profit
 local R = ns.R
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
-Profit.CUT = 0.05
+local AH = "Auction House"  -- R.Worth's label of the Auction House way (code, not shown)
 local WILD = 6              -- a sale over this many times its materials: a bad price, not planned
-local DEPTH = 2             -- materials made from materials, this many levels down
+local DEPTH = 2             -- materials made from materials, this many levels down (R.MakeOrBuy's)
 local SLICE_MS = 4
-local MIN_MARGIN = 0.10     -- the plan's least return on the gold (profit over cost)
 
 -- ---------------------------------------------------------------------------------------------
 -- Settings (per account)
@@ -56,15 +53,14 @@ local MIN_MARGIN = 0.10     -- the plan's least return on the gold (profit over 
 
 local function Saved() return ns.DB() end
 
--- "known" (the recipes you know) or "all" (the ones you could learn too).
+-- "known" (the recipes known) or "all" (the ones that could be learned now too).
 function Profit.Scope() return Saved().scope == "all" and "all" or "known" end
 function Profit.SetScope(v)
 	Saved().scope = v == "all" and "all" or nil
 	R.Redraw()
 end
 
--- The plan's budget: a share of the gold you carry (percent), so it grows and shrinks with you.
--- (It was a fixed amount of gold, saved as "budget": that one is no longer read.)
+-- The plan's budget: a share of the gold carried (percent).
 Profit.SHARES = { 10, 25, 50, 75, 100 }
 local SHARE = 50
 function Profit.Share()
@@ -77,23 +73,33 @@ function Profit.SetShare(v)
 	R.Redraw()
 end
 
--- Your gold on hand (in gold), or nil where the game doesn't say.
+-- The profit floors: Glowey's Recipes' settings (Options > Glowey's Recipes > Profit Floors, and
+-- this page's pickers). { margin (0.20), craft (copper), plan (copper), days }.
+function Profit.Floors() return R.Floors() end
+
+-- One floor set from a player's pick on the page: field "margin" | "craft" | "plan" | "days".
+function Profit.SetFloor(field, value)
+	local ok = R.SetFloor(field, value)
+	R.Redraw()
+	return ok
+end
+
+-- Gold on hand (in gold), or nil where the game doesn't say.
 function Profit.Gold()
 	local f = _G.GetMoney
 	local c = f and f()
 	return type(c) == "number" and c / 10000 or nil
 end
 
--- The gold the plan may spend (the share of your gold), and your gold; nil, nil where the game
--- doesn't say how much you have (then no limit).
+-- The gold the plan may spend (the share picked), and the gold on hand; nil, nil where the game
+-- doesn't say how much there is (then no limit).
 function Profit.Spendable()
 	local have = Profit.Gold()
 	if not have then return nil, nil end
 	return have * Profit.Share() / 100, have
 end
 
--- Whether the Profit tab is on show now: Glowey's Recipes' API.Showing (4.1.1). An older Recipes
--- without it: taken as showing (Redraw then only draws what's open, as before).
+-- Whether the Profit tab is on show now (R.Showing; an older Recipes without it: taken as showing).
 local function Showing()
 	local f = R.Showing
 	if type(f) ~= "function" then return true end
@@ -101,9 +107,8 @@ local function Showing()
 end
 Profit._Showing = Showing
 
--- Your gold changed: the plan is drawn again (once, a moment after a run of purchases), only
--- while the Profit tab is on show. Shown later, the page is drawn then, from the gold of that
--- moment (Page.lua reads Profit.Spendable at each draw), so nothing is missed.
+-- Gold changed: the plan is drawn again (once, a moment after a run of purchases), only while the
+-- Profit tab is on show. Shown later, the page is drawn then, with the gold of that moment.
 do
 	local due = false
 	local watch = CreateFrame("Frame")
@@ -124,42 +129,24 @@ end
 -- The recipes and what they make
 -- ---------------------------------------------------------------------------------------------
 
-local Cooldown = R.Cooldown
-
--- A recipe with a cooldown: seconds until it's ready (0: ready) and that wait as text, from
--- Glowey's Recipes' cooldowns (R.ReadyIn); nil for one without (or a Glowey's Recipes without
--- R.ReadyIn: then nothing is said of it, and it's taken as ready).
+-- A recipe with a cooldown: seconds until it's ready (0: ready) and that wait as text (R.ReadyIn);
+-- nil for one without.
 function Profit.Cooling(spell)
 	local f = R.ReadyIn
 	if type(f) ~= "function" then return nil end
 	return f(spell)
 end
 
--- Whether an item binds when it's made (the game's bind type 1, bound on pickup): it can't be sold
--- on the Auction House, so it's no part of Profit; and whether the game has the item's data yet.
--- (Without it the bind type isn't known: taken as sellable meanwhile, and the search keeps it in
--- found.unsure, so it's looked at again when it comes: Profit.Peek.)
+-- Whether an item binds when it's made (bind type 1): it can't be sold, so it's no part of Profit;
+-- and whether the game has the item's data yet (without it: taken as sellable meanwhile, kept in
+-- found.unsure and looked at again when it comes: Profit.Peek).
 function Profit.Bound(itemID)
 	local name, _, _, _, _, bind = R.ItemInfo(itemID)
 	return bind == 1, name ~= nil
 end
 local Bound = Profit.Bound
 
--- itemID -> { spell, ... } of the open profession: who makes a material (made once a working-out).
-local function MakersOf(line)
-	local out = {}
-	for spell, data in pairs(R.Recipes()) do
-		local o = data[1] == line and data[4]
-		if type(o) == "table" and o[1] then
-			local list = out[o[1]] or {}
-			out[o[1]] = list
-			list[#list + 1] = spell
-		end
-	end
-	return out
-end
-
--- How a recipe you don't know is learned: cost, "trainer" | "vendor" | "auction", or nil.
+-- How a recipe not known is learned: cost, "trainer" | "vendor" | "auction", or nil.
 local function Learn(spell, data)
 	local c = R.TrainerCost(spell)
 	if c then return c, "trainer" end
@@ -168,6 +155,13 @@ local function Learn(spell, data)
 		local a = R.Price(data[5])
 		if v and (not a or v <= a) then return v, "vendor" end
 		if a then return a, "auction" end
+	end
+end
+
+-- R.Worth's Auction House way, or nil.
+local function AHWay(w)
+	for _, r in ipairs(w and w.routes or {}) do
+		if r.label == AH then return r end
 	end
 end
 
@@ -188,73 +182,19 @@ local function Slice()
 	end
 end
 
--- The whole search: { rows = { row, ... } best profit first, stats = { checked, priced, costed },
--- unit = fn(itemID) -> copper, how ("buy" | spell made with), makers, unsure = { itemID, ... } }.
+-- The whole search: { rows = { row, ... } (the ones that clear the floors, best profit per craft
+-- first, a suspect price last), stats = { checked, priced, costed, under }, line,
+-- unsure = { itemID, ... } }. (Rows under the floors are only counted: nothing of them is drawn.)
 -- row: { spell, itemID, each, cost, sale (all a craft makes, after the cut), profit, margin,
--- complete, known, learn, learnHow, learnAt, suspect, cooldown, signal, takes (crafts), matTrend,
--- stale }.
+-- confidence ("sure" | "likely"), exact (costs), known, learn, learnHow, learnAt, payback (crafts
+-- that pay the learning back), suspect, cooldown, signal, takes (crafts), matTrend, fails }.
 local function Search(line, scope)
 	local known = R.Known()
-	local auto = setmetatable({}, { __index = function(t, spell)
-		local v = R.Automatic(spell)
-		t[spell] = v
-		return v
-	end })
 	local mine = R.Faction()
-	local mats = {}       -- spell -> its materials (R.Materials copies them: once a search)
-	local function Materials(spell)
-		local m = mats[spell]
-		if not m then
-			m = R.Materials(spell)
-			mats[spell] = m
-		end
-		return m
-	end
-	local makers = MakersOf(line)
-	-- (Your skill in this profession: a recipe you don't know is listed once you could learn it.)
 	local prof = R.Profession()
 	local skill = prof and prof.line == line and tonumber(prof.skill) or nil
-	local book = ns.Market and ns.Market.Book()
-	local recorded = {}
-	local function Record(itemID)
-		if book and not recorded[itemID] then
-			recorded[itemID] = true
-			ns.Market.Record(itemID, book)
-		end
-	end
-	-- One of a material: the cheaper of buying and making it (a recipe of yours, DEPTH down).
-	local units, hows, busy = {}, {}, {}
-	local function Unit(itemID, depth)
-		depth = depth or DEPTH
-		local kept = units[itemID]
-		if kept ~= nil and depth == DEPTH then return kept or nil, hows[itemID] end
-		Record(itemID)
-		local best, how = R.Unit(itemID), "buy"
-		if depth > 0 and not busy[itemID] then
-			busy[itemID] = true
-			for _, spell in ipairs(makers[itemID] or {}) do
-				if known[spell] or auto[spell] then
-					local total, ok = 0, true
-					for _, m in ipairs(Materials(spell)) do
-						local u = Unit(m[1], depth - 1)
-						if not u then ok = false break end
-						total = total + u * m[2]
-					end
-					local _, each = R.Output(spell)
-					local u = total / max(1, each or 1)
-					if ok and (not best or u < best) then best, how = u, spell end
-				end
-			end
-			busy[itemID] = nil
-		end
-		if depth == DEPTH then
-			units[itemID] = best or false
-			hows[itemID] = how
-		end
-		return best, how
-	end
-	local rows, stats = {}, { checked = 0, priced = 0, costed = 0 }
-	local unsure = {}     -- what's taken as sellable before the game had its data (its bind type)
+	local rows, stats = {}, { checked = 0, priced = 0, costed = 0, under = 0 }
+	local unsure = {}
 	local function Sellable(itemID)
 		local bound, sure = Bound(itemID)
 		if not sure then unsure[#unsure + 1] = itemID end
@@ -264,76 +204,79 @@ local function Search(line, scope)
 		Slice()
 		if data[1] == line then
 			local variant = R.VariantFaction(spell)
-			local isKnown = (known[spell] or auto[spell]) and true or false
+			local isKnown = (known[spell] or R.Automatic(spell)) and true or false
 			local learn, learnHow
 			if not isKnown and scope == "all" then
 				local at = R.LearnAt(spell)
 				if skill and type(at) == "number" and at <= skill then learn, learnHow = Learn(spell, data) end
 			end
-			local itemID, each = R.Output(spell)
+			local itemID = R.Output(spell)
 			if itemID and (not variant or variant == mine) and (isKnown or learnHow) and Sellable(itemID) then
 				stats.checked = stats.checked + 1
-				Record(itemID)
-				local sell, signal = ns.Market.SellPrice(itemID)
-				if sell then
+				local w = R.Worth(spell)
+				local way = AHWay(w)
+				if way then
 					stats.priced = stats.priced + 1
-					local cost, complete, now, usual = 0, true, 0, 0
-					for _, m in ipairs(Materials(spell)) do
-						local u, how = Unit(m[1])
-						if u then
-							cost = cost + u * m[2]
+					if way.profit then
+						stats.costed = stats.costed + 1
+						local ok, fails, v = R.WorthIt(spell, AH)
+						local each = (w.count and w.count > 0) and w.count or 1
+						local r = { spell = spell, itemID = itemID, each = each, cost = way.cost, sale = way.value,
+							profit = way.profit, margin = way.margin or 0, confidence = v and v.confidence or "likely",
+							exact = v and v.exact or false, known = isKnown, learn = learn, learnHow = learnHow,
+							learnAt = R.LearnAt(spell), suspect = way.cost > 0 and way.value > way.cost * WILD,
+							cooldown = R.Cooldown(spell), signal = ns.Market.Signal(itemID), fails = fails }
+						if ok then
+							local t = ns.Market.Takes(itemID)
+							r.takes = t > 0 and max(1, ceil(t / each)) or 0
+							if r.cooldown then r.takes = min(r.takes, 1) end
+							if learn and learn > 0 and r.profit > 0 then r.payback = ceil(learn / r.profit) end
 							-- (The materials' trend: the ones bought, against their usual price.)
-							local s = how == "buy" and ns.Market.Signal(m[1])
-							if s and s.usual then
-								now, usual = now + u * m[2], usual + s.usual * m[2]
+							local now, usual = 0, 0
+							for _, m in ipairs(R.Materials(spell)) do
+								local s = ns.Market.Signal(m[1])
+								if s and s.now and s.usual then now, usual = now + s.now * m[2], usual + s.usual * m[2] end
 							end
+							r.matTrend = usual > 0 and (now - usual) / usual or nil
+							rows[#rows + 1] = r
 						else
-							complete = false
+							stats.under = stats.under + 1
 						end
-					end
-					if complete and cost > 0 then stats.costed = stats.costed + 1 end
-					each = each or 1
-					local sale = sell * each * (1 - Profit.CUT)
-					if complete and cost > 0 and sale > cost then
-						local cd = Cooldown(spell)
-						-- (Crafts: what the market takes, over what a craft makes; none when nothing says.)
-						local t = ns.Market.Takes(itemID)
-						local takes = t > 0 and max(1, ceil(t / each)) or 0
-						if cd then takes = min(takes, 1) end
-						rows[#rows + 1] = { spell = spell, itemID = itemID, each = each, cost = cost, sale = sale,
-							profit = sale - cost, margin = (sale - cost) / cost, complete = true, known = isKnown,
-							learn = learn, learnHow = learnHow, learnAt = R.LearnAt(spell),
-							suspect = sale > cost * WILD, cooldown = cd, signal = signal, takes = takes,
-							matTrend = usual > 0 and (now - usual) / usual or nil,
-							stale = R.Stale(itemID) or false }
 					end
 				end
 			end
 		end
 	end
 	table.sort(rows, function(a, b)
+		if a.suspect ~= b.suspect then return not a.suspect end
 		if a.profit ~= b.profit then return a.profit > b.profit end
 		return a.spell < b.spell
 	end)
-	return { rows = rows, stats = stats, unit = Unit, materials = Materials, makers = makers, line = line,
-		unsure = unsure }
+	return { rows = rows, stats = stats, line = line, unsure = unsure }
 end
 
 -- ---------------------------------------------------------------------------------------------
 -- The plan
 -- ---------------------------------------------------------------------------------------------
 
--- What n crafts of a recipe take, the made materials broken down as the search priced them:
--- buy (itemID -> count) and make ({ { spell, crafts } } in the order to make them, deepest first).
-local function Takes(found, spell, n, buy, make, depth)
+-- What n crafts of a recipe take, made or bought as R.MakeOrBuy decides at each level (the same
+-- decision the row's cost was made with): buy (itemID -> count) and make ({ { spell, crafts } } in
+-- the order to make them, deepest first). A maker with a cooldown makes one craft at most; the
+-- rest is bought.
+local function Takes(line, spell, n, buy, make, depth)
 	depth = depth or 0
-	for _, m in ipairs(found.materials(spell)) do
+	for _, m in ipairs(R.Materials(spell)) do
 		local need = m[2] * n
-		local _, how = found.unit(m[1])
+		local _, _, _, _, how = R.MakeOrBuy(m[1], need, DEPTH - depth, line)
 		if type(how) == "number" and depth < DEPTH then
 			local _, each = R.Output(how)
-			local crafts = ceil(need / max(1, each or 1))
-			Takes(found, how, crafts, buy, make, depth + 1)
+			each = (each and each > 0) and each or 1
+			local crafts = ceil(need / each)
+			if R.Cooldown(how) and crafts > 1 then
+				buy[m[1]] = (buy[m[1]] or 0) + max(0, need - each)
+				crafts = 1
+			end
+			Takes(line, how, crafts, buy, make, depth + 1)
 			make[#make + 1] = { spell = how, crafts = crafts }
 		else
 			buy[m[1]] = (buy[m[1]] or 0) + need
@@ -341,27 +284,38 @@ local function Takes(found, spell, n, buy, make, depth)
 	end
 end
 
--- What buying these costs, after `bought` (itemID -> already planned: their cheapest steps are
--- taken). nil when something has no price.
+-- What buying these costs after `bought` (itemID -> already in the plan: the cheapest of each are
+-- taken), and whether every one of them is exact. nil when something has no price (or one over
+-- three days old).
 local function BuyCost(buy, bought)
-	local total = 0
+	local total, exact = 0, true
 	for itemID, count in pairs(buy) do
-		local c = R.BuyCost(itemID, count, bought[itemID] or 0)
-		if not c then return nil end
-		total = total + c
+		local before = bought[itemID] or 0
+		local all, ex = R.PlanCost(itemID, before + count)
+		if not all then return nil, false end
+		local was = 0
+		if before > 0 then
+			was = R.PlanCost(itemID, before)
+			if not was then return nil, false end
+		end
+		total, exact = total + (all - was), exact and ex == true
 	end
-	return total
+	return total, exact
+end
+Profit._BuyCost = BuyCost
+
+-- A pick's numbers clear Least Return and Least per Craft.
+local function Clears(profit, cost, n, floors)
+	if not (profit and cost and cost > 0 and n >= 1) then return false end
+	return profit / n >= floors.craft and profit / cost >= floors.margin
 end
 
--- Each item the plan makes is counted once: sold, or used by another pick, never both. Queued, the
--- crafting queue takes what its own crafts make off what it has you buy (Glowey's Recipes' Queue:
--- "a bolt queued before the shirt that uses it covers the shirt's bolts"), so where one pick buys a
--- material another pick makes to sell, that many are used rather than sold and aren't bought. The
--- selling pick's sale and the buying pick's cost drop to match (the dearest ones are the ones not
--- bought); the plan's totals follow. A selling pick left with no profit by that (its crafts would
--- only stand in for what's cheaper bought) leaves the plan, and the rest is settled again.
+-- Each item the plan makes is counted once: sold, or used by another pick, never both. Where one
+-- pick buys a material another pick makes to sell, the queue uses those rather than buy them, so
+-- the selling pick's sale and the buying pick's cost drop to match (the dearest ones are the ones
+-- not bought). A pick left under the floors by that leaves the plan, and the rest is settled again.
 -- Returns the copper no longer spent.
-local function Settle(out, bought)
+local function Settle(out, bought, floors)
 	local spent0 = out.cost
 	while true do
 		local sells = {}          -- itemID -> { pick, ... }: the picks that make it to sell
@@ -371,21 +325,20 @@ local function Settle(out, bought)
 			sells[id] = sells[id] or {}
 			table.insert(sells[id], p)
 		end
-		local losing
 		for itemID, list in pairs(sells) do
 			local total = bought[itemID] or 0
 			if total > 0 then
-				-- (Counted as the queue counts what a craft makes: at least one, whole ones.)
+				-- (What a craft makes on average: the value; whole counts are the queue's.)
 				local made = 0
-				for _, p in ipairs(list) do made = made + p.n * max(1, floor(p.row.each)) end
+				for _, p in ipairs(list) do made = made + p.n * p.row.each end
 				local used = min(made, total)
-				local full = R.BuyCost(itemID, total, 0)
-				local rest = total - used > 0 and R.BuyCost(itemID, total - used, 0) or 0
+				local full = R.PlanCost(itemID, total)
+				local rest = total - used > 0 and R.PlanCost(itemID, total - used) or 0
 				if used > 0 and full and rest then
 					local spared = max(0, full - rest)
 					for _, p in ipairs(list) do
 						-- (The sale lost: this pick's share of what's used, at its sale price for one.)
-						local share = p.n * max(1, floor(p.row.each)) / made
+						local share = p.n * p.row.each / made
 						p.profit = p.profit - used * share * p.row.sale / p.row.each
 					end
 					for _, p in ipairs(out.picks) do
@@ -395,11 +348,12 @@ local function Settle(out, bought)
 							p.cost, p.profit = p.cost - cut, p.profit + cut
 						end
 					end
-					for _, p in ipairs(list) do
-						if p.profit <= 0 and not losing then losing = p end
-					end
 				end
 			end
+		end
+		local losing
+		for _, p in ipairs(out.picks) do
+			if not losing and not Clears(p.profit, p.cost, p.n, floors) then losing = p end
 		end
 		if not losing then break end
 		for i, p in ipairs(out.picks) do
@@ -408,40 +362,42 @@ local function Settle(out, bought)
 				break
 			end
 		end
+		out.why[losing.row] = "floors"
 		for itemID, count in pairs(losing.buy or {}) do
 			bought[itemID] = max(0, (bought[itemID] or 0) - count)
 		end
 	end
-	out.cost, out.profit = 0, 0
-	for _, p in ipairs(out.picks) do out.cost, out.profit = out.cost + p.cost, out.profit + p.profit end
+	out.cost, out.profit, out.exact = 0, 0, #out.picks > 0
+	for _, p in ipairs(out.picks) do
+		out.cost, out.profit = out.cost + p.cost, out.profit + p.profit
+		out.exact = out.exact and p.exact
+	end
 	return spent0 - out.cost
 end
 
--- Whether a recipe is cooling down now (Profit.Cooling over a row's cooldown flag).
+-- Whether a recipe is cooling down now.
 local function CoolingNow(r)
 	if not r.cooldown then return false end
 	local s = Profit.Cooling(r.spell)
 	return s ~= nil and s > 0
 end
 
--- The plan for this budget (gold; nil: no limit, 0: nothing to spend) from a search: { picks = { { row, n, cost, profit,
--- make } }, cost, profit, left (gold not spent, nil without a budget), why = { [row] = "return" |
--- "sales" | "cooldown" | "budget" } (why a listed recipe you know isn't in it; a suspect price and
--- one to learn say so on their own) }. Left out: a recipe you don't know, a suspect price, a thin
--- margin, what nothing says sells, one cooling down (and what's bound when made, never a row:
--- Search). One without a usual price yet: one craft at most.
+-- The plan for this budget (gold; nil: no limit, 0: nothing to spend) from a search:
+-- { picks = { { row, n, cost, profit, exact, make, buy } }, cost, profit, exact, left (gold not
+-- spent, nil without a budget), buy (itemID -> count: what the plan buys, for Check Prices),
+-- short (the profit of the best plan found when it's under Least per Plan; then no picks), why =
+-- { [row] = "cooldown" | "sales" | "budget" | "floors" | "price" | "plan" } (why a listed recipe
+-- known isn't in it; a suspect price and one to learn say so on their own) }.
 function Profit.Plan(found, budget)
-	local out = { picks = {}, cost = 0, profit = 0, why = {} }
+	local out = { picks = {}, cost = 0, profit = 0, why = {}, buy = {}, exact = false }
 	if not found then return out end
+	local floors = Profit.Floors()
 	local why = out.why
 	local left = budget and max(0, floor(budget * 10000)) or nil
 	local order = {}
 	for _, r in ipairs(found.rows) do
-		-- (Bound: the search leaves it out; asked again for an item whose data came in since.)
 		if r.known and not r.suspect and not Bound(r.itemID) then
-			if r.margin < MIN_MARGIN then
-				why[r] = "return"
-			elseif CoolingNow(r) then
+			if CoolingNow(r) then
 				why[r] = "cooldown"
 			elseif (r.takes or 0) < 1 then
 				why[r] = "sales"
@@ -451,35 +407,37 @@ function Profit.Plan(found, budget)
 		end
 	end
 	table.sort(order, function(a, b)
-		if a.margin ~= b.margin then return a.margin > b.margin end
+		if a.profit ~= b.profit then return a.profit > b.profit end
 		return a.spell < b.spell
 	end)
 	local bought = {}
 	for _, r in ipairs(order) do
 		local n = r.takes
-		-- (No usual price yet: one sighting, maybe one dear listing. One craft at most.)
-		if not (r.signal and r.signal.usual) then n = min(n, 1) end
-		if left then n = min(n, floor(left / r.cost)) end
-		if left and n < 1 then why[r] = "budget" end
+		if left and r.cost > 0 then n = min(n, floor(left / r.cost)) end
+		if n < 1 then why[r] = "budget" end
 		while n >= 1 do
 			local buy, make = {}, {}
-			Takes(found, r.spell, n, buy, make)
-			local cost = BuyCost(buy, bought)
-			local profit = cost and (r.sale * n - cost)
-			if cost and profit > 0 and (not left or cost <= left) then
+			Takes(found.line, r.spell, n, buy, make)
+			local cost, exact = BuyCost(buy, bought)
+			if not cost then
+				why[r] = "price"
+				break
+			end
+			local profit = r.sale * n - cost
+			local fits = not left or cost <= left
+			if fits and Clears(profit, cost, n, floors) then
 				for itemID, count in pairs(buy) do bought[itemID] = (bought[itemID] or 0) + count end
-				out.picks[#out.picks + 1] = { row = r, n = n, cost = cost, profit = profit, make = make, buy = buy,
-					cost0 = cost, profit0 = profit }
+				out.picks[#out.picks + 1] = { row = r, n = n, cost = cost, profit = profit, exact = exact, make = make,
+					buy = buy, cost0 = cost, profit0 = profit }
 				out.cost, out.profit = out.cost + cost, out.profit + profit
 				if left then left = left - cost end
 				break
 			end
-			-- (Dearer than the steps first said, or past the budget: fewer.)
+			-- (Dearer than the estimate at this count, or past the budget: fewer.)
 			n = n > 1 and floor(n / 2) or 0
-			if n < 1 and left then why[r] = "budget" end
+			if n < 1 then why[r] = fits and "floors" or "budget" end
 		end
 		if left and left < 1 then
-			-- (Nothing left to spend: the rest are past the budget.)
 			local seen = false
 			for _, rest in ipairs(order) do
 				if seen and not why[rest] then why[rest] = "budget" end
@@ -488,14 +446,40 @@ function Profit.Plan(found, budget)
 			break
 		end
 	end
-	local saved = Settle(out, bought)
+	local saved = Settle(out, bought, floors)
 	if left then left = left + saved end
 	out.left = left
+	-- The whole plan must make Least per Plan: else no plan, and what the best one made.
+	if #out.picks > 0 and out.profit < floors.plan then
+		out.short = out.profit
+		for _, p in ipairs(out.picks) do why[p.row] = "plan" end
+		out.picks, out.cost, out.profit, out.exact = {}, 0, 0, false
+		if budget then out.left = max(0, floor(budget * 10000)) end
+	end
+	for _, p in ipairs(out.picks) do
+		for itemID, count in pairs(p.buy) do out.buy[itemID] = (out.buy[itemID] or 0) + count end
+	end
 	return out
 end
 
--- A plan's picks as text (each recipe and its crafts): the same plan worked out again (new prices
--- that change nothing in it) reads the same.
+-- What a plan buys, as a list of item IDs (for Check Prices).
+function Profit.BuyList(plan)
+	local ids = {}
+	for itemID in pairs(plan and plan.buy or {}) do ids[#ids + 1] = itemID end
+	table.sort(ids)
+	return ids
+end
+
+-- Check Prices on what a plan buys (at the Auction House): the plan is worked out again from the
+-- prices read (R.Version moves with them), and the page drawn again. false when it can't start.
+function Profit.CheckPrices(plan)
+	if not (R.CanCheckPrices and R.CanCheckPrices()) then return false end
+	local ids = Profit.BuyList(plan)
+	if #ids == 0 then return false end
+	return R.CheckPrices(ids, function() R.Redraw() end) ~= false
+end
+
+-- A plan's picks as text (each recipe and its crafts).
 local function Picks(plan)
 	local parts = {}
 	for _, p in ipairs(plan.picks) do parts[#parts + 1] = p.row.spell .. "x" .. p.n end
@@ -503,14 +487,12 @@ local function Picks(plan)
 end
 local queuedPicks         -- the last plan queued (this session)
 
--- Whether this plan was queued already.
 function Profit.Queued(plan)
 	return plan ~= nil and #plan.picks > 0 and Picks(plan) == queuedPicks
 end
 
 -- The plan into the crafting queue: what's made on the way first, then each pick. True when
--- anything was queued; false, "queued" when this plan was queued already (pressed again, nothing
--- is added twice).
+-- anything was queued; false, "queued" when this plan was queued already.
 function Profit.QueuePlan(plan)
 	if not (plan and #plan.picks > 0) then return false end
 	if Profit.Queued(plan) then return false, "queued" end
@@ -533,10 +515,11 @@ local driver
 local function Key(line, scope)
 	local known = 0
 	for _ in pairs(R.Known()) do known = known + 1 end
-	-- (A skill-up opens recipes to learn: with Learnable Too, the search is done again.)
 	local prof = R.Profession()
 	local skill = scope == "all" and prof and prof.skill or 0
-	return table.concat({ tostring(line), scope, tostring(R.Version()), known, tostring(skill) }, ":")
+	local f = Profit.Floors()
+	return table.concat({ tostring(line), scope, tostring(R.Version()), known, tostring(skill),
+		tostring(f.margin), tostring(f.craft), tostring(f.days) }, ":")
 end
 
 local function Start(line, scope, key)
@@ -578,8 +561,6 @@ function Profit.Peek()
 	if not prof or prof.linked then return nil end
 	local scope = Profit.Scope()
 	local key = Key(prof.line, scope)
-	-- (What the search took as sellable before the game had its data: one that came in bound since
-	-- makes the search out of date, rows, counts and plan; the page asks for them, Page.lua.)
 	if kept and keptKey == key then
 		local list, stale = kept.unsure, false
 		for i = #(list or {}), 1, -1 do
@@ -591,7 +572,6 @@ function Profit.Peek()
 		kept, keptKey = nil, nil
 	end
 	if not (co and wantKey == key) then Start(prof.line, scope, key) end
-	-- (An older answer for this profession stands meanwhile: better than an empty page.)
 	return kept and kept.line == prof.line and kept or nil, true
 end
 

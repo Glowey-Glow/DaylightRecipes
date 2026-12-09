@@ -1,22 +1,15 @@
--- How an item's Auction House price moved over the last two weeks: a small history of one
--- sighting a day, read from whichever prices Glowey's Recipes uses (R.Price: the picked addon's,
--- DaylightMogul's, Daylight UI's or its own scans), and what it says (Market.Signal):
---   usual    the median of the last week's daily prices (at least three days of them)
---   trend    how far the price now is from that, -0.12 for 12% under
+-- What the market says of an item, read from Glowey's Recipes' one price pipeline (its API's
+-- PriceInfo: the price in use now, its grade, the usual price and how many days the last week had a
+-- price). Profit keeps no price history of its own any more: Glowey's Recipes keeps one low a day
+-- per item (its own scans, Daylight UI's daily lows, the picked addon's sightings) and, once, took
+-- in the history this plugin kept before (DaylightRecipesProfitDB.market, read only by it, left
+-- here untouched).
+--   Signal    { days, now, usual, trend, listed, grade, age } or nil
+--   SellPrice the lower of the price now and the usual price (the sale Glowey's Recipes' Worth uses)
+--   Takes     how many the market takes without the price giving way: a small guess, as sales
+--             aren't known (a tenth of what's listed, 10 at most, 0 when nothing says)
 -- Sales aren't in it: the game says nothing of them, and a count of listings that fell from one
--- scan to the next mixes sales with auctions that ran out (12 to 48 hours) or were taken down.
--- Kept per Auction House (R.HouseKey, as Glowey's Recipes' price book) in
--- DaylightRecipesProfitDB.market: itemID -> a flat list day, price, oldest first, DAYS of them at
--- most. A price is filed under the day it was seen, not the day it was read here, so a two-day-old
--- scan never passes for today's. A price from another addon that keeps no age (TSM, Auctioneer:
--- R.FromAddon with no R.PriceAge) isn't filed at all: its day isn't known. Recorded by
--- Profit.lua's search for every item it prices, and after prices change (R.OnPrices ->
--- Market.Soon: the items already tracked, a few hundred a frame, at most once an hour).
--- Days missing from that history are filled from Daylight UI's Auction House when it's in use
--- (R.DaylightLows: the lowest price of each of its last 14 days), so the usual price and the trend
--- are there from the first day rather than after three days of scans; not for a price from an
--- addon that keeps no age (its price and Daylight UI's lows are two different things).
--- Nothing runs while nothing asks.
+-- scan to the next mixes sales with auctions that ran out or were taken down.
 local _, ns = ...
 if not ns.ok then return end
 
@@ -26,129 +19,9 @@ local R = ns.R
 
 local floor, max, min = math.floor, math.max, math.min
 
-local DAY = 86400
-local DAYS = 14               -- days kept per item
-local WEEK = 7                -- days the usual price is the median of
-local LEAST = 3               -- days before anything is said
-local OLDEST = 3 * DAY        -- a price older than this when read isn't filed (better none than a guess)
-local SWEEP_EVERY = 3600      -- Market.Soon's least time between two sweeps
-local PER_FRAME = 300         -- items a sweep records per frame
+-- Answers kept until prices or a setting change (R.Version).
+local signals, signalsAt = {}, -1
 
--- The clock (the tests' own: Market._SetClock).
-local function Now() return time() end
-
--- (The history kept how many were listed too, day, price, listed: only the day and the price are
--- kept now, made so once, when it's first read.)
-local function Pairs(db)
-	if db.marketV == 2 then return end
-	for _, book in pairs(db.market) do
-		if type(book) == "table" then
-			for itemID, h in pairs(book) do
-				if type(h) == "table" then
-					local out = {}
-					for i = 1, #h - 2, 3 do out[#out + 1], out[#out + 2] = h[i], h[i + 1] end
-					book[itemID] = #out > 0 and out or nil
-				end
-			end
-		end
-	end
-	db.marketV = 2
-end
-
-local function Book()
-	local db = ns.DB()
-	db.market = type(db.market) == "table" and db.market or {}
-	Pairs(db)
-	local ok, key = pcall(R.HouseKey)
-	key = ok and key or "?"
-	local book = db.market[key]
-	if type(book) ~= "table" then
-		book = {}
-		db.market[key] = book
-	end
-	return book
-end
-Market.Book = Book
-
--- Whether an item's price in use is another addon's that keeps no age (TSM, Auctioneer): its day
--- isn't known. (A Glowey's Recipes without R.FromAddon: never.)
-local function Ageless(itemID)
-	local f = R.FromAddon
-	return type(f) == "function" and f(itemID) == true and R.PriceAge(itemID) == nil
-end
-
--- Files today's sighting of an item: its price in use, under the day it was seen. A second
--- sighting of the same day takes its place (the later is the truer).
-function Market.Record(itemID, book)
-	if type(itemID) ~= "number" then return end
-	local copper = R.Price(itemID)
-	if not copper or copper <= 0 then return end
-	if Ageless(itemID) then return end
-	local age = R.PriceAge(itemID) or 0
-	if age > OLDEST then return end
-	book = book or Book()
-	if not book then return end
-	local day = floor((Now() - max(0, age)) / DAY)
-	local h = book[itemID]
-	if type(h) ~= "table" then
-		h = {}
-		book[itemID] = h
-	end
-	Market.Drop(itemID)
-	local n = #h
-	if n >= 2 and h[n - 1] == day then
-		h[n] = copper
-		return
-	end
-	-- (A sighting older than the newest kept: a source that lags. It's left out, not slotted in.)
-	if n >= 2 and h[n - 1] > day then return end
-	h[n + 1], h[n + 2] = day, copper
-	while #h > DAYS * 2 do
-		table.remove(h, 1)
-		table.remove(h, 1)
-	end
-end
-
--- An item's days as Signal reads them: ours, with the days we lack from Daylight UI's daily lows,
--- oldest first, the last DAYS days.
-local function Series(itemID, book)
-	local h = book and book[itemID]
-	local lows = not Ageless(itemID) and R.DaylightLows and R.DaylightLows(itemID)
-	if type(lows) ~= "table" or #lows < 2 then return h end
-	local byDay, days = {}, {}
-	for i = 1, #lows - 1, 2 do
-		local day = lows[i]
-		if not byDay[day] then days[#days + 1] = day end
-		byDay[day] = lows[i + 1]
-	end
-	for i = 1, #(h or {}) - 1, 2 do
-		local day = h[i]
-		if not byDay[day] then days[#days + 1] = day end
-		byDay[day] = h[i + 1]
-	end
-	table.sort(days)
-	local out, n = {}, 0
-	for i = math.max(1, #days - DAYS + 1), #days do
-		local d = days[i]
-		out[n + 1], out[n + 2] = d, byDay[d]
-		n = n + 2
-	end
-	return out
-end
-
-local function Median(list)
-	local n = #list
-	if n == 0 then return nil end
-	table.sort(list)
-	if n % 2 == 1 then return list[(n + 1) / 2] end
-	return (list[n / 2] + list[n / 2 + 1]) / 2
-end
-
--- What an item's history says, { days, now, usual, trend } (above), or nil with none. days: how
--- many days are kept.
-local signals = {}         -- itemID -> the answer, until the history or the prices change
-local signalsAt = -1
-function Market.Drop(itemID) signals[itemID] = nil end
 function Market.Signal(itemID)
 	local version = R.Version()
 	if version ~= signalsAt then
@@ -156,92 +29,30 @@ function Market.Signal(itemID)
 	end
 	local kept = signals[itemID]
 	if kept ~= nil then return kept or nil end
-	local h = Series(itemID, Book())
-	local n = type(h) == "table" and floor(#h / 2) or 0
-	if n == 0 then
+	local info = type(itemID) == "number" and R.PriceInfo(itemID) or nil
+	if type(info) ~= "table" then
 		signals[itemID] = false
 		return nil
 	end
-	local out = { days = n }
+	local out = { days = info.days or 0, now = info.price, usual = info.usual, listed = info.listed,
+		grade = info.grade, age = info.age }
+	if out.now and out.usual and out.usual > 0 then out.trend = (out.now - out.usual) / out.usual end
 	signals[itemID] = out
-	local now = R.Price(itemID) or h[#h]
-	out.now = now
-	if n < LEAST then return out end
-	-- The usual price: the median of the last week's days.
-	local today = floor(Now() / DAY)
-	local week = {}
-	for i = 1, n do
-		local day, p = h[i * 2 - 1], h[i * 2]
-		if day > today - WEEK then week[#week + 1] = p end
-	end
-	if #week < LEAST then return out end
-	out.usual = Median(week)
-	if now and out.usual and out.usual > 0 then out.trend = (now - out.usual) / out.usual end
 	return out
 end
 
--- A conservative price to sell at: the lower of now and the usual (one cheap undercut or one
--- dear listing then doesn't move a plan), or now while there is no usual yet.
+-- The lower of the price now and the usual one; the price now while there's no usual price. nil
+-- with no price that may be shown.
 function Market.SellPrice(itemID)
-	local now = R.Price(itemID)
-	if not now then return nil end
 	local s = Market.Signal(itemID)
-	if s and s.usual then return min(now, s.usual), s end
-	return now, s
+	if not (s and s.now) then return nil, s end
+	if s.usual then return min(s.now, s.usual), s end
+	return s.now, s
 end
 
--- How many the market takes without the price giving way, a guess kept small as sales aren't
--- known: a tenth of what's listed, GUESS_MAX at most and at least 1 (a big pile says more about
--- supply than sales, and a plan built on a guess shouldn't buy hundreds); 0 when nothing says how
--- many are listed (nothing known: no sales counted).
 local GUESS_SHARE, GUESS_MAX = 0.1, 10
 function Market.Takes(itemID)
 	local q = R.Listed(itemID)
 	if type(q) == "number" and q > 0 then return max(1, min(GUESS_MAX, floor(q * GUESS_SHARE))) end
 	return 0
 end
-
--- ---------------------------------------------------------------------------------------------
--- The sweep: the tracked items recorded again after prices change
--- ---------------------------------------------------------------------------------------------
-
-local sweepAt = -SWEEP_EVERY
-local sweeping, list, head = false, nil, 1
-local worker
-local function Step()
-	local book = Book()
-	if not book or not list then
-		sweeping = false
-		worker:Hide()
-		return
-	end
-	local stop = min(#list, head + PER_FRAME - 1)
-	for i = head, stop do Market.Record(list[i], book) end
-	head = stop + 1
-	if head > #list then
-		sweeping, list = false, nil
-		worker:Hide()
-	end
-end
-
--- Prices changed: the tracked items are recorded again, soon, a few hundred a frame (at most once
--- an hour: a day keeps one sighting, so more often adds nothing but the latest).
-function Market.Soon()
-	if sweeping or Now() - sweepAt < SWEEP_EVERY then return end
-	local book = Book()
-	if not book or next(book) == nil then return end
-	sweepAt = Now()
-	list, head, sweeping = {}, 1, true
-	for itemID in pairs(book) do list[#list + 1] = itemID end
-	if not worker then
-		worker = CreateFrame("Frame")
-		worker:Hide()
-		worker:SetScript("OnUpdate", Step)
-	end
-	worker:Show()
-end
-
-R.OnPrices(Market.Soon)
-
--- (For the tests: the clock.)
-function Market._SetClock(fn) Now = fn or function() return time() end end
