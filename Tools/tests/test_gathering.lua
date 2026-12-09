@@ -2,7 +2,7 @@
 -- files (DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua): the skill a creature asks for, the game's colors,
 -- what a creature and a node give your own gathering professions only, the GUIDs and names that
 -- find them, and the words a line says (the game's item names, never the data's English).
--- luacheck: globals ADDON_ROOT C_Item TooltipDataProcessor Enum UnitGUID GetProfessions GetProfessionInfo UnitLevel TradeSkillTypeColor issecretvalue
+-- luacheck: globals ADDON_ROOT C_Item TooltipDataProcessor Enum UnitGUID GetProfessions GetProfessionInfo UnitLevel TradeSkillTypeColor issecretvalue DIFFICULT_DIFFICULTY_COLOR TRIVIAL_DIFFICULTY_COLOR
 -- luacheck: read globals T GameTooltip LoadGloweyLib ItemsListening Fire
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
@@ -58,14 +58,19 @@ T.case("the Skinning a creature asks for, and the game's gathering colors", func
 	T.eq(G.Difficulty(75, 50), 2, "25 over: yellow")
 	T.eq(G.Difficulty(100, 50), 3, "50 over: green")
 	T.eq(G.Difficulty(150, 50), 4, "100 over: gray")
-	TradeSkillTypeColor = { optimal = { r = 1, g = 0.5, b = 0.25 }, medium = { r = 1, g = 1, b = 0 },
-		easy = { r = 0.25, g = 0.75, b = 0.25 }, trivial = { r = 0.5, g = 0.5, b = 0.5 } }
+	-- (The client's globals, ColorMixins from its GlobalColor table. Classic's TradeSkillTypeColor
+	-- isn't in this client: set here, it must change nothing.)
+	DIFFICULT_DIFFICULTY_COLOR = { r = 0.99, g = 0.51, b = 0.26 }
+	TRIVIAL_DIFFICULTY_COLOR = { r = 0.49, g = 0.49, b = 0.49 }
+	TradeSkillTypeColor = { optimal = { r = 0, g = 0, b = 1 }, trivial = { r = 0, g = 0, b = 1 } }
 	T.eq(GT.Color(0)[1], 0.9, "red is Daylight UI's bad ink")
-	T.eq(GT.Color(1)[2], 0.5, "orange is the game's")
-	T.eq(GT.Color(4)[1], 0.5, "gray is the game's")
+	T.eq(GT.Color(1)[1], 0.99, "orange is the game's DIFFICULT_DIFFICULTY_COLOR")
+	T.eq(GT.Color(1)[2], 0.51, "orange is the game's DIFFICULT_DIFFICULTY_COLOR (g)")
+	T.eq(GT.Color(4)[1], 0.49, "gray is the game's TRIVIAL_DIFFICULTY_COLOR")
 	T.eq(GT.Color(nil)[1], 1, "no skill to color (a pool): white")
-	TradeSkillTypeColor = nil
-	T.eq(GT.Color(2)[3], 0, "the game's colors missing: yellow all the same")
+	DIFFICULT_DIFFICULTY_COLOR, TRIVIAL_DIFFICULTY_COLOR, TradeSkillTypeColor = nil, nil, nil
+	T.eq(GT.Color(1)[2], 0.5, "the globals missing: GlobalColor's orange (row 103)")
+	T.eq(GT.Color(2)[3], 0, "the globals missing: yellow all the same")
 end)
 
 T.case("GUIDs: a creature's id and a node's entry, never from a secret or another kind", function()
@@ -220,30 +225,49 @@ T.case("through Daylight UI's unit and world lines, with the switch", function()
 	G.Forget()
 end)
 
-T.case("with Professionally Lost's own creature and item tooltips on: ours step aside", function()
-	GetProfessions = function() return 1, 2 end
-	GetProfessionInfo = function(i) if i == 1 then return "Skinning", nil, 30, 300, 0, 0, 393 end return "Herbalism", nil, 1, 75, 0, 0, 182 end
+T.case("Professionally Lost is gone: our lines always show; a pool's catch chance; what the route needs", function()
+	GetProfessions = function() return 1, 2, 3 end
+	GetProfessionInfo = function(i)
+		if i == 1 then return "Skinning", nil, 30, 300, 0, 0, 393 end
+		if i == 2 then return "Fishing", nil, 60, 75, 0, 0, 356 end
+		return "Herbalism", nil, 1, 75, 0, 0, 182
+	end
 	G.Forget()
 	UnitGUID = function(u) return u == "mouseover" and "Creature-0-1-0-1-113-0000000001" or nil end
-	local handed = {}
-	ns.ProfLost = { Handed = function(key, part) return key == "gather" and handed[part] == true end }
-	T.ok(GT.ForUnit("mouseover") ~= nil, "its creature tooltip off: our loot lines")
-	handed.unit = true
-	T.eq(GT.ForUnit("mouseover"), nil, "its creature tooltip on: none of ours (it shows its own)")
-	T.ok(GT.ForNode(nil, "Friedensblume") ~= nil, "its node lines off (or before its 1.9): a herb keeps ours")
-	handed.node = true
-	T.eq(GT.ForNode(nil, "Friedensblume"), nil, "its 1.9 node lines on: none of ours on a herb")
-	handed.node = nil
+	ns.ProfLost = { Handed = function() return true end }
+	T.ok(GT.ForUnit("mouseover") ~= nil, "a hand-off answer from an old copy is never asked: our loot lines")
+	T.ok(GT.ForNode(nil, "Friedensblume") ~= nil, "and a herb keeps ours")
 	local said = {}
 	local lines = { Line = function(l, v) said[#said + 1] = { l, v } end }
 	GT.FarmText = function() return "Elwynn", true end
 	GT.FarmLine(lines, { itemID = 2318 })
-	T.eq(#said, 1, "its item tooltip off: our Farm In")
-	handed.item = true
-	said = {}
-	GT.FarmLine(lines, { itemID = 2318 })
-	T.eq(#said, 0, "its item tooltip on: its own Farm in, not ours")
+	T.eq(#said, 1, "Farm In shows")
 	ns.ProfLost = nil
+	-- A fishing pool in Durotar (fishing level -70) at Fishing 60: every bite lands (60 + 70 + 5 > 100).
+	local pool
+	for entry, node in pairs(ns.GatherNodes) do if node[3] == 356 then pool = entry break end end
+	G.Here = function() return 1411 end
+	local list = GT.ForNode(pool)
+	T.ok(list and list[1].bite == 100, "Durotar's water at Fishing 60: a catch chance of 100%")
+	local rows = GT.Extra(list[1])
+	T.eq(rows[1][1], "Catch Chance", "the row's label")
+	T.eq(rows[1][2], "100%", "and its amount")
+	G.Here = function() return 1417 end   -- (Arathi Highlands, fishing level 130: 60 - 130 + 5 < 0)
+	list = GT.ForNode(pool)
+	T.eq(list[1].bite, 0, "Arathi's water at 60: no bite lands")
+	G.Here = nil
+	-- The route needs 30 Light Leather and has 12: the boar's tooltip says 18 more; asked cached only.
+	local askedCached
+	ns.Route = { Needs = function(cachedOnly) askedCached = cachedOnly return { [2318] = { need = 30, have = 12, lines = { [165] = 30 } } } end }
+	local boar = GT.ForUnit("mouseover")
+	local extra = GT.Extra(boar[1])
+	T.eq(askedCached, true, "the routes already worked out only")
+	T.eq(extra[1] and extra[1][1], "Route Needs", "Route Needs")
+	T.eq(extra[1] and extra[1][2], "Leichtes Leder 18", "the game's item name, and how many more")
+	ns.Route = { Needs = function() return { [2318] = { need = 5, have = 5 } } end }
+	T.eq(#GT.Extra(boar[1]), 0, "had already: no line")
+	ns.Route = nil
+	T.eq(#GT.Extra(boar[1]), 0, "no route engine: no line")
 	GetProfessions, GetProfessionInfo, UnitGUID = nil, nil, nil
 	G.Forget()
 end)

@@ -220,6 +220,11 @@ local function HookWatch()
 	if not hookedPad and type(m) == "table" and type(m.FrameShown) == "function" then
 		hookedPad = true
 		-- (Any window listed: the held one, or ours, without which it can't be taken off.)
+		-- (Kept, 2026-12-08: the game's EventRegistry "UIParentPanelManager.ShowUIPanel" covers only
+		-- the held window being listed, and the registry runs its callbacks in table order, so ours
+		-- may come before the manager's own FrameShown. Our window is listed by Daylight UI's Pad
+		-- (DaylightUI/Pad.lua sync, a frame after it shows; takeBack after a fight relists both),
+		-- which the game doesn't announce, and the held one can only come off once another is on.)
 		hooksecurefunc(m, "FrameShown", function()
 			-- (Caught: it runs inside the game's ShowUIPanel for every window.)
 			if open and holding then pcall(Keep) end

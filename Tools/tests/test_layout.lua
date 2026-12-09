@@ -3,6 +3,7 @@
 -- the skill-up arrows. Each number from the client's own FrameXML (branch "forever"), as the file's
 -- header cites. Its frames run end to end in test_window_smoke.lua ("Blizzard Layout").
 -- Runs in Tools/tests/run.py, and alone: any Lua 5.1 with the plugin's folder as the working directory.
+-- luacheck: globals C_Item
 local ns = { ok = true }   -- (no ns.Win: the file stops after its arithmetic)
 local chunk
 for _, root in ipairs({ rawget(_G, "ADDON_ROOT") or ".", ".", "../.." }) do
@@ -92,6 +93,18 @@ eq(Lay.Arrow(3, true), "Professions-Icon-Skill-Low", "green")
 eq(Lay.Arrow(4, true), nil, "gray: none")
 eq(Lay.Arrow(1, false), nil, "one that can't skill up: none")
 eq(Lay.KITS[164], "Blacksmithing", "a profession's art kit by its skill line")
-eq(Lay.KITS[129], nil, "First Aid has none (the default fill)")
+-- (Enum.Profession.FirstAid; the client has Skillbar_Fill_Flipbook_FirstAid and
+-- Professions-Recipe-Background-FirstAid, UiTextureAtlasElement 35660 and 35055.)
+eq(Lay.KITS[129], "FirstAid", "First Aid's own kit, as the game's Enum.Profession names it")
+
+-- ---- an item's link for a Shift-click: C_Item.GetItemInfo's second return ------------------------
+-- (C_Item.GetItemLinkByID isn't in this client: a stand-in that has it must not be what answers.)
+local keepItem = rawget(_G, "C_Item")
+C_Item = { GetItemInfo = function(id) if id == 2589 then return "Linen Cloth", "|Hitem:2589|h[Linen Cloth]|h" end end,
+	GetItemLinkByID = function() return "WRONG" end }
+eq(Lay.ItemLink(2589), "|Hitem:2589|h[Linen Cloth]|h", "a cached item: its link")
+eq(Lay.ItemLink(1), nil, "not cached: none")
+eq(Lay.ItemLink(nil), nil, "no item: none")
+C_Item = keepItem
 
 return ("ok, %d checks"):format(n)

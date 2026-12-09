@@ -1,7 +1,7 @@
 -- TrainerFacts.lua: what trainers really ask, read at the trainer's window and kept for the account,
 -- then laid over the recipe data wherever a trainer's skill or fee for an NPC is read.
 --   Part 1, on mocks.lua's strict trainer (and the real Shop.lua's service-to-recipe match): what a
---   window read keeps (only what the data doesn't already say, a full fee only at Neutral), a secret
+--   window read keeps (only what the data doesn't already say, a full fee only at Neutral or Friendly), a secret
 --   GUID and a fight read nothing, a row seen agreeing with the data again is dropped.
 --   Part 2, on the real data files, Where.lua and API.lua (as test_fixes.lua loads them): the nearest
 --   trainer is the one who'd teach you by what was read (Therum Deepforge, Rough Bronze Leggings),
@@ -81,15 +81,24 @@ T.case("a trainer's window: what the data doesn't say is kept, the rest isn't", 
 end)
 
 T.case("a discounted price keeps the skill only", function()
-	W.npc, W.reaction = 3136, 5   -- Friendly: 5% off
-	Visit({ Service(2668, "available", 80, 285) })
+	W.npc, W.reaction = 3136, 6   -- Honored: 10% off
+	Visit({ Service(2668, "available", 80, 270) })
 	local e = Kept(3136, 2668)
 	T.ok(e ~= nil and e.skill == 80, "2668 is a split: the agreeing 80 is kept as its proof")
-	T.eq(e and e.fee, nil, "a Friendly price is not the full fee: none kept")
+	T.eq(e and e.fee, nil, "an Honored price is not the full fee: none kept")
 	-- (A full fee read before stays when a later visit is discounted.)
 	W.npc, W.reaction = 5511, 6
 	Visit({ Service(2668, "available", 80, 270) })
 	T.eq(Kept(5511, 2668).fee, 300, "Therum's full fee from the Neutral visit stays")
+end)
+
+-- Friendly is no discount on Forever (Calc.lua's DISCOUNT: the prices the account's characters
+-- paid at Friendly capitals were the full ones): a Friendly reading is a full fee.
+T.case("a Friendly price is the full fee", function()
+	W.npc, W.reaction = 3136, 5
+	Visit({ Service(2668, "available", 80, 300) })
+	local e = Kept(3136, 2668)
+	T.eq(e and e.fee, 300, "Friendly: the fee read is kept as the full fee")
 end)
 
 T.case("a secret GUID: nothing read", function()
@@ -169,6 +178,7 @@ ns.Store = { version = 0, DB = function() return db2 end, Char = function() retu
 	Count = function() return { mine = 0, bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0 } end,
 	WhoKnows = function() return {} end, SeenVendor = function() return nil end, SaveKnown = function() end }
 ns.Prices = { Mogul = function() return false end, Has = function() return false end, Get = function() return nil end }
+load("Floors.lua")
 load("Calc.lua")
 load("Zone.lua")
 load("Where.lua")
@@ -233,7 +243,7 @@ T.case("a split: the lowest value read stands in for the trainers not read", fun
 	Where.ForgetTrainers()
 	T.eq(Where.Required(SPLIT), 105, "(the data alone: 105, the lowest)")
 	T.eq(Seen(SPLIT, THERUM)[3], 130, "(the data alone: Therum asks 130)")
-	Read(CLARISE, 5, { { SPLIT, 100, 475 } })
+	Read(CLARISE, 6, { { SPLIT, 100, 450 } })
 	T.eq(Where.Required(SPLIT), 100, "learn skill: 100, as read")
 	local who = Seen(SPLIT, THERUM)
 	T.eq(who and who[3], 100, "Therum is taken to teach it at 100 too (the split's best guess)")

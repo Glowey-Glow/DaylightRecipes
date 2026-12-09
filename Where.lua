@@ -14,6 +14,7 @@ local knownCount = 0
 local stale = false       -- a recipe may have been learned: read the known ones again before use
 local baseKey, base       -- the open profession's missing recipes (skill-independent), and their key
 local sources = {}        -- recipe -> its source groups (static data: made once per window opening)
+local itemSourcesWipe     -- (Where.ItemSources' cache, wiped with them)
 
 -- A new profession opened (or settings changed): everything is read again.
 function Where.ForgetKnown()
@@ -37,6 +38,12 @@ local required
 function Where.ForgetTrainers()
 	wipe(required)
 	wipe(sources)
+end
+
+-- A standing moved (Calc.RepMoved): the sources' fees and prices are worked out again.
+function Where.ForgetPrices()
+	wipe(sources)
+	if itemSourcesWipe then itemSourcesWipe() end
 end
 
 -- A recipe may have been learned (the game says so, or the skill line changed). Only then are the
@@ -64,7 +71,7 @@ local function ReadKnown()
 			count = count + 1
 		end
 	end
-	-- Your own recipes (not a linked list), kept for Craft Next, tooltips and your alts.
+	-- Your own recipes (not a linked list), kept for the route, tooltips and your alts.
 	local S = ns.state
 	if count > 0 and S.line and not S.linked and ns.Store then ns.Store.SaveKnown(S.line, set) end
 	return set, count
@@ -341,12 +348,11 @@ end
 -- met it).
 function Where.Faction(factionID)
 	local name, reaction
+	-- (C_Reputation.GetFactionDataByID, ReputationInfoDocumentation.lua. Classic's GetFactionInfoByID
+	-- isn't in this client.)
 	if C_Reputation and C_Reputation.GetFactionDataByID then
 		local ok, f = pcall(C_Reputation.GetFactionDataByID, factionID)
 		if ok and type(f) == "table" then name, reaction = f.name, f.reaction end
-	elseif _G.GetFactionInfoByID then
-		local ok, n, _, standing = pcall(_G.GetFactionInfoByID, factionID)
-		if ok then name, reaction = n, standing end
 	end
 	if type(name) ~= "string" or name == "" then
 		name = ns.PolestarNames and ns.PolestarNames.faction[factionID] or L["Faction %d"]:format(factionID)
@@ -451,14 +457,6 @@ local function QuestName(id)
 	return (q and q[1]) or (meta and meta.name) or other or L["Quest %d"]:format(id)
 end
 
--- "180 copper" (how the data writes a vendor's price) as money; anything else as it is.
-local function PriceText(text)
-	if type(text) ~= "string" then return nil end
-	local copper = tonumber(text:match("^(%d+) copper$"))
-	if copper then return ns.Calc.Money(copper) end
-	return text
-end
-
 -- The places a recipe comes from, in groups:
 -- { { kind, title, lines = { { name, place, note, chance } }, more = n }, ... }
 local MAX_LINES = 6
@@ -554,8 +552,13 @@ local function AddPolestar(item, groups)
 			group("vendor", L["Reputation Vendor"], who, function() return word end)
 		end
 	end
+	-- (A price the data keeps as text for the vendor first: a Merchant's Favor one. Else Polestar's
+	-- copper, less this character's discount there.)
+	local costs = ns.RecipeVendorCosts and ns.RecipeVendorCosts[item]
 	group("vendor", L["Sold By"], vendors, function(rec)
-		return type(rec[2]) == "number" and rec[2] > 0 and ns.Calc.Money(rec[2]) or nil
+		local text = costs and costs[rec[1]]
+		if text then return ns.Calc.CostText(text, rec[1]) end
+		return type(rec[2]) == "number" and rec[2] > 0 and ns.Calc.Money((ns.Calc.Paid(rec[2], rec[1]))) or nil
 	end)
 	group("drop", L["Dropped By"], drops, function(rec)
 		local inst = rec[3] and rec[3] ~= "" and PolestarName("instance", rec[3])
@@ -644,11 +647,18 @@ function Where.RankInfo(line, newCap)
 		end
 	end
 	out.who = NearestOf(list)
+	-- (The fee at the trainer or vendor named: the full one less this character's discount there.)
+	local rec2 = out.who and out.who.rec
+	local id = type(rec2) == "table" and (rec2.id or rec2[1]) or rec2
+	if type(out.cost) == "number" and type(id) == "number" and ns.Calc and ns.Calc.Paid then
+		out.cost = (ns.Calc.Paid(out.cost, id))
+	end
 	return out
 end
 
 -- Where a recipe item comes from by Polestar's data alone (a camping blueprint): its groups.
 local itemSources = {}
+itemSourcesWipe = function() wipe(itemSources) end
 function Where.ItemSources(item)
 	local g = itemSources[item]
 	if not g then
@@ -671,7 +681,9 @@ local function BuildSources(spell)
 	if trainers and #trainers > 0 then
 		group("trainer", L["Trainer"], trainers, function(rec)
 			if automatic then return L["With the Profession"] end
-			return type(rec[2]) == "number" and ns.Calc.Money(rec[2]) or nil
+			-- (The fee this character pays there: the data's full fee, less the game's discount for
+			-- its standing with the trainer's faction.)
+			return type(rec[2]) == "number" and ns.Calc.Money((ns.Calc.Paid(rec[2], rec[1]))) or nil
 		end)
 	elseif automatic then
 		groups[#groups + 1] = { kind = "auto", title = L["Learned with the Profession"], lines = {}, more = 0 }
@@ -683,7 +695,7 @@ local function BuildSources(spell)
 	if teach then
 		local costs = ns.RecipeVendorCosts and ns.RecipeVendorCosts[teach]
 		group("vendor", L["Sold By"], Fixed(ns.Sellers and ns.Sellers[teach], "v", fixed), function(_, id)
-			return costs and PriceText(costs[id]) or nil
+			return costs and ns.Calc.CostText(costs[id], id) or nil
 		end)
 		group("drop", L["Dropped By"], Fixed(ns.Drops and ns.Drops[teach], "d", fixed), function(rec)
 			return type(rec[2]) == "number" and L["%s%%"]:format(rec[2]) or nil

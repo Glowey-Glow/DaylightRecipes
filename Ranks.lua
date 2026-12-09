@@ -26,7 +26,27 @@
 --     guides' word, not a database's. A trainer of a higher rank also teaches the lower ones
 --     (ForeverDB shows it for Josef Gregorian, Bengus Deepforge, Hgarth, Doctor Herbert Halsey).
 --   * Left out: trainers named by one guide only or whose NPC id could not be found (the new
---     Dalaran and Shen'dralas trainers, Bena Winterhoof), and the Apprentice-only trainers.
+--     Dalaran and Shen'dralas trainers), and the Apprentice-only trainers.
+--   * Rank fees (settled 2026-12-08): the full fee, what a trainer asks at Neutral or Friendly, is
+--     5s / 50s / 5g for Journeyman / Expert / Artisan in every crafting profession. The sources that
+--     disagreed did so by exactly the Honored discount (the game takes 10% off from Honored on:
+--     Calc.lua's DISCOUNT, worked out from the prices the account's characters paid): ForeverDB.net's
+--     "Classic data" ladder has 4s 50c / 45s / 4g 50s for some professions, and CMaNGOS classic-db's
+--     sniffed trainer lists (npc_trainer, GPL-3.0) have the same mix (Alchemy Journeyman 450 at 12
+--     trainers, Expert 5000, Artisan 45000; Enchanting 500 / 5000 / 50000; Blacksmithing Artisan
+--     50000, Expert 4500): each one either the full fee or 0.9 of it, never anything else. The
+--     wow-professions.com Forever guides give 5s / 50s / 5g (Leatherworking, Tailoring). The fee a
+--     page shows is this character's (Ranks.Priced: less its discount with the trainer's faction).
+--     The book and quest ranks (Cooking, First Aid, Fishing): skill and price as both the
+--     wow-professions.com and warcrafttavern.com Forever guides give them (ForeverDB's item page
+--     agrees on the Expert Fishing book's 1g).
+--   * Bena Winterhoof (3009, Thunder Bluff): a Journeyman Alchemy trainer in both guides; ForeverDB.net
+--     has her as "Expert Alchemist", seen in Forever (a trainer's title is one tier above what it
+--     teaches). Her place is in Glowey's Recipes: Data (Data/ForeverDB.lua).
+--   * Annora (11073): the Artisan Enchanting trainer, both factions, inside the Uldaman dungeon
+--     (confirmed in game by the owner, 2026-12-08; Polestar's Codex has her in the "uldaman"
+--     instance, "Master Enchanter", trainer:333; both guides). Her record in the data names the
+--     place, Uldaman, with no spot on a map: pages name the place and offer no waypoint.
 -- Facts only; no text or code from those sites or from any addon.
 local _, ns = ...
 if not ns.ok then return end
@@ -47,7 +67,8 @@ end
 -- (Each rank's own trainers; a rank's `who` is its own and every higher rank's.)
 local ALCH = {
 	j = { 3347, 4611, 2837,                               -- db: Yelmak, Doctor Herbert Halsey, Jaxin Chong
-		4609, 2391, 5499, 5177, 11042, 3964, 4900 },        -- guides
+		4609, 2391, 5499, 5177, 11042, 3964, 4900,          -- guides
+		3009 },                                             -- guides + ForeverDB.net: Bena Winterhoof
 	e = { 4611, 4160 },                                   -- db: Halsey; guides: Ainethil
 	a = { 1386, 7948 },                                   -- guides: Rogvar, Kylanna Windwhisper
 }
@@ -61,7 +82,7 @@ local ENCH = {
 	j = { 3345, 11074,                                    -- db: Godan, Hgarth
 		3011, 4616, 1317, 5157, 4213, 7949 },               -- guides
 	e = { 11074, 11072 },                                 -- db: Hgarth; guides: Kitta Firewind
-	a = { 11073 },                                        -- guides: Annora (inside Uldaman)
+	a = { 11073 },                                        -- guides, Polestar, the owner (2026-12-08): Annora, inside Uldaman
 }
 local TAILOR = {
 	j = { 3363, 3004, 11049, 5153, 252380, 251991,        -- db
@@ -85,6 +106,10 @@ local LEATHER = {
 -- first ten, the guides for the last three.)
 local MINERS = { 3175, 3357, 3001, 3555, 1681, 1701, 3137, 8128, 252388, 257022, 4254, 5513, 6297 }
 
+-- The full fees (at Neutral) of the trained ranks: Journeyman 5s, Expert 50s, Artisan 5g, the same in
+-- every crafting profession (see the header: "Rank fees").
+local FEES = { 500, 5000, 50000 }
+
 local function trained(t, costs)
 	return {
 		[150] = { at = 50, level = 10, cost = costs[1], who = join(t.j, t.e, t.a) },
@@ -94,12 +119,12 @@ local function trained(t, costs)
 end
 
 ns.Ranks = {
-	[171] = trained(ALCH, { 500, 5000 }),
-	[164] = trained(SMITH, { 450, 4500 }),
-	[333] = trained(ENCH, { 500, 5000 }),
-	[197] = trained(TAILOR, { 450, 5000 }),
-	[202] = trained(ENGI, { 500 }),
-	[165] = trained(LEATHER, { 500 }),
+	[171] = trained(ALCH, FEES),
+	[164] = trained(SMITH, FEES),
+	[333] = trained(ENCH, FEES),
+	[197] = trained(TAILOR, FEES),
+	[202] = trained(ENGI, FEES),
+	[165] = trained(LEATHER, FEES),
 	[186] = {
 		[150] = { at = 50, cost = 500, who = MINERS },
 		[225] = { at = 125, cost = 5000, who = MINERS },
@@ -110,7 +135,7 @@ ns.Ranks = {
 	[185] = {
 		[150] = { at = 50, cost = 500 },
 		[225] = { how = "book", at = 125, cost = 10000, item = 16072, who = { 3955, 12033 } },
-		[300] = { how = "quest", at = 200, level = 35, quests = {
+		[300] = { how = "quest", at = 225, level = 35, quests = {
 			{ id = 6610, name = "Clamlette Surprise", who = { 8125 }, bring = { { 12207, 12 }, { 7974, 10 }, { 8932, 20 } } },
 		} },
 	},
@@ -119,9 +144,90 @@ ns.Ranks = {
 	[129] = {
 		[150] = { at = 50, cost = 500 },
 		[225] = { how = "book", at = 125, cost = 10000, item = 16084, who = { 2805, 13476 } },
-		[300] = { how = "quest", at = 200, level = 35, quests = {
+		[300] = { how = "quest", at = 225, level = 35, quests = {
 			{ id = 6624, name = "Triage", side = "A", who = { 12939 } },
 			{ id = 6622, name = "Triage", side = "H", who = { 12920 } },
 		} },
 	},
+	-- Fishing (moved here from GatherPage.lua's FISHING_RANKS, its facts unchanged): Journeyman from
+	-- any fishing trainer, Expert from the Expert Fishing book Old Man Heming sells in Booty Bay,
+	-- Artisan from Nat Pagle's quest in Dustwallow Marsh (the capitals' fishing trainers send you).
+	-- (Katoom the Angler as a Horde Artisan trainer from 200, as Professionally Lost has it, waits for
+	-- a second source: not here.)
+	[356] = {
+		[150] = { at = 50, level = 10 },
+		[225] = { how = "book", at = 125, level = 20, cost = 10000, item = 16083, who = { 2626 } },
+		[300] = { how = "quest", at = 225, level = 35, quests = {
+			{ id = 6607, name = "Nat Pagle, Angler Extreme", who = { 12919 } },
+		} },
+	},
 }
+
+-- ---------------------------------------------------------------------------------------------
+-- For the route (RouteGuide.lua) and the pages: rank names, and each rank in the route's shape
+-- ---------------------------------------------------------------------------------------------
+local L = ns.L
+local Ranks = ns.Ranks
+
+local RANK_SHOWN = { [75] = L["Apprentice"], [150] = L["Journeyman"], [225] = L["Expert"], [300] = L["Artisan"] }
+
+-- A rank's name by the cap it lifts the skill to (150: Journeyman). `line` is the profession's, for
+-- callers that have it (every profession's ranks are named alike).
+function Ranks.RankName(line, cap)
+	if cap == nil and type(line) == "number" and RANK_SHOWN[line] then cap = line end
+	return RANK_SHOWN[cap]
+end
+
+-- The ranks of profession `line` as the route reads them, lowest first:
+-- { { skill (learned from), cap (the cap it lifts: 75, 150, 225), newCap, kind = "trainer" | "book" |
+--   "quest", name, fee, npcs = { npc } (nil: any trainer of the profession), level, item, quest,
+--   questName } }. Ranks.lua keys each rank by the cap it lifts the skill to; the route by the cap it
+-- lifts the skill from (Professionally Lost's guides did so).
+function Ranks.ForRoute(line)
+	local by = Ranks[line]
+	local out = {}
+	if type(by) ~= "table" then return out end
+	local side = ns.Faction and ns.Faction() or nil
+	for _, newCap in ipairs({ 150, 225, 300 }) do
+		local rec = by[newCap]
+		if type(rec) == "table" and type(rec.at) == "number" then
+			local rank = { skill = rec.at, cap = newCap - 75, newCap = newCap, kind = rec.how or "trainer",
+				name = Ranks.RankName(line, newCap), fee = rec.cost, npcs = rec.who, level = rec.level, item = rec.item }
+			if rec.how == "quest" and type(rec.quests) == "table" then
+				for _, q in ipairs(rec.quests) do
+					if not q.side or q.side == side then
+						rank.quest, rank.questName, rank.npcs = q.id, q.name, q.who
+						rank.level = q.level or rec.level
+						break
+					end
+				end
+			end
+			Ranks.Priced(rank)
+			out[#out + 1] = rank
+		end
+	end
+	return out
+end
+
+-- A rank's fee as this character pays it: the full fee (Ranks.lua's) less the game's discount for
+-- its standing with each NPC's faction (Calc.Paid), the cheapest of the NPCs it can reach; those
+-- NPCs put cheapest first (stable), so the one a page names is the one the fee is for.
+function Ranks.Priced(rank)
+	local Calc, W = ns.Calc, ns.Where
+	if type(rank.fee) ~= "number" or rank.fee <= 0 or type(rank.npcs) ~= "table" or not (Calc and Calc.Paid) then return rank end
+	local list, paid, best = {}, {}, nil
+	for i, npc in ipairs(rank.npcs) do
+		list[i] = npc
+		local id = type(npc) == "table" and npc[1] or npc
+		paid[npc] = (Calc.Paid(rank.fee, id))
+		if (not W or not W.Npc or W.Npc(id)) and (not best or paid[npc] < best) then best = paid[npc] end
+	end
+	local order = {}
+	for i, npc in ipairs(list) do order[npc] = i end
+	table.sort(list, function(a, b)
+		if paid[a] ~= paid[b] then return paid[a] < paid[b] end
+		return order[a] < order[b]
+	end)
+	rank.npcs, rank.fee = list, best or rank.fee
+	return rank
+end

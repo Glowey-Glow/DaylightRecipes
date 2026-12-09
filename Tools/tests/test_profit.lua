@@ -83,8 +83,8 @@ local function world()
 		Hold = function(key, on) holds[key] = on and true or nil end,
 		Offer = function() end,
 	}
-	-- Professionally Lost's hand-off: whether its first-load window is still to come at this login.
-	ns.ProfLost = { Due = function() return W.due end, Handed = function() return false end }
+	-- Professionally Lost's retirement (Retire.lua): whether its question is still to come at this login.
+	ns.Retire = { Due = function() return W.due end }
 	-- PriceSources.lua: no price addon picked, its question not to come.
 	ns.Sources = { Due = function() return false end, External = function() return nil end }
 	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() return "" end,
@@ -92,7 +92,8 @@ local function world()
 		SpellTip = function() return function() end end, Pct = function(v) return tostring(v) end,
 		RecipeName = function(id) return "Recipe" .. id end }, { __index = function() return Any end })
 	ns.Calc = setmetatable({ Money = function(c) return math.floor(c + 0.5) .. "c" end, HasAH = function() return true end,
-		SkillUps = function() return 1 end }, { __index = function() return Any end })
+		SkillUps = function() return 1 end, Verdict = function() return nil end,
+		CutPercent = function() return 5 end }, { __index = function() return Any end })
 	setmetatable(ns, { __index = function() return Any end })
 	assert(loadstring(read("Pages.lua"), "@Pages.lua"))("DaylightRecipes", ns)
 	assert(loadstring(read("Pane.lua"), "@Pane.lua"))("DaylightRecipes", ns)
@@ -292,7 +293,7 @@ T.case("it waits its turn: a fight, the welcome and What's New, tours, Daylight 
 end)
 
 T.case("never over Professionally Lost's window, nor it over this", function()
-	-- Its window is still to come at this login (ProfLost.Due): ours waits for it.
+	-- Its question is still to come at this login (Retire.Due): ours waits for it.
 	world()
 	W.due = true
 	Pane.AskProfit()

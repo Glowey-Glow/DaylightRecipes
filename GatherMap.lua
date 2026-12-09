@@ -1,0 +1,356 @@
+-- The gathering loop on the world map (GatherLoop.lua): a line round the loop's stops and a dot at each,
+-- in the game's gathering colors (the stop's best: orange, yellow, green). Professionally Lost drew its
+-- loops through HereBeDragons with a per-frame minimap follow; here it is the game's own map canvas
+-- (Blizzard_MapCanvas) and nothing else:
+--   * a data provider (MapCanvasDataProviderMixin, MapCanvas_DataProviderBase.lua) added once to
+--     WorldMapFrame (Blizzard_WorldMap.lua adds the game's own the same way, AddDataProvider). The map
+--     calls it through secureexecuterange when it shows (RefreshAllData), changes map (OnMapChanged,
+--     after the canvas has its new size), zooms (OnCanvasScaleChanged) or resizes (OnCanvasSizeChanged):
+--     the only times anything here runs. No OnUpdate, no ticker, no hook on the map.
+--   * one plain frame of ours over the canvas (as the game's MapExplorationPinTemplate covers it), its
+--     lines (Line regions) and dots placed in canvas units, so the map's own zoom carries them; only
+--     their thickness follows the zoom. It takes no mouse, so the map's pins and clicks are untouched.
+-- Zone maps the gathering data has only; setting "mapLoop". Drawing is cosmetic (textures of ours),
+-- allowed in a fight; a loop not worked out yet waits for the fight to end.
+--
+-- Recorded spots (GatherFinds.lua, setting "mapFinds"): a pin on each herb and ore spot saved in the
+-- zone the map shows, any zone, the loop on or off: the node's herb or ore icon, edged in its
+-- gathering color at the player's skill now (red: not yet), its name on hover. Pins take the mouse's
+-- movement only (SetMouseClickEnabled false, SimpleScriptRegionAPIDocumentation.lua), so a click
+-- still reaches the map. Drawn on the same calls as the loop, and when a spot is saved
+-- (GatherFinds.Listen). World map only: a minimap pin has to be moved each frame the player walks
+-- or turns (the game has no minimap pin call for addons; HereBeDragons follows with an OnUpdate).
+local _, ns = ...
+if not ns.ok then return end
+local API = ns.API
+
+local Map = {}
+ns.GatherMap = Map
+
+Map.LINE_PX = 3     -- the line's thickness on screen
+Map.DOT_PX = 8      -- a stop's dot on screen
+Map.ALPHA = 0.85
+-- (The game's round portrait mask, used as a plain white disc: file 130924 in the client's listfile.)
+local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+Map.PIN_PX = 14     -- a recorded spot's pin on screen
+Map.MAX_PINS = 800  -- pins drawn at most on one map (GatherMate2's spots come in as recorded ones)
+-- (Client listfile 134400: the question mark, for a spot the gathering data has no node for.)
+local UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+function Map.On() return ns.Get("mapLoop") ~= false end
+function Map.PinsOn() return ns.Get("mapFinds") ~= false end
+
+local owner, frame, canvas, provider
+local lines, dots, pins = {}, {}, {}
+local drawn = { lines = 0, dots = 0, pins = 0 }
+
+local function Call(obj, method, ...)
+	local fn = type(obj) == "table" and obj[method]
+	if type(fn) ~= "function" then return nil end
+	local ok, a = pcall(fn, obj, ...)
+	if ok then return a end
+	return nil
+end
+
+local function Scale()
+	local s = Call(owner, "GetCanvasScale")
+	return type(s) == "number" and s > 0 and s or 1
+end
+
+local function Thickness()
+	local s = Scale()
+	for i = 1, drawn.lines do lines[i]:SetThickness(Map.LINE_PX / s) end
+	for i = 1, drawn.dots do dots[i]:SetSize(Map.DOT_PX / s, Map.DOT_PX / s) end
+	for i = 1, drawn.pins do
+		pins[i]:SetSize(Map.PIN_PX / s, Map.PIN_PX / s)
+		pins[i].icon:SetSize((Map.PIN_PX - 3) / s, (Map.PIN_PX - 3) / s)
+	end
+end
+
+local function ClearLoop()
+	for i = 1, drawn.lines do lines[i]:Hide() end
+	for i = 1, drawn.dots do dots[i]:Hide() end
+	drawn.lines, drawn.dots = 0, 0
+end
+
+local function ClearPins()
+	for i = 1, drawn.pins do pins[i]:Hide() end
+	drawn.pins = 0
+end
+
+local function Clear()
+	ClearLoop()
+	ClearPins()
+end
+
+local function LineColor()
+	if API and API.Accent then
+		local ok, r, g, b = pcall(API.Accent)
+		if ok and type(r) == "number" then return r, g, b end
+	end
+	return 1, 0.82, 0
+end
+
+local function Combat() return InCombatLockdown and InCombatLockdown() or false end
+
+-- The loop of the zone the map shows, drawn again (nothing while the setting is off or the zone has
+-- none). In a fight only a loop worked out before is drawn.
+local function DrawLoop()
+	ClearLoop()
+	if not (frame and owner and Map.On()) then return 0 end
+	local zone = Call(owner, "GetMapID")
+	local Loop = ns.GatherLoop
+	if type(zone) ~= "number" or not Loop then return 0 end
+	local res = Combat() and Loop.Kept(zone) or (not Combat() and Loop.For(zone)) or nil
+	local loop = res and res.loop
+	if type(loop) ~= "table" or #loop < 2 then return 0 end
+	-- (The canvas's own size: our frame covers it, and the game sizes it for each map before
+	-- OnMapChanged, MapCanvas_ScrollContainerMixin.lua SetMapID.)
+	local w, h = canvas:GetWidth(), canvas:GetHeight()
+	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return 0 end
+	local s = Scale()
+	local r, g, b = LineColor()
+	local n = #loop
+	for i = 1, n do
+		local a, c = loop[i], loop[i % n + 1]
+		if n > 2 or i == 1 then
+			local line = lines[drawn.lines + 1]
+			if not line then
+				line = frame:CreateLine(nil, "ARTWORK")
+				lines[drawn.lines + 1] = line
+			end
+			drawn.lines = drawn.lines + 1
+			line:ClearAllPoints()
+			line:SetStartPoint("TOPLEFT", frame, a.x * w, -a.y * h)
+			line:SetEndPoint("TOPLEFT", frame, c.x * w, -c.y * h)
+			line:SetThickness(Map.LINE_PX / s)
+			line:SetColorTexture(r, g, b, Map.ALPHA)
+			line:Show()
+		end
+	end
+	local color = ns.GatherTips and ns.GatherTips.Color
+	for i = 1, n do
+		local stop = loop[i]
+		local dot = dots[i]
+		if not dot then
+			dot = frame:CreateTexture(nil, "OVERLAY")
+			dot:SetTexture(DISC)
+			dots[i] = dot
+		end
+		drawn.dots = i
+		local col = color and color(stop.difficulty) or { 1, 1, 1 }
+		dot:SetVertexColor(col[1], col[2], col[3], 1)
+		dot:SetSize(Map.DOT_PX / s, Map.DOT_PX / s)
+		dot:ClearAllPoints()
+		dot:SetPoint("CENTER", frame, "TOPLEFT", stop.x * w, -stop.y * h)
+		dot:Show()
+	end
+	return n
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Recorded spots
+-- ---------------------------------------------------------------------------------------------
+
+local secret = rawget(_G, "issecretvalue")
+
+-- A node's icon (the item it gives most of) and its name in the client's language (a herb's is its
+-- item's, Gathering.lua's Names; an ore's stays the data's English).
+local function NodeLook(entry, name)
+	local node = entry and ns.GatherNodes and ns.GatherNodes[entry]
+	if type(node) ~= "table" then return UNKNOWN, name end
+	local G = ns.Gathering
+	local item = G and G.MainItem and G.MainItem(node[2])
+	local icon
+	local C = rawget(_G, "C_Item")
+	if item and type(C) == "table" and type(C.GetItemIconByID) == "function" then
+		local ok, i = pcall(C.GetItemIconByID, item)
+		if ok and not (secret and secret(i)) then icon = i end
+	end
+	local shown = node[4]
+	if node[3] == 182 and item and ns.Items and ns.Items.Name then
+		local ok, n = pcall(ns.Items.Name, item, node[4])
+		if ok and type(n) == "string" and n ~= "" then shown = n end
+	end
+	return icon or UNKNOWN, shown
+end
+
+-- The node's gathering color at the player's skill now (red: not yet; nil: no such skill or node).
+local function NodeDifficulty(entry)
+	local node = entry and ns.GatherNodes and ns.GatherNodes[entry]
+	local G = ns.Gathering
+	if type(node) ~= "table" or type(node[1]) ~= "number" or not (G and G.Skills and G.Difficulty) then return nil end
+	local rank = G.Skills()[node[3]]
+	if not rank then return nil end
+	return G.Difficulty(rank, node[1])
+end
+
+local function PinEnter(pin)
+	local tip = rawget(_G, "GameTooltip")
+	if not tip then return end
+	tip:SetOwner(pin, "ANCHOR_RIGHT")
+	local c = pin.color or { 1, 1, 1 }
+	tip:AddLine(tostring(pin.name or ""), c[1], c[2], c[3])
+	if pin.need then tip:AddLine(ns.L["Skill %d"]:format(pin.need), 1, 1, 1) end
+	tip:AddLine(ns.L["Recorded Spot"], 0.6, 0.6, 0.6)
+	tip:Show()
+end
+
+local function PinLeave(pin)
+	local tip = rawget(_G, "GameTooltip")
+	if tip and tip.IsOwned and tip:IsOwned(pin) then tip:Hide() end
+end
+
+local function NewPin()
+	local pin = CreateFrame("Frame", nil, frame)
+	pin.edge = pin:CreateTexture(nil, "ARTWORK")
+	pin.edge:SetAllPoints(pin)
+	pin.edge:SetTexture("Interface\\Buttons\\WHITE8X8")
+	pin.icon = pin:CreateTexture(nil, "OVERLAY")
+	pin.icon:SetPoint("CENTER", pin, "CENTER", 0, 0)
+	pin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	-- (Hover only: the map keeps every click.)
+	if pin.SetMouseClickEnabled and pin.SetMouseMotionEnabled then
+		pin:SetMouseClickEnabled(false)
+		pin:SetMouseMotionEnabled(true)
+	elseif pin.EnableMouse then
+		pin:EnableMouse(true)
+	end
+	pin:SetScript("OnEnter", PinEnter)
+	pin:SetScript("OnLeave", PinLeave)
+	return pin
+end
+
+-- The recorded spots of the zone the map shows, a pin each (nothing while "mapFinds" is off).
+local function DrawPins()
+	ClearPins()
+	if not (frame and owner and Map.PinsOn()) then return 0 end
+	local zone = Call(owner, "GetMapID")
+	local F = ns.GatherFinds
+	if type(zone) ~= "number" or not (F and F.All) then return 0 end
+	local spots = F.All(zone)
+	if #spots == 0 then return 0 end
+	-- (The nodes' names and icons are in the gathering data: loaded now, or after a fight, when
+	-- OnGather draws again.)
+	local G = ns.Gathering
+	if G and G.Has then G.Has() end
+	local w, h = canvas:GetWidth(), canvas:GetHeight()
+	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return 0 end
+	local s = Scale()
+	local color = ns.GatherTips and ns.GatherTips.Color
+	local looks = {}
+	for i = 1, math.min(#spots, Map.MAX_PINS) do
+		local spot = spots[i]
+		local key = spot[3] or spot[4]
+		local look = looks[key]
+		if not look then
+			local icon, name = NodeLook(spot[3], spot[4])
+			local diff = NodeDifficulty(spot[3])
+			local node = spot[3] and ns.GatherNodes and ns.GatherNodes[spot[3]]
+			look = { icon = icon, name = name, need = type(node) == "table" and type(node[1]) == "number" and node[1] or nil,
+				color = diff and color and color(diff) or { 0.85, 0.85, 0.85 } }
+			looks[key] = look
+		end
+		local pin = pins[i]
+		if not pin then
+			pin = NewPin()
+			pins[i] = pin
+		end
+		drawn.pins = i
+		pin.name, pin.need, pin.color = look.name, look.need, look.color
+		pin.icon:SetTexture(look.icon)
+		pin.edge:SetVertexColor(look.color[1], look.color[2], look.color[3], 1)
+		pin:SetSize(Map.PIN_PX / s, Map.PIN_PX / s)
+		pin.icon:SetSize((Map.PIN_PX - 3) / s, (Map.PIN_PX - 3) / s)
+		pin:ClearAllPoints()
+		pin:SetPoint("CENTER", frame, "TOPLEFT", spot[1] * w, -spot[2] * h)
+		pin:Show()
+	end
+	return drawn.pins
+end
+
+-- The zone the map shows: its loop and its recorded spots. The loop's stop count.
+function Map.Draw()
+	local n = DrawLoop()
+	DrawPins()
+	return n
+end
+
+-- What is drawn now (tests): lines, dots, pins.
+function Map.Drawn() return drawn.lines, drawn.dots, drawn.pins end
+
+-- A pin drawn now (tests): its frame.
+function Map.Pin(i) return i <= drawn.pins and pins[i] or nil end
+
+-- Drawn again while the map shows (a setting, new needs, new spots, the data arriving).
+function Map.Refresh()
+	if frame and frame:IsVisible() then return Map.Draw() end
+	if not Map.On() then ClearLoop() end
+	if not Map.PinsOn() then ClearPins() end
+	return 0
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The map's data provider
+-- ---------------------------------------------------------------------------------------------
+
+local function Level()
+	local m = Call(owner, "GetPinFrameLevelsManager")
+	local level = m and Call(m, "GetValidFrameLevel", "PIN_FRAME_LEVEL_DIG_SITE")
+	return type(level) == "number" and level or nil
+end
+
+local function Build(map)
+	if frame then return end
+	owner = map
+	local c = Call(map, "GetCanvas")
+	if type(c) ~= "table" then return end
+	canvas = c
+	frame = CreateFrame("Frame", nil, canvas)
+	frame:SetAllPoints(canvas)
+	if frame.EnableMouse then frame:EnableMouse(false) end
+	local level = Level()
+	if level then frame:SetFrameLevel(level) end
+end
+
+-- Adds the provider to the world map once it exists (Blizzard_WorldMap), out of a fight.
+function Map.Install()
+	if provider then return true end
+	local wm = rawget(_G, "WorldMapFrame")
+	local base = rawget(_G, "MapCanvasDataProviderMixin")
+	local mix = rawget(_G, "CreateFromMixins")
+	if type(wm) ~= "table" or type(wm.AddDataProvider) ~= "function" or type(base) ~= "table" or type(mix) ~= "function" then
+		return false
+	end
+	if Combat() then return false end
+	local p = mix(base)
+	function p:OnAdded(map)
+		base.OnAdded(self, map)
+		Build(map)
+	end
+	p.RemoveAllData = function() Clear() end
+	p.RefreshAllData = function() Map.Draw() end
+	p.OnMapChanged = function() Map.Draw() end
+	p.OnCanvasSizeChanged = function() Map.Draw() end
+	p.OnCanvasScaleChanged = function() Thickness() end
+	provider = p
+	local ok = pcall(wm.AddDataProvider, wm, p)
+	if not ok then provider = nil end
+	return ok
+end
+
+if ns.OnGather then ns.OnGather(function() Map.Refresh() end) end
+-- (A spot saved while the map shows: its pin at once. The loop was let go first, GatherLoop.lua.)
+if ns.GatherFinds and ns.GatherFinds.Listen then ns.GatherFinds.Listen(function() Map.Refresh() end) end
+
+if type(CreateFrame) == "function" then
+	local f = CreateFrame("Frame")
+	for _, e in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED" }) do
+		pcall(f.RegisterEvent, f, e)
+	end
+	f:SetScript("OnEvent", function(_, event, name)
+		if event == "ADDON_LOADED" and name ~= "Blizzard_WorldMap" then return end
+		if not provider then Map.Install() end
+		if event == "PLAYER_REGEN_ENABLED" or event == "SKILL_LINES_CHANGED" then Map.Refresh() end
+	end)
+end

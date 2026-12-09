@@ -875,6 +875,8 @@ local function Draggable()
 		win:StopMovingOrSizing()
 		win:SetUserPlaced(false)   -- (the place is kept in our saved variables, not the game's layout cache)
 		SavePlace()
+		-- (Dragged beside the Auction House: it stays where the player put it: GloweyLib's Dock.)
+		if ns.Dock then ns.Dock.NeighborDragged("ah", win) end
 		-- (Anchored at one point again by SavePlace: its new spot is home in the window room.)
 		Hw.Moved()
 		Window.Relayout()
@@ -968,6 +970,29 @@ local function Build()
 	ns.SkinWindow(win)
 	Place()
 	Draggable()
+	-- Beside the Auction House while it is open (GloweyLib's Dock, the owner's decision of
+	-- 2026-12-08): the window stands beside the Auction House window and what is docked to it
+	-- (Glowey's Gear's Upgrades for Sale, the shop strip), its top level with that window's,
+	-- Daylight UI's window gap away (Room.GAP 8); the right first, else the left. Never saved: it goes
+	-- back to its own spot when the Auction House closes or it is shut, unless the player dragged it
+	-- meanwhile (Stop, Draggable: Dock.NeighborDragged). The room is told its new home (Hw.Moved).
+	if ns.Dock then
+		ns.Dock.Neighbor("ah", {
+			frame = win,
+			move = function(x, top)
+				local s = win:GetScale()
+				if type(s) ~= "number" or s <= 0 then return end
+				win:ClearAllPoints()
+				-- (x, top in UIParent units; the offsets are in the window's own.)
+				win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / s, top / s)
+				Hw.Moved()
+			end,
+			restore = function()
+				Place()
+				Hw.Moved()
+			end,
+		}, ns.me)
+	end
 	-- Esc closes it like any window (and ends the trade skill with it): Host.Window (BuildPad); the
 	-- game's own list only without Host (the offline tests).
 	if not (ns.Host and ns.Host.Window) and type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DaylightRecipesWindow") end
@@ -1041,6 +1066,8 @@ end
 local function DetailPage(d)
 	if S.mode ~= "win" then return NoSession(d) end
 	if W.tab == "missing" then return Pages.MissingDetail(d, missingPick) end
+	-- (The Route tab: the step's recipe, RoutePage.lua.)
+	if W.tab == "route" and ns.RoutePage then return ns.RoutePage.Detail(d) end
 	return List.DetailPage(d)
 end
 
@@ -1296,10 +1323,8 @@ ns.me.On("SettingChanged", function(scope, path)
 	end
 end)
 
--- A hand-off to Professionally Lost flipped, or its guide moved to another step: ProfLost.lua calls
--- ns.Changed() itself after each (its Changed and Soon), which draws the window again, and the
--- list's mark (WindowList's StepSpell, asked on every paint) follows at once. The window keeps no
--- copy of the answer, so it registers no ProfLost.OnChange.
+-- The route's step (WindowList's StepSpell, asked on every paint) is read from the route's cache
+-- each time: a new solve ends in ns.Changed (RoutePlan.lua), which draws the window again.
 
 -- ---------------------------------------------------------------------------------------------
 -- What the rest of the plugin calls
@@ -1378,7 +1403,9 @@ function Window.TourParts()
 	return { win = win, side = bar, menu = bar, tabs = tabs, tabOf = lay and W.Lay.TabOf() or tabOf, list = W.list,
 		craft = W.craftBar, body = body, swap = win and win.swapButton, tab = W.tab,
 		details = detailsButton, roll = rollButton, summary = W.summary,
-		detail = lay and side or nil, link = lay and W.Lay.Link() or nil }
+		detail = lay and side or nil, link = lay and W.Lay.Link() or nil,
+		-- (The Route tab and its page, for the route's tour: RecipesGuide.lua.)
+		routeTab = (lay and W.Lay.TabOf() or tabOf).route, routePage = pageDoc and pageDoc.scroll }
 end
 
 -- Opens the window for a tour (on the open profession, else the last one, else your professions).

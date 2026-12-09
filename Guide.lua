@@ -431,7 +431,7 @@ Mark = function()
 end
 
 -- A window of the plugin's own that should not be covered by another Daylight plugin's welcome or
--- tour, nor cover one (ProfLost.lua's first-load window): Hold(key, true) while it is up.
+-- tour, nor cover one (the Docked Pane's profit question): Hold(key, true) while it is up.
 function Guide.Hold(key, on)
 	holds[key] = on and true or nil
 	Mark()
@@ -443,8 +443,8 @@ end
 -- tour running, Daylight UI's installer, welcome or tour, or another Daylight plugin's guide.
 function Guide.Busy()
 	if not greeted or S ~= nil or (note ~= nil and note:IsShown()) then return true end
-	-- (A window of ours that is up and said so, Guide.Hold: Professionally Lost's first-load window,
-	-- the Docked Pane's question about Daylight UI's profit. One of them waits for the other.)
+	-- (A window of ours that is up and said so, Guide.Hold: the Docked Pane's question about
+	-- Daylight UI's profit.)
 	if next(holds) ~= nil then return true end
 	if Guide.Welcoming() then return true end
 	return DaylightBusy()
@@ -1105,6 +1105,17 @@ local function BuildNote()
 	-- A controller: the cursor starts on the main button; B is the X, and so is Escape. With
 	-- Host.Window it also fades in with the window sounds, as Daylight UI's own boxes do (Host.lua).
 	note.padFirst = function() return note.main end
+	-- (A on a reloading main button: Daylight UI's secure key clicks Handover's "/reload" key, as
+	-- DaylightUI/Pad.lua:55-63 entry.secure { type = "click", clickbutton } does for its own Ask box.)
+	note.padKeys = {
+		{ key = "A", label = function() return note.main.text:GetText() end,
+			when = function(at) return at == note.main and note.reloadMain == true end,
+			secure = function(at)
+				local H = ns.Handover
+				if at ~= note.main or not note.reloadMain or not (H and type(H.ReloadPad) == "function") then return nil end
+				return H.ReloadPad(note.main)
+			end },
+	}
 	local function X()
 		note:Hide()
 		if note.onClose then note.onClose() end
@@ -1127,7 +1138,21 @@ local function ShowNote(title, body, main, other, onClose)
 	Ink(note.body, "TEXT")
 	note.main.text:SetText(main[1])
 	Fit(note.main, 110)
-	note.main:SetScript("OnClick", function() note:Hide() main[2]() end)
+	-- main.reload: the main button reloads. Addon code can't reload on this client (GloweyLib
+	-- Handover.lua, "Reload from a click": [ADDON_ACTION_BLOCKED] 'Reload()' from this very OnClick,
+	-- 2026-12-08), so the mouse's click lands on Handover's secure "/reload" key laid over the
+	-- button, main's fn running first in that click; a controller's A clicks the same key
+	-- (note.padKeys, below). The button's own click (the key not there: keyboard, a controller
+	-- without Daylight UI) runs main's fn and says to type /reload.
+	local H = ns.Handover
+	local reload = main.reload == true and H ~= nil and type(H.Reload) == "function"
+	note.reloadMain = reload
+	if H and type(H.Reload) == "function" then H.Reload(note.main, reload and main[2] or nil) end
+	note.main:SetScript("OnClick", function()
+		note:Hide()
+		local done = main[2]()
+		if main.reload == true and done ~= false then ns.Print(string.format(L["Type %s to finish."], Guide.Pop("/reload"))) end
+	end)
 	note.other:SetShown(other ~= nil)
 	if other then
 		note.other.text:SetText(other[1])
@@ -1141,6 +1166,17 @@ local function ShowNote(title, body, main, other, onClose)
 	if note:IsShown() then Pad.Settle(note.main) end
 	note:Show()
 	Mark()
+end
+
+-- The same card for a one-time question of the plugin's own (Retire.lua's, through GloweyLib's
+-- Handover.AskOnce, which calls it as GloweyLib's Guide.Note): title, body, main = { label, fn },
+-- other = { label, fn } or nil, onClose (its X). False, showing nothing, while anything else is up
+-- or still to come at this login (Guide.Busy: the welcome or What's New not had its turn, a note
+-- or tour up, a held window, Daylight UI's guide or another plugin's): ask again later.
+function Guide.Note(title, body, main, other, onClose)
+	if InCombatLockdown() or Guide.Busy() then return false end
+	ShowNote(title, body, main, other, onClose)
+	return true
 end
 
 local BULLET = "|cff%02x%02x%02x•|r  "

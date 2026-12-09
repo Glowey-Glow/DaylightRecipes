@@ -20,22 +20,32 @@ local NONE = {}
 local live = {}    -- spell -> { color, canSkillUp, numSkillUps }, or NONE (not one you know)
 local matsOf = {}  -- spell -> Calc.Materials' list
 local outs = {}    -- spell -> { itemID, count }
+local shifts = {}  -- spell -> { line, skill, shift }: Calc.RouteThresholds' correction
 
--- Bumped whenever the answers are thrown away (prices, talents, reputation, a setting): Craft Next
--- (Plan.lua) keys its own cache on it.
+-- Bumped whenever the answers are thrown away (prices, talents, reputation, a setting): the route
+-- (RoutePlan.lua) keys its own cache on it.
 Calc.version = 0
--- Bumped whenever the game's word on your recipes is thrown away (Plan.CraftNext keys on it).
+-- Bumped whenever the game's word on your recipes is thrown away (the route keys on it).
 Calc.liveVersion = 0
 
 local liveLine, liveSkill, liveLinked   -- the profession and skill the kept word was read at
 local function ForgetLive()
 	live = {}
+	shifts = {}
 	liveLine, liveSkill, liveLinked = nil, nil, nil
 	Calc.liveVersion = Calc.liveVersion + 1
 end
 
+-- The earliest time a fresh price step read into the kept answers stops being fresh (Prices.Steps
+-- answers only FRESH seconds after a read): past it, every kept answer goes (Calc.Expire), so an
+-- "Exact" cost or a "Sure" never outlives the 15 minutes after Check Prices. Checked on read, no
+-- timer here (Prices.lua's one-shot after a read redraws the pages).
+local stepsUntil
+local function Clock() return _G.GetServerTime and _G.GetServerTime() or time() end
+
 function Calc.Forget()
 	cache = {}
+	stepsUntil = nil
 	matsOf, outs = {}, {}
 	ForgetLive()
 	Calc.version = Calc.version + 1
@@ -48,9 +58,23 @@ for _, e in ipairs({ "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_SHOW", "TRADE_SKILL
 	"TRADE_SKILL_DATA_SOURCE_CHANGED", "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED" }) do
 	pcall(liveEvents.RegisterEvent, liveEvents, e)
 end
-liveEvents:SetScript("OnEvent", ForgetLive)
+-- (A recipe learned also changes what can be made rather than bought: Calc.MakeOrBuy's answers go.)
+liveEvents:SetScript("OnEvent", function(_, event)
+	if event == "NEW_RECIPE_LEARNED" then return Calc.Forget() end
+	ForgetLive()
+end)
+
+-- Throws the kept answers away once a fresh step they read has gone stale. true when it did.
+function Calc.Expire()
+	if stepsUntil and Clock() > stepsUntil then
+		Calc.Forget()
+		return true
+	end
+	return false
+end
 
 local function Kept(key, fn)
+	if stepsUntil and Clock() > stepsUntil then Calc.Forget() end
 	local v = cache[key]
 	if v == nil then
 		v = fn()
@@ -193,11 +217,7 @@ function Calc.Chance(spell, skill, cap)
 		local t = Calc.Thresholds(spell)
 		if t then
 			local yellow, grey = t[2], t[4]
-			if grey <= yellow then
-				base = skill < grey and 1 or 0
-			else
-				base = max(0, min(1, (grey - skill) / (grey - yellow)))
-			end
+			base = Calc.ChanceFor(yellow, grey, skill)   -- (the one formula, below)
 			-- The game says yellow or green where the data has another color: the data is off here.
 			-- (By color, not by the odds: the first yellow point is still a sure one, and a recipe
 			-- the game shows green is never taken for a yellow one on the data's word.)
@@ -213,6 +233,73 @@ function Calc.Chance(spell, skill, cap)
 	end
 	local overtime = Calc.Talents()
 	return min(1, base * (1 + overtime)), base, "ok"
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Skill-up chance at any skill (the route: every point from here to the target)
+-- ---------------------------------------------------------------------------------------------
+-- Calc.Chance answers for the skill you have now, from the game's color. A route asks about skill
+-- points still to come, where the game's color says nothing: there the thresholds alone decide.
+-- They are set right once, at the skill you have, by the game's own color for a recipe you know:
+-- when the data's band there disagrees, all four move by the smallest shift that makes it agree
+-- (kept per profession and skill). No other point reads the game.
+
+-- The data's color at a skill: 0 orange, 1 yellow, 2 green, 3 gray.
+local function Band(t, skill, d)
+	if skill >= t[4] + d then return 3 end
+	if skill < t[2] + d then return 0 end
+	if skill < t[3] + d then return 1 end
+	return 2
+end
+
+local function Shift(spell, t)
+	local S = ns.state
+	local data = ns.Recipes and ns.Recipes[spell]
+	if not (S and S.line and data and data[1] == S.line and type(S.skill) == "number") then return 0 end
+	local kept = shifts[spell]
+	if kept and kept[1] == S.line and kept[2] == S.skill then return kept[3] end
+	local d = 0
+	local color, canSkillUp = Live(spell)
+	if canSkillUp == false then color = 3 end
+	if type(color) == "number" and color >= 0 and color <= 3 and Band(t, S.skill, 0) ~= color then
+		for step = 1, 300 do
+			if Band(t, S.skill, -step) == color then d = -step break end
+			if Band(t, S.skill, step) == color then d = step break end
+		end
+	end
+	shifts[spell] = { S.line, S.skill, d }
+	return d
+end
+
+-- learn (orange from), yellow, green, gray, ups (points one craft gives: the game's for a recipe
+-- you know, else 1), or nil when the recipe's thresholds aren't known.
+function Calc.RouteThresholds(spell)
+	local t = Calc.Thresholds(spell)
+	if not t then return nil end
+	local d = Shift(spell, t)
+	return t[1] + d, t[2] + d, t[3] + d, t[4] + d, Calc.SkillUps(spell)
+end
+
+-- The chance (0-1) one craft gives a point at `skill`, and the points it gives on average (the
+-- chance times ups): sure below yellow, none from gray on, falling evenly between; Overtime in.
+-- nil when the thresholds aren't known.
+-- The one chance formula (the route's RouteGuide.Chance reads it too): 1 below yellow, 0 at gray,
+-- linear between, times `boost` (1 + Overtime), capped at 1. (A recipe whose yellow and gray are one
+-- skill is orange up to it and gray from it.)
+function Calc.ChanceFor(yellow, grey, skill, boost)
+	if skill >= grey then return 0 end
+	if skill < yellow or grey <= yellow then return 1 end
+	local p = (grey - skill) / (grey - yellow)
+	if boost and boost ~= 1 then p = min(1, p * boost) end
+	return p
+end
+
+function Calc.ChanceAt(spell, skill)
+	local _, yellow, _, grey, ups = Calc.RouteThresholds(spell)
+	if not yellow or type(skill) ~= "number" then return nil end
+	local overtime = Calc.Talents()
+	local p = Calc.ChanceFor(yellow, grey, skill, 1 + (overtime or 0))
+	return p, p * (ups or 1)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -238,27 +325,96 @@ function Calc.HasAH()
 	return ns.Prices ~= nil and ns.Prices.Has()
 end
 
--- One item on the Auction House, or nil. The picked addon's price first; an item it has none for
--- is priced as it would be without it.
-function Calc.AH(itemID)
-	return Kept("ah:" .. itemID, function()
-		if not ns.Get("useAH") then return nil end
-		if ns.Sources then
-			local copper = ns.Sources.Get(itemID)
-			if copper then return copper end
-		end
-		if ns.Prices and not ns.Prices.Mogul() then return ns.Prices.Get(itemID) end
-		return Mogul(itemID, ns.Get("priceSource") or "market")
-	end)
+-- ---------------------------------------------------------------------------------------------
+-- How old a price may be: the one freshness table (PLAN-FINAL §4.2). Every age is on the
+-- server's clock (GetServerTime), and every place that judges a price's age asks Calc.Grade:
+--   exact   read from the item's price steps (Check Prices or a search) at most 15 minutes ago
+--   fresh   seen in the last day
+--   stale   seen 1 to 3 days ago: still used, every amount built on it says "Estimate"
+--   old     seen 3 to 14 days ago: never in an amount shown or planned (the route's solver may
+--           steer by it, Calc.RoutePrice); listed by name instead
+--   none    no sighting at all, or older than two weeks (Prices.lua keeps no older one)
+-- Auctions run 12, 24 or 48 hours and the middle one is what most are posted for, so after a day
+-- most of what a price was read from has sold, run out or been undercut: "Stale".
+-- ---------------------------------------------------------------------------------------------
+
+local DAY = 86400
+Calc.GRADES = { exact = 15 * 60, fresh = DAY, stale = 3 * DAY, keep = 14 * DAY }
+-- (The "Stale" mark the pages draw: past fresh.)
+Calc.STALE = Calc.GRADES.fresh
+local GRADE_RANK = { exact = 1, fresh = 2, stale = 3, old = 4, none = 5 }
+
+local function Now() return _G.GetServerTime and _G.GetServerTime() or time() end
+Calc.Now = Now
+
+-- The grade of a price seen `age` seconds ago; hasSteps: read from fresh price steps.
+function Calc.Grade(age, hasSteps)
+	if type(age) ~= "number" then return "none" end
+	if age < 0 then age = 0 end
+	local G = Calc.GRADES
+	if hasSteps and age <= G.exact then return "exact" end
+	if age <= G.fresh then return "fresh" end
+	if age <= G.stale then return "stale" end
+	if age <= G.keep then return "old" end
+	return "none"
 end
 
--- A price is "Stale" a day after it was seen. Auctions run 12, 24 or 48 hours and the middle one
--- is what most are posted for, so by then most of what that price was read from has sold or run
--- out, and its sellers have been undercut or have posted again. Older prices are still used (up to
--- Prices.lua's two weeks: better than none) but every place that shows one says it is stale and
--- how old, so the player knows to scan or browse again. A price read from the item's steps (Check
--- Prices, a search: Calc.Steps, trusted 15 minutes) is never stale.
-Calc.STALE = 24 * 3600
+-- The worse of two grades.
+function Calc.Worse(a, b)
+	return (GRADE_RANK[a] or 5) >= (GRADE_RANK[b] or 5) and (a or "none") or b
+end
+
+-- Whether a grade may go into an amount shown or planned.
+function Calc.Usable(grade) return grade == "exact" or grade == "fresh" or grade == "stale" end
+
+-- The Auction House price in use for one item, whatever its age: copper, when it was seen (server
+-- time; nil when the source keeps no age: TSM, Auctioneer, DaylightMogul), and its source
+-- ("<reader id>" | "dui" | "own" | "mogul"). The picked addon's price first; an item it has none
+-- for is priced as it would be without it.
+local function Raw(itemID)
+	local v = Kept("raw:" .. itemID, function()
+		if not ns.Get("useAH") then return nil end
+		if ns.Sources then
+			local copper, age = ns.Sources.Get(itemID)
+			if copper then
+				local X = ns.Sources.External()
+				return { copper, age and (Now() - age) or nil, X and X.id or "addon" }
+			end
+		end
+		local P = ns.Prices
+		if P and not P.Mogul() then
+			local copper = P.Get(itemID)
+			if not copper then return nil end
+			local age = type(P.Age) == "function" and P.Age(itemID) or nil
+			local src = type(P.Source) == "function" and P.Source(itemID) or "own"
+			return { copper, age and (Now() - age) or nil, src }
+		end
+		local copper = Mogul(itemID, ns.Get("priceSource") or "market")
+		if copper then return { copper, nil, "mogul" } end
+	end)
+	if not v then return nil end
+	return v[1], v[2] and math.max(0, Now() - v[2]) or nil, v[3]
+end
+
+-- The same for plugins and the history (Prices.lua's sightings): copper, age (seconds or nil),
+-- source.
+function Calc.AHSource(itemID) return Raw(itemID) end
+
+-- The grade of the Auction House price in use: a source that keeps no age is an Estimate at best
+-- ("stale"): never fresh, never exact.
+local function RawGrade(age, copper)
+	if not copper then return "none" end
+	if age == nil then return "stale" end
+	return Calc.Grade(age)
+end
+
+-- One item on the Auction House, or nil: the price in use while it may be shown (exact, fresh or
+-- stale); older than three days it is no price here (Calc.PriceInfo still says it, as "old").
+function Calc.AH(itemID)
+	local copper, age = Raw(itemID)
+	if not copper or not Calc.Usable(RawGrade(age, copper)) then return nil end
+	return copper
+end
 
 -- How long ago an item's Auction House price was seen, in seconds, or nil (no price, Auction House
 -- prices off, or DaylightMogul's prices, which keep their own age).
@@ -275,6 +431,78 @@ function Calc.AHAge(itemID)
 	return P.Age(itemID)
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- The usual price: the median of an item's daily lows in the last 7 days (Prices.History: our
+-- own sightings, Daylight UI's lows and the picked addon's, one low a day, the lower kept)
+-- ---------------------------------------------------------------------------------------------
+
+local WEEK = 7
+
+-- The lows of the last WEEK days (today included), as a sorted list.
+local function WeekLows(itemID)
+	return Kept("week:" .. itemID, function()
+		local P = ns.Prices
+		local h = P and type(P.History) == "function" and P.History(itemID) or nil
+		if type(h) ~= "table" then return nil end
+		local today = floor(Now() / DAY)
+		local out = {}
+		for _, e in ipairs(h) do
+			if type(e) == "table" and type(e.day) == "number" and e.day > today - WEEK and e.day <= today
+				and type(e.low) == "number" and e.low > 0 then
+				out[#out + 1] = e.low
+			end
+		end
+		table.sort(out)
+		return out
+	end)
+end
+
+-- copper, days: the median of the week's daily lows, nil with fewer than `days` days (3 when not
+-- said); days is how many days there are either way.
+function Calc.Usual(itemID, days)
+	local list = type(itemID) == "number" and WeekLows(itemID) or nil
+	local n = list and #list or 0
+	if n == 0 or n < (tonumber(days) or 3) then return nil, n end
+	if n % 2 == 1 then return list[(n + 1) / 2], n end
+	return (list[n / 2] + list[n / 2 + 1]) / 2, n
+end
+
+-- What is known of an item's Auction House price, or nil when nothing is:
+--   price   the price in use now (the cheapest step's while the steps are fresh)
+--   age     seconds since it was seen (nil: its source keeps no age)
+--   grade   Calc.Grade's word for it ("exact" only with fresh steps)
+--   days    days with a low in the last 7
+--   usual   Calc.Usual (3 days needed), or nil
+--   listed  how many were up when it was seen (nil: not known)
+--   source  "steps" | "<reader id>" | "mogul" | "dui" | "own"
+function Calc.PriceInfo(itemID)
+	if type(itemID) ~= "number" or not ns.Get("useAH") then return nil end
+	local usual, days = Calc.Usual(itemID, 3)
+	local steps = Calc.Steps(itemID)
+	if steps then
+		local listed = 0
+		for _, s in ipairs(steps.list) do listed = listed + (s.q or 0) end
+		local first = steps.list[1]
+		if first then
+			return { price = first.p, age = math.max(0, Now() - (steps.at or Now())), grade = "exact", days = days,
+				usual = usual, listed = listed, source = "steps" }
+		end
+		-- (A fresh search found none for sale: nothing to buy at any price now. The last price seen
+		-- keeps its own age and grade, so one over three days old is in no shown amount, and
+		-- listed 0 fails WorthIt's "listed".)
+		local copper, age, source = Raw(itemID)
+		return { price = copper, age = age, grade = RawGrade(age, copper), days = days, usual = usual,
+			listed = 0, source = source }
+	end
+	local copper, age, source = Raw(itemID)
+	if not copper and not usual then return nil end
+	local listed = ns.Prices and type(ns.Prices.Quantity) == "function" and ns.Prices.Quantity(itemID) or nil
+	return { price = copper, age = age, grade = RawGrade(age, copper), days = days, usual = usual,
+		listed = copper and listed or nil, source = source }
+end
+-- (The name the AH research gave the same answer.)
+Calc.Confidence = Calc.PriceInfo
+
 -- Whether an item's Auction House price is stale (Calc.STALE), and its age.
 function Calc.Stale(itemID)
 	if Calc.Steps(itemID) then return false end
@@ -282,20 +510,84 @@ function Calc.Stale(itemID)
 	return age ~= nil and age > Calc.STALE, age
 end
 
-local DISCOUNT = { [5] = 0.05, [6] = 0.10, [7] = 0.15, [8] = 0.20 }   -- friendly .. exalted
+-- What the game takes off a faction's vendors and trainers, by your standing with that faction
+-- (FactionData.reaction, 1 Hated .. 8 Exalted: C_Reputation.GetFactionDataByID,
+-- ReputationInfoDocumentation.lua in Forever's generated API docs). 10% from Honored on, nothing at
+-- Friendly. Worked out from the game's own record (2026-12-08): 329 vendor prices the account's
+-- characters paid (DaylightRecipesDB.vendors and books.vendors) against the client's BuyPrice
+-- (ItemSparse, build 71309) are all the full price or 0.9 of it, never 0.95: Alliance characters,
+-- who start Friendly with every Alliance capital (the client's Faction table: ReputationBase 3100
+-- and up), pay the full price at Stormwind, Ironforge and Darnassus vendors; an Undercity character
+-- paid the full price at Undercity vendors on 2026-11-15 and 0.9 of it on 2026-11-24. A part copper
+-- rounds up (38 -> 35, 124 -> 112, 25 -> 23). Revered and Exalted are taken as 10% too: no price
+-- paid at either is on record, and a Forever guide (games.gg, 2026-12-03) names 10% at Honored as
+-- the only one known; a deeper cut would only make a price shown here higher than the one asked.
+local DISCOUNT = { [6] = 0.10, [7] = 0.10, [8] = 0.10 }   -- Honored .. Exalted
+Calc.DISCOUNT = DISCOUNT
+
+local function Reaction(factionID)
+	if type(factionID) ~= "number" or factionID <= 0 or not C_Reputation or not C_Reputation.GetFactionDataByID then return nil end
+	local ok, data = pcall(C_Reputation.GetFactionDataByID, factionID)
+	local r = ok and type(data) == "table" and data.reaction or nil
+	local secret = rawget(_G, "issecretvalue")
+	if secret and secret(r) then return nil end
+	return type(r) == "number" and r or nil
+end
 
 local function Reputation(factionID)
-	if not factionID or factionID <= 0 or not C_Reputation or not C_Reputation.GetFactionDataByID then return 0 end
-	local ok, data = pcall(C_Reputation.GetFactionDataByID, factionID)
-	return ok and data and DISCOUNT[data.reaction] or 0
+	return DISCOUNT[Reaction(factionID) or 0] or 0
+end
+
+-- What `copper` (a full price: the data's) costs at that discount, as the game rounds it (a part
+-- copper up).
+local function Cut(copper, discount)
+	if type(copper) ~= "number" or copper <= 0 or not discount or discount <= 0 then return copper end
+	return math.ceil(copper * (1 - discount) - 1e-6)
+end
+
+-- The reputation faction of one of the data's NPCs (Data/NpcFactions.lua), or nil.
+function Calc.NpcFaction(npc)
+	local t = ns.NpcFactions
+	return t and type(npc) == "number" and t[npc] or nil
+end
+
+-- What this character pays for a full price `copper` at NPC `npc` (a trainer's fee, a vendor's
+-- pattern): the game's discount for its standing with the NPC's faction taken off. Second value:
+-- true when a discount is in it.
+function Calc.Paid(copper, npc)
+	if type(copper) ~= "number" or copper <= 0 then return copper, false end
+	local d = Reputation(Calc.NpcFaction(npc))
+	if d <= 0 then return copper, false end
+	return Cut(copper, d), true
+end
+
+-- The words for one of the data's price texts at NPC `npc`: "180 copper" as money, this character's
+-- discount taken off; "180 Merchant's Favor" as the currency (the game's own name for it, once it
+-- has one), never as money. Anything else as it is. nil for none.
+local FAVOR = 3402      -- Merchant's Favor (the client's CurrencyTypes)
+local CURRENCY_WORDS = { ["Merchant's Favor"] = FAVOR }
+function Calc.CostText(text, npc)
+	if type(text) ~= "string" then return nil end
+	local copper = tonumber(text:match("^(%d+) copper$"))
+	if copper then return Calc.Money((Calc.Paid(copper, npc))) end
+	local n, what = text:match("^(%d+) (.+)$")
+	local id = what and CURRENCY_WORDS[what]
+	if id then
+		local name
+		if C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
+			local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, id)
+			if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then name = info.name end
+		end
+		return L["%d %s"]:format(tonumber(n), name or L["Merchant's Favor"])
+	end
+	return text
 end
 
 -- Your standing with a faction (1 Hated .. 8 Exalted), 0 when not known.
 local function Standing(factionID)
-	if not factionID or factionID <= 0 or not C_Reputation or not C_Reputation.GetFactionDataByID then return 0 end
-	local ok, data = pcall(C_Reputation.GetFactionDataByID, factionID)
-	return ok and data and tonumber(data.reaction) or 0
+	return Reaction(factionID) or 0
 end
+Calc.Standing = Standing
 
 -- The game says your reputation changed on every point of it (each kill, each turn-in). Vendor
 -- prices only move when the discount from a faction a vendor in the data goes by changes, and what
@@ -305,19 +597,22 @@ end
 local repFactions     -- { factionID, ... }: the vendors' factions (made once)
 local gateFactions    -- { factionID, ... }: the factions recipe items ask a standing of
 local repSeen         -- their discounts and standings as last compared
+Calc.repVersion = 0   -- bumped when one moved: the route's guide (its fees) is made again
 function Calc.RepMoved()
 	if not repFactions then
 		repFactions, gateFactions = {}, {}
 		local seen = {}
-		for _, sellers in pairs(ns.VendorSellers or {}) do
-			for _, seller in ipairs(sellers) do
-				local id = seller.repFactionID
-				if type(id) == "number" and id > 0 and not seen[id] then
-					seen[id] = true
-					repFactions[#repFactions + 1] = id
-				end
+		local function add(id)
+			if type(id) == "number" and id > 0 and not seen[id] then
+				seen[id] = true
+				repFactions[#repFactions + 1] = id
 			end
 		end
+		for _, sellers in pairs(ns.VendorSellers or {}) do
+			for _, seller in ipairs(sellers) do add(Calc.SellerFaction(seller)) end
+		end
+		-- (Trainers' and pattern vendors' factions: their fees and prices move the same way.)
+		for _, id in pairs(ns.NpcFactions or {}) do add(id) end
 		local gated = {}
 		for _, rep in pairs(ns.PolestarRep or {}) do
 			local id = type(rep) == "table" and rep[1]
@@ -332,6 +627,7 @@ function Calc.RepMoved()
 	for _, id in ipairs(gateFactions) do now[#now + 1] = Standing(id) end
 	local sig = table.concat(now, ",")
 	if sig == repSeen then return false end
+	if repSeen ~= nil then Calc.repVersion = Calc.repVersion + 1 end
 	repSeen = sig
 	return true
 end
@@ -344,6 +640,20 @@ local function SellerAllowed(seller, mine)
 	if seller.factionGroup and seller.factionGroup ~= group then return false end
 	if seller.enemyGroup and seller.enemyGroup > 0 and bit and bit.band(seller.enemyGroup, group) ~= 0 then return false end
 	return true
+end
+
+-- The faction whose standing prices a vendor's goods: the NPC's own (Data/NpcFactions.lua, read
+-- from the client's faction tables) first; ForeverRecipes' repFactionID only without it, and never
+-- one the client gives no reputation (348 of its rows name such factions: Faction.ReputationIndex -1
+-- for 31, 61, 108 and 893, build 1.60.1.71309): no standing, no discount.
+Calc.NO_REPUTATION = { [31] = true, [61] = true, [108] = true, [893] = true }
+function Calc.SellerFaction(seller)
+	if type(seller) ~= "table" then return nil end
+	local own = Calc.NpcFaction(seller.npc)
+	if own then return own end
+	local data = seller.repFactionID
+	if Calc.NO_REPUTATION[data] then return nil end
+	return data
 end
 
 -- One item from the cheapest vendor you can buy from: unit price, the vendor's name.
@@ -359,7 +669,7 @@ function Calc.Vendor(itemID)
 				if seller.reported then
 					unit = seller.price / stack   -- a price someone saw: discounts unknown, already in
 				else
-					unit = seller.price * (1 - Reputation(seller.repFactionID)) * (1 - bartering) / stack
+					unit = Cut(seller.price, Reputation(Calc.SellerFaction(seller))) * (1 - bartering) / stack
 				end
 				if not best or unit < best then
 					local npc = ns.Npcs and ns.Npcs[seller.npc]
@@ -387,7 +697,12 @@ end
 function Calc.Steps(itemID)
 	if not ns.Get("useAH") or not ns.Prices or not ns.Prices.Steps then return nil end
 	if ns.Prices.Mogul() then return nil end
-	return ns.Prices.Steps(itemID)
+	local e = ns.Prices.Steps(itemID)
+	if e and type(e.at) == "number" then
+		local untilAt = e.at + (tonumber(ns.Prices.FRESH) or 900)
+		if not stepsUntil or untilAt < stepsUntil then stepsUntil = untilAt end
+	end
+	return e
 end
 
 -- What buying n of an item on the Auction House costs, walking its steps cheapest first:
@@ -485,6 +800,55 @@ function Calc.Unit(itemID)
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- Buying for a plan: what n cost, how sure that is, and how old its price
+-- ---------------------------------------------------------------------------------------------
+-- With fresh price steps the steps decide (Calc.BuyCost: exact). Without them a vendor's price is
+-- exact, and an Auction House price is an Estimate at the dearer of the price now and the usual
+-- one (the cheapest listing covers one, not fifty; the usual price is what a bulk buy meets).
+-- A price over three days old ("old") or none at all costs nothing here: nil, and its grade says
+-- which. A vendor wins over an Auction House price a little cheaper but nearly sold out (THIN).
+-- copper|nil, exact, grade, how ("vendor" | "auction")
+local function BuyEstimate(itemID, n, steer)
+	n = max(0, n or 0)
+	local vendor = Calc.Vendor(itemID)
+	if Calc.Steps(itemID) then
+		local copper, exact = Calc.BuyCost(itemID, n)
+		if not copper then return nil, false, "none" end
+		local ah = Calc.Split(itemID, n)
+		return copper, exact, exact and "exact" or "fresh", (ah or 0) > 0 and "auction" or "vendor"
+	end
+	local info = Calc.PriceInfo(itemID)
+	local grade = info and info.price and info.grade or "none"
+	local unit
+	if info and info.price and (Calc.Usable(grade) or steer) then
+		unit = max(info.price, info.usual or 0)
+		if vendor and unit < vendor and info.listed and info.listed < THIN then unit = nil end
+	end
+	if unit and (not vendor or unit < vendor) then
+		return floor(unit * n + 0.5), false, grade, "auction"
+	end
+	if vendor then return floor(vendor * n + 0.5), true, "exact", "vendor" end
+	return nil, false, grade
+end
+
+-- What n of an item cost bought for a plan (above): copper or nil (its price over three days old,
+-- or none), whether that is exact, the grade, and "vendor" | "auction".
+function Calc.PlanCost(itemID, n)
+	if type(itemID) ~= "number" then return nil, false, "none" end
+	return BuyEstimate(itemID, n or 1)
+end
+
+-- One of an item bought, for the route's solver to steer by (never a shown amount): the price,
+-- "vendor" | "auction", and its grade. Unlike Calc.PlanCost an "old" price still answers, with its
+-- grade, so the solver can weigh it; nil only with no price at all.
+function Calc.RoutePrice(itemID)
+	if type(itemID) ~= "number" then return nil, nil, "none" end
+	local copper, _, grade, how = BuyEstimate(itemID, 1, true)
+	if not copper then return nil, nil, grade end
+	return copper, how, grade
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- A recipe: materials, what it makes
 -- ---------------------------------------------------------------------------------------------
 
@@ -531,23 +895,140 @@ function Calc.Output(spell)
 	if type(out) == "table" and out[1] then return out[1], out[2] or 1 end
 end
 
--- { rows = { { itemID, count, unit, total, kind, who } }, total, complete }
+-- One craft's materials, each costed as Calc.MakeOrBuy has it (the one cost: Calc.Worth's too):
+-- { rows = { { itemID, count, unit, total, kind ("ah" | "vendor" | "make"), who (the vendor's
+--   name), spell (what it's made with), grade, old (its price is over three days old) } },
+--   total, complete, exact, grade }
+-- A row with no price (or one over three days old) has no unit and no total, and the craft's
+-- total is then incomplete: never a partial sum read as the whole.
 function Calc.Cost(spell)
 	return Kept("cost:" .. spell, function()
-		local out = { rows = {}, total = 0, complete = true }
+		local data = ns.Recipes and ns.Recipes[spell]
+		local line = data and data[1] or (ns.state and ns.state.line)
+		local out = { rows = {}, total = 0, complete = true, exact = true, grade = "exact" }
 		for _, m in ipairs(Calc.Materials(spell)) do
-			local unit, kind, who = Calc.Unit(m[1])
-			local row = { itemID = m[1], count = m[2], unit = unit, kind = kind, who = who }
-			if unit then
-				row.total = floor(unit * m[2] + 0.5)
+			local c, exact, grade, _, how = Calc.MakeOrBuy(m[1], m[2], 2, line)
+			local row = { itemID = m[1], count = m[2], grade = grade }
+			out.grade = Calc.Worse(out.grade, grade)
+			if c then
+				row.total = floor(c + 0.5)
+				row.unit = m[2] > 0 and c / m[2] or c
+				if type(how) == "number" then
+					row.kind, row.spell = "make", how
+				elseif how == "vendor" then
+					row.kind = "vendor"
+					local _, who = Calc.Vendor(m[1])
+					row.who = who
+				else
+					row.kind = "ah"
+				end
 				out.total = out.total + row.total
+				out.exact = out.exact and exact
 			else
-				out.complete = false
+				row.old = grade == "old"
+				out.complete, out.exact = false, false
 			end
 			out.rows[#out.rows + 1] = row
 		end
 		return out
 	end)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Make or buy: the one cost of a material (Profit's and the recipe page's)
+-- ---------------------------------------------------------------------------------------------
+-- n of an item: the cheaper of buying them for a plan (Calc.PlanCost) and making them with a
+-- recipe of the same profession this character knows, its materials costed the same way, `depth`
+-- levels down (2 when not said). A recipe with a cooldown makes at most one craft (and none while
+-- it cools): the rest is bought. Owned stock isn't free here: it could be sold instead.
+-- (Moved from Profit's Profit.lua Unit/MakersOf, 2026-12-07: one decision for pricing and plan.)
+
+local makersOf = {}     -- line -> itemID -> { spell, ... }: who makes it (the data never changes)
+local function Makers(line)
+	local m = makersOf[line]
+	if m then return m end
+	m = {}
+	for spell, data in pairs(ns.Recipes or {}) do
+		local o = data[1] == line and data[4]
+		if type(o) == "table" and o[1] then
+			local list = m[o[1]] or {}
+			m[o[1]] = list
+			list[#list + 1] = spell
+		end
+	end
+	for _, list in pairs(m) do table.sort(list) end
+	makersOf[line] = m
+	return m
+end
+
+local function Knows(spell)
+	if ns.AutomaticRecipes and ns.AutomaticRecipes[spell] then return true end
+	local W = ns.Where
+	local set = W and type(W.KnownSet) == "function" and W.KnownSet() or nil
+	return type(set) == "table" and set[spell] and true or false
+end
+
+-- Whether a recipe has a cooldown, and whether it's ready now (API.lua's Cooldown / ReadyIn).
+local function Cooling(spell, line)
+	local meta = ns.RecipeMeta and ns.RecipeMeta[spell]
+	local C = ns.Cooldowns
+	local has = (meta and meta.cooldown) or (C and type(C.IsCooldownRecipe) == "function" and C.IsCooldownRecipe(spell))
+	if not has then return false, true end
+	local at = C and type(C.ReadyAt) == "function" and tonumber(C.ReadyAt(spell, line)) or 0
+	return true, at <= time()
+end
+
+local function MakeOrBuy(itemID, n, depth, line, busy)
+	local bc, bexact, bgrade, bhow = BuyEstimate(itemID, n)
+	local best
+	if bc then best = { bc, bexact, bgrade, {}, bhow or "vendor" } end
+	if depth > 0 and line and not busy[itemID] then
+		busy[itemID] = true
+		for _, spell in ipairs(Makers(line)[itemID] or {}) do
+			local cooldown, ready = Cooling(spell, line)
+			if Knows(spell) and ready then
+				local _, each = Calc.Output(spell)
+				each = (each and each > 0) and each or 1
+				local crafts, rest = n / each, 0
+				if cooldown and crafts > 1 then crafts, rest = 1, n - each end
+				local total, exact, grade, ok = 0, true, "exact", true
+				for _, m in ipairs(Calc.Materials(spell)) do
+					local r = MakeOrBuy(m[1], m[2] * crafts, depth - 1, line, busy)
+					if not r[1] then
+						ok = false
+						break
+					end
+					total, exact, grade = total + r[1], exact and r[2], Calc.Worse(grade, r[3])
+				end
+				if ok and rest > 0 then
+					local rc, rexact, rgrade = BuyEstimate(itemID, rest)
+					if rc then
+						total, exact, grade = total + rc, exact and rexact, Calc.Worse(grade, rgrade)
+					else
+						ok = false
+					end
+				end
+				if ok and (not best or total < best[1]) then best = { total, exact, grade, {}, spell } end
+			end
+		end
+		busy[itemID] = nil
+	end
+	if best then return best end
+	return { nil, false, bgrade or "none", { itemID } }
+end
+
+-- copper|nil, exact, worst grade over the whole chain, unpriced ({ itemID, ... }: what has no
+-- price, or one over three days old: the grade says which), how ("vendor" | "auction" | the
+-- spell it's made with). line: the profession whose recipes may make it (the recipe's own).
+function Calc.MakeOrBuy(itemID, n, depth, line)
+	if type(itemID) ~= "number" then return nil, false, "none", {} end
+	n, depth = tonumber(n) or 1, tonumber(depth) or 2
+	local v = Kept(("mob:%d:%s:%d:%s"):format(itemID, tostring(n), depth, tostring(line)), function()
+		return MakeOrBuy(itemID, n, depth, line, {})
+	end)
+	local unpriced = {}
+	for i, id in ipairs(v[4] or {}) do unpriced[i] = id end
+	return v[1], v[2], v[3], unpriced, v[5]
 end
 
 local function ItemInfo(itemID)
@@ -567,12 +1048,15 @@ Calc.ItemInfo = ItemInfo
 -- (2 weapon, 4 armor), subclass (-1: any), quality, from item level, to item level, profile }) by
 -- the item's own class, quality and item level, as the game has them (GetItemInfo). Its rules are
 -- for the item levels it has seen; the game gives the same loot over a band of item levels (the
--- client's ItemDisenchantLoot table, build 1.60.1.71037: 5-15, 16-20, then every five to 60, then
--- 61 and up, each band one loot table for its class and quality), so an item level it has no rule
--- for takes the nearest rule in its band. A shirt or a tabard is never disenchanted.
+-- client's ItemDisenchantLoot table, build 1.60.1.71309, the local export: green and blue 5-15,
+-- 16-20, then every five to 60, then 61-99; purple 40-45, then every five to 60, then 61-99; each
+-- band one loot table for its class and quality), so an item level it has no rule for takes the
+-- nearest rule in its band. Outside every band (under 5, over 99) the client has no loot: never
+-- disenchanted. A shirt or a tabard is never disenchanted.
 -- Indexed once: class -> quality -> { { item level, profile }, ... }.
-local DE_BANDS = { { 1, 15 }, { 16, 20 }, { 21, 25 }, { 26, 30 }, { 31, 35 }, { 36, 40 }, { 41, 45 }, { 46, 50 },
-	{ 51, 55 }, { 56, 60 }, { 61, 999 } }
+local DE_BANDS = { { 5, 15 }, { 16, 20 }, { 21, 25 }, { 26, 30 }, { 31, 35 }, { 36, 40 }, { 41, 45 }, { 46, 50 },
+	{ 51, 55 }, { 56, 60 }, { 61, 99 } }
+local DE_BANDS_EPIC = { { 40, 45 }, { 46, 50 }, { 51, 55 }, { 56, 60 }, { 61, 99 } }
 local ruleIndex
 local ruleOf = {}         -- itemID -> its rule's profile, or false: an item's facts never change
 local NO_DISENCHANT = { INVTYPE_BODY = true, INVTYPE_TABARD = true, [""] = true }
@@ -589,6 +1073,7 @@ local function RuleProfile(itemID)
 	ruleOf[itemID] = v
 	return v or nil
 end
+Calc.DisenchantRule = function(...) return RuleLookup(...) end
 RuleLookup = function(quality, level, equip, class)
 	if type(quality) ~= "number" or quality < 2 or quality > 4 or type(level) ~= "number" then return nil end
 	if (class ~= 2 and class ~= 4) or NO_DISENCHANT[equip or ""] then return nil end
@@ -608,7 +1093,7 @@ RuleLookup = function(quality, level, equip, class)
 	local list = byQ and byQ[quality]
 	if not list then return nil end
 	local lo, hi
-	for _, b in ipairs(DE_BANDS) do
+	for _, b in ipairs(quality == 4 and DE_BANDS_EPIC or DE_BANDS) do
 		if level >= b[1] and level <= b[2] then lo, hi = b[1], b[2] break end
 	end
 	if not lo then return nil end
@@ -640,7 +1125,12 @@ function Calc.Disenchant(itemID)
 			local price = Calc.AH(row[1])
 			local m = { itemID = row[1], chance = row[2], lo = row[3], hi = row[4], each = each, price = price }
 			if price then
-				m.value = each * price
+				-- (Each one sold as an Auction House product is: the lower of now and usual, less the
+				-- house's cut, Calc.Cut.)
+				local info = Calc.PriceInfo(row[1])
+				local usual = info and info.usual
+				m.sale = (usual and min(price, usual) or price) * (1 - Calc.Cut())
+				m.value = each * m.sale
 				out.value = out.value + m.value
 			else
 				out.complete = false
@@ -655,38 +1145,225 @@ end
 -- What one craft is worth, each way
 -- ---------------------------------------------------------------------------------------------
 
+-- (The client's AuctionHouse table, build 1.60.1.71309: ConsignmentRate 5 at the Alliance and Horde
+-- houses. The neutral Blackwater houses, rows 7 and 116-125, take 15; the game names no house to
+-- an addon, so the player says which they sell at: the Auction House Cut setting, "ahCut",
+-- faction by default. Every sale value here, Glowey's Recipes: Profit's (API.AHCut, API.Worth)
+-- and every "After the 5% Cut" label follow it.)
 Calc.AH_CUT = 0.05
+Calc.CUTS = { faction = 0.05, neutral = 0.15 }
+function Calc.Cut()
+	local key = ns.Get and ns.Get("ahCut")
+	return Calc.CUTS[key] or Calc.AH_CUT
+end
+-- The cut as a whole percent (5 or 15), for the labels that say it.
+function Calc.CutPercent() return floor(Calc.Cut() * 100 + 0.5) end
 
--- { itemID, count, bound, ah, vendor, de (Calc.Disenchant's), routes = { { label, text, value, profit } } }
--- label is the English name the code compares ("Auction House"), text the one to show.
+-- What one craft is worth each way, its materials costed by Calc.MakeOrBuy (two levels down, this
+-- profession's recipes):
+-- { itemID, count, bound, ah, vendor, de (Calc.Disenchant's), cost (one craft's materials, nil
+--   while one has no price), costExact, costGrade, unpriced = { itemID, ... },
+--   routes = { { label, text, value, cost, profit, margin, exact, grade, info } } }
+-- label is the English name the code compares ("Auction House"), text the one to show. The
+-- Auction House's value: the lower of the price now and the usual one, times what a craft makes,
+-- less the house's cut (Calc.Cut; no deposit: it's paid back on a sale); only from a price that may be shown
+-- (Calc.Usable). profit and margin only with every material priced; a sale is never "exact".
 function Calc.Worth(spell)
 	local itemID, count = Calc.Output(spell)
 	if not itemID then return nil end
-	local name, _, _, _, sell, bind = ItemInfo(itemID)
-	local out = { itemID = itemID, count = count, bound = bind == 1, routes = {} }
-	local cost = Calc.Cost(spell)
-	local function route(label, text, value)
-		if not value then return end
-		out.routes[#out.routes + 1] = { label = label, text = text, value = value,
-			profit = cost.complete and (value - cost.total) or nil }
-	end
-	if not out.bound then
-		local ah = Calc.AH(itemID)
-		if ah then
-			out.ah = ah * count
-			route("Auction House", L["Auction House"], floor(out.ah * (1 - Calc.AH_CUT) + 0.5))
+	return Kept("worth:" .. spell, function()
+		local name, _, _, _, sell, bind = ItemInfo(itemID)
+		local data = ns.Recipes and ns.Recipes[spell]
+		local line = data and data[1] or (ns.state and ns.state.line)
+		local out = { itemID = itemID, count = count, bound = bind == 1, routes = {}, unpriced = {} }
+		local total, exact, grade, complete = 0, true, "exact", true
+		for _, m in ipairs(Calc.Materials(spell)) do
+			local c, ex, g, missing = Calc.MakeOrBuy(m[1], m[2], 2, line)
+			grade = Calc.Worse(grade, g)
+			if c then
+				total, exact = total + c, exact and ex
+			else
+				complete, exact = false, false
+				for _, id in ipairs(missing) do out.unpriced[#out.unpriced + 1] = id end
+			end
 		end
+		if complete then out.cost = total end
+		out.costExact, out.costGrade = complete and exact, grade
+		local function route(label, text, value, rgrade, info)
+			if not value then return end
+			local r = { label = label, text = text, value = value, cost = out.cost, exact = false,
+				grade = rgrade, info = info }
+			if out.cost then
+				r.profit = value - out.cost
+				r.margin = out.cost > 0 and r.profit / out.cost or nil
+			end
+			out.routes[#out.routes + 1] = r
+		end
+		if not out.bound then
+			local info = Calc.PriceInfo(itemID)
+			if info and info.price and Calc.Usable(info.grade) then
+				local each = info.usual and min(info.price, info.usual) or info.price
+				out.ah = info.price * count
+				route("Auction House", L["Auction House"], floor(each * count * (1 - Calc.Cut()) + 0.5), info.grade, info)
+			end
+		end
+		if name and type(sell) == "number" and sell > 0 then
+			out.vendor = sell * count
+			route("Vendor", L["Vendor"], out.vendor, "exact")
+		end
+		local de = Calc.Disenchant(itemID)
+		if de then
+			out.de = de
+			-- (Only with every thing it gives priced: a part sum is no value, Disenchant.lua's
+			-- ValueText refuses one too.)
+			if de.complete and de.value > 0 then
+				local g = "exact"
+				for _, m in ipairs(de.mats) do
+					local info = m.price and Calc.PriceInfo(m.itemID)
+					if info then g = Calc.Worse(g, info.grade) end
+				end
+				route("Disenchant", L["Disenchant"], floor(de.value * count + 0.5), g)
+			end
+		end
+		return out
+	end)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Profit floors: what a craft must clear before Recipes or Profit calls it profit
+-- ---------------------------------------------------------------------------------------------
+-- Recipes settings (Options > Glowey's Recipes > Profit Floors, and Profit's pickers row). The list,
+-- its defaults and choices are Floors.lua's (one list: Core.lua's options and DEFAULTS read it too);
+-- a saved value that isn't one of the choices reads as the default.
+Calc.FLOORS = ns.FLOORS or {}
+local floorBy = {}
+for _, f in ipairs(Calc.FLOORS) do floorBy[f.key], floorBy[f.field] = f, f end
+
+local function FloorValue(f)
+	local v = tonumber(ns.Get(f.key))
+	for _, c in ipairs(f.choices) do
+		if v == c then return v end
 	end
-	if name and type(sell) == "number" and sell > 0 then
-		out.vendor = sell * count
-		route("Vendor", L["Vendor"], out.vendor)
-	end
-	local de = Calc.Disenchant(itemID)
-	if de then
-		out.de = de
-		if de.value > 0 then route("Disenchant", L["Disenchant"], floor(de.value * count + 0.5)) end
-	end
+	return f.default
+end
+
+-- { margin (0.20 = 20%), craft (copper per craft), plan (copper per plan), days (of the last 7) }
+function Calc.Floors()
+	local out = {}
+	for _, f in ipairs(Calc.FLOORS) do out[f.field] = FloorValue(f) end
 	return out
+end
+
+-- Sets one floor from a player's click (Profit's pickers row): key is the setting's key or its
+-- field ("margin"), value one of its choices. true when saved.
+function Calc.SetFloor(key, value)
+	local f = floorBy[key]
+	value = tonumber(value)
+	if not f or not value then return false end
+	local ok = false
+	for _, c in ipairs(f.choices) do
+		if c == value then ok = true end
+	end
+	if not ok or type(ns.Set) ~= "function" then return false end
+	local saved = ns.Set(f.key, value)
+	Calc.Forget()
+	return saved ~= false
+end
+
+-- Whether a craft is worth it one way (label: "Auction House" when not said, "Vendor",
+-- "Disenchant"): ok, fails ({ "price" | "age" | "days" | "listed" | "margin" | "craft", ... }),
+-- and { profit, margin, confidence = "sure" | "likely", exact (costs) }.
+--   every way: every material priced and none older than three days; margin and per craft at
+--     least the floors
+--   Auction House: what it makes priced now (exact, fresh or stale), seen on at least the floor's
+--     days of the last 7, and not none listed
+--   Disenchant: each thing it gives, the same as the Auction House's product
+-- "sure": costs exact (fresh price steps or vendors) and, sold at the Auction House, 5 of 7 days
+-- and a price at most a day old; "likely" otherwise.
+local function DaysOK(info, need)
+	return info and (info.days or 0) >= need
+end
+function Calc.WorthIt(spell, label)
+	label = label or "Auction House"
+	local w = type(spell) == "number" and Calc.Worth(spell) or nil
+	local route
+	for _, r in ipairs(w and w.routes or {}) do
+		if r.label == label then route = r end
+	end
+	if not route then
+		-- (No Auction House way because its price is over three days old: said as such.)
+		local info = w and label == "Auction House" and not w.bound and Calc.PriceInfo(w.itemID)
+		return false, { info and info.grade == "old" and "age" or "price" }, {}
+	end
+	local floors = Calc.Floors()
+	local fails = {}
+	local function fail(why)
+		for _, f in ipairs(fails) do if f == why then return end end
+		fails[#fails + 1] = why
+	end
+	if not route.profit then
+		fail(Calc.Usable(w.costGrade) and "price" or (w.costGrade == "old" and "age" or "price"))
+	elseif not Calc.Usable(w.costGrade) then
+		fail("age")
+	end
+	local sure = w.costExact == true
+	if label == "Auction House" then
+		local info = route.info
+		if not DaysOK(info, floors.days) then fail("days") end
+		if not (info and Calc.Usable(info.grade)) then fail("age") end
+		if info and type(info.listed) == "number" and info.listed < 1 then fail("listed") end
+		sure = sure and info ~= nil and (info.days or 0) >= 5 and info.age ~= nil and info.age <= DAY
+	elseif label == "Disenchant" then
+		for _, m in ipairs(w.de and w.de.mats or {}) do
+			local info = Calc.PriceInfo(m.itemID)
+			if not (info and info.price) then
+				fail("price")
+			else
+				if not DaysOK(info, floors.days) then fail("days") end
+				if not Calc.Usable(info.grade) then fail("age") end
+				if type(info.listed) == "number" and info.listed < 1 then fail("listed") end
+			end
+		end
+		sure = false
+	end
+	if route.profit then
+		if not route.margin or route.margin < floors.margin then fail("margin") end
+		if route.profit < floors.craft then fail("craft") end
+	end
+	return #fails == 0, fails, { profit = route.profit, margin = route.margin,
+		confidence = sure and "sure" or "likely", exact = w.costExact == true }
+end
+
+-- What a page says of one way a craft sells (the recipe page, the list's summary, the pane): nil
+-- when it can't be said (no such way, a material unpriced), else
+-- { word, amount (copper, never negative; nil under the floors), ink, estimate, fails }:
+--   passes the floors   "Profit per Craft"     the profit     GOOD
+--   loses               "Loss per Craft"       the loss       BAD
+--   between             "Under Profit Floors"  no amount      OFF
+-- (So no tiny profit is ever drawn, and a loss is never a "0" or a "-".)
+function Calc.Verdict(spell, label)
+	local ok, fails, v = Calc.WorthIt(spell, label)
+	if not v.profit then return nil end
+	if v.profit < 0 then
+		return { word = L["Loss per Craft"], amount = -v.profit, ink = "BAD", fails = fails }
+	end
+	if ok then
+		return { word = L["Profit per Craft"], amount = v.profit, ink = "GOOD", estimate = v.confidence ~= "sure",
+			fails = fails }
+	end
+	return { word = L["Under Profit Floors"], ink = "OFF", fails = fails }
+end
+
+-- The deposit of one listing of an item at the Auction House for 24 hours, copper, or nil when the
+-- game doesn't say (C_AuctionHouse.CalculateCommodityDeposit, AuctionHouseDocumentation; it may
+-- answer only at the Auction House). Never part of a sale or the floors: paid back on a sale.
+function Calc.Deposit(itemID, quantity)
+	local AH = _G.C_AuctionHouse
+	local fn = type(AH) == "table" and AH.CalculateCommodityDeposit
+	if type(fn) ~= "function" or type(itemID) ~= "number" then return nil end
+	local ok, copper = pcall(fn, itemID, 2, tonumber(quantity) or 1)
+	if ok and type(copper) == "number" and copper >= 0 then return copper end
+	return nil
 end
 
 -- ---------------------------------------------------------------------------------------------

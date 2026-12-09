@@ -371,51 +371,33 @@ T.case("the window near the screen's foot: the list opens beside it, whole, neve
 	DaylightUIAuctionHouse.w = 960
 end)
 
--- ---- the right corner -----------------------------------------------------------------------------
--- A frame's left and right edges from where it is hung (the stand-in frames don't work their place
--- out themselves): by its TOPRIGHT, BOTTOMRIGHT or BOTTOMLEFT on another frame's edge.
-local function span(f, host, hostLeft)
-	local hostRight = hostLeft + host.w
-	local function edges(frame)
-		if frame == host then return hostLeft, hostRight end
-		local p = frame.points[1]
-		local l, r = edges(p[2])
-		local x = p[4] or 0
-		if p[1] == "TOPRIGHT" or p[1] == "BOTTOMRIGHT" then
-			local right = ((p[3] == "BOTTOMRIGHT" or p[3] == "TOPRIGHT") and r or l) + x
-			return right - frame.w, right
-		end
-		local left = ((p[3] == "BOTTOMRIGHT" or p[3] == "TOPRIGHT") and r or l) + x
-		return left, left + frame.w
-	end
-	return edges(f)
+-- ---- the Auction House strip ------------------------------------------------------------------
+-- Flush under the window, as wide as it (the owner's decision of 2026-12-08): its left and right
+-- edges the window's; the list under it at the strip's whole width. One straight column.
+local function underAll(s, host)
+	local a, b = s.points[1], s.points[2]
+	return #s.points == 2 and a[1] == "TOPLEFT" and a[2] == host and a[3] == "BOTTOMLEFT" and a[4] == 0
+		and b[1] == "TOPRIGHT" and b[2] == host and b[3] == "BOTTOMRIGHT" and b[4] == 0
+end
+local function listUnder(s)
+	local a, b = s.list.points[1], s.list.points[2]
+	return a ~= nil and b ~= nil and a[1] == "TOPLEFT" and a[2] == s and a[3] == "BOTTOMLEFT"
+		and b[1] == "TOPRIGHT" and b[2] == s and b[3] == "BOTTOMRIGHT"
 end
 
-T.case("the right corner: under the window nothing of the strip or its list is left of the window's middle", function()
-	-- The report's screen: the chat at the bottom left, under and left of Daylight UI's window.
+T.case("the Auction House strip: under the window as wide as it, its list the same width under it", function()
 	eleven()
 	local s = openAH(464, 2)
-	local host, hostLeft = DaylightUIAuctionHouse, 16
-	local middle = hostLeft + host.w / 2
-	T.eq(s.compact, true, "a compact strip")
+	local host = DaylightUIAuctionHouse
+	T.ok(not s.compact, "not a compact corner strip any more")
+	T.ok(underAll(s, host), "flush under the window, its left and right edges the window's")
+	T.eq(s.wide, host.w, "laid out at the window's width")
 	T.eq(s.rows, 1, "of one row: its count, cost, List and button fit it")
-	local at = s.points[1]
-	T.ok(#s.points == 1 and at[1] == "TOPRIGHT" and at[2] == host and at[3] == "BOTTOMRIGHT" and at[4] == 0 and at[5] == 0,
-		"flush under the window's bottom right corner: their right edges one line, no gap")
-	local l, r = span(s, host, hostLeft)
-	T.eq(r, hostLeft + host.w, "the strip ends on the window's right edge")
-	T.ok(l >= middle, ("and starts right of the window's middle (%d, the middle is %d)"):format(l, middle))
 	T.eq(s.listAt, "below", "its list is under it")
-	at = s.list.points[1]
-	T.ok(at[1] == "TOPRIGHT" and at[2] == s and at[3] == "BOTTOMRIGHT" and at[4] == 0, "hung from the strip's right end")
-	l, r = span(s.list, host, hostLeft)
-	T.eq(r, hostLeft + host.w, "the list ends on the window's right edge too")
-	T.ok(l >= middle, ("and starts right of the window's middle (%d)"):format(l))
-	T.ok(l >= 496, "so nothing of either is over the left half, where the chat is")
-	-- The words of the strip are all there: none dropped for being compact, but the note, which goes first.
+	T.ok(listUnder(s), "at the strip's whole width: one straight column")
+	T.eq(s.doc.fixed, s.list.w, "its rows drawn at the list's width")
 	T.ok(s.lead:IsShown() and s.listButton:IsShown(), "the count and List show")
-	T.ok(s.w >= 14 + s.lead:GetStringWidth() + 16 + s.listButton.w + 8, "the strip is as wide as they need")
-	-- The game's window (800 wide) and DaylightMogul's: the same corner.
+	-- The game's window (800 wide): the same.
 	closeAH()
 	DaylightUIAuctionHouse.shown = false
 	AuctionHouseFrame.shown = true
@@ -424,33 +406,23 @@ T.case("the right corner: under the window nothing of the strip or its list is l
 	T.run(2)
 	s = _G.DaylightRecipesAHStrip
 	T.eq(s.host, AuctionHouseFrame, "the game's own window")
-	at = s.points[1]
-	T.ok(s.compact and at[1] == "TOPRIGHT" and at[2] == AuctionHouseFrame and at[3] == "BOTTOMRIGHT", "the same corner there")
-	l = span(s, AuctionHouseFrame, 100)
-	T.ok(l >= 100 + 400, "right of its middle")
-	l = span(s.list, AuctionHouseFrame, 100)
-	T.ok(l >= 100 + 400, "the list too")
-	-- With Professionally Lost loaded its Scan Prices button hangs under that corner of the game's
-	-- window: the strip stands against the window's right edge instead, as at its vendor button.
-	ns.ProfLost.Loaded = function() return true end
+	T.ok(underAll(s, AuctionHouseFrame), "the same there: under it, as wide as it")
+	T.ok(listUnder(s), "the list too")
+	-- (Professionally Lost is part of Recipes now: no other addon's button hangs under that corner.)
 	Fire("BAG_UPDATE_DELAYED")
 	T.run(1)
-	T.eq(s.fit, true, "Professionally Lost on the game's window: beside the right edge, not on its button")
-	at = s.points[1]
-	T.ok(at[1] == "BOTTOMLEFT" and at[2] == AuctionHouseFrame and at[3] == "BOTTOMRIGHT", "flush against that edge, at the window's foot")
-	l = span(s, AuctionHouseFrame, 100)
-	T.ok(l >= 100 + 800, "wholly right of the window")
-	ns.ProfLost.Loaded = function() return false end
+	T.ok(not s.fit, "no step aside for Professionally Lost's old Scan Prices button")
+	T.ok(underAll(s, AuctionHouseFrame), "still under the window")
 	AuctionHouseFrame.shown = false
 	ahOpen = true
 	closeAH()
 end)
 
-T.case("the right corner: a strip too long for a compact one is as wide as the window, nothing cut", function()
+T.case("the Auction House strip on a narrow window: as wide as the window, nothing cut", function()
 	eleven()
-	-- (A window only 300 wide: the row does not fit a strip narrower than it.)
+	-- (A window only 300 wide: the row does not fit on one line.)
 	local s = openAH(464, 2, 16, 300)
-	T.ok(s.w <= 300, "never wider than the window (" .. s.w .. ")")
+	T.eq(s.wide, 300, "as wide as the window, never wider")
 	T.ok(s.lead:IsShown() and s.listButton:IsShown(), "the count and List still show")
 	T.ok(s.rows >= 1 and s.h >= 32, "on as many rows as they need")
 	closeAH()

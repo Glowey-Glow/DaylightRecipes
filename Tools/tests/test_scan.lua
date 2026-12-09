@@ -1,55 +1,100 @@
--- Professionally Lost's scan tells its listeners of every step and of the Auction House opening
--- and closing. Since 4.0.0 its scanned prices are never used (Prices.lua), so its scan is not
--- listened to at all: whatever it does, and whatever an old profile's "Scanned Prices" switch says,
--- our prices are never thrown away for it and the window is never drawn again for it. Its guide's
--- step is still heard.
--- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLost_Open ProfLost_Panel DaylightRecipesDB
--- luacheck: read globals NS T Fire NewObj InstallProfLost
-local ns = NS
-local PL = ns.ProfLost
+-- Our full Auction House scan (Prices.lua) shares the house: it isn't offered while another addon
+-- holds it (Glowey's Gear's sweep, AHDB's flag set by someone else) and the scan row names who;
+-- it stops paging the moment someone else's browse replaces ours (C#19: the list shrinks, our
+-- pages only add) or someone else claims the house; a finished scan is said with its time.
+-- On the real Calc.lua, Store.lua, Prices.lua and GloweyLib's AH.lua (mocks_prices.lua).
+-- luacheck: globals AuctionDB
+-- luacheck: read globals T GAME ADDON_ROOT
+local PW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_prices.lua")
+local RECIPES = { [100] = { 197, { 1, 10, 20, 30 }, { 2589, 2, 2592, 1 }, { 2996, 1 } } }
+local function row(id, p) return { itemKey = { itemID = id }, minPrice = p, totalQuantity = 5 } end
 
-local CP = InstallProfLost({ prices = { [2589] = { 95, GAME.clock - 10 } }, scan = true })
-GAME.settings.plPrices = true                 -- (an old profile's switch)
-GAME.settings.plGuide, GAME.settings.plStep = true, true
-GAME.scan.last = GAME.clock - 3600
-local subscribed = 0
-local onChange = CP.Scan.OnChange
-CP.Scan.OnChange = function(fn)
-	subscribed = subscribed + 1
-	return onChange(fn)
-end
-T.snapshot()
+T.case("not offered while Glowey's Gear sweeps, and the row says so", function()
+	local w = PW.World({ recipes = RECIPES })
+	local P = w.Prices
+	local state, text = P.ScanState()
+	T.eq(state, "off", "the Auction House shut, no prices yet: nothing to start")
+	T.eq(text, "No Auction House prices yet: scan from here at the Auction House, or browse it.", "what to do")
+	w.Fire("AUCTION_HOUSE_SHOW")
+	state, text = P.ScanState()
+	T.eq(state, "ready", "open: ready")
+	T.eq(text, "Scan Auction House Prices", "the row's words")
+	T.ok(P.CanScan(), "offered")
+	w.ns.AH.Claim("GloweyGear", true)
+	T.ok(not P.CanScan(), "Glowey's Gear sweeping: not offered")
+	state, text = P.ScanState()
+	T.eq(state, "busy", "busy")
+	T.eq(text, "Glowey's Gear is using the Auction House.", "named")
+	w.ns.AH.Claim("GloweyGear", false)
+	T.ok(P.CanScan(), "offered again once it's done")
+	-- Our own price check holds a claim too: it's ours, not someone else's.
+	w.ns.AH.Claim("DaylightRecipes:check", true)
+	T.eq(P.Holder(), nil, "our own claim names nobody")
+	w.ns.AH.Claim("DaylightRecipes:check", false)
+	-- AHDB's flag set by another addon.
+	AuctionDB = { LastPrice = function() end, ahBusy = true }
+	T.eq(P.Holder(), "Auction House DataBase", "AHDB's flag, not ours: named")
+	T.ok(not P.CanScan(), "not offered")
+	AuctionDB = nil
+end)
 
-local heard = {}
-PL.OnChange(function(what) heard[#heard + 1] = what end)
-PL.Listen()
-PL.Listen()
-T.eq(subscribed, 0, "its scan is never listened to")
-local forgot = ns.Calc.version
+T.case("someone else's browse replaces ours: the scan stops paging", function()
+	local w = PW.World({ recipes = RECIPES })
+	local P = w.Prices
+	w.Fire("AUCTION_HOUSE_SHOW")
+	PW.asked, PW.full = 0, false
+	P.Scan()
+	T.ok(P.Scanning(), "scanning")
+	T.eq((P.ScanState()), "scanning", "the row says so")
+	PW.browse = { row(2589, 100), row(2592, 200), row(2996, 300) }
+	w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	T.run(0.2)
+	T.eq(PW.asked, 1, "the next page asked for")
+	w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { row(2589, 90) })
+	T.run(0.2)
+	T.eq(PW.asked, 2, "and the next")
+	-- Another addon's browse: a list of one, shorter than the four our pages brought.
+	PW.browse = { row(2589, 95) }
+	w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	T.run(1)
+	T.ok(not P.Scanning(), "our scan stopped")
+	T.eq(PW.asked, 2, "no page of theirs asked for")
+	T.eq(w.printed, "Another browse took the Auction House: prices read so far are kept.", "said in chat")
+	w.Updates()
+	T.eq(P.Get(2589), 90, "what was read is kept (the lowest of the visit)")
+	T.eq(P.LastScan(), nil, "not a finished scan")
+end)
 
--- A whole scan: it starts, steps, finishes.
-GAME.scan.running = true
-CP.Scan.notify()
-for _ = 1, 40 do
-	T.run(0.5)
-	CP.Scan.notify()
-end
-GAME.scan.running = false
-GAME.scan.last = GAME.clock
-CP.Scan.notify()
-T.run(5)
-T.eq(#heard, 0, "nothing is heard of its scan")
-T.eq(ns.Calc.version, forgot, "our prices are never thrown away for it")
-T.eq(GAME.redraws or 0, 0, "and the window is not drawn again")
+T.case("someone else claims the house mid-scan: stopped, named", function()
+	local w = PW.World({ recipes = RECIPES })
+	local P = w.Prices
+	w.Fire("AUCTION_HOUSE_SHOW")
+	P.Scan()
+	PW.browse = { row(2589, 100) }
+	w.ns.AH.Claim("GloweyGear", true)
+	w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	T.run(1)
+	T.ok(not P.Scanning(), "stopped")
+	T.eq(w.printed, "Glowey's Gear is using the Auction House: prices read so far are kept.", "who, in chat")
+	w.ns.AH.Claim("GloweyGear", false)
+end)
 
--- Its guide moving on is still heard, once.
-CP:Emit("ProfLost_NEEDS")
-CP:Emit("ProfLost_NEEDS")
-T.run(5)
-T.eq(#heard, 1, "its step: one change")
-T.eq(heard[1], "step", "that its step moved")
-T.noErrors("its scan and its step")
-CP.Scan.OnChange = onChange
-T.untouched("listening to it")
+T.case("a scan that finishes: its time kept, the row says when", function()
+	local w = PW.World({ recipes = RECIPES })
+	local P = w.Prices
+	w.Fire("AUCTION_HOUSE_SHOW")
+	P.Scan()
+	PW.browse, PW.full = { row(2589, 100) }, true
+	w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	T.run(1)
+	w.Updates()
+	T.ok(not P.Scanning(), "done")
+	T.eq(P.LastScan(), GAME.clock, "its time")
+	w.Fire("AUCTION_HOUSE_CLOSED")
+	local state, text = P.ScanState()
+	T.eq(state, "done", "shut: done")
+	T.eq(text, "Auction House prices from your scan 0 s ago.", "the row's words")
+	PW.full = false
+end)
 
 return T.done()

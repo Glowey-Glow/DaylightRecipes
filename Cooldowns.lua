@@ -1,10 +1,11 @@
 -- Craft cooldowns: the recipes you know that can only be made once in a while (Alchemy's
--- transmutes, Tailoring's Mooncloth, Leatherworking's Cured Rugged Hide, and any other the game
--- reports a cooldown on), shown as tiles at the foot of the professions menu, and as a dot on the
+-- transmutes, Tailoring's Mooncloth, any the client's own tables give a cooldown, and any other the
+-- game reports a cooldown on), shown as tiles at the foot of the professions menu, and as a dot on the
 -- window's header icon while one is ready (WindowMenu.lua, Window.lua).
 --
--- The recipe data carries no cooldowns, so they come from the game:
---  * which recipes have one: the names above, plus any recipe the game ever reports a cooldown for
+-- Where they come from:
+--  * which recipes have one: the client's own (ns.RecipeMeta cooldown, Data/Client.lua), the names
+--    below, plus any recipe the game ever reports a cooldown for
 --    while its profession is open (remembered for the account, so Forever's own ones count too);
 --  * how long is left: the game's spell cooldown when it answers, else the profession's own
 --    (GetRecipeCooldown, only while that profession is open). Each is saved as the time it's ready,
@@ -22,7 +23,10 @@ local L = ns.L
 local Cooldowns = {}
 ns.Cooldowns = Cooldowns
 
-Cooldowns.NAMES = { "^Transmute", "^Mooncloth$", "^Cured Rugged Hide$" }
+-- (Names only for when the data has no cooldown: the client's own cooldowns are in ns.RecipeMeta's
+-- "cooldown" (Data/Client.lua's ClientCooldowns, from SpellCooldowns). Cured Rugged Hide, 19047, has
+-- none in the client: no SpellCooldowns or SpellCategories row, build 1.60.1.71309.)
+Cooldowns.NAMES = { "^Transmute", "^Mooncloth$" }
 Cooldowns.GCD = 2      -- a spell cooldown this short or shorter is the global cooldown, not the recipe's
 -- A recipe's own cooldown is hours or days long; one a minute or shorter is the global cooldown or a
 -- cast just made, which the game reports on every recipe at once (every recipe was once listed).
@@ -132,9 +136,10 @@ function Cooldowns.IsCooldownRecipe(spell)
 	if Seen()[spell] then return true end
 	local v = nameCache[spell]
 	if v ~= nil then return v end
-	v = false
+	local meta = ns.RecipeMeta and ns.RecipeMeta[spell]
+	v = type(meta) == "table" and type(meta.cooldown) == "number" and meta.cooldown >= Cooldowns.MIN or false
 	local name = ns.RecipeNames and ns.RecipeNames[spell]
-	if type(name) == "string" then
+	if not v and type(name) == "string" then
 		for _, pattern in ipairs(Cooldowns.NAMES) do
 			if name:find(pattern) then v = true break end
 		end

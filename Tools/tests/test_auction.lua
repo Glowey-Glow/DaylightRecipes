@@ -81,6 +81,20 @@ local function said(text)
 	end
 	return false
 end
+-- Flush under the window, as wide as it (the owner's decision of 2026-12-08): its left and right
+-- edges the window's, `y` under its foot (0: none; a tab row's depth on the game's window).
+local function Under(s, host, y)
+	local a, b = s.points[1], s.points[2]
+	return #s.points == 2 and a[1] == "TOPLEFT" and a[2] == host and a[3] == "BOTTOMLEFT" and a[4] == 0
+		and b[1] == "TOPRIGHT" and b[2] == host and b[3] == "BOTTOMRIGHT" and b[4] == 0
+		and (y == nil or (a[5] == y and b[5] == y))
+end
+-- Its list under it at its whole width: one straight column.
+local function ListUnder(s)
+	local a, b = s.list.points[1], s.list.points[2]
+	return a ~= nil and b ~= nil and a[1] == "TOPLEFT" and a[2] == s and a[3] == "BOTTOMLEFT"
+		and b[1] == "TOPRIGHT" and b[2] == s and b[3] == "BOTTOMRIGHT"
+end
 Auctionator = nil
 local function WithAuctionator()
 	Auctionator = { API = { v1 = { CreateShoppingList = function() end, ConvertToSearchString = function() return "x" end } } }
@@ -97,10 +111,9 @@ T.case("Daylight UI 1.9 and the game's own window: as before", function()
 	T.ok(s and s:IsShown(), "the strip is up at the game's window")
 	T.eq(s.host, AuctionHouseFrame, "docked to it")
 	T.eq(s.fit, false, "under the window, not beside it")
-	local at = s.points[1]
-	T.ok(#s.points == 1 and at[1] == "TOPRIGHT" and at[2] == AuctionHouseFrame and at[3] == "BOTTOMRIGHT" and at[4] == 0,
-		"flush under its bottom right corner, their right edges one line")
-	T.ok(s.compact == true and s.w > 0 and s.w < 800 / 2, "a compact strip: as wide as its row needs (" .. s.w .. "), all of it right of the window's middle")
+	T.ok(Under(s, AuctionHouseFrame, 0), "flush under it, as wide as it: left and right edges the window's")
+	T.eq(s:GetParent(), AuctionHouseFrame, "the window's child: it moves, fades and hides with it")
+	T.ok(ListUnder(s), "its list under it, as wide as it")
 	T.ok(s.main:IsShown() and s.main.text:GetText() == "Auctionator List", "with Auctionator's list button")
 	T.ok(s.list:IsShown() and #s.doc.rows == 2, "its list has the two items")
 	s.doc.rows[1].onClick()
@@ -118,12 +131,10 @@ T.case("Daylight UI 2.0's Auction House window is the host while it is the one o
 	T.ok(s and s:IsShown(), "the strip is up")
 	T.eq(s.host, DaylightUIAuctionHouse, "docked to Daylight UI's window, not the game's parked frame")
 	T.eq(s.fit, false, "under it, where there is room")
-	local at = s.points[1]
-	T.ok(#s.points == 1 and at[1] == "TOPRIGHT" and at[2] == DaylightUIAuctionHouse and at[3] == "BOTTOMRIGHT" and at[4] == 0,
-		"flush under its bottom right corner, their right edges one line")
-	T.ok(s.compact == true and s.w > 0 and s.w < 960 / 2, "a compact strip: as wide as its row needs (" .. s.w .. "), all of it right of the window's middle")
-	local hung = s.list.points[1]
-	T.ok(hung[1] == "TOPRIGHT" and hung[2] == s and hung[3] == "BOTTOMRIGHT", "its list hangs from the strip's right end: the same corner")
+	T.ok(Under(s, DaylightUIAuctionHouse), "flush under it, as wide as it: left and right edges the window's")
+	T.eq(s:GetParent(), DaylightUIAuctionHouse, "the window's child")
+	T.ok(ListUnder(s), "its list under the strip at the strip's whole width: one straight column")
+	T.eq(s.list.w, s.doc.fixed, "its rows drawn at that width")
 	T.ok(not s.main:IsShown(), "no Auctionator List button: Auctionator's tab is on the parked window")
 	T.eq(s.rows, 1, "one row")
 	-- A press on a row: the Buy tab, then the search, through Daylight UI's own functions.
@@ -183,7 +194,8 @@ T.case("the two windows swap while the Auction House stays open", function()
 	T.run(2)
 	T.ok(s:IsShown(), "and comes back")
 	T.eq(s.host, AuctionHouseFrame, "on the game's window")
-	T.ok(s.compact == true and s.points[1][1] == "TOPRIGHT" and s.points[1][2] == AuctionHouseFrame, "at that window's bottom right corner")
+	T.ok(Under(s, AuctionHouseFrame), "under that window, as wide as it")
+	T.eq(s:GetParent(), AuctionHouseFrame, "and its child now")
 	s.doc.rows[1].onClick()
 	T.eq(AuctionHouseFrame.SearchBar.SearchBox:GetText(), "Item 2320", "a press now fills the game's search box")
 	T.eq(#submitted, 0, "not Daylight UI's")
@@ -281,7 +293,7 @@ end)
 -- The game's tab row (Buy, Sell, Auctions, and Auctionator's beside them) hangs under the
 -- window's foot: the strip never lies over it. (The stand-in's frames stand where their left and
 -- bottom say, the strip at 100 from the left like the window.)
-T.case("the game's tab row under the corner: the strip moves clear of it", function()
+T.case("the game's tab row under the window: the strip stands under it", function()
 	local function Tab(left, w)
 		local t = NewObj("Button")
 		t.left, t.bottom, t.w, t.h, t.shown = left, 372, w, 32, true
@@ -295,55 +307,31 @@ T.case("the game's tab row under the corner: the strip moves clear of it", funct
 		Open()
 		local s = strip()
 		T.ok(s and s:IsShown(), "the strip is up")
-		local at = s.points[1]
-		T.eq(s.fit, true, "the game's tabs reach under it: beside the window's right edge instead")
-		T.ok(at[1] == "BOTTOMLEFT" and at[2] == AuctionHouseFrame and at[3] == "BOTTOMRIGHT", "at its foot")
-		-- No room on the right: under the tab row.
-		UIParent.w = 900
-		Shop.Auction()
-		at = s.points[1]
-		T.ok(s.compact == true and at[1] == "TOPRIGHT" and at[3] == "BOTTOMRIGHT" and at[5] <= -28,
-			"no room beside it: at the corner, under the tabs (" .. tostring(at[5]) .. ")")
-		UIParent.w = 1920
-		-- Tabs that stop short of it: the corner, as ever.
+		T.eq(s.fit, false, "under the window, not beside it")
+		T.ok(Under(s, AuctionHouseFrame, -28), "under the tab row, as wide as the window (" .. tostring(s.points[1][5]) .. ")")
+		-- Tabs at the far left: the strip is as wide as the window, so under them all the same.
 		AuctionHouseFrame.Tabs = { Tab(0, 60) }
 		Shop.Auction()
-		at = s.points[1]
-		T.ok(s.compact == true and at[1] == "TOPRIGHT" and at[5] == 0, "tabs clear of it: flush at the corner")
+		T.ok(Under(s, AuctionHouseFrame, -28), "tabs at its left end: still under them")
+		AuctionHouseFrame.Tabs = nil
+		Shop.Auction()
+		T.ok(Under(s, AuctionHouseFrame, 0), "no tabs: flush under the window")
 		-- Auctionator's tabs, made after the strip showed: seen within half a second.
 		_G.AuctionatorAHTabsContainer = { Tabs = { Tab(60, 400) } }
 		T.run(1)
 		Frame()
-		T.eq(s.fit, true, "Auctionator's tabs, come later: beside the window")
-		-- Glowey's Gear's window docked against the same right edge: the strip hangs under it.
-		local gear = NewObj("Frame", "GloweyGearWindow")
-		gear.left, gear.bottom, gear.w, gear.h, gear.shown = 900, 500, 340, 520, true
-		T.run(1)
-		Frame()
-		at = s.points[1]
-		T.ok(s.fit == true and at[1] == "TOPLEFT" and at[2] == gear and at[3] == "BOTTOMLEFT",
-			"Gear's window docked beside: flush under it, left edges one line")
-		-- No room under Gear's window: under the tab row instead.
-		gear.bottom = 10
-		Shop.Auction()
-		at = s.points[1]
-		T.ok(s.compact == true and at[1] == "TOPRIGHT" and at[2] == AuctionHouseFrame and at[5] <= -28,
-			"no room under Gear's window: at the corner, under the tabs")
-		-- Gear's window put away: beside the window again, noticed within half a second.
-		gear.shown = false
-		T.run(1)
-		Frame()
-		at = s.points[1]
-		T.ok(s.fit == true and at[1] == "BOTTOMLEFT" and at[2] == AuctionHouseFrame, "Gear's window gone: beside the window's right edge again")
-		-- Docked somewhere else (not on the right edge): no matter.
-		gear.shown, gear.left, gear.bottom = true, 1300, 500
-		Shop.Auction()
-		T.ok(s.points[1][2] == AuctionHouseFrame, "a Gear window that isn't on that edge changes nothing")
-		gear.shown = false
+		T.ok(Under(s, AuctionHouseFrame, -28), "Auctionator's tabs, come later: under them")
 		-- A hidden tab is no tab.
 		_G.AuctionatorAHTabsContainer.Tabs[1].shown = false
 		Shop.Auction()
-		T.eq(s.compact, true, "a hidden tab: the corner again")
+		T.ok(Under(s, AuctionHouseFrame, 0), "a hidden tab: flush under the window again")
+		-- No room under the window: beside its right edge, at its foot.
+		AuctionHouseFrame.bottom = 10
+		Shop.Auction()
+		local at = s.points[1]
+		T.ok(s.fit == true and at[1] == "BOTTOMLEFT" and at[2] == AuctionHouseFrame and at[3] == "BOTTOMRIGHT",
+			"no room under it: beside its right edge, at its foot")
+		AuctionHouseFrame.bottom = nil
 	end)
 	AuctionHouseFrame.Tabs = nil
 	_G.AuctionatorAHTabsContainer = nil
@@ -360,8 +348,7 @@ T.case("DaylightMogul's window comes first", function()
 		Open()
 		local s = strip()
 		T.eq(s.host, DaylightMogulMain, "with DaylightMogul its window is the host")
-		T.ok(s.compact == true and s.points[1][1] == "TOPRIGHT" and s.points[1][2] == DaylightMogulMain and s.points[1][3] == "BOTTOMRIGHT",
-			"at its bottom right corner, as on every Auction House window")
+		T.ok(Under(s, DaylightMogulMain), "under it, as wide as it, as on every Auction House window")
 	end)
 	DaylightMogulMain.shown = false
 	if not ok then error(err, 0) end

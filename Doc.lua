@@ -32,14 +32,20 @@ function Doc.Hex(r, g, b)
 	return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255)
 end
 
--- The game's skill-up colors (orange, yellow, green, gray), DaylightUI's inks without them.
-local DIFF = { "optimal", "medium", "easy", "trivial" }
-local DIFF_INK = { "BAD", "WARN", "GOOD", "OFF" }
+-- The game's skill-up colors (orange, yellow, green, gray): the client's own globals, as its
+-- recipe list colors them (Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeList.lua:1-5:
+-- Optimal DIFFICULT_, Medium FAIR_, Easy EASY_DIFFICULTY_COLOR; gray TRIVIAL_DIFFICULTY_COLOR).
+-- Without them, their values from the client's GlobalColor table (rows 103, 102, 101, 100, build
+-- 1.60.1.71309). (TradeSkillTypeColor, read here before, is Classic's: not in this client.)
+Doc.DIFF_GLOBALS = { "DIFFICULT_DIFFICULTY_COLOR", "FAIR_DIFFICULTY_COLOR", "EASY_DIFFICULTY_COLOR",
+	"TRIVIAL_DIFFICULTY_COLOR" }
+Doc.DIFF_RGB = { { 1, 0.5, 0.25 }, { 1, 1, 0 }, { 0.25, 0.75, 0.25 }, { 0.5, 0.5, 0.5 } }
 function Doc.DiffColor(i)
-	local game = _G.TradeSkillTypeColor
-	local c = type(game) == "table" and game[DIFF[i]]
-	if type(c) == "table" and c.r then return c.r, c.g, c.b end
-	return Color(DIFF_INK[i])
+	local c = Doc.DIFF_GLOBALS[i] and rawget(_G, Doc.DIFF_GLOBALS[i])
+	if type(c) == "table" and type(c.r) == "number" then return c.r, c.g, c.b end
+	local v = Doc.DIFF_RGB[i]
+	if v then return v[1], v[2], v[3] end
+	return Color("OFF")
 end
 
 -- A font string in the player's font, followed when the font changes.

@@ -118,7 +118,7 @@ T.case("GatherLoot: flat triples of item, chance and count; nothing of ItemTree'
 			T.ok(num(row[i + 2]) and row[i + 2] > 0, key .. ": an average count")
 		end
 	end
-	T.ok(rows > 1500, "loot rows: " .. rows)
+	T.ok(rows > 1400, "loot rows: " .. rows)
 end)
 
 T.case("GatherMobs and GatherNodes: their loot is there", function()
@@ -186,6 +186,26 @@ T.case("nothing of ItemTree's, nor of the creature with no loot", function()
 	T.ok(not gather:find('"i%d+"'), "no i<entry> key anywhere in the file")
 	T.eq(ns.GatherMobs[69], nil, "Timber Wolf (only ItemTree's skins) is left out")
 	T.eq(ns.GatherMobs[256492], nil, "Fernfeather (no loot) is left out")
+	-- (Professionally Lost 1.11.1's t<zone> rows: ItemTree's open-water catches.)
+	for key in pairs(ns.GatherLoot) do T.ok(key:sub(1, 1) ~= "t", "no ItemTree catch row: " .. key) end
+	T.ok(not gather:find('"t%d+"'), "no t<zone> key anywhere in the file")
+	T.eq(ns.GatherZones[1411].fish[2]:sub(1, 1), "f", "Durotar's open water keeps the classic catch, not ItemTree's")
+	T.ok(#ns.GatherLoot[ns.GatherZones[1411].fish[2]] > 0, "and that catch is there")
+end)
+
+T.case("GatherTerritory and GatherSides: whose ground, whose farm", function()
+	T.eq(ns.GatherTerritory[1411], "H", "Durotar is the Horde's ground")
+	T.eq(ns.GatherTerritory[1429], "A", "Elwynn Forest is the Alliance's")
+	T.eq(ns.GatherTerritory[1433], nil, "Redridge Mountains is contested")
+	local n = 0
+	for zone, side in pairs(ns.GatherTerritory) do
+		n = n + 1
+		T.ok(int(zone) and (side == "A" or side == "H"), "a zone and a side: " .. zone)
+	end
+	T.ok(n >= 15, "zones with a side: " .. n)
+	for entry, side in pairs(ns.GatherSides) do
+		T.ok(ns.GatherMobs[entry] ~= nil and (side == "A" or side == "H"), "a known creature and a side: " .. entry)
+	end
 end)
 
 return T.done()

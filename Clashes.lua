@@ -1,11 +1,5 @@
 -- Glowey's Recipes: what other addons may do the same, for GloweyLib's Clash.lua (the "Overlaps With
 -- Other Addons" window and its login note).
---   Professionally Lost  the jobs its first-load window hands over (ProfLost.lua's ROWS; "Light Up
---                        Its Step" is not one: it joins the two). Each is one of our switches
---                        (ProfLost.SETTING: on = Professionally Lost does it, ours steps aside);
---                        "Use Theirs" / "Use Ours" set it as that window and the Recipes page do,
---                        and nothing of Professionally Lost's is written (ProfLost.lua's rule).
---                        Its settings open through ProfLost.OpenSettings (its Panel:OpenSettings).
 --   DaylightMogul        the profession window: ours ("recipes") or its window with our pane
 --                        ("pane"), the Profession Window choice (RecipesGuide.lua's GiveBack sets
 --                        the same).
@@ -18,29 +12,8 @@ local L = ns.L
 local Clash = ns.Clash
 local Settings = ns.Settings.New(ADDON)
 
-local PL = ns.ProfLost
-local SETTING = type(PL) == "table" and type(PL.SETTING) == "table" and PL.SETTING
-	or { gather = "plGather" }
-local function PLOptions()
-	if PL and PL.CanOpenSettings and PL.CanOpenSettings() then PL.OpenSettings() end
-end
-
--- (The Leveling Guide's parts, once four more jobs here, went with it.)
-local JOBS = {
-	{ "gather", L["Gathering Loot and Farm In"] },
-}
-for _, job in ipairs(JOBS) do
-	local key, setting = job[1], SETTING[job[1]]
-	if setting then
-		Clash.Declare(ADDON, {
-			id = "pl." .. key, label = job[2], page = "recipes",
-			rivals = { { addon = "ProfessionallyLost", name = "Professionally Lost", options = PLOptions } },
-			status = function() return ns.Get(setting) == true and "theirs" or "ours" end,
-			use = function(side) Settings.Set(setting, side == "theirs") end,
-		})
-	end
-end
-
+-- (Professionally Lost is part of Glowey's Recipes since 6.0.0: Retire.lua offers to turn it off;
+-- nothing of it overlaps.)
 Clash.Declare(ADDON, {
 	id = "window", label = L["Profession Window"], page = "recipes",
 	rivals = { { addon = "DaylightMogul", name = "DaylightMogul" } },

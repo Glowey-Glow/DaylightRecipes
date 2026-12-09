@@ -51,10 +51,20 @@ ns.DATA_TABLES = {
 	"GatherItems",
 	-- Gathering, from Professionally Lost's GPL data files (the gathering addon's Gather.lua; read
 	-- by Gathering.lua)
-	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones",
+	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones", "GatherTerritory", "GatherSides",
+	-- Vendor patterns sold in limited stock (Data/VendorLimited.lua: CMaNGOS classic-db's npc_vendor
+	-- maxcount, kept where ForeverRecipes' sellers confirm the vendor; read by the route)
+	"VendorLimited",
+	-- The trainers that teach only a profession specialization's recipes (Data/Specs.lua, from
+	-- ForeverRecipes' Trainers; read by RouteSpecs.lua)
+	"SpecTrainers",
+	-- The reputation faction of each NPC (Data/NpcFactions.lua: CMaNGOS classic-db's creature
+	-- factions through the game client's; read by Calc.lua for the reputation discount)
+	"NpcFactions",
 }
 -- The tables the gathering addon gives (the rest come from DaylightRecipes_Data).
-ns.GATHER_TABLES = { GatherLoot = true, GatherMobs = true, GatherNodes = true, GatherZones = true }
+ns.GATHER_TABLES = { GatherLoot = true, GatherMobs = true, GatherNodes = true, GatherZones = true,
+	GatherTerritory = true, GatherSides = true }
 
 local function Linkable(D)
 	return type(D) == "table" and D.format == FORMAT and type(D.tables) == "table"

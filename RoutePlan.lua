@@ -1,0 +1,897 @@
+-- The route: for a profession, the steps from the character's skill to the top, each a recipe, a
+-- skill range and how many crafts, with what they cost from Calc (the one price pipeline), the
+-- trainer visits and ranks on the way, and the plan's state saved per character (the shown route
+-- is kept until a new one is at least BETTER_BY cheaper or it can't be done). Public: ns.Route.
+-- Ported from Professionally Lost's UI/Plan.lua (commit/lock, BETTER_BY, limited "or" rows) by
+-- PinnoWasHere, used with its author's permission; changed to Recipes: no frames here, costs shown
+-- only from Calc (never a steer weight), progress from the skill (no cast counting), state under
+-- chars[guid].route[line] (never the keys Store's old guide clean-up wiped).
+--
+-- The plan (RoutePage.lua draws it; a change of shape needs its OK):
+--   plan = { line, skill, cap, target, mode = "buy" | "gather", solvedAt,
+--     steps = { { spell, from, to, crafts, sure (every point orange), gap (no recipe gives a point),
+--        perCraft = { mats = { { item, n, made } }, cost, exact, unpriced = { item... }, old = { item... }, grade },
+--        all = { cost, exact, toBuy, need = { [item] = n }, have = { [item] = n }, gather = { [item] = n } },
+--        perPoint, learn = { how, fee, words (a currency price), npcs, item, level,
+--          rep = { faction, standing } } | nil,
+--        gate = { rank = { name, fee, npcs, kind, cap }, level, spec } | nil,
+--        limited, ors = { spell... }, locked } },
+--     ranks = { { rank, before, at, capped, levelShort, visit } }, visits = { RouteGuide.TrainStops' },
+--     total = { cost, training, unpriced = n, old = n, exact, toSkill, toBuy },
+--     better = { saves = copper } | nil, stale (a newer solve is under way) }
+--   Money: copper from Calc.PlanCost only; an unpriced or old material adds nothing and is listed.
+--   Crafts: whole numbers; a step cut at a rank's cap keeps one count (RouteGuide.Cut).
+local _, ns = ...
+if not ns.ok then return end
+
+local Route = {}
+ns.Route = Route
+
+local max, min, floor, huge = math.max, math.min, math.floor, math.huge
+local Guide = ns.RouteGuide
+
+Route.version = 0
+Route.TOP = 300              -- the highest skill a profession has on Forever
+Route.BETTER_BY = 0.10       -- the shown route changes only for one at least this much cheaper
+Route.SLICE_BUDGET = 1       -- solver slices a frame while a solve is spread over frames
+local GATHER_VENDOR = 0.1    -- a vendor good's steer weight under Gather It Yourself (loots a unit)
+local GATHER_CRAFTED = 1     -- a material another profession of the player's makes
+
+local kept = {}      -- line -> { key, plan, alt (the cheaper route not taken), costs }
+local forgets = 0    -- bumped by Route.Forget: every kept plan is old
+local job            -- the solve under way: { line, key, co }
+local heldMemo = {}  -- line -> { version (Store.version), guide, held }
+
+-- ---------------------------------------------------------------------------------------------
+-- What a solve reads
+-- ---------------------------------------------------------------------------------------------
+
+local function Plain(v)
+	local secret = rawget(_G, "issecretvalue")
+	if secret and secret(v) then return nil end
+	return v
+end
+
+local function Char()
+	return ns.Store and ns.Store.Char and ns.Store.Char() or nil
+end
+
+-- The skill and cap of `line`: the open profession's live ones, else the last saved.
+function Route.SkillOf(line)
+	local S = ns.state or {}
+	if S.line == line and not S.linked and S.skill then return S.skill, S.max or 0 end
+	local c = Char()
+	local p = c and type(c.prof) == "table" and c.prof[line]
+	if type(p) == "table" then return tonumber(p.skill) or 0, tonumber(p.max) or 0 end
+	return nil
+end
+
+-- The recipes the character knows of `line`.
+local function Learned(line)
+	local S = ns.state or {}
+	if S.line == line and not S.linked and ns.Where and ns.Where.KnownSet then return ns.Where.KnownSet() end
+	local c = Char()
+	local set = c and type(c.known) == "table" and c.known[line]
+	return type(set) == "table" and set or {}
+end
+
+local function LearnedKey(set)
+	local n, sum = 0, 0
+	for id in pairs(set) do
+		n = n + 1
+		sum = (sum + id) % 2147483647
+	end
+	return n .. "." .. sum
+end
+
+local function Have(item)
+	local St = ns.Store
+	if not (St and St.Count) then return 0 end
+	local ok, c = pcall(St.Count, item)
+	return ok and type(c) == "table" and (c.mine or 0) or 0
+end
+
+-- What the character holds of the route's made and rare materials, and of patterns it could learn.
+local function Held(guide)
+	local held = {}
+	local function Count(item)
+		if held[item] ~= nil then return end
+		local n = Have(item)
+		if n > 0 then held[item] = n end
+	end
+	for item in pairs(guide.prep) do Count(item) end
+	for item in pairs(guide.craftOnly) do Count(item) end
+	for item, info in pairs(guide.items) do
+		if info.stockOnly then Count(item) end
+	end
+	for _, r in pairs(guide.recipes) do
+		if r.pattern and not r.step then Count(r.pattern) end
+	end
+	return held
+end
+
+local function HeldKey(held)
+	local list = {}
+	for item, n in pairs(held) do list[#list + 1] = item .. "x" .. n end
+	table.sort(list)
+	return table.concat(list, ",")
+end
+
+-- The player's profession lines and ranks (for Gather It Yourself: who gathers or makes what).
+local function Skills()
+	local out = {}
+	local c = Char()
+	for line, p in pairs(c and type(c.prof) == "table" and c.prof or {}) do
+		if type(p) == "table" then out[line] = tonumber(p.skill) or 0 end
+	end
+	local G = ns.Gathering
+	if G and G.Skills then
+		for line, rank in pairs(G.Skills()) do out[line] = rank end
+	end
+	return out
+end
+
+local function Level()
+	local level = UnitLevel and Plain(UnitLevel("player"))
+	return type(level) == "number" and level or nil
+end
+
+local function Get(key)
+	return ns.Get and ns.Get(key)
+end
+
+-- Everything a solve of `line` hangs on: nil when it can't be planned now.
+local function Context(line)
+	local skill, cap = Route.SkillOf(line)
+	if not skill then return nil, "noline" end
+	local guide = ns.RouteData and ns.RouteData.Build(line)
+	if not guide or not next(guide.recipes) then return nil, "nodata" end
+	local learned = Learned(line)
+	-- (What the bags hold changes only when Store reads them again: kept per profession till then.)
+	local version = ns.Store and ns.Store.version or 0
+	local memo = heldMemo[line]
+	if not (memo and memo.version == version and memo.guide == guide) then
+		memo = { version = version, guide = guide, held = Held(guide) }
+		heldMemo[line] = memo
+	end
+	local held = memo.held
+	local gather = Get("routeGather") == true
+	local RS = ns.RouteSourcing
+	local soldOut = RS and RS.SoldOut(line) or {}
+	local soldKey = {}
+	for spell in pairs(soldOut) do soldKey[#soldKey + 1] = spell end
+	table.sort(soldKey)
+	local TF, Calc = ns.TrainerFacts, ns.Calc
+	local ctx = { line = line, skill = skill, cap = cap, level = Level(), guide = guide, learned = learned,
+		held = held, gather = gather, fishing = gather and Get("routeFish") ~= false, soldOut = soldOut,
+		skills = Skills() }
+	if Calc and Calc.Expire then Calc.Expire() end
+	ctx.key = table.concat({ line, skill, cap, ctx.level or 0, LearnedKey(learned), HeldKey(held),
+		gather and 1 or 0, ctx.fishing and 1 or 0, Get("routeEnchant") == false and 0 or 1,
+		table.concat(soldKey, ","), ns.RouteSpecs and ns.RouteSpecs.HeldKey(line) or "",
+		Calc and Calc.version or 0, ns.RouteData.version, TF and TF.version or 0, forgets }, "|")
+	return ctx
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Prices the solver steers by (never shown)
+-- ---------------------------------------------------------------------------------------------
+
+-- Buy mode: Calc.RoutePrice (buy-only: a vendor or the Auction House, no make chain). A price over
+-- three days old ("old") steers no more than none does (PLAN-FINAL 3.3: the solver's own UNKNOWN_PRICE
+-- weight), so a weeks-old cheap listing never pulls the route onto a recipe whose cost can't be shown.
+local function BuyPrice(guide)
+	local Calc = ns.Calc
+	local RoutePrice = Calc and Calc.RoutePrice
+	return function(item)
+		if RoutePrice then
+			local ok, p, how, grade = pcall(RoutePrice, item)
+			if ok and type(p) == "number" and grade ~= "old" then return p, how end
+			return nil
+		end
+		local info = guide.items[item]
+		if info and info.unlimited and info.vendor then return info.vendor, "vendor" end
+		return nil
+	end
+end
+
+-- Gather It Yourself: loots a unit for what the player gathers, a little for vendor goods, one for
+-- what another of their professions makes; the rest has no price (steered around).
+local function GatherPrice(guide, ctx)
+	local RD, RS = ns.RouteData, ns.RouteSourcing
+	for item, info in pairs(guide.items) do
+		local _, src = RD.SteerWeight(item)
+		info.src = src
+	end
+	return function(item, info)
+		if info and info.unlimited then return GATHER_VENDOR, "collect" end
+		if RS.CanGet(guide, item, ctx.skills, ctx.fishing) then
+			local weight = RD.SteerWeight(item)
+			return weight or GATHER_CRAFTED, "collect"
+		end
+		return nil
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The shown route kept (commit/lock, BETTER_BY)
+-- ---------------------------------------------------------------------------------------------
+
+local function SettingsKey(ctx)
+	return (ctx.gather and "g" or "b") .. (ctx.fishing and "f" or "")
+end
+
+-- A step of the kept route can still be done from `from`: its recipe is allowed and gives a point.
+local function Doable(ctx, allow, spell, from)
+	local r = ctx.guide.recipes[spell]
+	if not r then return false end
+	if not ctx.learned[spell] and (r.learn or 0) > from then return false end
+	if not allow(spell, r) then return false end
+	return Guide.Chance(r, from) > 0
+end
+
+-- The kept route's steps from the skill on: { from, to, spell, locked }.
+local function Thaw(saved, skill)
+	local out = {}
+	for _, f in ipairs(saved and saved.steps or {}) do
+		if f[2] > skill then out[#out + 1] = { from = max(f[1], skill), to = f[2], spell = f[3] } end
+	end
+	return out
+end
+
+-- The steps that stay as they are, whatever a new solve says (PL's Plan.Locks, the owner's rule:
+-- never change steps within the player's grasp): the current step (the first, the one under way),
+-- each step the player has started on (holds a craft's worth of a material only that step of the
+-- route takes first, or a made one it uses), and the earlier steps that make craft-only gear a
+-- locked step uses. A step that can't be done is never locked. Indexes into `steps`.
+local function Locks(ctx, allow, steps)
+	local locks = {}
+	if not steps[1] then return locks end
+	local guide = ctx.guide
+	local function lock(i)
+		local st = steps[i]
+		if not locks[i] and st and st.spell and Doable(ctx, allow, st.spell, st.from) then locks[i] = true end
+	end
+	lock(1)
+	local first = {}
+	for i, st in ipairs(steps) do
+		local r = guide.recipes[st.spell]
+		for _, pair in ipairs(r and r.reagents or {}) do
+			if not first[pair[1]] then first[pair[1]] = { i, pair[2] } end
+		end
+	end
+	for item, at in pairs(first) do
+		local i, n = at[1], at[2]
+		local made = guide.prep[item] or guide.craftOnly[item]
+		if Have(item) >= (made and 1 or n) then lock(i) end
+	end
+	-- (From the last step back: a locked step's craft-only gear keeps its maker steps, and theirs.)
+	local craftOnly = guide.craftOnly or {}
+	for i = #steps, 1, -1 do
+		local r = locks[i] and guide.recipes[steps[i].spell]
+		for _, pair in ipairs(r and r.reagents or {}) do
+			if craftOnly[pair[1]] then
+				for j = 1, i - 1 do
+					local m = guide.recipes[steps[j].spell]
+					if m and m.makes == pair[1] then lock(j) end
+				end
+			end
+		end
+	end
+	return locks
+end
+
+local function FixedOf(steps, locks)
+	if not next(locks) then return nil, nil end
+	local fixed, cuts = {}, {}
+	for i in pairs(locks) do
+		local st = steps[i]
+		for s = st.from, st.to - 1 do fixed[s] = st.spell end
+		cuts[st.from], cuts[st.to] = true, true
+	end
+	return fixed, cuts
+end
+
+local function Freeze(steps)
+	local out = {}
+	for _, st in ipairs(steps) do
+		if st.spell then out[#out + 1] = { st.from, st.to, st.spell } end
+	end
+	return out
+end
+
+-- What a route's steps cost by the solve's steer prices (each made item once: RouteSolver.RouteTotal),
+-- and the points they cover; nil when a step can't be done.
+local function RouteCost(ctx, allow, steps, costs)
+	local list, points = {}, 0
+	for _, st in ipairs(steps) do
+		if st.spell and st.to > ctx.skill then
+			local from = max(st.from, ctx.skill)
+			local r = ctx.guide.recipes[st.spell]
+			local crafts = r and Guide.Crafts(r, from, st.to) or huge
+			if crafts == huge or not Doable(ctx, allow, st.spell, from) then return nil, points end
+			points = points + (st.to - from)
+			list[#list + 1] = { spell = st.spell, crafts = crafts, paid = true }
+		end
+	end
+	return ns.RouteSolver.RouteTotal(ctx.guide, list, costs), points
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The solve
+-- ---------------------------------------------------------------------------------------------
+
+-- Alternatives for a limited pattern's step: known or trainer recipes that give points over its
+-- range, cheapest a point first (at most two).
+local function Ors(ctx, allow, price, st)
+	local guide, out = ctx.guide, {}
+	for id, r in pairs(guide.recipes) do
+		if id ~= st.spell and not r.limited and (ctx.learned[id] or r.src == "trainer" or r.src == "auto")
+			and allow(id, r) and (ctx.learned[id] or (r.learn or 0) <= st.from) then
+			local crafts = Guide.CraftsRaw(r, st.from, st.to)
+			if crafts < huge then
+				local each = ns.RouteSolver.CraftCost(guide, r, price)
+				out[#out + 1] = { spell = id, cost = each * crafts }
+			end
+		end
+	end
+	table.sort(out, function(a, b) return a.cost < b.cost or a.cost == b.cost and a.spell < b.spell end)
+	local spells = {}
+	for i = 1, min(2, #out) do spells[i] = out[i].spell end
+	return spells
+end
+
+-- Solves `ctx` (the solver's per-point loop; `pause` spreads it over frames). Returns the steps,
+-- the kept and candidate routes, and the steer costs.
+local function Solve(ctx, pause)
+	local guide = ns.RouteData.Refresh(ctx.guide)
+	local overtime = ns.Calc and ns.Calc.Talents and ns.Calc.Talents() or 0
+	Guide.boost = 1 + (tonumber(overtime) or 0)
+	local RS = ns.RouteSourcing
+	local allow, candidate, locked, maker = RS.Filter(guide, ctx)
+	local price = ctx.gather and GatherPrice(guide, ctx) or BuyPrice(guide)
+	local saved = RS.Saved(ctx.line)
+	local committed = saved and type(saved.committed) == "table" and saved.committed[SettingsKey(ctx)] or nil
+	local old = Thaw(committed, ctx.skill)
+	local locks = Locks(ctx, allow, old)
+	local fixed, cuts = FixedOf(old, locks)
+	-- (The solve is the cheapest route there is, the started steps kept: the shown one stays below
+	-- BETTER_BY, compared after.)
+	local prefer = {}
+	local opts = { fees = not ctx.gather, fillGaps = true, rareFromStock = ctx.gather, locked = locked,
+		candidate = candidate, maker = maker, fixed = fixed, cuts = cuts, yield = pause }
+	local steps, costs = ns.RouteSolver.Plan(guide, ctx.skill, ctx.learned, price, allow, prefer, ctx.held, opts)
+	steps = Guide.SplitAtCaps(guide, steps, ctx.cap, ctx.level, ctx.learned, ctx.held)
+	if pause then pause() end
+	-- Keep the shown route unless the new one is BETTER_BY cheaper or the shown one can't be done.
+	local take = #old == 0
+	if not take then
+		local was, wasPoints = RouteCost(ctx, allow, old, costs)
+		local now, nowPoints = RouteCost(ctx, allow, steps, costs)
+		take = not was or (now and (wasPoints ~= nowPoints or now <= was * (1 - Route.BETTER_BY))) or false
+	end
+	local shown, alt = steps, nil
+	if not take then
+		shown = {}
+		for _, st in ipairs(old) do
+			local r = guide.recipes[st.spell]
+			shown[#shown + 1] = { spell = st.spell, from = st.from, to = st.to,
+				crafts = r and Guide.Crafts(r, st.from, st.to) or 0 }
+		end
+		for i in pairs(locks) do if shown[i] then shown[i].locked = true end end
+		-- (The kept steps cut at a rank's cap too, as a fresh solve's are: the rank row sits between
+		-- the parts, and Guide.Cut keeps the step's one count.)
+		shown = Guide.SplitAtCaps(guide, shown, ctx.cap, ctx.level, ctx.learned, ctx.held)
+		alt = steps
+	else
+		for i, st in ipairs(steps) do
+			if fixed and st.spell and fixed[st.from] == st.spell then steps[i].locked = true end
+		end
+	end
+	for _, st in ipairs(shown) do
+		local r = st.spell and guide.recipes[st.spell]
+		if r and r.limited and not ctx.learned[st.spell] then st.ors = Ors(ctx, allow, price, st) end
+	end
+	return shown, alt, costs, take
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- What the shown steps cost (Calc only)
+-- ---------------------------------------------------------------------------------------------
+
+local GRADE = { exact = 1, fresh = 2, stale = 3, old = 4, none = 5 }
+
+local function PlanCost(item, n)
+	local Calc = ns.Calc
+	if not (Calc and Calc.PlanCost) then return nil, false, "none" end
+	local ok, copper, exact, grade = pcall(Calc.PlanCost, item, n)
+	if not ok then return nil, false, "none" end
+	if type(copper) ~= "number" then return nil, false, grade == "old" and "old" or "none" end
+	return copper, exact == true, grade or (exact and "exact" or "fresh")
+end
+
+local function Worse(a, b)
+	if not a then return b end
+	if not b then return a end
+	return (GRADE[a] or 5) >= (GRADE[b] or 5) and a or b
+end
+
+local function Add(list, seen, item)
+	if not seen[item] then
+		seen[item] = true
+		list[#list + 1] = item
+	end
+end
+
+local LEARN_HOW = { trainer = "trainer", auto = "trainer", vendor = "vendor", reputation = "rep", pattern = "pattern", quest = "quest" }
+
+-- Each step's money, materials and gates, and the route's totals.
+local function Dress(ctx, plan)
+	local guide = ctx.guide
+	local made = {}       -- items a step of the route makes
+	for _, st in ipairs(plan.steps) do
+		local r = st.spell and guide.recipes[st.spell]
+		if r and r.makes and (guide.prep[r.makes] or guide.craftOnly[r.makes]) then made[r.makes] = true end
+	end
+	local supply, haveLeft = {}, {}
+	-- (Bought across the steps, in order: a later step buys up the ladder from where the earlier
+	-- ones stopped, so the same cheap listings are never counted twice. Profit's BuyCost alike.)
+	local used, bought = {}, {}
+	local function Next(counts, item, n)
+		local before = counts[item] or 0
+		local c, exact, grade = PlanCost(item, before + n)
+		if not c then return nil, exact, grade end
+		local was = 0
+		if before > 0 then was = PlanCost(item, before) or 0 end
+		counts[item] = before + n
+		return c - was, exact, grade
+	end
+	local makerUnit = {}  -- item -> { cost of one, exact, grade } from the step that makes it
+	local total = { cost = 0, training = 0, unpriced = 0, old = 0, exact = true, toSkill = plan.target, toBuy = 0 }
+	local unpricedAll, oldAll, seenNone, seenOld = {}, {}, {}, {}
+	local RD = ns.RouteData
+	for _, st in ipairs(plan.steps) do
+		local r = st.spell and guide.recipes[st.spell]
+		if not r then
+			st.gap = true
+		else
+			local crafts = st.crafts or 0
+			local per = { mats = {}, cost = 0, exact = true, unpriced = {}, old = {}, grade = nil }
+			local all = { cost = 0, exact = true, toBuy = 0, need = {}, have = {}, gather = {} }
+			local seenU, seenO = {}, {}
+			for _, pair in ipairs(r.reagents) do
+				local item, n = pair[1], pair[2]
+				local routeMade = made[item] or nil
+				per.mats[#per.mats + 1] = { item, n, routeMade }
+				local need = n * crafts
+				if routeMade then
+					local take = min(supply[item] or 0, need)
+					supply[item] = (supply[item] or 0) - take
+					need = need - take
+				end
+				local have = 0
+				if need > 0 then
+					if haveLeft[item] == nil then haveLeft[item] = Have(item) end
+					have = min(haveLeft[item], need)
+					haveLeft[item] = haveLeft[item] - have
+					all.need[item], all.have[item] = need, have
+				end
+				-- Per craft: what one craft's bought materials cost; a route-made one at its maker
+				-- step's own cost of one (PLAN-FINAL C#2), counted once in the totals.
+				if routeMade then
+					local m = makerUnit[item]
+					if m then
+						per.cost = per.cost + m.cost * n
+						per.exact = per.exact and m.exact
+						per.grade = Worse(per.grade, m.grade)
+					else
+						Add(per.unpriced, seenU, item)
+					end
+				else
+					local c, exact, grade = PlanCost(item, n)
+					per.grade = Worse(per.grade, grade)
+					if c then
+						per.cost = per.cost + c
+						per.exact = per.exact and exact
+					elseif grade == "old" then
+						Add(per.old, seenO, item)
+					else
+						Add(per.unpriced, seenU, item)
+					end
+				end
+				if need > 0 then
+					local gathered = ctx.gather and RD.Gather(item) ~= nil and not (guide.items[item] and guide.items[item].unlimited)
+					if gathered then all.gather[item] = need - have end
+					local c, exact, grade = Next(used, item, need)
+					all.grade = Worse(all.grade, grade)
+					if c then
+						all.cost = all.cost + c
+						all.exact = all.exact and exact
+						if not gathered and need - have > 0 then
+							local b = Next(bought, item, need - have)
+							all.toBuy = all.toBuy + (b or 0)
+						end
+					else
+						all.exact, all.partial = false, true
+						if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
+					end
+				end
+			end
+			if #per.unpriced > 0 or #per.old > 0 then per.exact, all.exact = false, false end
+			st.perCraft, st.all = per, all
+			st.perPoint = (st.to > st.from and all.exact ~= nil) and floor(all.cost / (st.to - st.from) + 0.5) or nil
+			st.sure = Guide.Sure(r, st.from, st.to)
+			if not ctx.learned[st.spell] then
+				-- (fee: a trainer's, or a pattern's at its vendor, this character's price; words: a
+				-- pattern priced in a currency; rep: the standing a reputation pattern asks.)
+				local fee = r.src == "trainer" and (r.fee or 0) or r.price
+				local npcs = r.npcs
+				if r.priceAt and npcs then
+					npcs = { r.priceAt }
+					for _, id in ipairs(r.npcs) do
+						if id ~= r.priceAt then npcs[#npcs + 1] = id end
+					end
+				end
+				st.learn = { how = LEARN_HOW[r.src] or "pattern", fee = fee, words = r.priceWords,
+					npcs = npcs, item = r.pattern, level = r.level,
+					rep = r.faction and r.standing and { faction = r.faction, standing = r.standing } or nil }
+			end
+			local gate = {}
+			local rank = Guide.PastCap(guide, st.from, ctx.skill, ctx.cap)
+			if rank then gate.rank = { name = rank.name, fee = rank.fee, npcs = rank.npcs, kind = rank.kind, cap = rank.cap } end
+			if r.level and ctx.level and ctx.level < r.level then gate.level = r.level end
+			-- (A specialization only when it isn't held: a learned spec recipe needs no warning.)
+			if r.spec and not (ns.RouteSpecs and ns.RouteSpecs.HoldsFor(r)) then gate.spec = r.spec end
+			st.gate = next(gate) and gate or nil
+			st.limited = (r.limited and not ctx.learned[st.spell]) or nil
+			if r.makes and made[r.makes] then
+				local count = crafts * (r.yield or 1)
+				supply[r.makes] = (supply[r.makes] or 0) + count
+				-- (What one costs, made here: the step's materials over what it makes. Not with a
+				-- material unpriced: a part sum is no cost.)
+				if count > 0 and not all.partial and #per.unpriced == 0 and #per.old == 0 and not makerUnit[r.makes] then
+					makerUnit[r.makes] = { cost = all.cost / count, exact = all.exact, grade = all.grade or per.grade }
+				end
+			end
+			total.cost = total.cost + all.cost
+			total.toBuy = total.toBuy + all.toBuy
+			total.exact = total.exact and all.exact
+		end
+	end
+	-- (Each item counted once, whichever steps it is missing a price in.)
+	total.unpriced = #unpricedAll
+	total.unpricedItems, total.oldItems = unpricedAll, oldAll
+	total.old = #oldAll
+	-- (Nothing to cost is no exact amount: a route without steps never reads "Exact".)
+	if total.unpriced > 0 or total.old > 0 or not plan.steps[1] then total.exact = false end
+	for _, stop in ipairs(plan.visits) do
+		if not stop.pattern then total.training = total.training + (stop.fee or 0) end
+	end
+	for _, row in ipairs(plan.ranks) do
+		if row.rank.kind == "trainer" or row.rank.kind == "book" then total.training = total.training + (row.rank.fee or 0) end
+	end
+	plan.total = total
+end
+
+-- The rank rows: where each pending rank stands, the trainer visit it rides, and gates.
+local function RankRows(ctx, steps, visits)
+	local guide, out = ctx.guide, {}
+	local capped = Guide.CapRank(guide, ctx.skill, ctx.cap)
+	for _, p in ipairs(Guide.PendingRanks(guide, ctx.cap, steps)) do
+		local visit = Guide.RankVisit(p, visits, ctx.level, ctx.cap)
+		out[#out + 1] = { rank = p.rank, before = visit and visit.before or p.before, at = visit and visit.skill or p.at,
+			capped = p.rank == capped or nil, levelShort = Guide.LevelShort(p.rank, ctx.skill, ctx.level), visit = visit }
+	end
+	return out
+end
+
+-- The plan from a solve's shown steps.
+local function Make(ctx, shown, alt)
+	local guide = ctx.guide
+	local steps, target = {}, ctx.skill
+	for _, st in ipairs(shown) do
+		if st.to > ctx.skill then
+			local from = max(st.from, ctx.skill)
+			local copy = { spell = st.spell, from = from, to = st.to, crafts = st.crafts, locked = st.locked, ors = st.ors }
+			local r = st.spell and guide.recipes[st.spell]
+			if r and from ~= st.from then copy.crafts = Guide.Crafts(r, from, st.to) end
+			if copy.crafts == huge then copy.crafts = 0 end
+			steps[#steps + 1] = copy
+			target = max(target, st.to)
+		end
+	end
+	-- (Points no allowed recipe gives, up to the top: one gap row, "No Recipe Gives Skill Here".)
+	if target < Route.TOP and (steps[1] or ctx.skill < Route.TOP) then
+		steps[#steps + 1] = { from = target, to = Route.TOP, crafts = 0, gap = true }
+	end
+	local visits = Guide.TrainStops(guide, steps, ctx.learned, ctx.skill, ctx.held)
+	local plan = { line = ctx.line, skill = ctx.skill, cap = ctx.cap, target = target, mode = ctx.gather and "gather" or "buy",
+		solvedAt = GetTime and GetTime() or 0, steps = steps, visits = visits, ranks = RankRows(ctx, steps, visits) }
+	Dress(ctx, plan)
+	if alt then
+		local other = { steps = {}, visits = {}, ranks = {}, target = target }
+		for _, st in ipairs(alt) do
+			if st.to > ctx.skill then
+				other.steps[#other.steps + 1] = { spell = st.spell, from = max(st.from, ctx.skill), to = st.to, crafts = st.crafts }
+			end
+		end
+		Dress(ctx, other)
+		local a, b = plan.total, other.total
+		if a.unpriced == 0 and a.old == 0 and b.unpriced == 0 and b.old == 0 and b.cost < a.cost then
+			plan.better = { saves = a.cost - b.cost }
+		end
+	end
+	return plan
+end
+
+-- Solves and keeps `line`'s route (`pause`: called between slices). The kept route is saved.
+local function Run(line, ctx, pause)
+	local shown, alt, _, take = Solve(ctx, pause)
+	local plan = Make(ctx, shown, alt)
+	if take then
+		local t = ns.RouteSourcing.Saved(line, true)
+		if t then
+			t.committed = type(t.committed) == "table" and t.committed or {}
+			t.committed[SettingsKey(ctx)] = { steps = Freeze(shown), skill = ctx.skill }
+		end
+	end
+	kept[line] = { key = ctx.key, plan = plan, alt = alt, ctx = ctx }
+	Route.version = Route.version + 1
+	return plan
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Solves spread over frames (bounded: the driver stops when the solve ends)
+-- ---------------------------------------------------------------------------------------------
+
+local driver
+local function Finish()
+	if driver then driver:SetScript("OnUpdate", nil) end
+	job = nil
+	if ns.ChangedSoon then ns.ChangedSoon() elseif ns.Changed then ns.Changed() end
+end
+
+local function Step()
+	if not job then
+		if driver then driver:SetScript("OnUpdate", nil) end
+		return
+	end
+	-- (Never in a fight: the driver stops, and PLAYER_REGEN_ENABLED starts it again.)
+	if InCombatLockdown and InCombatLockdown() then
+		driver:SetScript("OnUpdate", nil)
+		return
+	end
+	for _ = 1, Route.SLICE_BUDGET do
+		local ok, err = coroutine.resume(job.co)
+		if not ok then
+			job = nil
+			Finish()
+			if geterrorhandler then geterrorhandler()(err) end
+			return
+		end
+		if coroutine.status(job.co) == "dead" then
+			Finish()
+			return
+		end
+	end
+end
+
+local function Start(line, ctx)
+	if job and job.line == line and job.key == ctx.key then return end
+	job = { line = line, key = ctx.key, co = coroutine.create(function() Run(line, ctx, coroutine.yield) end) }
+	if not driver then driver = CreateFrame("Frame") end
+	driver:SetScript("OnUpdate", Step)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Public
+-- ---------------------------------------------------------------------------------------------
+
+-- `line`'s route: plan, or nil and why ("noline", "nodata", "combat", "solving", "stale" (cached
+-- only)). With `cachedOnly` (tooltips, the list's mark, the queue) nothing is ever solved: the kept
+-- plan of that line, with plan.stale set when it no longer fits (a skill point, a price, a recipe
+-- learned since), and a solve left for the next page that asks. Its readers follow progress by the
+-- live skill (Route.Step, Route.Needs), so a skill-up never silences them. Without it, a
+-- plan that no longer fits is solved again over the next frames; the old one comes back meanwhile
+-- with plan.stale set (nil, "solving" when there is none).
+function Route.Get(line, cachedOnly)
+	local k = kept[line]
+	local ctx, why = Context(line)
+	if not ctx then return nil, why end
+	if k and k.key == ctx.key then
+		k.plan.stale = nil
+		return k.plan
+	end
+	if cachedOnly then
+		if k then
+			k.plan.stale = true
+			return k.plan, "stale"
+		end
+		return nil, "stale"
+	end
+	if InCombatLockdown and InCombatLockdown() then
+		if k then k.plan.stale = true end
+		return k and k.plan or nil, "combat"
+	end
+	Start(line, ctx)
+	if k then
+		k.plan.stale = true
+		return k.plan, "solving"
+	end
+	return nil, "solving"
+end
+
+-- Solves `line` now, in one go (a click that needs the answer at once, and the tests).
+function Route.Solve(line)
+	local ctx, why = Context(line)
+	if not ctx then return nil, why end
+	if job and job.line == line then
+		job = nil
+		if driver then driver:SetScript("OnUpdate", nil) end
+	end
+	return Run(line, ctx)
+end
+
+-- The current step of `line`'s kept route (cached only), or nil.
+function Route.Step(line)
+	local plan = Route.Get(line, true)
+	if not plan then return nil end
+	local skill = max(plan.skill or 0, (Route.SkillOf(line)) or 0)
+	for _, st in ipairs(plan.steps) do
+		if st.spell and st.to > skill then
+			if skill <= st.from then return st end
+			-- (Part of it done since the plan was made: what is left of it, counted from the skill.)
+			local k = kept[line]
+			local r = k and k.ctx and k.ctx.guide.recipes[st.spell]
+			local left = {}
+			for key, v in pairs(st) do left[key] = v end
+			left.from = skill
+			if r then
+				local crafts = Guide.Crafts(r, skill, st.to)
+				left.crafts = crafts < huge and crafts or 0
+			end
+			return left
+		end
+	end
+	return nil
+end
+
+-- Every profession of the character's with a kept route: { { line, skill, step } } (cached only).
+function Route.All()
+	local out = {}
+	local c = Char()
+	for line in pairs(c and type(c.prof) == "table" and c.prof or {}) do
+		local step = Route.Step(line)
+		if step then out[#out + 1] = { line = line, skill = (Route.SkillOf(line)), step = step } end
+	end
+	table.sort(out, function(a, b) return a.line < b.line end)
+	return out
+end
+
+-- What the kept routes still need to their end: { [item] = { need, have, lines = { [line] = n } } }.
+-- (Tooltips pass cachedOnly: never a solve.)
+function Route.Needs(cachedOnly)
+	local out = {}
+	for line in pairs(kept) do
+		local plan = Route.Get(line, cachedOnly ~= false)
+		local skill = plan and max(plan.skill or 0, (Route.SkillOf(line)) or 0) or 0
+		for _, st in ipairs(plan and plan.steps or {}) do
+			-- (A step the skill has passed since the plan was made needs nothing more.)
+			for item, n in pairs(st.to > skill and st.all and st.all.need or {}) do
+				local e = out[item]
+				if not e then
+					e = { need = 0, have = Have(item), lines = {} }
+					out[item] = e
+				end
+				e.need = e.need + n
+				e.lines[line] = (e.lines[line] or 0) + n
+			end
+		end
+	end
+	return out
+end
+
+-- The route's recipes to learn from NPC `npc` (a trainer or a pattern's vendor): { spell... }.
+function Route.LearnHere(npc)
+	local out, seen = {}, {}
+	for line in pairs(kept) do
+		local plan = Route.Get(line, true)
+		local guide = kept[line].ctx and kept[line].ctx.guide
+		for _, st in ipairs(plan and guide and plan.steps or {}) do
+			local r = st.learn and guide.recipes[st.spell]
+			for _, id in ipairs(r and r.npcs or {}) do
+				if id == npc and not seen[st.spell] then
+					seen[st.spell] = true
+					out[#out + 1] = st.spell
+				end
+			end
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- Queues the current step's crafts (tagged, so the queue trims it as the skill passes the step).
+function Route.QueueStep(line)
+	local st = Route.Step(line)
+	if not (st and st.spell and ns.Queue) or (st.crafts or 0) <= 0 then return 0 end
+	ns.Queue.Add(st.spell, st.crafts, { route = { line = line, from = st.from, to = st.to } })
+	return st.crafts
+end
+
+-- Queues every step up to skill `toSkill`.
+function Route.Queue(line, toSkill)
+	local plan = Route.Get(line, true)
+	if not (plan and ns.Queue) then return 0 end
+	local added = 0
+	local skill = max(plan.skill or 0, (Route.SkillOf(line)) or 0)
+	for _, st in ipairs(plan.steps) do
+		if st.spell and st.from < toSkill and st.to > skill and (st.crafts or 0) > 0 then
+			local r = kept[line].ctx.guide.recipes[st.spell]
+			local crafts = st.crafts
+			local from = max(st.from, skill)
+			if r and (st.to > toSkill or from ~= st.from) then crafts = Guide.Crafts(r, from, min(st.to, toSkill)) end
+			if crafts > 0 and crafts < huge then
+				ns.Queue.Add(st.spell, crafts, { route = { line = line, from = from, to = min(st.to, toSkill) } })
+				added = added + crafts
+			end
+		end
+	end
+	return added
+end
+
+-- Takes the cheaper route the plan offers (plan.better): it becomes the kept one.
+function Route.Switch(line)
+	local k = kept[line]
+	if not (k and k.alt) then return false end
+	local t = ns.RouteSourcing.Saved(line, true)
+	if not t then return false end
+	t.committed = type(t.committed) == "table" and t.committed or {}
+	t.committed[SettingsKey(k.ctx)] = { steps = Freeze(k.alt), skill = k.ctx.skill }
+	Route.Forget("switch")
+	return true
+end
+
+-- Saves a specialization pick (the page's confirm).
+function Route.SetSpec(line, group, spell)
+	if ns.RouteSpecs then ns.RouteSpecs.SetPick(line, group, spell) end
+	Route.version = Route.version + 1
+	if ns.Changed then ns.Changed() end
+end
+
+-- `line`'s specializations, with whether the kept route uses their recipes.
+function Route.Specs(line)
+	local plan = Route.Get(line, true)
+	local used = {}
+	for _, st in ipairs(plan and plan.steps or {}) do
+		if st.spell then used[st.spell] = true end
+	end
+	local skill = Route.SkillOf(line) or 0
+	return ns.RouteSpecs and ns.RouteSpecs.Rows(line, skill, function(id) return used[id] end) or {}
+end
+
+-- Every kept route is old (a setting, an item answer, a sold-out pattern, prices): the next ask
+-- solves again. Nothing is solved here.
+function Route.Forget()
+	forgets = forgets + 1
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Events: flags only (a solve waits for the next page or card that asks)
+-- ---------------------------------------------------------------------------------------------
+
+if type(CreateFrame) == "function" then
+	local f = CreateFrame("Frame")
+	for _, e in ipairs({ "NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP" }) do
+		pcall(f.RegisterEvent, f, e)
+	end
+	f:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_REGEN_ENABLED" then
+			-- (A solve a fight paused goes on.)
+			if job and driver then driver:SetScript("OnUpdate", Step) end
+			return
+		end
+		if event == "NEW_RECIPE_LEARNED" and ns.RouteData then ns.RouteData.ForgetGather() end
+		Route.Forget(event)
+	end)
+end

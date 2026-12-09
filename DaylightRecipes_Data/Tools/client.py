@@ -7,10 +7,15 @@ many of those are learned and made well before 300 (Runecloth Bandage: learned a
 ForeverRecipes ships:
 
   ns.ClientRanges   recipe -> { yellow, gray } where Data/Recipes.lua differs from the client
+  ns.ClientMats     recipe -> { item, count, ... }: the client's materials where Data/Recipes.lua's
+                    row has others (set over that row as the file loads, then removed)
   ns.ClientRecipes  the recipes it lacks, in its own form (merged into ns.Recipes when loaded),
   ns.ClientMeta     with their meta, English names and the names of their items, and trainers
   ns.ClientNames    where known.
-  ...
+  ns.ClientLearn    recipe -> learn skill: for a recipe only an item teaches (no trainer row), the
+                    item's RequiredSkillRank (ItemSparse), where Data/Recipes.lua's orange differs
+  ns.ClientCooldowns recipe -> seconds between crafts, from the client's SpellCooldowns /
+                    SpellCategory, set as RecipeMeta's cooldown for every recipe that has one
 
 Run from the DaylightRecipes_Data folder:
 
@@ -24,9 +29,11 @@ Where each field comes from:
   what it makes     the client's SpellEffect (effect 24, create item) and how many.
   the recipe item   the client's ItemEffect / ItemXItemEffect (the item that teaches the spell).
   names             the client's SpellName and ItemSparse (English; the game's own are shown).
-  learn skill       ForeverDB.app's profession pages (learnRank), which is where ForeverRecipes'
-                    own tables come from; for a recipe taught by an item it is checked against the
-                    item's RequiredSkillRank in the client's ItemSparse.
+  learn skill       for a recipe only an item teaches, the item's RequiredSkillRank in the client's
+                    ItemSparse (what the game asks to learn it); otherwise ForeverDB.app's profession
+                    pages (learnRank), which is where ForeverRecipes' own tables come from.
+  cooldown          the client's SpellCooldowns (RecoveryTime, CategoryRecoveryTime) and the
+                    SpellCategory of its SpellCategories row (ChargeRecoveryTime), the longest.
   trainers          ForeverDB.app (trainerNpcIds), only NPCs the data already places.
   which belong      a recipe is added when the client has it on one of our profession lines with a
                     gray skill, a name and materials, ForeverDB.app lists it, it can be learned
@@ -34,8 +41,11 @@ Where each field comes from:
                     The client's other rows (unused and unreleased ones, which
                     ForeverDB.app leaves out too) and recipes learned past 300 are not.
 
---db2: the client tables as CSV (wago.tools, https://wago.tools/db2/<Table>/csv?build=<build>):
-SkillLineAbility, SpellName, SpellReagents, SpellEffect, ItemSparse, ItemEffect, ItemXItemEffect.
+--db2: the client tables as CSV. Preferred: the local export of the installed client,
+      E:/daylight/gamedata/<build>/DBFilesClient (game-data skill: tools/gamedata/extract.py).
+      Fallback: wago.tools (https://wago.tools/db2/<Table>/csv?build=<build>), which can be incomplete:
+SkillLineAbility, SpellName, SpellReagents, SpellEffect, ItemSparse, ItemEffect, ItemXItemEffect,
+SpellCooldowns, SpellCategories, SpellCategory.
 --foreverdb: the saved pages https://www.foreverdb.app/en/forever/professions/<slug> as <slug>.html.
 --fetch downloads whatever of either is missing (BUILD below).
 """
@@ -43,8 +53,12 @@ import csv, json, os, re, sys, collections, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'Data', 'Client.lua')
-BUILD = '1.60.1.71037'
-TABLES = ('SkillLineAbility', 'SpellName', 'SpellReagents', 'SpellEffect', 'ItemSparse', 'ItemEffect', 'ItemXItemEffect')
+BUILD = '1.60.1.71309'
+TABLES = ('SkillLineAbility', 'SpellName', 'SpellReagents', 'SpellEffect', 'ItemSparse', 'ItemEffect', 'ItemXItemEffect',
+	'SpellCooldowns', 'SpellCategories', 'SpellCategory')
+# (Fetched with them for the other generators: Tools/npcfactions.py reads the faction tables,
+# Tools/foreverdb.py the Merchant's Favor costs.)
+OTHER_TABLES = ('FactionTemplate', 'Faction', 'ItemExtendedCost', 'CurrencyTypes')
 SLUGS = {'alchemy': 171, 'blacksmithing': 164, 'cooking': 185, 'enchanting': 333, 'engineering': 202, 'first-aid': 129,
 	'leatherworking': 165, 'mining': 186, 'tailoring': 197}
 LINES = {164: 'Blacksmithing', 165: 'Leatherworking', 171: 'Alchemy', 185: 'Cooking', 186: 'Mining', 197: 'Tailoring',
@@ -76,7 +90,12 @@ def fetch(url, path):
 def table(folder, name):
 	csv.field_size_limit(10 ** 9)
 	with open(os.path.join(folder, name + '.csv'), encoding='utf-8') as f:
-		return list(csv.DictReader(f))
+		rows = list(csv.DictReader(f))
+	# The local export (gamedata, DBC2CSV) names array columns X[0]; wago.tools names them X_0.
+	if rows and any('[' in k for k in rows[0]):
+		key = {k: re.sub(r'\[(\d+)\]$', lambda m: '_' + m.group(1), k) for k in rows[0]}
+		rows = [{key[k]: v for k, v in r.items()} for r in rows]
+	return rows
 
 
 # --------------------------------------------------------------------------------------------
@@ -113,15 +132,22 @@ def page_recipes(path):
 def own():
 	s = open(os.path.join(ROOT, 'Data', 'Recipes.lua'), encoding='utf-8').read()
 	rec = s[s.index('ns.Recipes = {'):s.index('ns.RecipeMeta')]
-	recipes = {}
-	for m in re.finditer(r'^\[(\d+)\]=\{(\d+),\{(\d+),(\d+),(\d+),(\d+)\}', rec, re.M):
+	recipes, mats, teach = {}, {}, {}
+	for m in re.finditer(r'^\[(\d+)\]=\{(\d+),\{(\d+),(\d+),(\d+),(\d+)\},\{([\d,]*)\},(?:\{[\d.,]+\}|false),(\d+|false),', rec, re.M):
 		recipes[int(m.group(1))] = (int(m.group(2)),) + tuple(int(m.group(i)) for i in range(3, 7))
+		flat = [int(x) for x in m.group(7).split(',') if x]
+		mats[int(m.group(1))] = list(zip(flat[0::2], flat[1::2]))
+		if m.group(8) != 'false':
+			teach[int(m.group(1))] = int(m.group(8))
 	names = s[s.index('ns.ItemNames = {'):]
 	items = set(int(x) for x in re.findall(r'^\[(\d+)\]=', names, re.M))
 	header = re.search(r'-- Build ([\d.]+); snapshot ([\d-]+)', s)
 	n = open(os.path.join(ROOT, 'Data', 'Npcs.lua'), encoding='utf-8').read()
 	npcs = set(int(x) for x in re.findall(r'^\[(\d+)\]=\{"', n[n.index('ns.Npcs = {'):n.index('ns.Quests')], re.M))
-	return recipes, items, npcs, header
+	src = open(os.path.join(ROOT, 'Data', 'Sources.lua'), encoding='utf-8').read()
+	trained = set(int(x) for x in re.findall(r'^\[(\d+)\]=\{\{', src[src.index('ns.Trainers = {'):src.index('ns.AutomaticRecipes')], re.M))
+	auto = set(int(x) for x in re.findall(r'^\[(\d+)\]=true', src[src.index('ns.AutomaticRecipes = {'):src.index('ns.AutomaticQuests')], re.M))
+	return recipes, items, npcs, header, mats, teach, trained | auto
 
 
 def q(s):
@@ -139,7 +165,7 @@ def main():
 	if '--fetch' in sys.argv:
 		os.makedirs(db2, exist_ok=True)
 		os.makedirs(pages, exist_ok=True)
-		for t in TABLES:
+		for t in TABLES + OTHER_TABLES:
 			p = os.path.join(db2, t + '.csv')
 			if not os.path.exists(p):
 				fetch('https://wago.tools/db2/%s/csv?build=%s' % (t, BUILD), p)
@@ -148,7 +174,7 @@ def main():
 			if not os.path.exists(p):
 				fetch('https://www.foreverdb.app/en/forever/professions/' + slug, p)
 
-	recipes, item_names, npcs, header = own()
+	recipes, item_names, npcs, header, own_mats, own_teach, own_trained = own()
 
 	# The client.
 	sla = collections.defaultdict(list)
@@ -176,6 +202,17 @@ def main():
 		if spell and int(r['ItemID']) in item:
 			teaches[spell].append(int(r['ItemID']))
 
+	# Cooldowns: the longest of SpellCooldowns' RecoveryTime / CategoryRecoveryTime and the charge
+	# recovery of the spell's SpellCategory (the transmutes share category 310: 23 hours).
+	cooldown = collections.Counter()
+	for r in table(db2, 'SpellCooldowns'):
+		s = int(r['SpellID'])
+		cooldown[s] = max(cooldown[s], int(r['RecoveryTime']), int(r['CategoryRecoveryTime']))
+	charge = {int(r['ID']): int(r['ChargeRecoveryTime']) for r in table(db2, 'SpellCategory')}
+	for r in table(db2, 'SpellCategories'):
+		s = int(r['SpellID'])
+		cooldown[s] = max(cooldown[s], charge.get(int(r['Category']), 0))
+
 	# ForeverDB.app.
 	site = {}
 	for slug, line in SLUGS.items():
@@ -188,6 +225,25 @@ def main():
 		rows = [x for x in sla.get(spell, []) if x[0] == line]
 		if rows and gray > 0 and (rows[0][1], rows[0][2]) != (yellow, gray):
 			ranges[spell] = (rows[0][1], rows[0][2])
+
+	# 1b. Materials where Data/Recipes.lua's row differs from the client's SpellReagents (a newer
+	# build changed them: Green Woolen Bag 4 -> 5 bolts; SAF-T Tabs: Linen Cloth, not a Linen Shirt).
+	# Compared as sets of (item, count): the order of the client's columns is no difference.
+	mats_fix = {}
+	for spell in sorted(recipes):
+		client = reagents.get(spell)
+		if client and own_mats.get(spell) is not None and sorted(client) != sorted(own_mats[spell]):
+			if all(m[0] in item and item[m[0]][0] for m in client):
+				mats_fix[spell] = client
+
+	# 1c. Learn skill where only an item teaches the recipe: the item's RequiredSkillRank is what the
+	# game asks (9-60 Battery Pack: 0 in Data/Recipes.lua, its schematic asks 125). A recipe a trainer
+	# teaches too keeps its own (the trainer's skill is the server's, set by Data/Fixes.lua).
+	learn_fix = {}
+	for spell, (line, orange, _, _, _) in sorted(recipes.items()):
+		it = own_teach.get(spell)
+		if it and it in item and spell not in own_trained and item[it][2] > 0 and item[it][2] != orange:
+			learn_fix[spell] = item[it][2]
 
 	# 2. The client's recipes Data/Recipes.lua lacks, sorted into what they are.
 	why = collections.defaultdict(list)
@@ -228,8 +284,13 @@ def main():
 			teach = s['sourceItemId']
 		elif candidates:
 			teach = candidates[0]
+		usable = [n for n in (s.get('trainerNpcIds') or []) if n in npcs]
 		if teach and item[teach][2] and item[teach][2] != learn:
-			notes.append('%d %s: ForeverDB.app says learned at %d, its recipe item asks %d' % (spell, spell_name[spell], learn, item[teach][2]))
+			if usable:
+				notes.append('%d %s: ForeverDB.app says learned at %d, its recipe item asks %d (a trainer teaches it: kept)' % (spell, spell_name[spell], learn, item[teach][2]))
+			else:
+				notes.append('%d %s: ForeverDB.app says learned at %d, its recipe item asks %d (set to the item\'s)' % (spell, spell_name[spell], learn, item[teach][2]))
+				learn = item[teach][2]
 		count = 1.0
 		if out:
 			lo, hi = s.get('numMadeMin'), s.get('numMadeMax')
@@ -238,9 +299,8 @@ def main():
 		rows_out.append('[%d]={%d,{%d,%d,%d,%d},{%s},%s,%s,0},' % (spell, line, learn, yellow, green, gray,
 			','.join('%d,%d' % m for m in mats), ('{%d,%s}' % (out[0], num(count))) if out else 'false', teach or 'false'))
 		meta = ['["requirementKnown"]=%s' % ('true' if learn > 0 else 'false'), '["thresholdsKnown"]=true']
-		usable = [n for n in (s.get('trainerNpcIds') or []) if n in npcs]
-		if (s.get('cooldownMs') or 0) > 0:
-			meta.append('["cooldown"]=%d' % (s['cooldownMs'] // 1000))
+		if cooldown[spell] > 0:
+			meta.append('["cooldown"]=%d' % (cooldown[spell] // 1000))
 		if usable:
 			kind = 'taught by a trainer the data places'
 			cost = s.get('learnCost') or 0
@@ -267,8 +327,9 @@ def main():
 	w('-- What ForeverRecipes\' tables leave out (recipes whose gray skill is past 300) or have otherwise')
 	w('-- than the game (yellow and gray skill). Thresholds, materials, products, recipe items and names')
 	w('-- from the game client\'s own tables, build %s (SkillLineAbility, SpellReagents, SpellEffect,' % BUILD)
-	w('-- ItemEffect, SpellName, ItemSparse; read through wago.tools). Learn skill and trainers from')
-	w('-- ForeverDB.app (https://foreverdb.app/), which ForeverRecipes\' tables are built from.')
+	w('-- ItemEffect, ItemXItemEffect, SpellName, ItemSparse, SpellCooldowns, SpellCategories, SpellCategory;')
+	w('-- read from the installed client\'s export). Learn skill (where a trainer teaches it) and trainers')
+	w('-- from ForeverDB.app (https://foreverdb.app/), which ForeverRecipes\' tables are built from.')
 	w('-- Game data and assets retain their respective rights.')
 	w('local _, ns = ...')
 	w('')
@@ -279,6 +340,24 @@ def main():
 	w('}')
 	w('-- The recipes Data/Recipes.lua lacks, in its form: { line, { orange, yellow, green, gray },')
 	w('-- { item, count, ... }, { made item, count } or false, recipe item or false, 0 }.')
+	w('-- Recipe -> { item, count, ... }: the client\'s materials, where Data/Recipes.lua\'s row has others.')
+	w('-- Set over that row\'s materials as this file loads (the client is the game\'s own record).')
+	w('ns.ClientMats = {')
+	for spell in sorted(mats_fix):
+		w('[%d]={%s},' % (spell, ','.join('%d,%d' % m for m in mats_fix[spell])))
+	w('}')
+	w('-- Recipe -> learn skill: the RequiredSkillRank (ItemSparse) of the only item that teaches it, where')
+	w('-- Data/Recipes.lua\'s orange differs. Set over that row\'s orange as this file loads.')
+	w('ns.ClientLearn = {')
+	for spell in sorted(learn_fix):
+		w('[%d]=%d,' % (spell, learn_fix[spell]))
+	w('}')
+	w('-- Recipe -> seconds between crafts (SpellCooldowns, SpellCategory), every recipe that has one.')
+	w('ns.ClientCooldowns = {')
+	cds = {sp: cooldown[sp] // 1000 for sp in set(recipes) | set(added) if cooldown[sp] >= 1000}
+	for spell in sorted(cds):
+		w('[%d]=%d,' % (spell, cds[spell]))
+	w('}')
 	w('ns.ClientRecipes = {')
 	L.extend(rows_out)
 	w('}')
@@ -290,6 +369,10 @@ def main():
 	w('ns.ClientNames = {')
 	L.extend(names_out)
 	w('}')
+	for spell in mats_fix:
+		for i, _ in mats_fix[spell]:
+			if i not in item_names and i in item and item[i][0]:
+				items_out[i] = item[i][0]
 	w('ns.ClientItemNames = {')
 	for i in sorted(items_out):
 		w('[%d]=%s,' % (i, q(items_out[i])))
@@ -310,6 +393,32 @@ def main():
 	w('\tend')
 	w('\tns[pair[1]] = nil')
 	w('end')
+	w('-- The client\'s materials over the rows that have others.')
+	w('if type(ns.Recipes) == "table" then')
+	w('\tfor spell, list in pairs(ns.ClientMats) do')
+	w('\t\tlocal row = ns.Recipes[spell]')
+	w('\t\tif type(row) == "table" then row[3] = list end')
+	w('\tend')
+	w('end')
+	w('ns.ClientMats = nil')
+	w('-- The learn skill the recipe item asks, and the client\'s cooldowns, over the rows and their meta.')
+	w('if type(ns.Recipes) == "table" then')
+	w('\tfor spell, skill in pairs(ns.ClientLearn) do')
+	w('\t\tlocal row = ns.Recipes[spell]')
+	w('\t\tif type(row) == "table" and type(row[2]) == "table" then')
+	w('\t\t\trow[2][1] = skill')
+	w('\t\t\tlocal meta = type(ns.RecipeMeta) == "table" and ns.RecipeMeta[spell]')
+	w('\t\t\tif type(meta) == "table" then meta.requirementKnown = true end')
+	w('\t\tend')
+	w('\tend')
+	w('end')
+	w('if type(ns.RecipeMeta) == "table" then')
+	w('\tfor spell, seconds in pairs(ns.ClientCooldowns) do')
+	w('\t\tlocal meta = ns.RecipeMeta[spell]')
+	w('\t\tif type(meta) == "table" then meta.cooldown = seconds end')
+	w('\tend')
+	w('end')
+	w('ns.ClientLearn, ns.ClientCooldowns = nil, nil')
 	with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
 		f.write('\n'.join(L) + '\n')
 
@@ -317,6 +426,9 @@ def main():
 	r = R.append
 	r('Data/Recipes.lua: %d recipes (ForeverRecipes, build %s). Client build %s.' % (len(recipes), header.group(1) if header else '?', BUILD))
 	r('Yellow/gray set right from the client: %d' % len(ranges))
+	r('Materials set right from the client: %d' % len(mats_fix))
+	r('Learn skill set to the recipe item\'s: %d' % len(learn_fix))
+	r('Cooldowns from the client: %d' % len(cds))
 	r('Client recipes on our lines that Data/Recipes.lua lacks: %d' % (len(added) + sum(len(v) for v in why.values())))
 	r('  added: %d' % len(added))
 	for k, v in sorted(kinds.items()):
@@ -335,6 +447,15 @@ def main():
 		for spell in v:
 			rows = sla[spell]
 			r('  %d %s (%s, yellow %d, gray %d)' % (spell, spell_name.get(spell) or '?', LINES[rows[0][0]], rows[0][1], rows[0][2]))
+	r('== materials set right from the client (ours -> client)')
+	for spell in sorted(mats_fix):
+		r('  %d %s: %s -> %s' % (spell, spell_name.get(spell) or '?', own_mats[spell], mats_fix[spell]))
+	r('== learn skill set to the recipe item\'s (ours -> client)')
+	for spell in sorted(learn_fix):
+		r('  %d %s: %d -> %d (item %d)' % (spell, spell_name.get(spell) or '?', recipes[spell][1], learn_fix[spell], own_teach[spell]))
+	r('== cooldowns (seconds)')
+	for spell in sorted(cds):
+		r('  %d %s: %d' % (spell, spell_name.get(spell) or '?', cds[spell]))
 	r('== added')
 	for spell, (line, yellow, gray, s) in sorted(added.items(), key=lambda kv: (kv[1][0], kv[1][3].get('learnRank') or 0, kv[0])):
 		r('  %d %s (%s, learned %d, yellow %d, gray %d, %s)' % (spell, spell_name[spell], LINES[line], s.get('learnRank') or 0, yellow, gray, s.get('source')))

@@ -43,6 +43,9 @@ local DEFAULTS = {
 	-- Whose Auction House prices (PriceSources.lua): "auto" = DaylightMogul's when it's loaded,
 	-- else our own; "own", "mogul", or one of the price addons (its kind in ahKind_<id>).
 	ahSource = "auto",
+	-- The Auction House's cut on a sale (Calc.Cut): "faction" 5%, "neutral" 15% (the game can't
+	-- tell an addon which house is open, so the player says which they sell at).
+	ahCut = "faction",
 	talents = true,
 	-- (gatherSelf, altMats, deskillStep and guideGlow, the Leveling Guide's settings before it was
 	-- removed, may still be in a saved profile: nothing reads them.)
@@ -63,20 +66,33 @@ local DEFAULTS = {
 	opacity = 0.85,
 	-- Buy All Needed at a vendor asks first (Shop.lua).
 	askBuyAll = true,
-	-- What Professionally Lost does in our place, when it is loaded (ProfLost.lua). Off until
-	-- the player answers its first-load window: nothing changes for anyone who has not.
-	-- (plGuide, plShop, plTrainer and plTips, the hand-offs of the Leveling Guide's parts, may
-	-- still be in a saved profile: nothing reads them.)
-	plStep = false,
-	-- Our gathering loot lines on creatures and Farm In on items step aside while Professionally
-	-- Lost's own creature and item tooltips are on (they'd show twice). On from the start: those
-	-- lines are new in 4.0.0, so no one who has Professionally Lost loses anything of ours they had.
-	plGather = true,
-	-- (plPrices, "Scanned Prices" before 4.0.0, may still be saved in a profile: nothing reads it.
-	-- Professionally Lost's scanned prices are never used now: Prices.lua.)
+	-- (plStep, plGather, plGuide, plShop, plTrainer, plTips and plPrices, the hand-offs to
+	-- Professionally Lost before it became part of Glowey's Recipes (6.0.0), may still be in a saved
+	-- profile: nothing reads them.)
+	-- The route (RouteData.lua, RoutePlan.lua; PL's "collect", "fishCook" and "deEnchant"):
+	-- routeGather plans with what the player gathers (counts to gather, gold only for buys; off by
+	-- default, the owner's decision 2026-12-07); routeFish lets a Cooking route plan fish the player
+	-- catches (only with routeGather); routeEnchant favors crafts that disenchant into what
+	-- Enchanting needs.
+	routeGather = false,
+	routeFish = true,
+	routeEnchant = true,
+	-- Professionally Lost's gathering extras (6.0.0): a profession icon on bag and bank slots holding
+	-- what a route or the queue needs (BagMarks.lua); a gathering loop on the world map
+	-- (GatherLoop.lua, GatherMap.lua); the player's own herb and ore spots saved, with GatherMate2's
+	-- brought in once (GatherFinds.lua). All on by default, as Professionally Lost had them.
+	bagMarks = true,
+	mapLoop = true,
+	recordFinds = true,
+	-- (A pin on the world map for each recorded spot: GatherMap.lua.)
+	mapFinds = true,
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},
 }
+-- Profit floors (Floors.lua, one list; Calc.WorthIt, Calc.Floors; Profit through DaylightRecipes.API):
+-- a profit line is drawn only above all of them. Margin as a share of the cost, copper per craft and
+-- per plan, and the days of prices (in the last week) a sale price needs.
+for _, f in ipairs(ns.FLOORS or {}) do DEFAULTS[f.key] = f.default end
 ns.DEFAULTS = DEFAULTS
 for _, k in ipairs(ns.Sources and ns.Sources.KINDS or {}) do DEFAULTS[k.key] = k.default end
 
@@ -180,7 +196,7 @@ end
 -- The data's names (ns.RecipeNames, ns.ItemNames) are English. Whatever is shown or searched takes
 -- the game's own name instead, which is in the client's language, and the English one only when
 -- the game doesn't have it (a spell it doesn't know, an item not cached yet). Matching data to data
--- (Craft Next's left-out recipes) keeps the English names.
+-- keeps the English names.
 
 -- A recipe's (or any spell's) name in the client's language.
 function ns.SpellName(spell)
@@ -330,6 +346,9 @@ function ns.Changed()
 		if ns.Pane then ns.Pane.Render() end
 		if ns.Window then ns.Window.Render() end
 		if ns.Shop then ns.Shop.Refresh() end
+		-- (What the routes and the queue need may have changed: bag marks on screen follow.)
+		if ns.BagMarks then ns.BagMarks.Refresh() end
+		if ns.GatherMap then ns.GatherMap.Refresh() end
 		-- (A controller: the window with its cursor finds the buttons just drawn. Guide.lua's Pad)
 		if ns.Pad then ns.Pad.Settle() end
 	end)
@@ -489,7 +508,7 @@ events:SetScript("OnEvent", function(_, event)
 		-- Drawn again only when something shown changed: the skill or profession, or (with the
 		-- missing list up) a recipe learned.
 		if ns.Where and ns.ShowingMissing() and ns.Where.Refresh() then changed = true end
-		-- A recipe learned changes Craft Next too, on any tab.
+		-- A recipe learned changes the known set (the Missing list, the route), on any tab.
 		if event == "NEW_RECIPE_LEARNED" and ns.Where and ns.Where.Refresh() then changed = true end
 		if changed and PaneShown() then ns.ChangedSoon() end
 	elseif event == "TRAIT_CONFIG_UPDATED" then
@@ -500,6 +519,8 @@ events:SetScript("OnEvent", function(_, event)
 		-- the standings the pages show are drawn again either way.)
 		if ns.Calc and ns.Calc.RepMoved() then
 			ns.Calc.Forget()
+			-- (Fees and pattern prices the pages show are this character's: worked out again.)
+			if ns.Where and ns.Where.ForgetPrices then ns.Where.ForgetPrices() end
 			if PaneShown() then ns.Changed() end
 		elseif PaneShown() then
 			ns.ChangedSoon()
@@ -518,6 +539,8 @@ local SOURCES = {
 }
 
 local function NoAH(get) return get("useAH") == false end
+-- The Auction House Cut's choices (Calc.CUTS).
+local CUTS = { faction = L["5% (Faction)"], neutral = L["15% (Neutral)"] }
 -- (PriceSources.lua, loaded just before this file; an empty stand-in should it be missing.)
 local PRICE_ADDONS = ns.Sources or { CHOICES = {}, ORDER = {}, INSTALLED = {}, KINDS = {} }
 local function PaneOff(get) return get("window") == "recipes" end
@@ -531,9 +554,32 @@ local function NoDaylight() return ns.standalone == true end
 local function WindowOff(get) return get("window") ~= "recipes" end
 local function FollowOpacity(get) return get("duiOpacity") ~= false end
 
--- Professionally Lost's group: there only while it is loaded. (Each row is hidden by itself: a
--- group with no row on show is not drawn, DaylightUI/Options/Widgets.lua:3778-3786.)
-local function NoProfLost() return not (ns.ProfLost and ns.ProfLost.Loaded()) end
+-- The route's fish plan applies only while it plans with what the player gathers.
+local function NoGather(get) return get("routeGather") ~= true end
+
+-- Money in the floors' choices, in the game's coin icons (no word to translate).
+local function Coins(copper)
+	local g, s = math.floor(copper / 10000), math.floor(copper % 10000 / 100)
+	local out = ""
+	if g > 0 then out = g .. "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t" end
+	if s > 0 then out = out .. (out ~= "" and " " or "") .. s .. "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t" end
+	return out
+end
+local function Choices(list, word)
+	local values, order = {}, {}
+	for _, v in ipairs(list) do
+		values[v] = word(v)
+		order[#order + 1] = v
+	end
+	return values, order
+end
+-- (The choices: Floors.lua's, the one list Calc.FloorValue and API.SetFloor check against.)
+local floorChoices = {}
+for _, f in ipairs(ns.FLOORS or {}) do floorChoices[f.key] = f.choices end
+local MARGINS, MARGIN_ORDER = Choices(floorChoices.profitMargin or {}, function(v) return ("%d%%"):format(math.floor(v * 100 + 0.5)) end)
+local CRAFTS, CRAFT_ORDER = Choices(floorChoices.profitCraft or {}, Coins)
+local PLANS, PLAN_ORDER = Choices(floorChoices.profitPlan or {}, Coins)
+local DAYS, DAY_ORDER = Choices(floorChoices.profitDays or {}, tostring)
 
 local WINDOWS = {
 	recipes = L["Recipes Window"],
@@ -583,6 +629,8 @@ local pages = {
 			{ type = "dropdown", key = "priceSource", label = L["DaylightMogul's Price"], values = SOURCES,
 			  hidden = function(get) return PRICE_ADDONS.Choice and PRICE_ADDONS.Choice(get) ~= "mogul" end,
 			  desc = L["Which DaylightMogul price to use."], disabled = NoAH },
+			{ type = "dropdown", key = "ahCut", label = L["Auction House Cut"], values = CUTS, order = { "faction", "neutral" },
+			  desc = L["Faction houses take 5%, neutral 15%; the game can't tell which."], disabled = NoAH },
 			{ type = "toggle", key = "talents", label = L["Count Profession Talents"],
 			  desc = L["Overtime raises skill-up chance and Bartering lowers vendor prices, by the ranks bought."] },
 		} },
@@ -606,8 +654,8 @@ local pages = {
 			  desc = L["Best zone to farm a raw material, in its tooltip."] },
 			{ type = "toggle", key = "reminders", label = L["Trainer Reminders"],
 			  desc = L["A chat line when a skill-up opens new trainer recipes or a profession hits its cap."] },
-			{ type = "toggle", key = "marks", label = L["Mark the Best Recipe"],
-			  desc = L["Marks the cheapest recipe to skill up with now in the recipe list."] },
+			{ type = "toggle", key = "marks", label = L["Mark the Route Step"],
+			  desc = L["Marks the route's recipe to craft now in the recipe list."] },
 		} },
 		{ label = L["Missing Recipes"], items = {
 			{ type = "toggle", key = "learnableOnly", label = L["Only Learnable Now"],
@@ -617,24 +665,44 @@ local pages = {
 			{ type = "toggle", key = "tomtom", label = L["Waypoints with TomTom"],
 			  desc = L["Clicking a place sets a TomTom waypoint if TomTom is installed. Off or without it: the game's map pin."] },
 		} },
-		-- The same two switches as the first-load window (ProfLost.lua). Nothing of Professionally
-		-- Lost's is changed by either of them.
-		{ label = L["Professionally Lost"], items = {
-			{ type = "toggle", key = "plGather", label = L["Gathering Loot and Farm In"], hidden = NoProfLost,
-			  desc = L["While Professionally Lost's creature and item tooltips are on, its gathering lines (skinning loot, Farm in, herbs, ore veins, fishing pools) show there and Glowey's Recipes omits its own."] },
-			{ type = "toggle", key = "plStep", label = L["Light Up Its Step"], hidden = NoProfLost,
-			  desc = L["Glowey's Recipes lights the recipe Professionally Lost's guide is on in the recipe list."] },
-			{ type = "button", label = L["Open Professionally Lost"], text = L["Open"],
-			  hidden = function() return not (ns.ProfLost and ns.ProfLost.CanOpenGuide()) end,
-			  desc = L["Brings up Professionally Lost's guide window."],
-			  func = function() ns.ProfLost.OpenGuide(S.line) end },
-			{ type = "button", label = L["Professionally Lost Settings"], text = L["Open"],
-			  hidden = function() return not (ns.ProfLost and ns.ProfLost.CanOpenSettings()) end,
-			  desc = L["Opens Professionally Lost's own options page."],
-			  func = function() ns.ProfLost.OpenSettings() end },
-			{ type = "button", label = L["Put Everything Back"], text = L["Put Back"], confirm = true, hidden = NoProfLost,
-			  desc = L["Turns both off: Glowey's Recipes does everything again."],
-			  func = function() ns.ProfLost.PutBack() end },
+		-- The Route tab's plan (RoutePlan.lua): Professionally Lost's three guide switches, absorbed
+		-- (Retire.lua brings a changed one over once).
+		{ label = L["Route"], items = {
+			{ type = "toggle", key = "routeGather", label = L["Gather It Yourself"],
+			  desc = L["Routes plan with gathered materials; gold only for what's bought."] },
+			{ type = "toggle", key = "routeFish", label = L["Fish for Cooking"], disabled = NoGather,
+			  desc = L["With Fishing, Cooking routes plan fish you catch."] },
+			{ type = "toggle", key = "routeEnchant", label = L["Plan for Enchanting"],
+			  desc = L["Other routes favor crafts that disenchant into what Enchanting needs."] },
+		} },
+		-- Professionally Lost's gathering extras (BagMarks.lua, GatherLoop.lua, GatherMap.lua,
+		-- GatherFinds.lua). The import row shows only with GatherMate2 loaded.
+		{ label = L["Gathering"], items = {
+			{ type = "toggle", key = "bagMarks", label = L["Mark Materials in Bags"],
+			  desc = L["A profession icon on bag and bank items a route or the queue needs."] },
+			{ type = "toggle", key = "mapLoop", label = L["Gathering Loop on Map"],
+			  desc = L["World map: a herb and ore loop for route needs, else skill-ups."] },
+			{ type = "toggle", key = "recordFinds", label = L["Record Gathering Spots"],
+			  desc = L["Saves where herbs and ore are gathered; the map loop uses them."] },
+			{ type = "toggle", key = "mapFinds", label = L["Recorded Spots on Map"],
+			  desc = L["World map: a pin on each recorded herb and ore spot."] },
+			{ type = "button", label = L["GatherMate2 Spots"], text = L["Import"], alsoKeys = { "gm2Import" },
+			  hidden = function() return not (ns.GatherFinds and ns.GatherFinds.GatherMate()) end,
+			  disabled = function(get) return get("recordFinds") == false end,
+			  desc = L["Adds GatherMate2's herb and ore spots to the recorded ones."],
+			  func = function() if ns.GatherFinds then ns.GatherFinds.ImportGatherMate(true) end end },
+		} },
+		-- The floors every profit line passes (Calc.WorthIt): the recipe page, the list's sale line,
+		-- the pane and Glowey's Recipes: Profit. Under them, no profit amount is drawn anywhere.
+		{ label = L["Profit Floors"], items = {
+			{ type = "dropdown", key = "profitMargin", label = L["Least Return"], values = MARGINS, order = MARGIN_ORDER,
+			  desc = L["Least profit as a share of the cost."] },
+			{ type = "dropdown", key = "profitCraft", label = L["Least per Craft"], values = CRAFTS, order = CRAFT_ORDER,
+			  desc = L["Least profit per craft."] },
+			{ type = "dropdown", key = "profitPlan", label = L["Least per Plan"], values = PLANS, order = PLAN_ORDER,
+			  desc = L["Least profit for a whole Profit plan."] },
+			{ type = "dropdown", key = "profitDays", label = L["Price Days"], values = DAYS, order = DAY_ORDER,
+			  desc = L["Days with a price, in the last week, before a sale price counts."] },
 		} },
 	  } },
 }
@@ -680,7 +748,8 @@ if pages[1] then
 			-- whatever the language.)
 			.. " Data from ForeverDB.net (https://foreverdb.net)."
 		text = text .. " " .. L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead)."]
-		text = text .. " " .. L["The gathering pages' leveling paths and gathering guides' zone bands are facts from Professionally Lost by PinnoWasHere, used with its author's permission (not GPL)."]
+		-- (Professionally Lost's own code and art, with its author's permission: LICENSE.md "Portions".)
+		text = text .. " " .. L["Routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04)."]
 		if not ns.HasData() then text = text .. " " .. L["%s is missing or turned off."]:format(ns.DATA_TITLE) end
 		return text
 	end }
@@ -710,7 +779,9 @@ pcall(function()
 	end
 end)
 
-local PL_KEYS = { plStep = true, plGather = true }
+-- The route's own switches: the next route asked for is planned again (RoutePlan.lua's Forget only
+-- flags; nothing is solved here).
+local ROUTE_KEYS = { routeGather = true, routeFish = true, routeEnchant = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the list's lit step's too.
@@ -736,6 +807,16 @@ me.On("SettingChanged", function(scope, path)
 		ns.Changed()
 		return
 	end
+	-- Professionally Lost's gathering extras: each follows its own switch at once.
+	if path == "bagMarks" then
+		if ns.BagMarks then ns.BagMarks.Refresh() ns.BagMarks.PaintGame() end
+		return
+	end
+	if path == "mapLoop" or path == "mapFinds" then
+		if ns.GatherMap then ns.GatherMap.Refresh() end
+		return
+	end
+	if path == "recordFinds" then return end
 	if path == "paneWidth" then
 		if ns.Pane then ns.Pane.Resize() end
 		return
@@ -757,11 +838,7 @@ me.On("SettingChanged", function(scope, path)
 		ns.ReskinWindows()
 		return
 	end
-	-- One of Professionally Lost's hand-offs (the window's Apply sets both, then tells once).
-	if PL_KEYS[path] then
-		if ns.ProfLost and not ns.ProfLost.applying then ns.ProfLost.Changed() end
-		return
-	end
+	if ROUTE_KEYS[path] and ns.Route and ns.Route.Forget then ns.Route.Forget("settings") end
 	-- (Read where they're used: nothing is drawn from these.)
 	if path == "askBuyAll" or path == "winHeight" or path == "detailsDefault" or path == "blizzardLayout"
 		or path == "duiCraftChecked" then return end

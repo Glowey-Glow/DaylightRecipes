@@ -3,7 +3,7 @@
 -- the pick and its fall-backs, the real Calc.lua using the picked price and falling back per item,
 -- our own full scan standing down for an addon that scans, AHDB's busy flag (set and cleared only
 -- by us), the options' choices, and the question at login (asked once per newly installed addon,
--- after Professionally Lost's window, never in a fight).
+-- after the window that retires Professionally Lost, never in a fight).
 -- luacheck: globals GAME ERRORS DaylightRecipesDB DaylightUI DaylightMogul UnitName C_AddOns
 -- luacheck: globals Auctionator TSM_API AuctionMaster AuctionDB AucAdvanced ForeverForgeAuction OEMarketInfo
 -- luacheck: globals NS
@@ -40,12 +40,18 @@ local function Install()
 			return id == 2589 and 110 or nil
 		end,
 		GetAuctionAgeByItemID = function(_, id) return id == 2589 and 2 or nil end,
+		RegisterForDBUpdate = function(caller, fn)
+			if type(caller) ~= "string" or type(fn) ~= "function" then error("Usage RegisterForDBUpdate(string, function)") end
+			calls.atrListener = fn
+		end,
 	} } }
 	TSM_API = {}
 	function TSM_API.GetCustomPriceValue(price, item)
 		if price == TSM_API then error("colon call") end
 		if not item:match("^[ip]:%d+") then error("bad item string") end
 		calls.tsm = price .. "|" .. item
+		-- (2593: only a lowest buyout known.)
+		if item == "i:2593" then return price == "DBMinBuyout" and 66 or nil end
 		if item ~= "i:2589" then return nil, "no data" end
 		return ({ DBMarket = 120, DBMinBuyout = 100, DBRecent = 115, DBRegionMarketAvg = 130 })[price]
 	end
@@ -89,6 +95,7 @@ local function Load()
 	S = NS.Sources
 end
 local function RealCalc()
+	assert(loadstring(read("Floors.lua"), "@Floors.lua"))("DaylightRecipes", NS)
 	assert(loadstring(read("Calc.lua"), "@Calc.lua"))("DaylightRecipes", NS)
 	return NS.Calc
 end
@@ -142,6 +149,13 @@ T.case("the other kinds", function()
 	Pick("tsm", "NotAKind")
 	T.eq((S.Get(2589)), 120, "a kind that isn't one: the default")
 	T.eq(calls.tsm, "DBMarket|i:2589", "TSM is asked by a dot call with its item string")
+end)
+
+T.case("TSM: its lowest buyout when the picked kind has none for the item", function()
+	Pick("tsm", "DBRecent")
+	T.eq((S.Get(2593)), 66, "DBRecent empty: DBMinBuyout")
+	T.eq((S.Get(2589)), 115, "DBRecent there: DBRecent")
+	T.eq(S.Get(2592), nil, "neither: none")
 end)
 
 T.case("a reader that errors or changed shape answers nil, never an error", function()
@@ -238,6 +252,12 @@ T.case("AuctionMaster's change listener throws our worked-out prices away", func
 	local was = touched
 	Fire("AUCTION_HOUSE_CLOSED")
 	T.ok(touched > was, "read again when the Auction House closes")
+	-- Auctionator says when its scans' prices are stored (RegisterForDBUpdate).
+	Pick("auctionator")
+	T.ok(calls.atrListener ~= nil, "Auctionator was asked to tell us")
+	was = touched
+	calls.atrListener()
+	T.ok(touched > was, "told by Auctionator")
 end)
 
 T.case("the question: asked for addons not asked about, Apply saves the pick for all of them", function()
@@ -265,24 +285,24 @@ T.case("the question: asked for addons not asked about, Apply saves the pick for
 	T.ok(not f:IsShown(), "closed")
 end)
 
-T.case("at login: waits for Professionally Lost's window, then asks only about a newly installed addon", function()
+T.case("at login: waits for the Professionally Lost window (Retire.lua), then asks only about a newly installed addon", function()
 	-- (The login was fired above; its question is due 10 s on.)
 	local f = _G.DaylightRecipesPriceSource
 	f:Hide()
 	DaylightRecipesDB.priceAsk.OribosExchange = nil      -- installed since the last answer
 	local due = true
-	local was = NS.ProfLost.Due
-	NS.ProfLost.Due = function() return due end
+	local was = NS.Retire
+	NS.Retire = { Due = function() return due end }
 	T.ok(S.Due(), "still to come at this login")
 	T.run(12)
-	T.ok(not f:IsShown(), "not while Professionally Lost's window is still to come")
+	T.ok(not f:IsShown(), "not while the Professionally Lost window is still to come")
 	due = false
 	T.run(3)
 	T.ok(f:IsShown(), "asked once it has had its turn")
 	T.ok(not S.Due(), "no longer to come")
 	f.later:GetScript("OnClick")(f.later)
 	T.ok(not DaylightRecipesDB.priceAsk.OribosExchange, "Ask Me Later records nothing: asked again next login")
-	NS.ProfLost.Due = was
+	NS.Retire = was
 end)
 
 return T.done()

@@ -1,5 +1,5 @@
-"""Offline tests for Glowey's Recipes: the shop strips and the rules of buying and learning, the
-Professionally Lost hand-off, what shows at login and in which order, and the window (its rules, and
+"""Offline tests for Glowey's Recipes: the shop strips and the rules of buying and learning,
+Professionally Lost's retirement (Retire.lua), what shows at login and in which order, and the window (its rules, and
 its real files run end to end on a strict stand-in for the game).
 
     python -I Tools/tests/run.py                every Tools/tests/test_*.lua
@@ -7,8 +7,8 @@ its real files run end to end on a strict stand-in for the game).
     python -I Tools/tests/run.py dui/test_tour  one of the tests on Daylight UI's real code (Tools/tests/dui)
 
 Each test runs in a fresh Lua 5.1 state (lupa): Tools/tests/mocks.lua (a strict vendor and trainer,
-vendors that close and open under a run, bags that fill late, a read-only stand-in for
-Professionally Lost, timers the test plays forward), then the plugin's own files listed in FILES,
+vendors that close and open under a run, bags that fill late, Professionally Lost's saved
+variables (read only), timers the test plays forward), then the plugin's own files listed in FILES,
 unchanged, then the test file. A test made of cases (T.case) runs them all and names every one
 that fails, so a run against an older file shows each rule it breaks. A test passes when it returns its "ok, N checks"
 line; any Lua error fails it. Needs `pip install lupa`. Left out of the zip players download
@@ -28,7 +28,7 @@ ADDON = "DaylightRecipes"
 # repo) are the real ones: ns.Locale, ns.Text, ns.Items, ns.Settings, ns.AH.
 FILES = ["Libs/GloweyLib/Locale.lua", "Locales/Locales.lua", "Libs/GloweyLib/Text.lua", "Libs/GloweyLib/Items.lua",
          "Libs/GloweyLib/Settings.lua", "Libs/GloweyLib/AH.lua",
-         "ProfLost.lua", "Calc.lua", "Prices.lua", "Shop.lua"]
+         "Calc.lua", "Prices.lua", "Shop.lua"]
 
 
 def read(path):

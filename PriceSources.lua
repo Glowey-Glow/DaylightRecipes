@@ -2,7 +2,7 @@
 -- price addons for this client are known here; each is read through its own small reader below,
 -- every call guarded (pcall, type checks), so a name gone in a later version of that addon makes
 -- the reader answer nil and Recipes falls back to the prices it would use without it (its own,
--- Daylight UI's, Professionally Lost's or DaylightMogul's: Calc.lua). Nothing of theirs is ever
+-- Daylight UI's or DaylightMogul's: Calc.lua). Nothing of theirs is ever
 -- written or switched from here, except AHDB's documented "another addon is using the Auction
 -- House" flag (S.Busy below).
 --
@@ -25,6 +25,10 @@
 --                        item, Source/Database/Mixin.lua:82-88); GetAuctionAge.lua:1-3
 --                        GetAuctionAgeByItemID -> whole days or nil; Source/API/Internal.lua:9-13
 --                        callerID must be a non-empty string; database made at PLAYER_LOGIN.
+--                        (352) Source_ModernAH/API/v1/RegisterForDBUpdate.lua:1-19
+--                        RegisterForDBUpdate(callerID, callback): callback() after each of its
+--                        scans' prices are stored (IncrementalScan PricesProcessed, FullScan
+--                        ScanComplete).
 --   TradeSkillMaster 4.15.9  App/API.lua:279-284 TSM_API.GetCustomPriceValue(priceString,
 --                        itemString) -> copper or nil, err (a dot call; :554-558 errors on a colon
 --                        call); :535-544 itemString "i:<id>"; LibTSMApp/Source/Config/
@@ -115,7 +119,13 @@ local READERS = {
 	  ready = function() return Fn(_G.TSM_API, "GetCustomPriceValue") ~= nil end,
 	  get = function(itemID, kind)
 		local ok, copper = pcall(_G.TSM_API.GetCustomPriceValue, kind, "i:" .. itemID)
-		return ok and Copper(copper) or nil, nil
+		copper = ok and Copper(copper) or nil
+		-- (Its kind has none for the item: its lowest buyout instead.)
+		if not copper and kind ~= "DBMinBuyout" then
+			ok, copper = pcall(_G.TSM_API.GetCustomPriceValue, "DBMinBuyout", "i:" .. itemID)
+			copper = ok and Copper(copper) or nil
+		end
+		return copper, nil
 	  end },
 
 	{ id = "auctionmaster", folder = "AuctionMaster", name = "AuctionMaster", scans = true,
@@ -347,8 +357,9 @@ function S.Busy(key, on)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Prices change: theirs after their scans (AuctionMaster says so; the others are read again when
--- the Auction House closes) and when the pick changes (Core.lua's settings hook forgets Calc).
+-- Prices change: theirs after their scans (AuctionMaster and Auctionator say so; the others are
+-- read again when the Auction House closes) and when the pick changes (Core.lua's settings hook
+-- forgets Calc).
 -- ---------------------------------------------------------------------------------------------
 
 local function Changed()
@@ -367,6 +378,9 @@ ev:SetScript("OnEvent", function(self, event)
 		local M = _G.AuctionMaster
 		local add = Fn(type(M) == "table" and M.API or nil, "AddDataChangeListener")
 		if add then pcall(add, Changed) end
+		local A = _G.Auctionator
+		local reg = Fn(type(A) == "table" and type(A.API) == "table" and A.API.v1 or nil, "RegisterForDBUpdate")
+		if reg then pcall(reg, CALLER, Changed) end
 		return
 	end
 	if event == "PLAYER_ENTERING_WORLD" then self:UnregisterEvent("PLAYER_ENTERING_WORLD") end
@@ -542,9 +556,9 @@ function S.ShowDialog()
 	return true
 end
 
--- At login, after everything else of ours that asks (the welcome or What's New, Professionally
--- Lost's window): the same waiting as ProfLost.lua's. Looked at every 2 seconds for 5 minutes;
--- not answered, asked again at the next login.
+-- At login, after everything else of ours that asks (the welcome or What's New, the window that
+-- retires Professionally Lost: Retire.lua). Looked at every 2 seconds for 5 minutes; not
+-- answered, asked again at the next login.
 local WAIT, TRIES = 2, 150
 local due = false
 function S.Due() return due end
@@ -553,7 +567,8 @@ local function Busy()
 	if InCombatLockdown() then return true end
 	local G = ns.Guide
 	if G and G.Busy and G.Busy() then return true end
-	if ns.ProfLost and ns.ProfLost.Due and ns.ProfLost.Due() then return true end
+	local R = ns.Retire
+	if type(R) == "table" and type(R.Due) == "function" and R.Due() then return true end
 	return false
 end
 

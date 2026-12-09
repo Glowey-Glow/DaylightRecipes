@@ -7,12 +7,11 @@ knows whether to load them). Run from the DaylightRecipes_Data folder with Profe
 
 	python -I Tools/proflost.py "D:/World of Warcraft/_forever_/Interface/AddOns/ProfessionallyLost" [--uimap FILE] [--gatherlite FILE] [--report FILE]
 
-Professionally Lost (by PinnoWasHere) is All Rights Reserved, except for its generated data files,
-which its LICENSE.txt puts under the GNU GPL version 3 (they are derived from CMaNGOS classic-db,
-GPL-3.0): Data/Gather.lua, Data/Disenchant.lua and Data/Guides/*.lua. Only its Data/Gather.lua is
-read, and only as text: it is parsed here as Lua table literals, never run. Nothing of Professionally
-Lost's code, art or other files is read or used. Its Data/Lanes.lua and Data/SiteZones.lua are its
-own (All Rights Reserved) and are never read.
+Professionally Lost's generated data files are GPL-3.0 under its LICENSE.txt (derived from CMaNGOS
+classic-db, GPL-3.0): Data/Gather.lua, Data/Disenchant.lua and Data/Guides/*.lua. Only its
+Data/Gather.lua is read, and only as text: it is parsed here as Lua table literals, never run (its
+1.11 "packed" part, a table constructor string per entry, is parsed the same way). Its Data/Guides
+are never read: their rows come from ItemTree (All Rights Reserved; owner decision 2026-12-07).
 
 What is taken, and what is left out (the owner's rules: nothing with no stated license; see
 LICENSE.md):
@@ -21,10 +20,17 @@ LICENSE.md):
   * the rows it marks "i<entry>" (skinning loot ItemTree's players recorded: ItemTree states no
     license, so it counts as All Rights Reserved), and every creature left with no loot without
     them (and its spawn points);
+  * the rows it marks "t<zone>" (open-water fishing loot ItemTree's players recorded, same reason):
+    such a zone keeps the classic fishing table the previous import had for it (CMaNGOS, read
+    back from the Gather.lua this script wrote before), else has no open-water fishing;
   * "x393", a creature with no loot in any input;
   * "water" (open-water fishing points Professionally Lost itself says it doesn't read), the
-    trainers and rank NPCs (Recipes' own Ranks.lua has them), and the English names of creatures and
-    of the creatures leading a cloth spot (the game's own are shown).
+    trainers and rank NPCs (Recipes' own Ranks.lua has them), "smelt" (Recipes' own recipe data has
+    Mining's smelting), the "index" lists, and the English names of creatures and of the creatures
+    leading a cloth spot (the game's own are shown).
+  Taken as they are: "territory" (uiMapID -> "A"/"H", the client's AreaTable FactionGroupMask: whose
+  ground a zone is) as GatherTerritory, and "sides" (creature -> "A"/"H": a creature only that
+  faction farms) as GatherSides.
   Points in Forever's new zones (GATHERLITE_ZONES) come from GatherLite (MIT), which takes them from
   Wowhead: kept, marked from = "GatherLite" in the zone's row, after the check --gatherlite runs
   (see the report; method and results in README.md).
@@ -63,7 +69,7 @@ GATHERLITE = opt('--gatherlite')
 REPORT = opt('--report')
 UIMAP = opt('--uimap')
 SKIP = {GATHERLITE, REPORT, UIMAP}
-BUILD = '1.60.1.71037'      # the client build Tools/client.py reads too
+BUILD = '1.60.1.71309'      # the client build of Professionally Lost 1.11.1's data (its ForeverDB line)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PL = next((a for a in ARGS if not a.startswith('--') and a not in SKIP),
 	r'D:\World of Warcraft\_forever_\Interface\AddOns\ProfessionallyLost')
@@ -365,16 +371,49 @@ def say(line):
 	print(line)
 
 
+def unpack(G):
+	"""Professionally Lost 1.11's "packed" part: loot, mobs and the heavy fields of zones as one table
+	constructor string per key (parsed as literals here, as the rest)."""
+	packed = G.get('packed')
+	if not packed:
+		return
+	def lit(s):
+		return Parser(tokens(s)).value()
+	G['loot'] = {k: lit(v) for k, v in packed.get('loot', {}).items()}
+	G['mobs'] = {k: lit(v) for k, v in packed.get('mobs', {}).items()}
+	for zid, s in packed.get('zones', {}).items():
+		G['zones'].setdefault(zid, {}).update(lit(s))
+	say('packed part read: %d loot rows, %d creatures, %d zones' % (len(G['loot']), len(G['mobs']), len(packed.get('zones', {}))))
+
+
+def previous():
+	"""The Gather.lua this script wrote before: (GatherLoot, GatherZones), or ({}, {})."""
+	path = os.path.join(ROOT, 'DaylightRecipes_GatherData', 'Gather.lua')
+	if not os.path.exists(path):
+		return {}, {}
+	found = {name: t for name, _, t in tables(read(path))}
+	return found.get('GatherLoot', {}), found.get('GatherZones', {})
+
+
+def itemtree_key(k):
+	return isinstance(k, str) and (k.startswith('i') or k.startswith('t'))
+
+
 def gather():
 	src = read(os.path.join(DATA, 'Gather.lua'))
 	notices = header(src)
-	G = next(t for name, _, t in tables(src) if name == 'GatherData')
+	# (Only the data table: the file ends in code since 1.11, never read.)
+	end = src.find(chr(10) + '}' + chr(10))
+	G = next(t for name, _, t in tables(src[:end + 3] if end >= 0 else src) if name == 'GatherData')
+	unpack(G)
 	loot, mobs, nodes, zones = G['loot'], G['mobs'], G['nodes'], G['zones']
 	assign_zones(zones, mobs, nodes)
-	itemtree = {k for k in loot if k.startswith('i')}
+	itemtree = {k for k in loot if itemtree_key(k)}
+	prev_loot, prev_zones = previous()
+	kept_fish = 0
 	empty = {k for k, v in loot.items() if not v}
 	say('Gather.lua: %d loot rows, %d creatures, %d nodes, %d zones' % (len(loot), len(mobs), len(nodes), len(zones)))
-	say('  left out: %d ItemTree loot rows (i<entry>), %d rows with no loot (%s)' % (len(itemtree), len(empty), ', '.join(sorted(empty))))
+	say('  left out: %d ItemTree loot rows (i<entry>, t<zone>), %d rows with no loot (%s)' % (len(itemtree), len(empty), ', '.join(sorted(empty))))
 	out_mobs, dropped_mobs = {}, set()
 	for entry, (name, lo, hi, keys) in mobs.items():
 		row = [lo, hi]
@@ -429,8 +468,21 @@ def gather():
 		if nrows:
 			row['nodes'] = nrows
 		if 'fish' in z:
-			row['fish'] = [z['fish']['base'], z['fish']['loot']]
-			used.add(z['fish']['loot'])
+			key = z['fish']['loot']
+			if itemtree_key(key):
+				# (ItemTree's catch: the classic table the previous import had for the zone, if any.)
+				old = (prev_zones.get(zid) or {}).get('fish')
+				key = old[1] if old and not itemtree_key(old[1]) else None
+				if key and key not in loot and key in prev_loot:
+					flat = prev_loot[key]
+					loot[key] = [[flat[i], flat[i + 1], flat[i + 2]] for i in range(0, len(flat), 3)]
+				if key and key in loot:
+					kept_fish += 1
+				else:
+					key = None
+			if key:
+				row['fish'] = [z['fish']['base'], key]
+				used.add(key)
 		if 'cloth' in z:
 			cloth = {}
 			for item, bands in z['cloth'].items():
@@ -439,6 +491,7 @@ def gather():
 			row['cloth'] = cloth
 		out_zones[zid] = row
 	say('  spawn points left out with those creatures and nodes: %d' % points_dropped)
+	say('  zones whose ItemTree fishing (t<zone>) went back to the classic table: %d' % kept_fish)
 	out_loot = {}
 	for key, rows in loot.items():
 		if key in used:
@@ -498,6 +551,9 @@ def write(path, lines):
 
 def main():
 	notices, loot, mobs, nodes, zones, G = gather()
+	territory = {k: v for k, v in (G.get('territory') or {}).items() if v in ('A', 'H')}
+	sides = {k: v for k, v in (G.get('sides') or {}).items() if v in ('A', 'H') and k in mobs}
+	say('territory: %d zone maps; sides: %d creatures' % (len(territory), len(sides)))
 	check_gatherlite(G)
 	out = head("Glowey's Recipes: Gathering Data") + [
 		'-- Professionally Lost\'s Data/Gather.lua says, of itself (its notices, kept as they are):',
@@ -512,6 +568,8 @@ def main():
 	out += block('GatherMobs', mobs, ['creature -> { min level, max level, skill line, loot key, skill line, loot key, ... }'])
 	out += block('GatherNodes', nodes, ['node -> { skill (false: a fishing pool), loot key, skill line, English name (matched, never shown) }'])
 	out += block('GatherZones', zones, ['uiMapID (100000 + map id: an instance) -> { map, w, h, lo, hi, inst, from, mobs, nodes, fish, cloth }'])
+	out += block('GatherTerritory', territory, ['uiMapID -> "A" or "H": that faction\'s ground (the client\'s AreaTable FactionGroupMask); the rest is contested'])
+	out += block('GatherSides', sides, ['creature -> "A" or "H": only that faction farms it (hostile to it alone)'])
 	write(os.path.join(ROOT, 'DaylightRecipes_GatherData', 'Gather.lua'), out)
 
 	# Every item the gathering tables have a place for: what a creature, a node or open water gives

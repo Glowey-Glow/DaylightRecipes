@@ -222,27 +222,75 @@ end
 -- Start
 -- ---------------------------------------------------------------------------------------------
 
+-- The game's vendor window fills its item buttons in MerchantFrame_Update (Blizzard_UIPanels_Game/
+-- Mainline/MerchantFrame.lua:192: the Merchant tab's MerchantFrame_UpdateMerchantInfo, else the
+-- Buyback tab's). Its callers, each heard here by the window's own scripts (HookScript runs after the
+-- game's handler) or an event, never by hooking the game's functions (DaylightUI/API.md):
+--   * OnShow (:147-159);
+--   * OnEvent: BAG_UPDATE, CURRENCY_DISPLAY_UPDATE, HEIRLOOMS_UPDATED, UNIT_INVENTORY_CHANGED
+--     (:96-118) update at once; MERCHANT_UPDATE (:97) only marks it, and its OnUpdate updates on the
+--     next frame (:120-125), so that one paints a moment later;
+--   * the page buttons' OnClick (MerchantFrame.lua:605-626), the controller's page turns (the
+--     MerchantPageTurnIndicator buttons, :1256-1257) and the mouse wheel (:184-190);
+--   * the two tabs' OnClick (MerchantFrame.xml:594, 610): the Buyback tab hides the badges.
+--   Buttons are heard on PostClick, after their OnClick: the controller's page turns set their
+--   OnClick again each time they show (GamepadPageIndicatorMixin:SetOnClick), which would drop a
+--   hooked OnClick;
+--   * the loot filter (:32-36): SetMerchantFilter, heard as MERCHANT_FILTER_ITEM_UPDATE.
+local function PaintNow()
+	local frame = _G.MerchantFrame
+	if type(frame) ~= "table" then return end
+	if frame:IsShown() and (frame.selectedTab or 1) == 1 then pcall(PaintGame) else HideGame() end
+end
+Learn.PaintNow = PaintNow
+local later = false
+local function PaintLater()
+	if later then return end
+	later = true
+	C_Timer.After(0.1, function()
+		later = false
+		PaintNow()
+	end)
+end
+local function OnGameEvent(_, event)
+	if event == "MERCHANT_UPDATE" then PaintLater() else PaintNow() end
+end
+
 local hooked = false
 local function HookGame()
-	if hooked then return end
-	if type(_G.MerchantFrame_UpdateMerchantInfo) == "function" then
-		hooked = true
-		hooksecurefunc("MerchantFrame_UpdateMerchantInfo", function() pcall(PaintGame) end)
-		if type(_G.MerchantFrame_UpdateBuybackInfo) == "function" then
-			hooksecurefunc("MerchantFrame_UpdateBuybackInfo", HideGame)
-		end
+	local frame = _G.MerchantFrame
+	if hooked or type(frame) ~= "table" or type(frame.HookScript) ~= "function" then return end
+	-- (A protected frame can't take a script hook in a fight: tried again when it ends.)
+	if InCombatLockdown and InCombatLockdown() then return end
+	hooked = true
+	frame:HookScript("OnShow", PaintNow)
+	frame:HookScript("OnEvent", OnGameEvent)
+	frame:HookScript("OnMouseWheel", PaintNow)
+	for _, name in ipairs({ "MerchantPrevPageButton", "MerchantNextPageButton", "MerchantPageTurnIndicatorLeft",
+		"MerchantPageTurnIndicatorRight", "MerchantFrameTab1", "MerchantFrameTab2" }) do
+		local b = _G[name]
+		if type(b) == "table" and type(b.HookScript) == "function" then b:HookScript("PostClick", PaintNow) end
 	end
 end
+Learn.HookGame = HookGame
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("SKILL_LINES_CHANGED")
 events:RegisterEvent("NEW_RECIPE_LEARNED")
 events:RegisterEvent("MERCHANT_SHOW")
 events:RegisterEvent("MERCHANT_CLOSED")
+events:RegisterEvent("MERCHANT_FILTER_ITEM_UPDATE")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event, spell)
 	if event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
 		atVendor = event == "MERCHANT_SHOW"
-		if not atVendor then HideGame() end
+		if atVendor then HookGame() else HideGame() end
+		return
+	elseif event == "MERCHANT_FILTER_ITEM_UPDATE" then
+		PaintLater()
+		return
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		HookGame()
 		return
 	elseif event == "SKILL_LINES_CHANGED" then
 		live = nil

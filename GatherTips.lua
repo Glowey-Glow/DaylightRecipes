@@ -4,6 +4,9 @@
 --     before you can, then the game's orange, yellow, green and gray). Only professions you have;
 --     setting "gatherTips". Daylight UI's own card already shows the "Skinnable" tag and a node's
 --     skill bar (DaylightUI_Tooltip\Rich\World.lua), never its loot, so nothing is said twice.
+--     A fishing pool adds its Catch Chance (how many bites land at your Fishing in the zone you're in:
+--     none at the zone's fishing level - 5, all at + 95), and a node or creature "Route Needs" when a
+--     crafting route already worked out still needs some of what it gives.
 --   * an item you can farm: "Farm In" the best zone for it (setting "farmTips"; Tips.lua adds it
 --     with its own item lines).
 -- With Daylight UI drawing the tooltips the lines go through it (me.AddTooltipLines "unit" and
@@ -28,8 +31,10 @@ local function plain(v)
 	return v
 end
 
--- The game's gathering colors: red (not yet), then its own orange, yellow, green and gray.
-local DIFF = { "optimal", "medium", "easy", "trivial" }
+-- The game's gathering colors: red (not yet), then its own orange, yellow, green and gray: the
+-- client's DIFFICULT_, FAIR_, EASY_ and TRIVIAL_DIFFICULTY_COLOR (as Doc.DiffColor reads them),
+-- else their values in the client's GlobalColor table (rows 103, 102, 101, 100, build 1.60.1.71309).
+local DIFF = { "DIFFICULT_DIFFICULTY_COLOR", "FAIR_DIFFICULTY_COLOR", "EASY_DIFFICULTY_COLOR", "TRIVIAL_DIFFICULTY_COLOR" }
 local FALLBACK = { { 1, 0.5, 0.25 }, { 1, 1, 0 }, { 0.25, 0.75, 0.25 }, { 0.5, 0.5, 0.5 } }
 function GT.Color(difficulty)
 	if difficulty == nil then return { 1, 1, 1 } end
@@ -39,9 +44,8 @@ function GT.Color(difficulty)
 		if type(bad) == "table" then return { bad[1], bad[2], bad[3] } end
 		return { 1, 0.25, 0.25 }
 	end
-	local game = rawget(_G, "TradeSkillTypeColor")
-	local t = type(game) == "table" and game[DIFF[difficulty]]
-	if type(t) == "table" and t.r then return { t.r, t.g, t.b } end
+	local t = DIFF[difficulty] and rawget(_G, DIFF[difficulty])
+	if type(t) == "table" and type(t.r) == "number" then return { t.r, t.g, t.b } end
 	return FALLBACK[difficulty]
 end
 
@@ -78,6 +82,29 @@ function GT.Line(e)
 	return label, value, GT.Color(e.difficulty)
 end
 
+-- The rows under a profession's line: { { label, value } }: a pool's Catch Chance, and how many of
+-- what it gives the routes still need (Route.Needs(true): the routes already worked out, never a
+-- solve).
+function GT.Extra(e)
+	local out = {}
+	if e.bite then out[#out + 1] = { L["Catch Chance"], L["%d%%"]:format(e.bite + 0.5) } end
+	local R = ns.Route
+	local needs = R and R.Needs and R.Needs(true)
+	if type(needs) == "table" then
+		local seen = {}
+		for i = 1, #e.loot, 3 do
+			local item = e.loot[i]
+			local n = needs[item]
+			if not seen[item] and type(n) == "table" and (tonumber(n.need) or 0) > (tonumber(n.have) or 0) then
+				seen[item] = true
+				local name = ItemName(item)
+				if name then out[#out + 1] = { L["Route Needs"], L["%s %d"]:format(name, n.need - (tonumber(n.have) or 0)) } end
+			end
+		end
+	end
+	return out
+end
+
 -- (Through Tips.Put: the loot list is longer than a creature's or a node's card is wide, so it
 -- goes as a wrapped sentence under its profession's row when the two don't fit side by side.)
 local function Write(lines, list, kind)
@@ -90,6 +117,9 @@ local function Write(lines, list, kind)
 			else
 				lines.Row(label, value, color)
 			end
+			for _, x in ipairs(GT.Extra(e)) do
+				if ns.Tips and ns.Tips.Put then ns.Tips.Put(lines, kind, x[1], x[2]) else lines.Row(x[1], x[2]) end
+			end
 		end
 	end
 end
@@ -98,11 +128,9 @@ end
 -- tables, which G.Has loads the first time, aren't loaded for nothing.)
 local function Gatherer() return next(G.Skills()) ~= nil end
 
--- What a unit gives (its GUID read only when the game lets us: never a secret one). Nothing while
--- Professionally Lost's own creature tooltip shows its loot block (ProfLost.lua: Handed "gather").
+-- What a unit gives (its GUID read only when the game lets us: never a secret one).
 function GT.ForUnit(unit)
 	if not (ns.Get("gatherTips") and Gatherer() and G.Has()) then return nil end
-	if ns.ProfLost and ns.ProfLost.Handed("gather", "unit") then return nil end
 	unit = plain(unit)
 	if type(unit) ~= "string" or type(UnitGUID) ~= "function" then return nil end
 	local ok, guid = pcall(UnitGUID, unit)
@@ -112,14 +140,21 @@ function GT.ForUnit(unit)
 	return G.UnitLoot(npc, nil, type(level) == "number" and level > 0 and level or nil)
 end
 
--- What a node gives, by its entry (from the game's GUID) or else by the name its tooltip shows.
--- Nothing while Professionally Lost 1.9's own herb, ore and fishing pool lines show (its item
--- tooltip switch; ProfLost.lua: Handed "gather" "node").
+-- What a node gives, by its entry (from the game's GUID) or else by the name its tooltip shows. A
+-- fishing pool's line carries its catch chance (bite) in the zone you're in.
 function GT.ForNode(entry, name)
 	if not (ns.Get("gatherTips") and Gatherer() and G.Has()) then return nil end
-	if ns.ProfLost and ns.ProfLost.Handed("gather", "node") then return nil end
 	entry = entry or G.NodeByName(name)
-	return entry and G.NodeLoot(entry) or nil
+	local list = entry and G.NodeLoot(entry) or nil
+	for _, e in ipairs(list or {}) do
+		if e.line == 356 and not e.need then
+			local here = G.Here()
+			local z = here and ns.GatherZones and ns.GatherZones[here]
+			local rank = G.Skills()[356]
+			if z and z.fish and rank then e.bite = G.CatchRate(rank, z.fish[1]) * 100 end
+		end
+	end
+	return list
 end
 
 local function UnitLines(lines, data)
@@ -169,6 +204,7 @@ local function Plain(tip, list)
 		if label and not HasLine(tip, label) then
 			tip:AddLine(label, LABEL[1], LABEL[2], LABEL[3])
 			tip:AddLine(value, color[1], color[2], color[3], true)
+			for _, x in ipairs(GT.Extra(e)) do tip:AddDoubleLine(x[1], x[2], LABEL[1], LABEL[2], LABEL[3], 1, 1, 1) end
 			added = true
 		end
 	end
@@ -247,8 +283,6 @@ end
 
 function GT.FarmLine(lines, data)
 	if not ns.Get("farmTips") then return end
-	-- (Professionally Lost's own item tooltip says where to farm it: ProfLost.lua, Handed "gather".)
-	if ns.ProfLost and ns.ProfLost.Handed("gather", "item") then return end
 	local itemID = type(data) == "table" and data.itemID
 	if type(itemID) ~= "number" then return end
 	local text, can = GT.FarmText(itemID)

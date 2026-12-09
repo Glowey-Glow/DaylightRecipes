@@ -1,0 +1,554 @@
+-- The Route tab's page (RoutePage.lua) as the player reads it: the step card, the step list, the
+-- totals, the price state, the specialization pick and every profession's next step, drawn from
+-- fixture plans in RoutePlan.lua's shape (mocks_page.lua) and, last, from the real route engine on
+-- the real First Aid data (mocks_route.lua). The text rules (PLAN-FINAL section 5, C#10/C#12/C#18):
+--   every money amount says its scale (per Craft, in All, per Skill Point, to N) in its label or
+--   the column heading over it; amounts alone on the right, 12 characters at most, never negative;
+--   "About 12" unless every point is orange; an unpriced or old material is named, never priced;
+--   "Estimate" with Check Prices (Auction House open) or the prices' age (shut); "Exact" only when
+--   exact; Cheaper Route Saves with Switch; the spec pick in two presses; no "you"/"your".
+-- luacheck: read globals T ADDON_ROOT LoadGloweyLib
+local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
+
+local DAY = 86400
+
+-- A namespace with the real locale service and money text, Doc's helpers, and the stand-ins the
+-- page asks of the rest of the plugin.
+local function World(plans, o)
+	o = o or {}
+	local ns = { ok = true, state = { mode = "win", line = 197, skill = 150, max = 150, linked = o.linked or false } }
+	LoadGloweyLib(ns)
+	PG.Load(ns, "Locales/Locales.lua")
+	PG.Doc(ns)
+	ns.SpellName = function(id) return "Spell " .. id end
+	ns.Get = function() return nil end
+	ns.Changed = function() end
+	ns.Tips = { LineName = function(line) return line == 164 and "Blacksmithing" or "Tailoring" end }
+	local w = { checked = nil, went = nil, ages = o.ages or {} }
+	ns.Calc = {
+		Money = function(c) return ns.Text.Money(c) end,
+		Vendor = function() return nil end,
+		PriceInfo = function(id) return { price = 100, age = w.ages[id] or o.age or 3600, grade = "fresh" } end,
+		PlanCost = function(id, n)
+			if o.priced and o.priced[id] then return o.priced[id] * n, false, "fresh" end
+			return nil, false, "none"
+		end,
+	}
+	ns.Where = {
+		Npc = function(id) if id == 3004 then return "Tepa", { zone = "Thunder Bluff", mapID = 1456, x = 44, y = 45 } end end,
+		Go = function(name) w.went = name return true end,
+		KnownSet = function() return o.known or {} end,
+	}
+	ns.Store = { Count = function(id) return { bags = (o.bags and o.bags[id]) or 0 } end }
+	ns.Prices = {
+		CanCheck = function() return o.ahOpen == true end,
+		Checking = function() return nil end,
+		Check = function(ids, cb) w.checked = ids w.cb = cb return true end,
+	}
+	w.R = PG.Route(ns, plans)
+	PG.Load(ns, "RoutePage.lua")
+	w.ns, w.RP = ns, ns.RoutePage
+	function w.Draw(line)
+		local d = PG.NewDoc()
+		local ctx = {}
+		ctx.redraw = function()
+			d:Begin()
+			w.RP.Draw(d, ctx, line or 197)
+		end
+		ctx.redraw()
+		w.d = d
+		return d
+	end
+	function w.Money(c) return PG.Plain(ns.Text.Money(c)) end
+	return w
+end
+
+-- The scale rule over a whole page: every row with money on its right says per Craft / in All /
+-- per Skill Point / "to N" in its left label, or stands under a column heading that does ("Cost in
+-- All"); a one-off fee (Learn at Trainer, Train Expert, Capped at 150) is the price of that one
+-- visit. No right side over 12 characters, none negative.
+local SCALE = { "per Craft", "in All", "per Skill Point", " to %d+" }
+local FEE = { "^Learn", "^Train ", "^Buy ", "^Capped at", "^Quest" }
+local function IsMoney(s) return s and (s:match("%d+g") or s:match("%d+s") or s:match("%d+c")) ~= nil end
+local function Rules(d, what)
+	local column = false
+	for _, e in ipairs(d.items) do
+		if e.kind == "heading" then column = false end
+		if e.kind == "row" then
+			if e.right == "Cost in All" then column = true end
+			if e.right then
+				T.ok(#e.right <= 12, what .. ": right side '" .. e.right .. "' is 12 characters at most")
+				T.ok(e.right:sub(1, 1) ~= "-", what .. ": no negative amount on the right ('" .. e.right .. "')")
+			end
+			if IsMoney(e.right) then
+				local said = false
+				for _, word in ipairs(SCALE) do if e.left:find(word) then said = true end end
+				for _, word in ipairs(FEE) do if e.left:find(word) then said = true end end
+				if column and (e.left:match("^%d+%-%d+") or e.left:match("%s%s%d+$")) then said = true end
+				T.ok(said, what .. ": the amount of '" .. e.left .. "' says its scale")
+			end
+		end
+	end
+	for _, text in ipairs(d:Texts()) do
+		local low = " " .. text:lower():gsub("[^%a']", " ") .. " "
+		T.ok(not low:find(" you ") and not low:find(" your ") and not low:find(" you're "), what .. ": no you/your in '" .. text .. "'")
+	end
+end
+
+T.case("the step card: recipe, step, crafts, learn, gate, materials and money with their scale", function()
+	local w = World({ [197] = PG.Plan() }, { ahOpen = true })
+	local d = w.Draw()
+	local title = d:Find("Spell 3839")
+	T.ok(title, "the step's recipe heads the card")
+	T.eq(title.right, "Step 1 of 2", "Step 1 of 2 (the gap row is no step)")
+	T.eq(title.sub, "Skill 150-165", "its skill range under it")
+	T.eq(d:Find("Crafts").right, "About 12", "a step with yellow or green points: About 12")
+	local learn = d:Find("Learn at Trainer")
+	T.ok(learn and learn.right == w.Money(5500), "Learn at Trainer with its fee")
+	T.eq(learn.sub, "Tepa, Thunder Bluff", "who teaches it and where")
+	d:Click("Go")
+	T.eq(w.went, "Tepa", "Go: a waypoint to the trainer")
+	local gate = d:Find("Capped at 150")
+	T.ok(gate and gate.leftInk == "WARN" and gate.sub:find("Train Expert", 1, true), "the rank cap, in the warning ink, with the rank to train")
+	T.ok(d:Has("Materials in All"), "the materials heading says in All")
+	local mat = d:Find("Item 4306")
+	T.eq(mat.right, "8/36", "a material: held / needed on the right")
+	T.eq(mat.sub, "3 per craft", "what one craft takes, under it")
+	T.eq(d:Find("Cost per Craft").right, w.Money(4500), "Cost per Craft")
+	T.eq(d:Find("Cost in All").right, w.Money(54000), "Cost in All")
+	T.eq(d:Find("Left to Buy in All").right, w.Money(40000), "Left to Buy in All (it differs)")
+	T.eq(d:Find("Cost per Skill Point").right, w.Money(3600), "Cost per Skill Point")
+	T.ok(not d:Has("Profit") and not d:Has("Sells"), "no sale or profit on the route page")
+	Rules(d, "card")
+end)
+
+-- Review: a rank learned from a book (Cooking, First Aid Expert) says Learn, on the card as on the
+-- step list, never Train.
+T.case("review: a book rank's cap gate says Learn, not Train", function()
+	local plan = PG.Plan()
+	plan.steps[1].gate.rank.kind = "book"
+	local w = World({ [197] = plan }, { ahOpen = true })
+	local d = w.Draw()
+	local gate = d:Find("Capped at 150")
+	T.ok(gate, "the cap gate")
+	T.ok(not gate.sub:find("^Train"), "the card's sub does not start with Train: " .. tostring(gate.sub))
+	T.ok(gate.sub:find("^Learn Expert"), "it says Learn Expert")
+end)
+
+T.case("crafts: 12 only when every point is orange", function()
+	local w = World({ [197] = PG.Plan({ sure = true }) })
+	T.eq(w.Draw():Find("Crafts").right, "12", "every point orange: 12")
+end)
+
+T.case("Estimate with Check Prices at the Auction House; a press reads the step's materials", function()
+	local w = World({ [197] = PG.Plan() }, { ahOpen = true })
+	local d = w.Draw()
+	local est = d:Find("Estimate")
+	T.ok(est and est.right == "Check Prices" and est.leftInk == "WARN", "Estimate · Check Prices, in the warning ink")
+	est.onClick()
+	T.ok(w.checked and #w.checked == 2 and w.checked[1] == 4306 and w.checked[2] == 2321, "Check Prices reads the step's two materials")
+	T.ok(not d:Line1("Exact"), "no Exact while it is an estimate")
+end)
+
+T.case("Estimate with the prices' age while the Auction House is shut", function()
+	local w = World({ [197] = PG.Plan() }, { age = 2 * DAY + 5 })
+	local d = w.Draw()
+	T.ok(d:Line1("Estimate · Prices 2 Days Old"), "Estimate · Prices 2 Days Old")
+	T.ok(not d:Find("Estimate"), "no Check Prices row with the Auction House shut")
+	w = World({ [197] = PG.Plan() }, { age = 3600 })
+	T.ok(w.Draw():Line1("Estimate · Prices Under a Day Old"), "an hour old: Under a Day Old")
+end)
+
+T.case("Exact only when every cost is", function()
+	local w = World({ [197] = PG.Plan({ exact = true }) }, { ahOpen = true })
+	local d = w.Draw()
+	local exact = d:Line1("Exact")
+	T.ok(exact and exact.text == "Exact", "Exact")
+	T.ok(not d:Has("Estimate"), "and no Estimate")
+end)
+
+T.case("an unpriced material is named, never priced; the totals say Known", function()
+	local w = World({ [197] = PG.Plan({ unpriced = 999 }) })
+	local d = w.Draw()
+	T.ok(d:Line1("No price: Item 999"), "No price: Item 999")
+	T.eq(d:Find("Known Cost per Craft").right, w.Money(4500), "Known Cost per Craft: the known part only")
+	T.eq(d:Find("Known Cost in All").right, w.Money(54000), "Known Cost in All")
+	T.ok(not d:Find("Cost per Craft") and not d:Find("Cost in All"), "no plain Cost row that would read as the whole")
+	T.ok(not d:Find("Cost per Skill Point"), "no cost per point from a partial cost")
+	T.eq(d:Find("Known Cost to 190").right, w.Money(138000), "the route's total: Known Cost to 190, the plan's own sum")
+	T.eq(d:Find("Item 999").right, "0/24", "the unpriced material still counts held / needed")
+	Rules(d, "unpriced")
+end)
+
+T.case("a recipe used in two steps says Learn at Trainer on the first only", function()
+	local plan = PG.Plan()
+	local again = {}
+	for k, v in pairs(plan.steps[1]) do again[k] = v end
+	again.from, again.to = 190, 200
+	plan.steps[1].learn = { how = "trainer" }
+	again.learn = { how = "trainer" }
+	plan.steps[#plan.steps + 1] = again
+	local d = World({ [197] = plan }).Draw()
+	local n = 0
+	for _, r in ipairs(d.items) do   -- (the card's row, and the step list's subs: "from-to  name")
+		if r.kind == "row" and r.left == "Learn at Trainer" then n = n + 1 end
+		if r.kind == "row" and type(r.sub) == "string" and r.left:find("^%d+%-%d+") and r.sub:find("Learn at Trainer", 1, true) then n = n + 1 end
+	end
+	T.eq(n, 1, "one Learn at Trainer on the page for the recipe's two steps (the card's: the first is the current step)")
+end)
+
+T.case("a step with no usable price says No price yet, never a cost of 0", function()
+	local plan = PG.Plan({ old = 998 })
+	local st = plan.steps[1]
+	st.perCraft.cost, st.all.cost, st.all.toBuy = 0, 0, 0
+	plan.total.cost, plan.total.toBuy = 0, 0
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	local per, all = d:Find("Cost per Craft"), d:Find("Cost in All")
+	T.ok(per and per.right == "No price yet" and per.rightInk == "WARN", "Cost per Craft: No price yet, in the warning ink")
+	T.ok(all and all.right == "No price yet", "Cost in All: No price yet")
+	T.ok(not d:Find("Known Cost per Craft") and not d:Find("Known Cost in All"), "no Known Cost row reading 0")
+	local tot = d:Find("Route Cost to 190")
+	T.ok(tot and tot.right == "No price yet", "the route total: No price yet")
+end)
+
+T.case("a price over three days old is named, never in an amount", function()
+	local w = World({ [197] = PG.Plan({ old = 998 }) })
+	local d = w.Draw()
+	T.ok(d:Line1("Prices Over 3 Days Old: Item 998"), "Prices Over 3 Days Old: Item 998")
+	T.ok(d:Find("Known Cost in All"), "the step's cost is Known")
+end)
+
+T.case("the step list, ranks, gap row and totals", function()
+	local w = World({ [197] = PG.Plan() })
+	local d = w.Draw()
+	local head = d:Find("Steps")
+	T.eq(head.right, "Cost in All", "the step list's column heading says in All")
+	local first = d:Find("150-165  Spell 3839")
+	T.ok(first and first.right == w.Money(54000) and first.marked, "the current step: its cost in all, marked")
+	T.eq(first.sub, nil, "how it's learned is the card's (Learn at Trainer above), not said again")
+	T.eq(d:Find("165-190  Spell 8762").right, w.Money(84000), "the next step")
+	local gap = d:Find("190-300  No Recipe Gives Skill Here")
+	T.ok(gap and gap.leftInk == "WARN" and not gap.right, "the gap row: no recipe gives points, no amount")
+	T.ok(not d:Find("Train Expert"), "the rank the card's cap gate names (Capped at 150 · Train Expert) is not a list row too")
+	-- (A rank the card doesn't name: a row of the list, with its fee and skill.)
+	local plan = PG.Plan()
+	plan.steps[1].gate = nil
+	d = World({ [197] = plan }).Draw()
+	local rank = d:Find("Train Expert")
+	T.ok(rank and rank.right == w.Money(10000), "the rank: Train Expert, its fee")
+	-- (What the rank asks, 125, first; then the visit the route plans at 150, as its own words: the
+	-- row never says the visit skill as if the trainer asked it.)
+	T.ok(rank and rank.sub:sub(1, #"Needs Skill 125 · Visit at Skill 150") == "Needs Skill 125 · Visit at Skill 150",
+		"under it: Needs Skill 125 · Visit at Skill 150 (" .. tostring(rank and rank.sub) .. ")")
+	-- (A visit at the skill the rank asks: said once.)
+	plan = PG.Plan()
+	plan.steps[1].gate = nil
+	plan.ranks[1].at = 125
+	d = World({ [197] = plan }).Draw()
+	rank = d:Find("Train Expert")
+	T.ok(rank and rank.sub:sub(1, #"Needs Skill 125") == "Needs Skill 125" and not rank.sub:find("Visit at", 1, true),
+		"visit at 125: Needs Skill 125 alone (" .. tostring(rank and rank.sub) .. ")")
+	plan = PG.Plan()
+	plan.steps[1].gate = nil
+	d = World({ [197] = plan }).Draw()
+	T.eq(d:Find("Route Cost to 190").right, w.Money(138000), "Route Cost to 190")
+	T.eq(d:Find("Left to Buy to 190").right, w.Money(124000), "Left to Buy to 190")
+	T.eq(d:Find("Training to 190").right, w.Money(15500), "Training to 190: every fee")
+	Rules(d, "list")
+end)
+
+T.case("Cheaper Route Saves, positive, with Switch", function()
+	local w = World({ [197] = PG.Plan({ better = 1200 }) })
+	local d = w.Draw()
+	local row = d:Find("Cheaper Route Saves")
+	T.ok(row and row.right == w.Money(1200), "the saving, a positive amount")
+	d:Click("Switch")
+	T.ok(w.R.calls[1] and w.R.calls[1][1] == "Switch" and w.R.calls[1][2] == 197, "Switch takes the cheaper route")
+	w = World({ [197] = PG.Plan() })
+	T.ok(not w.Draw():Find("Cheaper Route Saves"), "none without a cheaper route")
+end)
+
+T.case("Queue This Step and Queue to Skill", function()
+	local w = World({ [197] = PG.Plan() })
+	local d = w.Draw()
+	d:Click("Queue This Step")
+	T.ok(w.R.calls[1][1] == "QueueStep" and w.R.calls[1][2] == 197, "Queue This Step queues the step")
+	T.ok(not d:Button("Queue to Skill 150"), "capped at the step's own start: no Queue to Skill")
+	w = World({ [197] = PG.Plan({ cap = 225 }) })
+	d = w.Draw()
+	d:Click("Queue to Skill 225")
+	T.ok(w.R.calls[1][1] == "Queue" and w.R.calls[1][3] == 225, "Queue to Skill 225")
+end)
+
+-- A reputation pattern (2026-12-08): its learn row names the standing it needs, the faction's and
+-- the standing's names the game's own; a Merchant's Favor price is the currency's count, under the
+-- row (too long for the right side), never money.
+T.case("a reputation pattern says what it needs; a Merchant's Favor price is the currency", function()
+	local plan = PG.Plan()
+	plan.steps[1].learn = { how = "rep", fee = 1800, npcs = { 3004 }, item = 17722,
+		rep = { faction = 576, standing = 6 } }
+	local w = World({ [197] = plan }, { ahOpen = true })
+	w.ns.Where.Faction = function(id) return id == 576 and "Timbermaw Hold" or "Faction" end
+	w.ns.Where.StandingName = function(id) return ({ [5] = "Friendly", [6] = "Honored" })[id] end
+	local d = w.Draw()
+	local row = d:Find("Buy Pattern")
+	T.ok(row ~= nil, "Buy Pattern row")
+	T.eq(row and row.right, w.Money(1800), "its price on the right")
+	T.eq(row and row.sub, "Needs Timbermaw Hold Honored · Tepa, Thunder Bluff", "the standing it needs, then who: " .. tostring(row and row.sub))
+	local list = PG.Plain(table.concat(d:Texts(), " "))
+	T.ok(list:find("Needs Timbermaw Hold Honored", 1, true), "said on the page")
+	Rules(d, "reputation pattern")
+
+	plan = PG.Plan()
+	plan.steps[1].learn = { how = "vendor", words = "180 Merchant's Favor", npcs = { 3004 }, item = 249537 }
+	w = World({ [197] = plan }, { ahOpen = true })
+	d = w.Draw()
+	row = d:Find("Buy Pattern")
+	T.eq(row and row.right, nil, "no money on the right")
+	T.eq(row and row.sub, "180 Merchant's Favor · Tepa, Thunder Bluff", "the currency, then who: " .. tostring(row and row.sub))
+	Rules(d, "favor pattern")
+end)
+
+-- The recipe page's reputation line says the same: "Needs Timbermaw Hold Honored", then the
+-- character's standing (Pages.RepLine).
+T.case("the recipe page's reputation line: Needs Timbermaw Hold Honored", function()
+	local w = World({ [197] = PG.Plan() }, {})
+	local ns = w.ns
+	ns.Where.StandingName = function(id) return ({ [4] = "Neutral", [5] = "Friendly", [6] = "Honored" })[id] end
+	ns.Doc.ItemName = ns.Doc.ItemName or function() return "Item" end
+	PG.Load(ns, "Pages.lua")
+	local d = PG.NewDoc()
+	ns.Pages.RepLine(d, { faction = 576, name = "Timbermaw Hold", standing = 6, mine = 5 }, 0)
+	ns.Pages.RepLine(d, { faction = 576, name = "Timbermaw Hold", standing = 6 }, 0)
+	T.eq(d.items[1] and d.items[1].text, "Needs Timbermaw Hold Honored (Current Rep: Friendly).", "met the faction: " .. tostring(d.items[1] and d.items[1].text))
+	T.eq(d.items[2] and d.items[2].text, "Needs Timbermaw Hold Honored; not met yet.", "not met: " .. tostring(d.items[2] and d.items[2].text))
+end)
+
+T.case("limited stock and its or rows", function()
+	local w = World({ [197] = PG.Plan({ limited = true }) })
+	local d = w.Draw()
+	T.ok(d:Find("Limited Stock"), "Limited Stock")
+	T.ok(d:Find("Or Craft: Spell 8762"), "Or Craft: the other recipe")
+end)
+
+T.case("Gather It Yourself: counts, and gold only for what is bought", function()
+	local w = World({ [197] = PG.Plan({ gather = true }) })
+	local d = w.Draw()
+	T.ok(d:Find("Item 4306").sub:find("To gather", 1, true), "a gathered material says To gather")
+	T.ok(not d:Find("Cost per Craft") and not d:Find("Cost in All"), "no cost of what is gathered")
+	T.eq(d:Find("Left to Buy in All").right, w.Money(40000), "Left to Buy in All")
+	T.ok(not d:Has("effort") and not d:Has("Effort"), "never effort")
+	Rules(d, "gather")
+end)
+
+T.case("why there is no route", function()
+	T.ok(World({ [197] = { why = "solving" } }).Draw():Line1("Working out the route..."), "solving")
+	T.ok(World({ [197] = { why = "combat" } }).Draw():Line1("The route is worked out after the fight."), "in a fight")
+	T.ok(World({}).Draw():Line1("No route for this profession."), "no data")
+	T.ok(World({ [197] = PG.Plan() }, { linked = true }).Draw():Line1("Linked recipes have no route."), "a linked profession")
+	local plan = PG.Plan()
+	plan.stale = true
+	T.ok(World({ [197] = plan }).Draw():Line1("Updating the route..."), "a stale plan says it is being updated")
+end)
+
+T.case("a specialization: picked in two presses, an unpriced turn-in named", function()
+	local w = World({ [164] = PG.Plan() }, { priced = { [776] = 50 } })
+	w.ns.state.line = 164
+	w.R.specs[164] = { { group = "main", state = "available", at = 200, level = 40, list = {
+		{ spell = 9788, unlocks = 2, used = true, turnIns = { { 776, 10 }, { 777, 4 } } },
+		{ spell = 9787, unlocks = 0, turnIns = {} } } } }
+	local d = w.Draw(164)
+	T.ok(d:Has("Specialization"), "the specialization heading")
+	T.ok(d:Line1("Opens at skill 200 and level 40."), "where it opens")
+	-- Past the opening skill (at 239), the line still says the group's own skill, not the character's.
+	w.R.specs[164][1].at, w.R.specs[164][1].opens = 239, 200
+	T.ok(w.Draw(164):Line1("Opens at skill 200 and level 40."), "at skill 239: still opens at 200")
+	T.ok(not w.Draw(164):Line1("Opens at skill 239 and level 40."), "never the character's skill")
+	w.R.specs[164][1].at, w.R.specs[164][1].opens = 200, nil
+	local turn = d:Find("Known Turn-In Cost in All")
+	T.ok(turn and turn.right == w.Money(500), "the turn-in cost: the priced part, labeled Known, in All")
+	T.ok(d:Line1("No price: Item 777"), "the unpriced turn-in named, no stand-in")
+	T.ok(not d:Button("Confirm Pick"), "nothing to confirm yet")
+	d:Click("Pick")
+	T.ok(d:Button("Confirm Pick") and d:Button("Cancel"), "Pick: Confirm Pick and Cancel on the page")
+	T.eq(#w.R.calls, 0, "nothing saved by Pick alone")
+	d:Click("Confirm Pick")
+	local c = w.R.calls[1]
+	T.ok(c and c[1] == "SetSpec" and c[2] == 164 and c[3] == "main" and c[4] == 9788, "Confirm Pick saves the pick")
+	T.ok(not d:Button("Confirm Pick"), "and the confirm is gone")
+	d:Click("Pick")
+	d:Click("Cancel")
+	T.eq(#w.R.calls, 1, "Cancel saves nothing")
+	Rules(d, "specs")
+end)
+
+T.case("all professions: each one's next step, its cost in all", function()
+	local w = World({ [197] = PG.Plan(), [164] = PG.Plan() })
+	local d = w.Draw()
+	local head = d:Find("All Professions")
+	T.eq(head.right, "Cost in All", "the column heading says in All")
+	local row = d:Find("Blacksmithing  150")
+	T.ok(row and row.right == w.Money(54000) and row.sub == "Spell 3839", "Blacksmithing at 150: its next step and cost")
+	T.ok(d:Find("Tailoring  150"), "and this one")
+	Rules(d, "all professions")
+	T.ok(not World({ [197] = PG.Plan() }).Draw():Find("All Professions"), "one profession: no such section")
+end)
+
+T.case("a step's click shows its recipe in the detail column", function()
+	local w = World({ [197] = PG.Plan() })
+	local opened
+	w.ns.Window = { Showing = function(key) return key == "route" end, SetDetails = function(on) opened = on end }
+	T.eq(w.RP.DetailSpell(197), 3839, "the current step's recipe by default")
+	local d = w.Draw()
+	d:Find("165-190  Spell 8762").onClick()
+	T.eq(w.RP.DetailSpell(197), 8762, "the clicked step's recipe")
+	T.eq(opened, true, "the details open for it")
+end)
+
+-- The real engine: First Aid from skill 1, every material at 10c (mocks_route.lua).
+T.case("the real First Aid route drawn: rules hold, Queue This Step queues the step's crafts", function()
+	local RW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_route.lua")
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local ns = w.ns
+	PG.Doc(ns)
+	ns.Calc.PriceInfo = function() return nil end
+	ns.Tips = { LineName = function() return "First Aid" end }
+	PG.Load(ns, "RoutePage.lua")
+	local plan = w.Route.Solve(129)
+	T.ok(plan and plan.steps[1], "a route")
+	local d = PG.NewDoc()
+	ns.RoutePage.Draw(d, { redraw = function() end }, 129)
+	local st = w.Route.Step(129)
+	local title = d:Find(ns.SpellName(st.spell))
+	T.ok(title and title.right:match("^Step 1 of %d+$"), "the card: Step 1 of the route's steps")
+	T.ok(d:Find("Crafts").right:find(tostring(st.crafts), 1, true), "its crafts")
+	Rules(d, "First Aid")
+	d:Click("Queue This Step")
+	local q = w.char.queue
+	T.ok(q[1] and q[1].spell == st.spell and q[1].count == st.crafts and q[1].route, "the queue holds the step's recipe, its crafts, tagged")
+end)
+
+-- ---------------------------------------------------------------------------------------------
+-- Double suggestions: nothing on the Route page is said twice
+-- ---------------------------------------------------------------------------------------------
+
+-- Every line the page draws, counted (by its words before a colon: "Prices Over 3 Days Old"), and
+-- the Check Prices rows.
+local function Counts(d)
+	local n = {}
+	for _, e in ipairs(d.items) do
+		if e.kind == "line" then
+			local key = e.text:match("^(.-):") or e.text
+			n[key] = (n[key] or 0) + 1
+		end
+		if e.kind == "row" and e.right == "Check Prices" then n["Check Prices"] = (n["Check Prices"] or 0) + 1 end
+	end
+	return n
+end
+
+T.case("the card and the totals: one price line each, said once on the page", function()
+	-- (The card's step and the route share the same old material and the same age.)
+	local plan = PG.Plan({ old = 998 })
+	plan.steps[2].perCraft.mats = { { 4306, 2 } }
+	local w = World({ [197] = plan }, { ages = { [998] = 5 * DAY }, age = 3600 })
+	local d = w.Draw()
+	local n = Counts(d)
+	T.eq(n["Prices Over 3 Days Old"], 1, "the old material named once (the card), not again under the totals")
+	T.eq(n["Estimate · Prices Under a Day Old"], 1, "the estimate's age said once")
+	-- (The age is that of the prices in the amounts: the old one, named above, isn't one of them.)
+	T.ok(not d:Has("Estimate · Prices 5 Days Old"), "no age line restating the old price")
+end)
+
+T.case("one Check Prices on the page, reading the whole route, the step's first", function()
+	local w = World({ [197] = PG.Plan() }, { ahOpen = true })
+	local d = w.Draw()
+	T.eq(Counts(d)["Check Prices"], 1, "one Estimate · Check Prices row")
+	d:Find("Estimate").onClick()
+	T.eq(w.checked[1], 4306, "the step's materials first")
+	T.eq(#w.checked, 2, "then the route's others (4306 and 2321: the second step's 4306 once)")
+end)
+
+T.case("A-B-A: one row marked, the current step", function()
+	local plan = PG.Plan()
+	local again = {}
+	for k, v in pairs(plan.steps[1]) do again[k] = v end
+	again.from, again.to, again.learn, again.gate = 190, 200, nil, nil
+	table.insert(plan.steps, 3, again)
+	local d = World({ [197] = plan }).Draw()
+	local marked = 0
+	for _, e in ipairs(d.items) do if e.kind == "row" and e.marked then marked = marked + 1 end end
+	T.eq(marked, 1, "only the current step's row, not the recipe's later step too")
+	T.ok(d:Find("150-165  Spell 3839").marked, "the current one")
+end)
+
+-- The real engine on every crafting profession's real data: each page, from skill 1 and from mid
+-- skills, has no line twice, no recipe learned twice, no rank twice, one marked row, one Check
+-- Prices, steps that follow on (each starts where the last ended), and nothing the card says of
+-- the current step (its learn, its cap's rank) repeated in the step list.
+T.case("every profession's real route: nothing said twice", function()
+	local RW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_route.lua")
+	local CAP = { [1] = 75, [93] = 150, [200] = 225, [150] = 150 }
+	for _, line in ipairs({ 171, 164, 333, 202, 165, 197, 185, 129, 356 }) do
+		for _, skill in ipairs({ 1, 93, 150, 200 }) do
+			local w = RW.World{ line = line, skill = skill, max = CAP[skill], level = 60 }
+			w.PriceAll(10)
+			local k = 0
+			for item in pairs(w.price) do
+				k = k + 1
+				if k % 5 == 0 then w.grade[item] = "old" end
+			end
+			local ns = w.ns
+			PG.Doc(ns)
+			ns.Calc.PriceInfo = function(id)
+				if not w.price[id] then return nil end
+				return { price = w.price[id], age = w.grade[id] == "old" and 5 * DAY or 7200, grade = w.grade[id] or "fresh" }
+			end
+			ns.Prices = { CanCheck = function() return skill == 93 end, Checking = function() return nil end,
+				Check = function() return true end }
+			ns.Tips = { LineName = function(l) return tostring(l) end }
+			PG.Load(ns, "RoutePage.lua")
+			local plan = w.Route.Solve(line)
+			local what = line .. " at " .. skill
+			if plan and plan.steps[1] then
+				local d = PG.NewDoc()
+				ns.RoutePage.Draw(d, { redraw = function() end }, line)
+				local lines, learn, ranks, marked, checks = {}, {}, {}, 0, 0
+				local inList, last, gate, cardLearn = false, nil, nil, false
+				for _, e in ipairs(d.items) do
+					if e.kind == "line" then
+						T.ok(not lines[e.text], what .. ": '" .. e.text .. "' once")
+						lines[e.text] = true
+					end
+					if e.kind == "row" then
+						if e.right == "Check Prices" then checks = checks + 1 end
+						if e.marked then marked = marked + 1 end
+						if e.left == "Steps" then inList = true end
+						if not inList and e.left:find("^Capped at") then gate = e.sub:match("^%a+ (%a+)") end
+						if not inList and (e.left == "Learn at Trainer" or e.left == "Buy Pattern" or e.left == "Quest") then cardLearn = true end
+						local a, b, name = e.left:match("^(%d+)%-(%d+)  (.+)$")
+						if inList and a then
+							if last then T.eq(tonumber(a), last, what .. ": " .. e.left .. " starts where the last step ended") end
+							T.ok(tonumber(a) < tonumber(b), what .. ": " .. e.left .. " is a range")
+							last = tonumber(b)
+							if e.sub and (e.sub:find("Learn") or e.sub:find("Buy Pattern") or e.sub:find("Quest")) then
+								T.ok(not learn[name], what .. ": " .. name .. " learned once")
+								learn[name] = true
+								T.ok(not (cardLearn and e.marked), what .. ": the current step's learn is the card's only")
+							end
+						elseif inList and (e.left:find("^Train ") or e.left:find("^Learn ")) then
+							T.ok(not ranks[e.left], what .. ": " .. e.left .. " once")
+							ranks[e.left] = true
+							T.ok(not (gate and e.left:find(gate, 1, true)), what .. ": " .. e.left .. " is the card's cap gate already")
+						end
+					end
+				end
+				T.ok(marked <= 1, what .. ": one marked row at most (" .. marked .. ")")
+				T.ok(checks <= 1, what .. ": one Check Prices at most")
+			end
+		end
+	end
+end)
+
+return T.done()

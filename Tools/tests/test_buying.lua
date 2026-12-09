@@ -1,8 +1,8 @@
 -- Buying: what a press picks within gold, stock and bag space; the calls it makes; and whole
 -- presses played against the strict vendor of mocks.lua (which raises on any purchase the game
 -- would refuse), checking that nothing over the need or over the gold is ever bought.
--- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLost_Open ProfLost_Panel DaylightRecipesDB
--- luacheck: read globals NS T Fire NewObj InstallProfLost
+-- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB
+-- luacheck: read globals NS T Fire NewObj
 local ns = NS
 local Shop = ns.Shop
 

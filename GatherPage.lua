@@ -7,8 +7,11 @@
 --                      color for your skill, with its spawns; "Materials for the Queue": what your
 --                      crafting queue still needs that this zone gives;
 --   Plan Another Zone  a picker of every zone: the same list for the one picked;
---   Leveling Guide     the profession's skill bands first to last, each with its zones and a
---                      waypoint, and the train stops where they fall.
+--   Leveling Guide     the stretches from your skill to 300 (Gathering.lua's G.Stretches: Professionally
+--                      Lost's gathering guide), each with its zones, how many finds (or catches) it
+--                      takes, the level it asks first, a waypoint, and the train stops where they fall;
+--   Route Needs        what the crafting routes still need to the next rank, a row an item that can
+--                      be gathered (Route.Needs, cached only: display, never a buy list).
 -- And the Gathering page (GP.PartPage, an entry beside Camping): every gathering profession of
 -- yours, a row each (a press opens its page), with In This Zone and Plan Another Zone for them all.
 -- Nothing here runs by itself: the page is drawn when it is shown, and again when the game says
@@ -68,10 +71,22 @@ local function LineName(line) return ns.Tips and ns.Tips.LineName(line) or tostr
 
 -- Fishing's Expert rank is a book, sold in Booty Bay, and its Artisan rank a quest from Nat Pagle in
 -- Dustwallow Marsh (the fishing trainers of the capitals send you), by the cap they lift.
-GP.FISHING_RANKS = {
-	[150] = { item = 16083, npc = 2626, skill = 125, level = 20, rank = 225 },
-	[225] = { quest = 6607, npc = 12919, skill = 225, level = 35, rank = 300 },
-}
+-- Read from Ranks.lua's Fishing ranks (ns.Ranks[356], keyed by the cap a rank lifts the skill to),
+-- here keyed by the cap the skill sits at: { item | quest, npc, skill (learned from), level, rank }.
+GP.FISHING_RANKS = {}
+do
+	local fish = ns.Ranks and ns.Ranks[356]
+	for _, newCap in ipairs({ 225, 300 }) do
+		local rec = type(fish) == "table" and fish[newCap]
+		if type(rec) == "table" then
+			local q = rec.how == "quest" and type(rec.quests) == "table" and rec.quests[1] or nil
+			local who = q and q.who or rec.who
+			GP.FISHING_RANKS[newCap - 75] = { item = rec.how == "book" and rec.item or nil, quest = q and q.id or nil,
+				npc = type(who) == "table" and who[1] or nil, skill = rec.at, level = q and q.level or rec.level,
+				rank = newCap }
+		end
+	end
+end
 local RANK_LEVEL = { [150] = 10, [225] = 20, [300] = 35 }
 
 -- The character level a gathering profession's rank asks (Ranks.lua's word where it has the
@@ -81,7 +96,7 @@ function GP.RankLevel(line, cap)
 	if type(rec) == "table" then return rec.level end
 	return RANK_LEVEL[cap]
 end
-local function RankName(cap) return ns.Plan and ns.Plan.RankName(cap) or L["the next rank"] end
+local function RankName(cap) return ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(FISH, cap) or L["the next rank"] end
 
 -- Someone to go to (a trainer, a book's vendor, a quest giver) as a row: a click for a waypoint.
 local function WhoRow(d, who, place, indent)
@@ -187,6 +202,7 @@ function GP.ZoneWhy(z, line, d)
 	if z.lane then parts[#parts + 1] = L["on your leveling path"]
 	elseif z.band then parts[#parts + 1] = L["a gathering guide's pick"] end
 	if z.foe then parts[#parts + 1] = L["the other faction's"] end
+	if z.level then parts[#parts + 1] = L["Reach level %d first"]:format(z.level) end
 	return table.concat(parts, " · ")
 end
 
@@ -295,14 +311,15 @@ function GP.Needs()
 end
 
 -- "Materials for the Queue": what your queue needs that a zone gives, a row each (how many, and
--- who gives it there); a click sets a waypoint on its busiest spot.
-function GP.ForQueue(d, zone)
+-- who gives it there); a click sets a waypoint on its busiest spot. skip: items the page's Route
+-- Needs section shows already (a queued route step needs what the route does: said there once).
+function GP.ForQueue(d, zone, skip)
 	local G = ns.Gathering
 	local gives = G.ZoneItems(zone)
 	local rows = {}
 	for item, n in pairs(GP.Needs()) do
 		local e = gives[item]
-		if e then rows[#rows + 1] = { item = item, n = n, e = e } end
+		if e and not (skip and skip[item]) then rows[#rows + 1] = { item = item, n = n, e = e } end
 	end
 	if #rows == 0 then return end
 	table.sort(rows, function(a, b)
@@ -333,8 +350,8 @@ function GP.ForQueue(d, zone)
 end
 
 -- A zone's list for some of your gathering professions (lines: { [line] = true }, all of yours when
--- left out), then what your queue needs from it.
-function GP.ZoneRows(d, zone, lines)
+-- left out), then what your queue needs from it (skip: GP.ForQueue's).
+function GP.ZoneRows(d, zone, lines, skip)
 	local G = ns.Gathering
 	local shown = 0
 	for _, r in ipairs(G.ZoneList(zone)) do
@@ -346,11 +363,11 @@ function GP.ZoneRows(d, zone, lines)
 	if shown == 0 then
 		d:Line(L["Nothing here for your gathering professions."], "small", "OFF")
 	end
-	GP.ForQueue(d, zone)
+	GP.ForQueue(d, zone, skip)
 end
 
 -- In This Zone: what you can gather where you are.
-function GP.Here(d, lines)
+function GP.Here(d, lines, skip)
 	local G = ns.Gathering
 	if not (G and G.Has()) then return end
 	d:Heading(L["In This Zone"])
@@ -361,7 +378,7 @@ function GP.Here(d, lines)
 		return
 	end
 	d:Line(name, "body", "VALUE")
-	GP.ZoneRows(d, zone, lines)
+	GP.ZoneRows(d, zone, lines, skip)
 end
 
 -- Plan Another Zone: a picker of every zone, and the same list for the one picked (kept while you
@@ -372,7 +389,7 @@ function GP.Plan(zone)
 	planned = zone
 	Redraw()
 end
-function GP.Planner(d, lines)
+function GP.Planner(d, lines, skip)
 	local G = ns.Gathering
 	if not (G and G.Has()) then return end
 	d:Heading(L["Plan Another Zone"])
@@ -393,7 +410,7 @@ function GP.Planner(d, lines)
 		d:Line(L["Pick a zone to see what your gathering professions find there."], "small", "TEXT")
 		return
 	end
-	GP.ZoneRows(d, planned, lines)
+	GP.ZoneRows(d, planned, lines, skip)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -430,39 +447,102 @@ function GP.Stops(line, d)
 	return out
 end
 
--- The Leveling Guide of a gathering profession of yours (p: WindowMenu's MyProfessions entry): its
--- skill bands first to last (G.Ladder: the gathering guides' bands, your faction's), each with the
--- zones where that skill gives points for your level now (a press: a waypoint on the busiest spot
--- of what gives them), and the train stops where they fall. The band you're in is marked.
+-- The Leveling Guide of a gathering profession of yours (p: WindowMenu's MyProfessions entry): the
+-- stretches from your skill to 300 (G.Ladder), each with its zones for your level now (a press: a
+-- waypoint on the busiest spot of what gives the points), how many finds or catches it takes (a
+-- count, never effort), and the train stops where they fall. The stretch you're in is marked.
 function GP.Guide(d, p)
 	local G = ns.Gathering
 	if not (G and G.Has()) then return end
 	local line, skill = p.game, p.skill or 0
-	local bands = G.Ladder(line)
+	if (p.max or 0) >= 300 and skill >= 300 then return end
+	local bands = G.Stretches(line, math.max(1, skill))
 	if #bands == 0 then return end
 	d:Heading(L["Leveling Guide"])
 	d:Line(L["Each skill band with the zones giving the most points at your level: from gathering guides, your faction's leveling path and what spawns there. Click a zone for a waypoint."], "small", "TEXT")
 	d:Line(L["Right-click a zone (Y on a controller) to pin it: the game's map pin, on the minimap, world map and navigation marker."], "small", "OFF")
 	local stops = GP.Stops(line, d)
 	local said = {}
-	for _, b in ipairs(bands) do
-		local here = skill >= b.from and (skill < b.to or (b.to >= 300 and skill >= 300))
+	for i, b in ipairs(bands) do
+		local here = i == 1
 		d:Gap(4)
 		local head = L["Skill %d to %d"]:format(b.from, b.to)
 		if here then head = head .. " · " .. L["you're here"] end
+		if b.gathers then
+			head = head .. " · " .. (line == FISH and L["About %d catches"] or L["About %d finds"]):format(b.gathers)
+		end
 		d:Line(head, "body", here and "GOOD" or "VALUE")
+		if b.level then d:Line(L["Reach level %d first"]:format(b.level), "small", "WARN", 12) end
 		for _, z in ipairs(b.zones) do
 			GP.ZoneRow(d, z.zone, z.best and z.best.item, GP.ZoneWhy(z, line, d), 12)
 		end
 		if #b.zones == 0 then d:Line(L["No zone is known for this band."], "small", "OFF", 12) end
-		-- (A train stop in this band, under its zones.)
-		for i, s in ipairs(stops) do
-			if not said[i] and s.at >= b.from and s.at < b.to then
-				said[i] = true
-				d:Line(s.text, "small", skill >= s.at and (p.max or 0) <= s.at + 25 and "WARN" or "LABEL", 12)
+		-- (A train stop in this stretch, under its zones.)
+		for j, st in ipairs(stops) do
+			if not said[j] and st.at >= b.from and st.at < b.to then
+				said[j] = true
+				d:Line(st.text, "small", skill >= st.at and (p.max or 0) <= st.at + 25 and "WARN" or "LABEL", 12)
 			end
 		end
 	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Route Needs: what the crafting routes still need that can be gathered
+-- ---------------------------------------------------------------------------------------------
+
+-- Every item the routes need to their targets that a gathering source gives: { { item, need, have,
+-- lines = { [line] = n } } }, most still to get first. Only the routes already worked out are read
+-- (Route.Needs(true)): this page never starts a solve.
+function GP.RouteRows()
+	local R, G = ns.Route, ns.Gathering
+	local needs = R and R.Needs and R.Needs(true)
+	local out = {}
+	if type(needs) ~= "table" or not G then return out end
+	for item, e in pairs(needs) do
+		local need, have = tonumber(e.need) or 0, tonumber(e.have) or 0
+		if need > have and G.Farmable(item) then
+			out[#out + 1] = { item = item, need = need, have = have, lines = e.lines or {} }
+		end
+	end
+	table.sort(out, function(a, b)
+		local la, lb = a.need - a.have, b.need - b.have
+		if la ~= lb then return la > lb end
+		return a.item < b.item
+	end)
+	return out
+end
+
+-- The section: a row an item, have / need on the right, which routes need how many under it; a
+-- click sets a waypoint on the busiest spot of the best zone to farm it. Returns the set of items
+-- it drew ({ [item] = true }), so the page's queue rows don't list them again.
+function GP.RouteNeeds(d)
+	local shown = {}
+	local G = ns.Gathering
+	if not (G and G.Has()) then return shown end
+	local rows = GP.RouteRows()
+	if #rows == 0 then return shown end
+	d:Heading(L["Route Needs"])
+	for _, r in ipairs(rows) do
+		shown[r.item] = true
+		local name, icon = Doc.ItemName(r.item, d)
+		local parts, order = {}, {}
+		for line in pairs(r.lines) do order[#order + 1] = line end
+		table.sort(order)
+		for _, line in ipairs(order) do parts[#parts + 1] = L["%s %d"]:format(LineName(line), r.lines[line]) end
+		local sub = table.concat(parts, " · ")
+		local best = (G.Farm(r.item) or {})[1]
+		d:Row({ icon = icon, left = name, right = ("%d / %d"):format(r.have, r.need), rightInk = "WARN",
+			sub = sub ~= "" and sub or nil, subInk = "TEXT",
+			tip = function(tip)
+				if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
+				if best and G.ZoneName(best.zone) then tip:AddLine(G.ZoneName(best.zone), 1, 1, 1) end
+				tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
+				PinHint(tip)
+			end,
+			rightClick = best ~= nil or nil, onClick = best and Press(best.zone, r.item) or nil })
+	end
+	return shown
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -545,8 +625,9 @@ function GP.PartPage(d)
 			onClick = function() if ns.Window then ns.Window.ShowGather(p.game) end end })
 	end
 	if ns.Pages and ns.Pages.PinButtons then ns.Pages.PinButtons(d) end
-	GP.Here(d)
-	GP.Planner(d)
+	local shown = GP.RouteNeeds(d)
+	GP.Here(d, nil, shown)
+	GP.Planner(d, nil, shown)
 end
 
 -- A gathering profession's sections (p: WindowMenu's MyProfessions entry).

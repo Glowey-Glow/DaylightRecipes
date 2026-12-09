@@ -4,7 +4,10 @@
 --     several times a second costs a few lookups.
 --   * Trainer reminders: a chat line when a skill-up lets you learn new recipes at a trainer, and
 --     when a profession reaches its cap and needs the next rank.
---   * The recipe "Craft next" picks gets a small mark in DaylightUI's profession list.
+--   * Item tooltips: how many of an item the crafting routes still need (have / need, from the routes
+--     already worked out: Route.Needs(true), never a solve), and for an ore, the bars those routes
+--     need smelted from it (Mining's recipes in ns.Recipes); for a bar, the ore still to mine for it.
+--   * The recipe of the current route step gets a small mark in DaylightUI's profession list.
 local _, ns = ...
 if not ns.ok then return end
 local L, Plural = ns.L, ns.Plural
@@ -277,6 +280,101 @@ local function RecipeLines(itemID, spell, recipe)
 	return known, canText
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- The route's needs on an item, and ore to bars
+-- ---------------------------------------------------------------------------------------------
+
+-- (Mining's smelting recipes, made once: bar -> { { ore, per (ore a smelt takes), yield } }, and
+-- ore -> the bars smelted from it.)
+local MINING = 186
+local smeltsOf, barsOf
+local function Smelts()
+	if smeltsOf then return end
+	smeltsOf, barsOf = {}, {}
+	for _, data in pairs(ns.Recipes or {}) do
+		local mats, made = data[3], data[4]
+		local bar = type(made) == "table" and made[1]
+		-- (A smelt takes one kind of ore and nothing a vendor sells beside it: Steel's flux is
+		-- left out of "ore", the iron counted.)
+		if data[1] == MINING and type(bar) == "number" and type(mats) == "table" and #mats >= 2 then
+			for i = 1, #mats, 2 do
+				local ore = mats[i]
+				if ns.GatherItems == nil or ns.GatherItems[ore] then
+					smeltsOf[bar] = smeltsOf[bar] or {}
+					table.insert(smeltsOf[bar], { ore = ore, per = mats[i + 1] or 1, yield = math.max(1, tonumber(made[2]) or 1) })
+					barsOf[ore] = barsOf[ore] or {}
+					table.insert(barsOf[ore], bar)
+				end
+			end
+		end
+	end
+end
+
+local function Have(item)
+	local c = ns.Store and ns.Store.Count and ns.Store.Count(item)
+	return type(c) == "table" and tonumber(c.mine) or 0
+end
+
+-- What the routes still need of an item: need, have (nil when nothing, or no route worked out yet).
+function Tips.RouteNeed(itemID)
+	local R = ns.Route
+	local needs = R and type(R.Needs) == "function" and R.Needs(true)
+	local e = type(needs) == "table" and needs[itemID]
+	if type(e) ~= "table" then return nil end
+	local need = tonumber(e.need) or 0
+	if need <= 0 then return nil end
+	return need, tonumber(e.have) or Have(itemID)
+end
+
+-- Ore to bars: for an ore, how many of it the bars the routes still need take (smelted), less the
+-- ore held; for a bar, which ore and how many are still to mine for it. { { item (the other one),
+-- n } }, nothing when the routes need none.
+function Tips.OreMath(itemID)
+	Smelts()
+	local out = {}
+	local function OreFor(bar, left)
+		local s = smeltsOf[bar] and smeltsOf[bar][1]
+		if not s or left <= 0 then return nil end
+		return s.ore, math.ceil(left / s.yield) * s.per
+	end
+	if barsOf[itemID] then
+		local total = 0
+		for _, bar in ipairs(barsOf[itemID]) do
+			local need, have = Tips.RouteNeed(bar)
+			if need then
+				local ore, n = OreFor(bar, need - have)
+				if ore == itemID and n then total = total + n end
+			end
+		end
+		if total > 0 then out[#out + 1] = { item = itemID, n = total, smelt = true } end
+	elseif smeltsOf[itemID] then
+		local need, have = Tips.RouteNeed(itemID)
+		if need then
+			local ore, n = OreFor(itemID, need - have)
+			if ore and n then
+				local left = n - Have(ore)
+				if left > 0 then out[#out + 1] = { item = ore, n = left } end
+			end
+		end
+	end
+	return out
+end
+
+-- The route lines on an item's tooltip: "Route Needs" have / need; for an ore the bars' share
+-- ("Smelt for Route", how many of it in all); for a bar the ore still to mine ("Ore to Mine").
+function Tips.RouteLines(lines, itemID)
+	local need, have = Tips.RouteNeed(itemID)
+	if need and need > have then Tips.Put(lines, "item", L["Route Needs"], ("%d / %d"):format(have, need)) end
+	for _, e in ipairs(Tips.OreMath(itemID)) do
+		if e.smelt then
+			Tips.Put(lines, "item", L["Smelt for Route"], ("%d / %d"):format(math.min(Have(itemID), e.n), e.n))
+		else
+			local name = ns.ItemNameOf and ns.ItemNameOf(e.item)
+			if name then Tips.Put(lines, "item", L["Ore to Mine"], L["%s %d"]:format(name, e.n)) end
+		end
+	end
+end
+
 local function ItemLines(lines, data)
 	-- (Farm In has its own switch: GatherTips.lua.)
 	if ns.GatherTips then ns.GatherTips.FarmLine(lines, data) end
@@ -296,19 +394,36 @@ local function ItemLines(lines, data)
 	end
 	local used = UsedText(itemID)
 	if used then Tips.Put(lines, "item", L["Used In"], used) end
+	Tips.RouteLines(lines, itemID)
 end
 
 -- ---------------------------------------------------------------------------------------------
 -- Trainer reminders
 -- ---------------------------------------------------------------------------------------------
 
+-- The recipes the route worked out for `line` still has to learn ({ [spell] = true }), or nil
+-- when no route is worked out for it (cached only: never a solve).
+local function RouteLearns(line)
+	local R = ns.Route
+	local plan = R and type(R.Get) == "function" and R.Get(line, true)
+	if type(plan) ~= "table" or type(plan.steps) ~= "table" then return nil end
+	local out = {}
+	for _, st in ipairs(plan.steps) do
+		if st.spell and st.learn then out[st.spell] = true end
+	end
+	return out
+end
+
 -- The trainer recipes you don't know that opened up between `from` (not counted) and `to`
 -- (counted): a craft can give two points, and skill gained with the window shut comes as one jump.
+-- With a route worked out for the profession, only the ones it learns: the trainer strip
+-- recommends those same ones (Shop.lua's Recommended, Route.LearnHere), never others beside them.
 local function NewAt(line, from, to)
 	local out = {}
 	local known = ns.Where.KnownSet()
+	local route = RouteLearns(line)
 	for spell, data in pairs(ns.Recipes or {}) do
-		if data[1] == line and not known[spell] and ns.Trainers and ns.Trainers[spell] then
+		if data[1] == line and not known[spell] and ns.Trainers and ns.Trainers[spell] and (not route or route[spell]) then
 			local req = ns.Where.Required(spell)
 			if req and req > from and req <= to then
 				out[#out + 1] = ns.SpellName(spell) or L["Recipe %d"]:format(spell)
@@ -329,8 +444,18 @@ function Tips.SkillUp(line, from, skill, max)
 	local name = LineName(line) or L["Profession"]
 	if max and max > 0 and skill >= max and max < 300 then
 		local nextCap = max + 75
-		local rank = ns.Plan and ns.Plan.RankName(nextCap) or L["the next rank"]
-		ns.Print(L["%s capped at %d: train %s at a %s trainer."]:format(name, max, ns.Gold(rank), name))
+		local rank = ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(line, nextCap) or L["the next rank"]
+		-- (How the rank is learned, as Ranks.lua and the route's card say it: a book or a quest is no
+		-- trainer's, Cooking and First Aid's Expert and Artisan.)
+		local how = ns.Ranks and type(ns.Ranks[line]) == "table" and type(ns.Ranks[line][nextCap]) == "table"
+			and ns.Ranks[line][nextCap].how or nil
+		if how == "book" then
+			ns.Print(L["%s capped at %d: learn %s from its book."]:format(name, max, ns.Gold(rank)))
+		elseif how == "quest" then
+			ns.Print(L["%s capped at %d: learn %s from its quest."]:format(name, max, ns.Gold(rank)))
+		else
+			ns.Print(L["%s capped at %d: train %s at a %s trainer."]:format(name, max, ns.Gold(rank), name))
+		end
 		return
 	end
 	local new = NewAt(line, from, skill)
@@ -350,19 +475,21 @@ function Tips.ForgetLine(line)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- The mark on "Craft next"'s pick in DaylightUI's recipe list
+-- The mark on the route step's recipe in DaylightUI's recipe list
 -- ---------------------------------------------------------------------------------------------
 
--- (Asked on every line the list fills: worked out only when the profession, skill or prices
+-- (Asked on every line the list fills: the route's step as already worked out (Route.Step, cached
+-- only: a list row never starts a solve), read again only when the profession, skill or route
 -- changed, compared field by field so nothing is made per line.)
 local best, bestLine, bestSkill, bestVersion
 local function Best()
 	local S = ns.state
-	if not ns.Plan or not S.line then return nil end
-	local skill, version = S.skill or 0, ns.Calc.version
-	if bestLine ~= S.line or bestSkill ~= skill or bestVersion ~= version then
-		local top = ns.Plan.CraftNext(1)[1]
-		best, bestLine, bestSkill, bestVersion = top and top.spell or nil, S.line, skill, version
+	local R = ns.Route
+	if not (S and S.line and R and type(R.Step) == "function") then return nil end
+	local skill, version = S.skill or 0, R.version
+	if bestLine ~= S.line or bestSkill ~= skill or bestVersion ~= version or best == nil then
+		local step = R.Step(S.line)
+		best, bestLine, bestSkill, bestVersion = type(step) == "table" and step.spell or nil, S.line, skill, version
 	end
 	return best
 end
@@ -372,10 +499,17 @@ Tips.Best = Best
 -- it is installed (its GloweyGearAPI.Upgrade: a global of its own, nothing of it is read or
 -- copied): true and its words ("+12% over your Chest"), or false. The recipe list's arrow.
 -- Gear keeps its answer for an item, so asking for every row each repaint costs a lookup.
+-- The arrow is Gear's own setting (its GloweyGearAPI.ShowArrow, version 3: "Arrow in Glowey's
+-- Recipes" on its page); a Gear without it follows Mark the Route Step, as both did before.
 function Tips.GearUp(spell)
-	if not ns.Get("marks") then return false end
 	local api = rawget(_G, "GloweyGearAPI")
 	if type(api) ~= "table" or type(api.Upgrade) ~= "function" then return false end
+	if type(api.ShowArrow) == "function" then
+		local ok, on = pcall(api.ShowArrow)
+		if not ok or on ~= true then return false end
+	elseif not ns.Get("marks") then
+		return false
+	end
 	local data = ns.Recipes and ns.Recipes[spell]
 	local made = data and data[4]
 	local id = type(made) == "table" and made[1]

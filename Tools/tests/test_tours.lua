@@ -75,17 +75,10 @@ for _, item in ipairs(help.items) do labels[#labels + 1] = item.label end
 T.eq(labels[1], "Retake Tour", "the Help card starts the window's tour")
 T.eq(labels[2], "Shop Strip Tour", "and the strips'")
 T.eq(labels[3], "Enchanting Runs Tour", "and the enchanting runs'")
-T.eq(labels[4], "Professionally Lost Tour", "and the one about Professionally Lost")
+T.eq(labels[4], "Route Tour", "and the Route tab's")
 T.eq(labels[5], "What's New", "then What's New")
--- (The Professionally Lost tour's button: only while it is installed.)
-local plButton = help.items[4]
-local wasLoaded = ns.ProfLost.Loaded
-ns.ProfLost.Loaded = function() return false end
-T.eq(plButton.hidden(), true, "hidden without Professionally Lost")
-ns.ProfLost.Loaded = function() return true end
-T.eq(plButton.hidden(), false, "shown with it")
-ns.ProfLost.Loaded = wasLoaded
-T.eq(help.items[2].hidden, nil, "the other tours' buttons are always there")
+T.eq(help.items[4].hidden, nil, "the Route tour's button is always there")
+T.eq(help.items[2].hidden, nil, "and the other tours' buttons")
 help.items[2].func()
 T.eq(Guide.Running(), true, "Shop Strip Tour runs when asked")
 -- (Away from a vendor, a trainer and the Auction House: no strip is up, and every step's card
@@ -139,7 +132,7 @@ end
 T.ok(popped >= 20, "the tours' labels were found (" .. popped .. ")")
 -- And every title that is a control's own name is that control's name.
 for _, title in ipairs({ "Roll Up", "Details", "Queue", "Recipes", "Remove", "Check Prices",
-	"Professionally Lost" }) do
+	"Route", "Gather It Yourself" }) do
 	T.ok(onScreen(title), "a step titled " .. title .. ": the control of that name exists")
 end
 
@@ -230,7 +223,7 @@ for i, step in ipairs(window.steps) do
 	end
 end
 for _, title in ipairs({ "Professions", "Recipes", "Crafting", "Details", "Roll Up",
-	"Queue", "Missing Recipes", "The Swap Button", "Professionally Lost", "Cost and Profit", "Settings" }) do
+	"Queue", "Missing Recipes", "The Swap Button", "Cost and Profit", "Settings" }) do
 	T.ok(titles[title] ~= nil, "the window's tour has the step: " .. title)
 end
 -- What is new is said where it is met.
@@ -239,6 +232,7 @@ T.ok(words(titles["Roll Up"]):find("Craft Next", 1, true) and words(titles["Roll
 	"Roll Up's step says the rolled-up bar is the queue's next, with Craft Next")
 T.eq(titles["Leveling Guide"], nil, "no step about the Leveling Guide: it is gone")
 T.eq(titles["Materials"], nil, "nor about its Materials tab")
+T.eq(titles["Professionally Lost"], nil, "no step about Professionally Lost: it is part of Glowey's Recipes now")
 T.ok(words(titles["Queue"]):find("strips at vendors", 1, true), "the queue's step says its materials are on the strips")
 T.ok(keyOf(titles["Missing Recipes"]):find("pin it on the map", 1, true), "the Missing step's key point says how to find a source")
 -- A missing part is no error: the card stands alone (a part of a window that is not open).
@@ -261,16 +255,11 @@ local function runLength(id)
 	return n
 end
 GAME.settings.window = "recipes"
-ns.ProfLost.Loaded = function() return false end
-ns.ProfLost.Handed = function() return false end
 ns.Pane = { ProfitCould = function() return false end }
 local plain = runLength("window")
 -- (Nor, in the compact window, the Blizzard Layout's two (The Recipe, Link to Chat) and Camping's,
 -- told only on its page.)
-T.eq(plain, #window.steps - 5, "without Professionally Lost and the Docked Pane's hand-off: neither of their steps")
-ns.ProfLost.Loaded = function() return true end
-T.eq(runLength("window"), plain + 1, "with Professionally Lost installed: its step")
-ns.ProfLost.Loaded = function() return false end
+T.eq(plain, #window.steps - 4, "without the Docked Pane's hand-off: not its step")
 ns.Pane.ProfitCould = function() return true end
 T.eq(runLength("window"), plain, "Daylight UI could show profit, but Recipes' own window is in use: no step about the pane")
 GAME.settings.window = "pane"
@@ -334,24 +323,41 @@ for i, step in ipairs(shop.steps) do
 end
 T.leave()
 
--- ---- the Professionally Lost tour ----------------------------------------------------------------
--- Cards only (nothing lit, nothing opened), offered by a toast, never started by itself.
-local pl = Guide.Tour("proflost")
-T.ok(pl and #pl.steps >= 2 and #pl.steps <= 4, "two to four cards (" .. (pl and #pl.steps or 0) .. ")")
-for i, step in ipairs(pl.steps) do
-	sound("proflost", step, i)
-	T.eq(step.part, nil, ("proflost step %d: a card alone"):format(i))
-	T.eq(step.enter, nil, ("proflost step %d: opens nothing"):format(i))
+-- ---- the Route tour ------------------------------------------------------------------------------
+-- The Route tab's (RoutePage.lua): offered by a toast the first time the tab opens, never started by
+-- itself; each card lights its part of the page (Window.TourParts' route parts, else the page), or
+-- stands alone while there is no Route tab.
+local route = Guide.Tour("route")
+T.ok(route and #route.steps >= 2 and #route.steps <= 5, "two to five cards (" .. (route and #route.steps or 0) .. ")")
+for i, step in ipairs(route.steps) do sound("route", step, i) end
+local gather
+for _, step in ipairs(route.steps) do if step.title == "Gather It Yourself" then gather = step end end
+T.ok(gather and words(gather):find("counts to gather", 1, true) and not words(gather):lower():find("effort", 1, true),
+	"Gather It Yourself: counts, never effort")
+-- No Route tab: every card alone, nothing raises.
+GAME.settings.window = "recipes"
+ns.ExtraTabs = nil
+for i, step in ipairs(route.steps) do
+	if step.part then T.eq(step.part(), nil, ("route step %d: no Route tab, a card alone"):format(i)) end
 end
-T.ok(words(pl.steps[2]):find("never reads Professionally Lost's scanned prices", 1, true) ~= nil, "it says its prices are never read")
-T.ok(words(pl.steps[3]):find("Professionally Lost", 1, true) ~= nil and keyOf(pl.steps[3]):find("Put Everything Back", 1, true) ~= nil,
-	"and where the switches are, Put Everything Back its key point")
+-- The Route tab there: its steps open it and light the page under it.
+ns.ExtraTabs = { route = {} }
+parts.tabOf.route = NewObj("Button")
+for i, step in ipairs(route.steps) do
+	tabbed = {}
+	if step.enter then step.enter() end
+	if step.enter then T.eq(tabbed[1], "route", ("route step %d opens the Route tab"):format(i)) end
+	if step.part then T.ok(resolves(step.part()), ("route step %d (%s): what it points at is there"):format(i, step.title)) end
+end
+T.eq(runLength("route"), #route.steps, "every card shown")
+ns.ExtraTabs, parts.tabOf.route = nil, nil
 DaylightRecipesDB.guide.offered = nil
-DaylightRecipesDB.guide.tours.proflost = nil
-Guide.Offer("proflost")
+DaylightRecipesDB.guide.tours.route = nil
+Guide.Offer("tab-route")
 T.run(3)
-T.eq((DaylightRecipesDB.guide.offered or {}).proflost, true, "offered by a toast, as its own tour")
+T.eq((DaylightRecipesDB.guide.offered or {}).route, true, "the Route tab's first opening: a toast for its tour")
 T.eq(Guide.Running(), false, "and not started")
+T.eq(Guide.Tour("proflost"), nil, "no Professionally Lost tour any more")
 
 -- ---- the enchanting runs' tour -----------------------------------------------------------------
 local enchant = Guide.Tour("enchant")

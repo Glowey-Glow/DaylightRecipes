@@ -203,10 +203,22 @@ end
 
 -- A profession's art kit, by the data's skill line: the names of Enum.Profession, as
 -- Professions.GetAtlasKitSpecifier reads them (Blizzard_ProfessionsTemplates/Blizzard_Professions.lua:
--- 1433-1436). First Aid has none: the rank bar's default fill.
+-- 1433-1436). First Aid has one too (Enum.Profession.FirstAid; the client's UiTextureAtlasElement
+-- rows Skillbar_Fill_Flipbook_FirstAid 35660 and Professions-Recipe-Background-FirstAid 35055).
 Lay.KITS = { [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [182] = "Herbalism",
 	[185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting",
-	[356] = "Fishing", [393] = "Skinning" }
+	[356] = "Fishing", [393] = "Skinning", [129] = "FirstAid" }
+
+-- An item's link from its ID, for a Shift-click into chat: C_Item.GetItemInfo's second return
+-- (ItemDocumentation.lua: itemName, itemLink, ...). (C_Item.GetItemLinkByID isn't in this client:
+-- not in its API documentation nor in Wow.exe.) nil while the item isn't cached.
+function Lay.ItemLink(itemID)
+	local C = rawget(_G, "C_Item")
+	if type(itemID) ~= "number" or type(C) ~= "table" or type(C.GetItemInfo) ~= "function" then return nil end
+	local ok, _, link = pcall(C.GetItemInfo, itemID)
+	if ok and type(link) == "string" and link ~= "" then return link end
+	return nil
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- The window's side of it (the rest of the plugin is loaded)
@@ -354,6 +366,11 @@ local function BuildPortrait(win)
 	p:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	p.icon = p:CreateTexture(nil, "ARTWORK")
 	p.icon:SetAllPoints()
+	-- (The profession's icon is a square spell icon with its own frame drawn in: a light bar along
+	-- its top, rows 1-2 of the 64 (First Aid's, spell_holy_sealofsacrifice, file 135966). The mask
+	-- reaches the icon's top edge, so that bar showed as a white arc: cut past the frame, as every
+	-- other icon of the window is.)
+	p.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	local okMask, mask = pcall(p.CreateMaskTexture, p)
 	if okMask and mask then
 		pcall(mask.SetTexture, mask, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -1266,11 +1283,6 @@ function Lay.Row(r, e)
 	if not on then
 		a.arrow:Hide()
 		a.ups:Hide()
-		if a.moved then
-			a.moved = nil
-			r.step:ClearAllPoints()
-			r.step:SetPoint("LEFT", r, "LEFT", 11, 0)
-		end
 		return
 	end
 	-- The arrow (Init: SkillUps at -9, its icon on its right; the name 4 after it).
@@ -1293,19 +1305,13 @@ function Lay.Row(r, e)
 	else
 		a.ups:Hide()
 	end
-	-- The right end: the gear arrow, then Professionally Lost's step square.
+	-- The right end: the gear arrow.
 	local edge, gap = r, -10
 	local point = "RIGHT"
 	if r.up:IsShown() then
 		r.up:ClearAllPoints()
 		r.up:SetPoint("RIGHT", r, "RIGHT", -10, 0)
 		edge, gap, point = r.up, -4, "LEFT"
-	end
-	if r.step:IsShown() then
-		r.step:ClearAllPoints()
-		r.step:SetPoint("RIGHT", edge, point, gap, 0)
-		a.moved = true
-		edge, gap, point = r.step, -4, "LEFT"
 	end
 	r.right:Hide()
 	local text = e.name .. ((e.count or 0) > 0 and (" [" .. e.count .. "]") or "")
@@ -1429,7 +1435,7 @@ local function MakeSlot(child)
 	f:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
 	f:SetScript("OnClick", function(self)
 		if not (self.itemID and IsModifiedClick("CHATLINK")) then return end
-		local link = C_Item and C_Item.GetItemLinkByID and C_Item.GetItemLinkByID(self.itemID) or nil
+		local link = Lay.ItemLink(self.itemID)
 		if link then ns.InsertLink(link) end
 	end)
 	return f
@@ -1649,6 +1655,8 @@ local function DetailPage(P)
 	return function(d)
 		if S.mode ~= "win" then return P.NoSession(d) end
 		if W.tab == "missing" then return Pages.MissingDetail(d, P.GetPick()) end
+		-- (The Route tab: the step's recipe, RoutePage.lua.)
+		if W.tab == "route" and ns.RoutePage then return ns.RoutePage.Detail(d) end
 		return Schematic(d)
 	end
 end

@@ -10,18 +10,23 @@
 --             in chat what was left out. Counts are this character's (bags, bank, mail); an alt's
 --             stock is a note in brackets, never taken off.
 --   Trainer:  under the trainer's window: the next rank of its profession once you're at your cap
---             (or the game lets you train it), its cost, and Learn All Recommended. Hidden when
---             there is nothing to learn here.
---   Auction House: a compact strip flush under the window's bottom RIGHT corner (its right edge
---             on the window's; the same on Daylight UI's window, the game's and DaylightMogul's):
---             how many items are still to buy, what they cost there, List (a press on a row
+--             (or the game lets you train it), the recipes the crafting route learns from this
+--             trainer (Route.LearnHere), their cost, and Learn All Recommended. Hidden when there
+--             is nothing to learn here.
+--   Auction House: a strip flush under the window, as wide as it (its left and right edges the
+--             window's, sharing its bottom border; under the game's tab row where there is one;
+--             the same on Daylight UI's window, the game's and DaylightMogul's), the window's
+--             child: how many items are still to buy, what they cost there, List (a press on a row
 --             searches for the item) and Check Prices or, with Auctionator, a shopping list. Buying
---             on the Auction House stays your own action. Beside the window's right edge instead
---             where there is no room under Daylight UI's window, and on the game's window with
---             Professionally Lost's button under that corner (see "Auction House" below).
+--             on the Auction House stays your own action. Beside the window's right edge at its
+--             foot instead, past Glowey's Gear's window docked there, where there is no room under
+--             it (see "Auction House" below). Its place counts in GloweyLib's Dock (the layout
+--             shared with Gear and the profession window).
 --   Every strip's list hangs from its right end, at the host's bottom right corner: under it,
 --             else beside the host's right edge, else upward over the host's lower right corner
---             (Shop.ListPlace). Never on the host's left.
+--             (Shop.ListPlace). Never on the host's left. The Auction House's list, under its
+--             strip, is the strip's whole width: one straight column (the owner's decision of
+--             2026-12-08).
 -- Each strip docks to whichever window is showing: DaylightMogul's, Daylight UI's, or the game's.
 --
 -- One list: the vendor's and the Auction House's strip each show what the crafting queue needs.
@@ -213,11 +218,12 @@ end
 -- buy = the smaller of what is still to buy in all and what that profession needs of it.
 -- Second answer: the rows the player removed from that list (the same shape, not in the first).
 -- What your alts hold is only mentioned (row.alert), never taken off.
-function Shop.List(kind, tag)
+function Shop.List(_, tag)
 	local c = ns.Store and ns.Store.Char()
 	local out, gone = {}, {}
 	if not c then return out, gone end
-	kind = kind or "queue"
+	-- (One list: the queue's. Every name asks for it.)
+	local kind = "queue"
 	local need, lines, by = {}, {}, {}
 	if ns.Queue then
 		for itemID, n in pairs(ns.Queue.Needs()) do
@@ -792,12 +798,18 @@ end
 
 -- An Auction House row's tooltip line for a price seen over a day ago (Calc.Stale), with Check
 -- Prices to read it again. After StepLines (which adds nothing then: a stale price has no steps).
+-- Past three days (Calc.Grade "old": too old to plan with) the line says so instead.
 local function StaleLine(r, more)
 	return function(tip)
 		if more then more(tip) end
 		local old, age = Calc.Stale(r.itemID)
 		if old and ns.Pages then
-			tip:AddLine(ns.Pages.StaleText(age), Color("WARN"))
+			local grade = type(Calc.Grade) == "function" and Calc.Grade(age, false) or nil
+			if grade == "old" or grade == "none" then
+				tip:AddLine(L["Too old to plan with, seen %s"]:format(Doc.Ago(time() - (age or 0))), Color("WARN"))
+			else
+				tip:AddLine(ns.Pages.StaleText(age), Color("WARN"))
+			end
 			tip:AddLine(L["Check Prices or browse the Auction House to update it."], Color("TEXT"))
 		end
 	end
@@ -1145,7 +1157,9 @@ end
 local function PlaceList(s, want, head)
 	local list, host = s.list, s.host
 	head = head or s.listHead or 0
-	local beside = s.fit and s or host      -- (a strip beside its host: the list beside the strip)
+	-- (A strip beside its host: the list beside the strip; else beside what is docked on the host's
+	-- right, s.outer: GloweyLib's Dock.Outer, Glowey's Gear's window, never over it.)
+	local beside = s.fit and s or s.outer or host
 	local bottom = Edge(s, "GetBottom")
 	local below, right, up
 	local scale, ui = s:GetEffectiveScale(), UIParent:GetEffectiveScale()
@@ -1160,6 +1174,12 @@ local function PlaceList(s, want, head)
 	-- (The vendor's and the Auction House's rows have a line under them: ROW_H2 each.)
 	local rowH = (s.key == "vendor" or s.key == "auction") and ROW_H2 or ROW_H
 	local mode, h = Shop.ListPlace(want, below, right, nil, up, head, rowH)
+	-- (A list drawn at the strip's whole width that has no room under it: drawn again at LIST_W
+	-- for beside or over the host. "redo" tells the caller to draw it again.)
+	if s.full and mode ~= "below" and not s.narrow then
+		s.narrow = true
+		return "redo"
+	end
 	-- (Not all of the rows fit: the list ends at the foot of the last row that does, never
 	-- through one. Doc keeps where each row ends: marks.)
 	if h - head < want then
@@ -1170,7 +1190,12 @@ local function PlaceList(s, want, head)
 		if foot then h = head + foot end
 	end
 	list:ClearAllPoints()
-	if mode == "right" then
+	if mode == "below" and s.full then
+		-- (Flush under the strip at its whole width, sharing its bottom border: the host, the strip
+		-- and the list one straight column.)
+		list:SetPoint("TOPLEFT", s, "BOTTOMLEFT", 0, Seam(s, "daylight"))
+		list:SetPoint("TOPRIGHT", s, "BOTTOMRIGHT", 0, Seam(s, "daylight"))
+	elseif mode == "right" then
 		-- (Against the host's right edge, foot to foot.)
 		list:SetPoint("BOTTOMLEFT", beside, "BOTTOMRIGHT", 0, 0)
 	elseif mode == "up" then
@@ -1200,6 +1225,14 @@ local function DrawList(s)
 	-- The head (s.head: what picks and acts on the list) stays put above the rows (s.doc), which
 	-- scroll under it: drawn by s.fill(head, rows). A list with nothing in its head has none.
 	local h, d = s.head, s.doc
+	-- (Under a strip as wide as its host the list is that wide too: Show's o.full. Else LIST_W.)
+	local lw = LIST_W
+	if s.full and not s.narrow then
+		local sw = Edge(s, "GetRight") and Edge(s, "GetLeft") and (s:GetRight() - s:GetLeft())
+		if type(sw) == "number" and sw > LIST_W then lw = sw end
+	end
+	if math.abs((s.list:GetWidth() or 0) - lw) > 0.5 then s.list:SetWidth(lw) end
+	h.fixed, d.fixed = lw, lw
 	h:Begin()
 	d:Begin()
 	local empty = h.y
@@ -1218,7 +1251,7 @@ local function DrawList(s)
 	d.scroll:ClearAllPoints()
 	d.scroll:SetPoint("TOPLEFT", s.list, "TOPLEFT", 0, -headH)
 	d.scroll:SetPoint("BOTTOMRIGHT", s.list, "BOTTOMRIGHT", 0, 0)
-	PlaceList(s, d.y, headH)
+	if PlaceList(s, d.y, headH) == "redo" then return DrawList(s) end
 	s.list:Show()
 	-- (Rows and chips made just now: every one of them over its window's background. Level.)
 	s.leveled = false
@@ -1339,7 +1372,7 @@ Shop.Stack = Stack
 -- at the next of the above.
 local BURST = { 0, 0.5, 1, 2, 3 }   -- seconds after a strip shows
 local watched = setmetatable({}, { __mode = "k" })
-local OURS = { "GloweyGear", "DaylightMogul", "DaylightRecipes" }   -- frame name starts: hooked by method
+local OURS = { "DaylightMogul", "DaylightRecipes" }   -- frame name starts: hooked by method
 
 local function Wake()
 	for _, s in ipairs(strips) do
@@ -1373,7 +1406,7 @@ local function WatchHost(f)
 	-- (Asked again as the windows show, after the fight too.)
 	if HookLocked(f) then return end
 	watched[f] = true
-	local hook = rawget(_G, "hooksecurefunc")
+	-- (hooksecurefunc called by name, only on frames named as ours: the guard reads every such call.)
 	local name = type(f.GetName) == "function" and select(2, pcall(f.GetName, f)) or nil
 	local ours = false
 	if type(name) == "string" then
@@ -1381,10 +1414,10 @@ local function WatchHost(f)
 			if name:sub(1, #start) == start then ours = true end
 		end
 	end
-	if hook and ours then
+	if ours and type(hooksecurefunc) == "function" then
 		for _, method in ipairs({ "SetPoint", "SetAlpha", "SetScale", "StopMovingOrSizing", "SetFrameStrata",
 			"SetFrameLevel", "Raise", "Lower" }) do
-			if type(f[method]) == "function" then pcall(hook, f, method, WakeSoon) end
+			if type(f[method]) == "function" then pcall(hooksecurefunc, f, method, WakeSoon) end
 		end
 	end
 	if type(f.HookScript) == "function" then
@@ -1489,7 +1522,6 @@ local function NewStrip(name, key)
 	local function Check(self)
 		if not self:IsShown() then return end
 		local host = self.host
-		WatchHost(rawget(_G, "GloweyGearWindow"))
 		if not Visible(host) then
 			self:Hide()
 			-- (The Auction House's two windows can swap while it stays open: s.lost then looks for
@@ -1514,13 +1546,13 @@ local function NewStrip(name, key)
 				return
 			end
 		end
-		-- (Tabs that come after the strip showed, Auctionator's made as the window opens, and
-		-- Glowey's Gear's window docking beside the host or going: looked for at each of these
-		-- looks, a few times in the seconds after the strip shows (Burst), and when Gear's window
-		-- shows, hides or moves.)
-		if (self.under or self.beside) and self.redraw then
-			local gear = self.beside ~= nil and (self.beside() ~= nil) or false
-			if (self.compact and self.under and self.under(self)) or gear ~= (self.besideWas == true) then
+		-- (Tabs that come after the strip showed, Auctionator's made as the window opens: looked
+		-- for at each of these looks, a few times in the seconds after the strip shows (Burst).
+		-- Glowey's Gear's window docking beside the host or going is GloweyLib's Dock's to say:
+		-- Shop.Auction's OnPlaced.)
+		if self.under and self.redraw then
+			local depth = self.under(self) or 0
+			if math.abs(depth - (self.dropWas or 0)) > 0.5 then
 				self.redraw()
 				return
 			end
@@ -1529,7 +1561,9 @@ local function NewStrip(name, key)
 		-- (The open list follows the strip: placed again for the room there is where it stands now.)
 		if self.list:IsShown() and self.listWant then
 			local bottom = Edge(self, "GetBottom")
-			if bottom and (not self.listFrom or math.abs(bottom - self.listFrom) > 0.5) then PlaceList(self, self.listWant) end
+			if bottom and (not self.listFrom or math.abs(bottom - self.listFrom) > 0.5) then
+				if PlaceList(self, self.listWant) == "redo" then DrawList(self) end
+			end
 		end
 		local w = self.widthOf and self.widthOf(host)
 		if w and math.abs(w - (self.wide or 0)) > 0.5 then
@@ -1593,28 +1627,33 @@ local function NewStrip(name, key)
 	return s
 end
 
--- Docks a strip to its host. mode: "below" (flush under it, as wide as it), "corner" (flush under
--- its bottom right corner, their right edges one line, as wide as its one row needs and no wider
--- than the host: Layout's compact), "side" (flush against its right edge, at its foot).
+-- Docks a strip to its host. mode: "below" (flush under it, as wide as it; drop: how far under its
+-- foot, to stand clear of a tab row hanging there), "corner" (flush under its bottom right corner,
+-- their right edges one line, as wide as its one row needs and no wider than the host: Layout's
+-- compact), "side" (flush against its right edge, at its foot; at: the outer edge of what is docked
+-- on that side, GloweyLib's Dock.Outer: Glowey's Gear's window, beside which it stands instead).
+-- adopt: the strip becomes the host's child (it moves, fades, scales and hides with it), at scale 1.
 -- The edge is fixed per host: a strip never moves to another side by itself.
-local function Dock(s, host, kind, mode, drop, at)
+local function Dock(s, host, kind, mode, drop, at, adopt)
 	s.host = host
 	WatchHost(host)
 	s.fit = mode == "side"
 	s.compact = mode == "corner"
-	-- (At the host's scale, so its width is the host's own number.)
-	s:SetScale(host:GetEffectiveScale() / UIParent:GetEffectiveScale())
+	if adopt then
+		if s:GetParent() ~= host then s:SetParent(host) end
+		s:SetScale(1)
+	else
+		if s:GetParent() ~= UIParent then s:SetParent(UIParent) end
+		-- (At the host's scale, so its width is the host's own number.)
+		s:SetScale(host:GetEffectiveScale() / UIParent:GetEffectiveScale())
+	end
 	s.leveled = false
 	Level(s, host)
 	local seam = Seam(host, kind)
 	s:ClearAllPoints()
 	s.widthOf, s.sized, s.wide = nil, false, nil
-	if mode == "side" and at then
-		-- (at: a window docked against the host's right edge already, Glowey's Gear's: the strip
-		-- hangs flush under it, their left edges one line. Show.)
-		s:SetPoint("TOPLEFT", at, "BOTTOMLEFT", 0, 0)
-	elseif mode == "side" then
-		s:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", -seam, 0)
+	if mode == "side" then
+		s:SetPoint("BOTTOMLEFT", at or host, "BOTTOMRIGHT", -seam, 0)
 	elseif mode == "corner" then
 		-- (drop: how far under the host's foot, to stand clear of a tab row hanging there: Show.)
 		s:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, seam - (drop or 0))
@@ -1622,8 +1661,8 @@ local function Dock(s, host, kind, mode, drop, at)
 		s.widthOf = function(h) return h:GetWidth() end
 		s.wide = s.widthOf(host)
 	else
-		s:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, seam)
-		s:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, seam)
+		s:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, seam - (drop or 0))
+		s:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, seam - (drop or 0))
 		s.widthOf = function(h) return h:GetWidth() end
 		s.wide = s.widthOf(host)
 	end
@@ -1665,34 +1704,15 @@ local function Show(s, host, kind, mode, o)
 	s.secondGone = false
 	s.noteMust = o.noteMust == true
 	s.fill = o.fill
-	Dock(s, host, kind, mode)
+	-- (o.full: the list under the strip at the strip's whole width, one column with the host: the
+	-- Auction House's, the owner's decision of 2026-12-08. o.outer: what the list stands beside
+	-- where there is no room under the strip.)
+	s.full, s.outer, s.narrow = o.full == true and mode == "below" or nil, o.outer, nil
+	Dock(s, host, kind, mode, o.drop, o.at, o.adopt)
+	s.dropWas = o.drop or 0
 	s:Show()
 	Layout(s)
-	-- (o.under(s): how deep something of the host's hangs under its foot where this compact
-	-- strip lies, or nil: the game's Auction House tab row, with Auctionator's tabs on it. Then
-	-- beside the host's right edge at its foot where the screen has room for the strip, else
-	-- under that row. Measured once laid out, since only then is the strip's left end known.)
-	-- That place may be taken: Glowey's Gear docks its Upgrades for Sale window against the same
-	-- right edge, tops level (o.beside() gives it while it does). Then the strip hangs under that
-	-- window, where there is room for it below; else under the tab row.
-	local drop = s.compact and o.under and o.under(s)
-	local beside = o.beside and o.beside() or nil
-	if drop then
-		local room = o.roomRight and o.roomRight()
-		if beside and o.roomUnder and o.roomUnder(beside) >= s:GetHeight() then
-			Dock(s, host, kind, "side", nil, beside)
-		elseif not beside and (room == nil or room >= s:GetWidth()) then
-			Dock(s, host, kind, "side")
-		else
-			Dock(s, host, kind, "corner", drop + Seam(host, kind))
-		end
-		Layout(s)
-	elseif mode == "side" and beside and o.roomUnder and o.roomUnder(beside) >= s:GetHeight() then
-		-- (Beside Daylight UI's window for want of room under it: under Gear's there too.)
-		Dock(s, host, kind, "side", nil, beside)
-		Layout(s)
-	end
-	s.under, s.beside, s.besideWas = o.under, o.beside, beside ~= nil
+	s.under = o.under
 	if second and s.rows > 1 then
 		s.second:Hide()
 		s.secondGone = true
@@ -1830,16 +1850,6 @@ local function VendorHost()
 		{ function() return API.GetFrame and API.GetFrame("npc") end, "daylight" },
 		{ function() return _G.MerchantFrame end, "game" },
 	})
-end
-
--- Professionally Lost's "Buy for guide" button hangs under the game's vendor window's bottom-left
--- corner, where our strip goes; under Daylight UI's window it sits inside the footer and nothing
--- meets (ProfLost.lua's VendorButtonShown reads it, guarded). There our strip stands flush against
--- the window's right edge at its foot instead.
-local function TheirButtonUnder(host)
-	local P = ns.ProfLost
-	if not P or host ~= _G.MerchantFrame then return false end
-	return P.VendorButtonShown()
 end
 
 -- Where a material not sold here comes from, in a word or a name.
@@ -2047,7 +2057,7 @@ function Shop.Vendor()
 	-- (With a tag picked the strip says whose items it counts: the profession's name in the place
 	-- of "Needed Here", which is about as long, so the strip is no wider for it.)
 	local count = Hex("ACCENT") .. #here .. "|r"
-	Show(vendor, host, hostKind, TheirButtonUnder(host) and "side" or "below", {
+	Show(vendor, host, hostKind, "below", {
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s Needed Here"]:format(count),
 		cost = #here > 0 and (short and L["In All: %s · Gold: %s"]:format(Calc.Money(cost), Calc.Money(money))
 			or L["In All: %s"]:format(Calc.Money(cost))) or nil,
@@ -2128,25 +2138,22 @@ local function DaylightAH() return _G.DaylightUIAuctionHouse end
 -- The tabs hanging under the game's Auction House window: its own (AuctionHouseFrame.Tabs: Buy,
 -- Sell, Auctions; Blizzard_AuctionHouseFrame.xml/.lua on the forever branch, anchored LEFT to
 -- RIGHT along its foot) and Auctionator's beside them (LibAHTab's, AuctionatorAHTabsContainer.Tabs,
--- as Addon Skins' Auctionator pack reads them). Our corner strip used to lie over the end of
--- that row: Show moves it (o.under).
+-- as Addon Skins' Auctionator pack reads them). The strip, as wide as the window, stands under the
+-- deepest of them: how deep, in the host's units (0: none).
 local function TabsUnder(s)
 	local host = s.host
-	local sl, st, hb = Edge(s, "GetLeft"), Edge(s, "GetTop"), Edge(host, "GetBottom")
-	if not sl or not st or not hb then return nil end
-	local ss, hs = s:GetEffectiveScale(), host:GetEffectiveScale()
-	local deepest
+	local hb = Edge(host, "GetBottom")
+	if not hb then return 0 end
+	local hs = host:GetEffectiveScale()
+	local deepest = 0
 	local function look(tabs)
 		if type(tabs) ~= "table" then return end
 		for _, tab in ipairs(tabs) do
 			if type(tab) == "table" and type(tab.IsShown) == "function" and tab:IsShown() then
-				local r, b = Edge(tab, "GetRight"), Edge(tab, "GetBottom")
-				local ts = r and b and tab:GetEffectiveScale()
-				-- (Reaching right of the strip's left end, and hanging under the host's foot past
-				-- the strip's top.)
-				if ts and r * ts > sl * ss + 1 and b * ts < hb * hs - 1 and b * ts < st * ss - 1 then
-					local depth = (hb * hs - b * ts) / ss
-					if not deepest or depth > deepest then deepest = depth end
+				local b = Edge(tab, "GetBottom")
+				local ts = b and tab:GetEffectiveScale()
+				if ts and b * ts < hb * hs - 1 then
+					deepest = math.max(deepest, (hb * hs - b * ts) / hs)
 				end
 			end
 		end
@@ -2155,26 +2162,6 @@ local function TabsUnder(s)
 	local box = _G.AuctionatorAHTabsContainer
 	if type(box) == "table" then look(box.Tabs) end
 	return deepest
-end
-
--- Glowey's Gear's Upgrades for Sale window while it stands docked against the host's right edge
--- (GloweyGear Window.lua, Place: its TOPLEFT on the host's TOPRIGHT, out by its Blizzard Style
--- frame at most), or nil.
-local function GearBeside(host)
-	local g = _G.GloweyGearWindow
-	if type(g) ~= "table" or type(g.IsVisible) ~= "function" or not g:IsVisible() then return nil end
-	local gl, hr = Edge(g, "GetLeft"), Edge(host, "GetRight")
-	if not gl or not hr then return nil end
-	local gs, hs = g:GetEffectiveScale(), host:GetEffectiveScale()
-	if math.abs(gl * gs - hr * hs) > 24 * hs then return nil end
-	return g
-end
-
--- The screen's room under a frame, in the host's units (the strip is at the host's scale).
-local function RoomUnder(frame, host)
-	local b = Edge(frame, "GetBottom")
-	if not b then return 0 end
-	return b * frame:GetEffectiveScale() / host:GetEffectiveScale()
 end
 
 -- The screen's room right of a host, in the host's units (nil: not known yet).
@@ -2270,6 +2257,7 @@ function Shop.AuctionLost()
 end
 
 function Shop.Auction()
+	Shop.placingAuction = false
 	if not ahOpen then return true end
 	local host, kind = AHHost()
 	if not host then return false end
@@ -2301,20 +2289,31 @@ function Shop.Auction()
 	-- it fits there (Shop.StripPlace).
 	local daylightAH = host == DaylightAH()
 	auction.redraw, auction.lost, auction.follow = Shop.Auction, Shop.AuctionLost, daylightAH
-	-- AT THE HOST'S BOTTOM RIGHT CORNER, a compact strip (Dock's "corner"): its right edge on the
-	-- window's, flush under it, as wide as its count, cost, List and button need. The same on
-	-- every Auction House window and for every player; what sits at the bottom left of the screen
-	-- (the chat, for most) is then clear of the strip and of its list, which hangs from the same
-	-- corner (Shop.ListPlace). Two cases stand beside the window's right edge at its foot instead
-	-- (Dock's "side"): Daylight UI's own window with no room under it (Shop.StripPlace), and the
-	-- game's window with Professionally Lost loaded, whose Scan Prices button hangs under that
-	-- very corner (its vendor button is met the same way: TheirButtonUnder).
-	local mode = "corner"
-	if daylightAH then
-		local bottom, room = Edge(host, "GetBottom"), RoomRight(host)
-		if Shop.StripPlace(STRIP_H - Seam(host, kind), bottom, room) == "side" then mode = "side" end
-	elseif host == _G.AuctionHouseFrame and ns.ProfLost and ns.ProfLost.Loaded() then
-		mode = "side"
+	-- The Auction House's layout is GloweyLib's Dock's (Libs\GloweyLib\Dock.lua): the strip and its
+	-- list count in the group's box (Glowey's Recipes' profession window stands clear of them), and
+	-- the strip is placed again whenever the dock is (Glowey's Gear's window docking or going).
+	local Dk = ns.Dock
+	if Dk and not auction.docked then
+		auction.docked = true
+		Dk.Extra("ah", auction, ns.me)
+		Dk.Extra("ah", auction.list, ns.me)
+		Dk.OnPlaced("ah", function()
+			if auction:IsShown() and ahOpen and not Shop.placingAuction then Shop.Auction() end
+		end, ns.me)
+	end
+	-- UNDER THE WINDOW, AS WIDE AS IT (Dock's "below", the owner's decision of 2026-12-08): its left
+	-- and right edges the window's, sharing its bottom border, under the game's tab row where there is
+	-- one; the list under it at the same width (Show's o.full), one straight column. With no room
+	-- under the window it stands beside the window's right edge at its foot instead, past what is
+	-- docked there (Dock's "side" at Dock.Outer: Glowey's Gear's window), Shop.StripPlace.
+	local gameAH = host == _G.AuctionHouseFrame
+	local drop = gameAH and TabsUnder({ host = host }) or 0
+	local outer = host
+	if Dk and Dk.HostOf("ah") == host then outer = Dk.Outer("ah", "right") or host end
+	local mode = "below"
+	do
+		local bottom, room = Edge(host, "GetBottom"), RoomRight(outer)
+		if Shop.StripPlace(STRIP_H - Seam(host, kind) + drop, bottom, room) == "side" then mode = "side" end
 	end
 	-- A row's price. A vendor's (a row the player asked to see: the item, or its share, that a
 	-- vendor sells for less): the vendor's. On the Auction House, with the item's price steps
@@ -2454,12 +2453,10 @@ function Shop.Auction()
 	end
 	-- (With a tag picked the strip says whose items it counts, in the place of "To Buy".)
 	local count = Hex("ACCENT") .. #list .. "|r"
-	local gameAH = host == _G.AuctionHouseFrame
+	Shop.placingAuction = true
 	Show(auction, host, kind, mode, {
 		under = gameAH and TabsUnder or nil,
-		roomRight = function() return RoomRight(host) end,
-		beside = function() return GearBeside(host) end,
-		roomUnder = function(f) return RoomUnder(f, host) end,
+		drop = drop, at = mode == "side" and outer or nil, adopt = true, full = true, outer = outer,
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s To Buy"]:format(count),
 		cost = ahTotal > 0 and (about and L["Auction House, in All: about %s"] or L["Auction House, in All: %s"]):format(Calc.Money(ahTotal)) or nil,
 		-- (While a check runs the note says how far it is; it drops first where the strip is narrow.)
@@ -2522,6 +2519,9 @@ function Shop.Auction()
 			RemovedRow(d, pick, #gone)
 		end,
 	})
+	Shop.placingAuction = false
+	-- (Where it stands counts in the dock's box: the profession window is looked at again.)
+	if Dk then Dk.Run("ah") end
 	return true
 end
 
@@ -2639,10 +2639,22 @@ local taught = {}
 
 local function ServiceKey(s) return s.rank and "rank" or s.spell end
 
+-- The trainer's NPC id, from the game's GUID for "npc" (never a secret one), or nil.
+local function TrainerNpc()
+	if not UnitGUID then return nil end
+	local ok, guid = pcall(UnitGUID, "npc")
+	local secret = rawget(_G, "issecretvalue")
+	if not ok or type(guid) ~= "string" or (secret and secret(guid)) then return nil end
+	local kind, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+	if kind ~= "Creature" then return nil end
+	return tonumber(id)
+end
+
 -- What to learn at the open trainer: rec (the next rank this trainer offers, with .use,
--- .available), the trainer's profession.
+-- .available; then the recipes the crafting route learns from this trainer, Route.LearnHere, from
+-- the routes already worked out: never a solve), the trainer's profession.
 local function Recommended()
-	local _, _, lines = Services()
+	local list, _, lines = Services()
 	local line = TrainerLine(lines)
 	local c = ns.Store and ns.Store.Char()
 	-- Maxed out, a profession you don't have, or one the data doesn't know: nothing to recommend.
@@ -2665,6 +2677,14 @@ local function Recommended()
 				table.insert(rec, 1, { index = i, name = name, icon = icon, available = kind == "available", req = req,
 					cost = GetTrainerServiceCost and GetTrainerServiceCost(i) or 0, use = { at, at }, rank = true })
 			end
+		end
+	end
+	local R, npc = ns.Route, TrainerNpc()
+	if npc and R and type(R.LearnHere) == "function" then
+		local want = {}
+		for _, spell in ipairs(R.LearnHere(npc) or {}) do want[spell] = true end
+		for _, s in ipairs(list) do
+			if s.spell and want[s.spell] and not taught[s.spell] then rec[#rec + 1] = s end
 		end
 	end
 	return rec, line
@@ -2837,11 +2857,6 @@ events:SetScript("OnEvent", function(_, event)
 		NewSession(true)
 		HideQuestion(vendor)
 		Soon(Shop.Vendor)
-		-- (Professionally Lost puts its own button under the game's vendor window a moment after it
-		-- opens: looked for once more, so our strip stands beside it, not on it.)
-		if ns.ProfLost and ns.ProfLost.Loaded() then
-			C_Timer.After(0.6, function() if merchantOpen then Shop.Vendor() end end)
-		end
 	elseif event == "MERCHANT_CLOSED" then
 		NewSession(false)
 		HideStrip(vendor)

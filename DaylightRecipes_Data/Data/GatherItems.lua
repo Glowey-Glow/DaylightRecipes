@@ -5,7 +5,7 @@
 -- The items DaylightRecipes_GatherData/Gather.lua has a place for (from Professionally Lost's
 -- Data/Gather.lua, as that file): Glowey's Recipes loads the gathering tables for these only.
 -- Its "-- Data: ForeverDB.net" line, as it is (GPL-3.0 section 7(b): keep it):
--- Data: ForeverDB.net (https://foreverdb.net), build 1.60.1.71037. Reuse requires this credit: see LICENSE.txt (GPL-3.0 section 7(b)).
+-- Data: ForeverDB.net (https://foreverdb.net), build 1.60.1.71309. Reuse requires this credit: see LICENSE.txt (GPL-3.0 section 7(b)).
 -- The format is in README.md ("Gathering data").
 local _, ns = ...
 
@@ -142,7 +142,6 @@ ns.GatherItems = {
 	[8845] = true,
 	[8846] = true,
 	[8959] = true,
-	[9061] = true,
 	[9262] = true,
 	[10620] = true,
 	[11370] = true,
@@ -159,8 +158,6 @@ ns.GatherItems = {
 	[12238] = true,
 	[12363] = true,
 	[12365] = true,
-	[12607] = true,
-	[12731] = true,
 	[13422] = true,
 	[13463] = true,
 	[13464] = true,
@@ -180,7 +177,6 @@ ns.GatherItems = {
 	[14047] = true,
 	[14256] = true,
 	[15408] = true,
-	[15410] = true,
 	[15412] = true,
 	[15414] = true,
 	[15415] = true,
@@ -191,7 +187,6 @@ ns.GatherItems = {
 	[15423] = true,
 	[17012] = true,
 	[17057] = true,
-	[18255] = true,
 	[19767] = true,
 	[19768] = true,
 	[19807] = true,

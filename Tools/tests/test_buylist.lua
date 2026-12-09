@@ -1,7 +1,7 @@
 -- What the buy list holds for a given queue and bags; what a vendor's shelf makes of it; and
 -- that nothing of ours shows at a vendor that sells nothing needed.
--- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLost_Open ProfLost_Panel DaylightRecipesDB
--- luacheck: read globals NS T Fire NewObj InstallProfLost
+-- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB
+-- luacheck: read globals NS T Fire NewObj
 local ns = NS
 local Shop = ns.Shop
 

@@ -10,7 +10,7 @@ if not ns.ok then return end
 local Store = {}
 ns.Store = Store
 
--- Bumped after every read of bags, bank, mail or a merchant: Craft Next keys its list on it.
+-- Bumped after every read of bags, bank, mail or a merchant: the route keys what it holds on it.
 Store.version = 0
 
 -- 2: prices and vendors kept by rules key (db.books), the old "Realm-Faction" tables (db.prices,
@@ -276,22 +276,6 @@ local function Migrate(db)
 	return true
 end
 
--- The Leveling Guide's saved data, from before it was removed: each character's plans (what a
--- route needed and learned) and targets, the Guide List's removed items, and the route's goal.
--- Nothing reads them any more; they are cleared once a session, the first time the data is asked
--- for, and a value of any shape is left harmless (only ever set to nil).
-local guideCleared = false
-local function ClearGuide(db)
-	guideCleared = true
-	db.routeGoal = nil
-	for _, c in pairs(type(db.chars) == "table" and db.chars or {}) do
-		if type(c) == "table" then
-			c.plans, c.targets = nil, nil
-			if type(c.removed) == "table" then c.removed.guide = nil end
-		end
-	end
-end
-
 local function DB()
 	local db = _G.DaylightRecipesDB
 	if type(db) ~= "table" then
@@ -314,7 +298,6 @@ local function DB()
 		-- (With the region not known yet, the old books are gone through at the next ask.)
 		if Migrate(db) then db.version = DB_VERSION end
 	end
-	if not guideCleared then ClearGuide(db) end
 	return db
 end
 Store.DB = DB
@@ -449,6 +432,44 @@ function Store.OldPriceBook()
 	if type(db.migrated) == "table" and db.migrated[key] then return nil end
 	local book = db.prices[key]
 	return type(book) == "table" and type(book.items) == "table" and book or nil
+end
+
+-- The price history of an Auction House (Prices.lua's): DaylightRecipesDB.books.<shelf>[house]
+-- (shelf "history" when not said; Prices' "sighted" beside it), house this character's rules key
+-- when not said (else the old "Realm-Faction" key while that isn't known). Made when there is none.
+function Store.HistoryBook(house, shelf)
+	local db = DB()
+	db.books = type(db.books) == "table" and db.books or {}
+	local name = shelf or "history"
+	local books = type(db.books[name]) == "table" and db.books[name] or {}
+	db.books[name] = books
+	local key = house or Store.RealmKey()
+	local book = books[key]
+	if type(book) ~= "table" then
+		book = {}
+		books[key] = book
+	end
+	return book
+end
+
+-- A table of this character's (chars[guid][key]), or the account's (DaylightRecipesDB[key]) when
+-- `account`: made when there is none (or it isn't a table). nil while the character isn't known.
+-- For a module's own saved data (the route's: Store.Slot("route")).
+function Store.Slot(key, account)
+	if type(key) ~= "string" or key == "" then return nil end
+	local owner
+	if account then
+		owner = DB()
+	else
+		owner = Store.Char()
+		if not owner then return nil end
+	end
+	local t = owner[key]
+	if type(t) ~= "table" then
+		t = {}
+		owner[key] = t
+	end
+	return t
 end
 
 -- The same two for the vendors seen ({ [itemID] = { unit, who, map, x, y, at } }): kept by rules
@@ -648,9 +669,10 @@ function ReadBank()
 			for _, bag in ipairs(acct) do ReadBag(bag, shared) end
 		end
 	else
-		ReadBag(BANK_CONTAINER or -1, mine)
-		local first = (NUM_BAG_SLOTS or 4) + 1
-		for bag = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do ReadBag(bag, mine) end
+		-- (Forever's bank is tabs only: C_Bank and Enum.BankType are in its API documentation, and
+		-- its Enum.BagIndex has no bank container: -1 is the Keyring, 5 the Reagent Bag,
+		-- 6-14 the character's bank tabs. Classic's BANK_CONTAINER / NUM_BANKBAGSLOTS aren't defined.)
+		return false
 	end
 	c.bankAt = time()
 	local changed = not Same(c.bank, mine)

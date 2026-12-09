@@ -13,6 +13,12 @@
 -- own Create does for a stack; and, with "Auto-replace" on, the game's "replace the enchant?" question
 -- is answered yes during a run of ours on that item (the question comes on every cast after the
 -- first, and would stop the run).
+-- A run of the crafting route's current step (Route.Step of the recipe's profession, the routes
+-- already worked out: never a solve) is marked once the skill reaches the step's end (run.stepDone).
+-- The game's repeat can't be ended from here: Classic's StopTradeSkillRepeat isn't in this client
+-- (not in its Interface code, its API documentation, nor Wow.exe, build 1.60.1.71309), and stopping
+-- a cast (SpellStopCasting) is protected. So the run is followed to its count, with Stop up, as long
+-- as the game goes on casting.
 local _, ns = ...
 if not ns.ok then return end
 
@@ -47,20 +53,30 @@ function Craft.Count(spell)
 end
 
 -- The gear you wear an enchant can go on, by the enchant's own name in the data (English, as
--- ns.RecipeNames has it: "Enchant Bracer - Minor Health"): the equipment slots it fits, and the
+-- ns.RecipeNames has it: "Enchant Bracer - Inferior Stamina"): the equipment slots it fits, and the
 -- item's equip location there where the slot alone doesn't say (a shield, a weapon). The game's
 -- GetEnchantItems is asked first; these are added for the worn gear it leaves out.
 -- (Equipment slots: INVSLOT_NECK 2, CHEST 5, FEET 8, WRIST 9, HAND 10, BACK 15, MAINHAND 16,
 -- OFFHAND 17.)
 local WEAPON = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_2HWEAPON = true }
+-- (Checked against the client's SpellEquippedItems for every Enchanting "Enchant ..." spell, build
+-- 1.60.1.71309: each name prefix's item class and inventory types match its row here. "Enchant
+-- Off-Hand" (1219577-1219579) asks inventory type 23, INVTYPE_HOLDABLE. One 2H enchant takes any
+-- melee weapon: below, by its spell.)
 local WORN = {
 	{ "^Enchant 2H Weapon", { 16 }, { INVTYPE_2HWEAPON = true } },
 	{ "^Enchant Weapon", { 16, 17 }, WEAPON },
 	{ "^Enchant Shield", { 17 }, { INVTYPE_SHIELD = true } },
+	{ "^Enchant Off%-Hand", { 17 }, { INVTYPE_HOLDABLE = true } },
 	{ "^Enchant Bracer", { 9 } }, { "^Enchant Boots", { 8 } }, { "^Enchant Chest", { 5 } },
 	{ "^Enchant Cloak", { 15 } }, { "^Enchant Gloves", { 10 } }, { "^Enchant Necklace", { 2 } },
 }
+-- Enchant 2H Weapon - Grand Inquisitor (1232172): SpellEquippedItems subclass mask 189939, every
+-- melee weapon, one-handed too.
+local WORN_SPELL = { [1232172] = { { 16, 17 }, WEAPON } }
 local function WornSlots(spell)
+	local own = WORN_SPELL[spell]
+	if own then return own[1], own[2] end
 	local name = ns.RecipeNames and ns.RecipeNames[spell]
 	if type(name) ~= "string" then return nil end
 	for _, w in ipairs(WORN) do
@@ -231,15 +247,85 @@ local function Step(run)
 	end)
 end
 
+-- The route step a run of `spell` makes: { line, to } when the recipe is its profession's current
+-- route step, else nil.
+local function RouteStep(spell)
+	local R = ns.Route
+	local data = ns.Recipes and ns.Recipes[spell]
+	if not (data and R and type(R.Step) == "function") then return nil end
+	local ok, st = pcall(R.Step, data[1])
+	if ok and type(st) == "table" and st.spell == spell and type(st.to) == "number" then
+		return { line = data[1], to = st.to }
+	end
+	return nil
+end
+Craft.RouteStep = RouteStep
+
+-- The live skill of profession `line`: the open window's, else the game's professions list.
+local function LiveSkill(line)
+	local S = ns.state or {}
+	local skill
+	if S.line == line and not S.linked and type(S.skill) == "number" then skill = S.skill end
+	if GetProfessions and GetProfessionInfo then
+		for _, index in ipairs({ GetProfessions() }) do
+			if index then
+				local ok, _, _, rank, _, _, _, id = pcall(GetProfessionInfo, index)
+				if ok and id == line and type(rank) == "number" then skill = math.max(skill or 0, rank) end
+			end
+		end
+	end
+	return skill
+end
+
+-- Whether the run under way has made its route step: the skill at the step's end. The run is
+-- marked (run.stepDone), never dropped: the game keeps casting the rest of its count, and the
+-- window keeps its Stop button for it (see the file's header).
+function Craft.StepDone()
+	local run = making
+	if not (run and run.route) then return false end
+	local skill = LiveSkill(run.route.line)
+	if not (skill and skill >= run.route.to) then return false end
+	if not run.stepDone then
+		run.stepDone = true
+		Changed()
+	end
+	return true
+end
+
+-- The crafts the crafting route's current step still needs, for `spell` when it is that step
+-- (Route.Step, the kept route only: never a solve), or nil. The route's own count from the skill
+-- now: RouteGuide.Crafts, the expected crafts point by point at Calc.ChanceFor's chance (the recipe
+-- page's "About N crafts a point" is the same chance), rounded up once for the step. Never more than
+-- the materials in the bags make (Craft.Count), while they make at least one.
+-- Returns the count to make, and the step's own need.
+-- (The game's repeat can't be stopped from an addon: see the file's header. So a run of a route
+-- step asks for no more than the step takes, rather than casting on past its end.)
+function Craft.StepCount(spell)
+	local R = ns.Route
+	local data = ns.Recipes and ns.Recipes[spell]
+	if not (data and R and type(R.Step) == "function") then return nil end
+	local ok, st = pcall(R.Step, data[1])
+	if not (ok and type(st) == "table" and st.spell == spell) then return nil end
+	local need = tonumber(st.crafts)
+	if not need or need < 1 or need == math.huge then return nil end
+	need = math.ceil(need)
+	local can = Craft.Count(spell)
+	if can > 0 and can < need then return can, need end
+	return need, need
+end
+
 function Craft.Make(spell, count, target)
 	if making or type(spell) ~= "number" then return false end
 	count = math.max(1, math.floor(tonumber(count) or 1))
+	-- A route step's run: no more than the step still needs (Craft.StepCount).
+	local step = Craft.StepCount(spell)
+	if step and count > step then count = step end
 	local fn = C_TradeSkillUI
 	if not fn then return false end
 	if not target and Craft.IsEnchant(spell) then target = Craft.EnchantTarget(spell) end
 	if target and target.location then
 		making = { spell = spell, count = count, done = 0, target = target.guid, location = target.location,
-			equipped = target.equipped }
+			equipped = target.equipped, route = RouteStep(spell) }
 		Step(making)
 		return making ~= nil
 	end
@@ -252,7 +338,7 @@ function Craft.Make(spell, count, target)
 		ok = pcall(fn.CraftRecipe, spell, count)
 	end
 	if not ok then return false end
-	local run = { spell = spell, count = count, done = 0 }
+	local run = { spell = spell, count = count, done = 0, route = RouteStep(spell) }
 	making = run
 	Changed()
 	-- The game may take the call and cast nothing (and say nothing): no cast begun shortly means
@@ -379,7 +465,14 @@ events:RegisterEvent("TRADE_SKILL_CLOSE")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("REPLACE_TRADESKILL_ENCHANT")
 events:RegisterEvent("REPLACE_ENCHANT")
+events:RegisterEvent("SKILL_LINES_CHANGED")
 events:SetScript("OnEvent", function(_, event, _, _, spellID)
+	if event == "SKILL_LINES_CHANGED" then
+		-- (A skill-up: a route step's run is marked at the step's end; an enchant run of ours waiting
+		-- on Next is over then.)
+		if Craft.StepDone() and making and making.location and making.paused then Stopped() end
+		return
+	end
 	if event == "REPLACE_TRADESKILL_ENCHANT" or event == "REPLACE_ENCHANT" then
 		-- Only for a run of ours on a kept item, with the toggle on: anything else is the player's call.
 		if not making then return end
@@ -426,6 +519,12 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 		if run.target then ours[run.target] = true end
 		run.castStart, run.castEnd = nil, nil
 		if run.done >= run.count then
+			Stopped()
+			return
+		end
+		-- (An enchant run on a kept item casts one a click, ours: one that has made its step is over.
+		-- Any other run is the game's repeat, which goes on: marked only.)
+		if Craft.StepDone() and run.location then
 			Stopped()
 			return
 		end

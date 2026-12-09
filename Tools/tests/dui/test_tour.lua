@@ -1,7 +1,7 @@
 -- luacheck: ignore 111 112 113 121 122 131 142 143 (the game stand-in's globals, set and read here)
--- The 5.0.0 What's New tour's options steps (RecipesGuide.lua: Enchant Next, Professionally Lost) on
+-- The 5.0.0 What's New tour's options step (RecipesGuide.lua: Enchant Next; the Professionally Lost one is gone) on
 -- Daylight UI's REAL options window: each step's open() reaches Recipes' page, its target() is a
--- shown row (the Enchant Next Key button row, found by its alsoKeys; the plGather and plStep rows),
+-- shown row (the Enchant Next Key button row, found by its alsoKeys),
 -- its close() closes the options unless the next step is on them too. Then the engine walks the tour
 -- with Daylight UI's motion on (a closing window fades; the stand-in never ends the fade, as the
 -- moment right after a close() in the game): Done on the last options step, a skip on the first,
@@ -31,8 +31,8 @@ local function visible(t)
 end
 local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function optionsOpen() return P.IsShown() == true end
--- (Professionally Lost loaded: its two rows show, the step runs.)
-ns.ProfLost.Loaded = function() return true end
+-- (Professionally Lost is part of Recipes now: no step or option row of its own is left.)
+check("no Professionally Lost bridge", ns.ProfLost == nil)
 -- (The game's own profession window in use: the tour is the two options steps.)
 D:Set("DaylightRecipes", "window", "game")
 Advance(0.5)
@@ -41,9 +41,9 @@ local TOUR = ns.WhatsNewTour
 check("the 5.0.0 tour is there", type(TOUR) == "table" and type(TOUR.steps) == "table", TOUR)
 local steps = {}
 for _, s in ipairs(TOUR.steps) do if s.optionsStep then steps[#steps + 1] = s end end
-check("two options steps", #steps == 2, #steps)
+check("one options step", #steps == 1, #steps)
 local L = ns.L
-local want = { { L["Enchant Next Key"] }, { L["Gathering Loot and Farm In"], L["Light Up Its Step"] } }
+local want = { { L["Enchant Next Key"] } }
 
 -- Each step alone, motion off (a closed window is gone at once).
 D.Motion.On = function() return false end
@@ -132,11 +132,11 @@ for _ = 1, 10 do
 	if not Guide.Running() then break end
 	local c = Guide._Card and Guide._Card()
 	titles[#titles + 1] = c and plain(c.title:GetText()) or "?"
-	if #titles == 2 then check("on the last step the options show", optionsOpen()) end
+	if #titles == 1 then check("on the last step the options show", optionsOpen()) end
 	Guide.Next()
 	Advance(1.5)
 end
-check("it walked the two options steps", #titles == 2, table.concat(titles, ", "))
+check("it walked the one options step", #titles == 1, table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())
 check("skip: it starts again", start())
 check("skip: step 1 on the options", optionsOpen())
@@ -149,8 +149,6 @@ Advance(0.5)
 local before = P.Current()
 check("open before: it starts", start())
 check("open before: the step shows Recipes' page", P.Current() == "DaylightRecipes.recipes", P.Current())
-Guide.Next()
-Advance(1.5)
 Guide.Next()
 Advance(1.5)
 check("open before: open again after Done, on their page", optionsOpen() and P.Current() == before,

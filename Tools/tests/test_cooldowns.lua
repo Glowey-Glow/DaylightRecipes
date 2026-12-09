@@ -59,6 +59,16 @@ T.case("the global cooldown after a craft marks no recipe", function()
 	time = realTime
 end)
 
+T.case("the client's own cooldowns (ns.RecipeMeta), never Cured Rugged Hide by its name", function()
+	-- (Data/Client.lua's ClientCooldowns, from SpellCooldowns: Refined Scale of Onyxia 22430 is 7200 s.
+	-- Cured Rugged Hide, 19047, has no cooldown row in the client.)
+	local ns = Load()
+	ns.RecipeNames[22430], ns.RecipeNames[19047] = "Refined Scale of Onyxia", "Cured Rugged Hide"
+	ns.RecipeMeta = { [22430] = { cooldown = 7200 }, [19047] = {} }
+	T.ok(ns.Cooldowns.IsCooldownRecipe(22430), "Refined Scale of Onyxia: the client's 2 hours")
+	T.ok(not ns.Cooldowns.IsCooldownRecipe(19047), "Cured Rugged Hide: none in the client")
+end)
+
 T.case("a real cooldown (hours) is found and kept", function()
 	At(NOW)
 	local undo = Game({ [OWN] = 20 * 3600 })

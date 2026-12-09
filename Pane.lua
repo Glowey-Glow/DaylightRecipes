@@ -1,4 +1,4 @@
--- The pane: two tabs (Recipe, Missing) over one scrolling page (a doc, Doc.lua; what the
+-- The pane: three tabs (Recipe, Missing, Route) over one scrolling page (a doc, Doc.lua; what the
 -- pages say is Pages.lua). It sits in the frame DaylightUI docks to its profession window, or in one
 -- of ours hung on DaylightMogul's window while Mogul runs the professions; the same page moves to
 -- whichever is in use. With Glowey's Recipes' own profession window in use (Window.lua) the pane
@@ -261,7 +261,7 @@ local function Build()
 	-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
 	root:SetScript("OnHide", function() if ns.SecureOver then ns.SecureOver.Hide() end end)
 	root.tabs = {}
-	for i, spec in ipairs({ { "recipe", L["Recipe"] }, { "missing", L["Missing"] } }) do
+	for i, spec in ipairs({ { "recipe", L["Recipe"] }, { "missing", L["Missing"] }, { "route", L["Route"] } }) do
 		local b = CreateFrame("Button", nil, root)
 		b.key = spec[1]
 		b:SetHeight(26)
@@ -481,20 +481,20 @@ end
 -- Something else of Daylight UI's or of a Daylight plugin is up (its setup guide, tour or a
 -- question; a plugin's welcome, What's New or tour, ours included: _G.DaylightGuides, Guide.lua),
 -- or a fight is on: our question waits.
--- The face lift's order at login is the welcome or What's New first, then Professionally Lost's
--- "which addon does what" window, each only once the one before is closed (Guide.Busy, ProfLost.lua).
--- This question takes its turn after both: it waits while Guide.Busy holds (the welcome or the
--- note not yet decided or still up, a tour, Daylight UI's own guides), while that window is still
--- to come at this login (ProfLost.Due) and while it is up (it holds our mark in _G.DaylightGuides,
--- looked at below). And while this question is up it holds that mark itself (Guide.Hold), which
--- Guide.Busy counts, so that window waits for it in turn: the two are never up together.
+-- The order at login is the welcome or What's New first, then Professionally Lost's retirement
+-- question (Retire.lua), each only once the one before is closed (Guide.Busy). This question takes
+-- its turn after both: it waits while Guide.Busy holds (the welcome or the note not yet decided or
+-- still up, a tour, Daylight UI's own guides), while that question is still to come at this login
+-- (Retire.Due, when it has one) and while it is up (it holds our mark in _G.DaylightGuides, looked
+-- at below). And while this question is up it holds that mark itself (Guide.Hold), which Guide.Busy
+-- counts, so the other waits for it in turn: the two are never up together.
 local DAYLIGHT_DIALOGS = { "DaylightUIInstaller", "DaylightUITour", "DaylightUITourAsk", "DaylightUIAsk",
 	"DaylightUIQuestieChoice" }
 local function Busy()
 	if InCombatLockdown() then return true end
 	if ns.Guide and ns.Guide.Busy and ns.Guide.Busy() then return true end
 	if ns.Guide and ns.Guide.Welcoming and ns.Guide.Welcoming() then return true end
-	if ns.ProfLost and ns.ProfLost.Due and ns.ProfLost.Due() then return true end
+	if ns.Retire and ns.Retire.Due and ns.Retire.Due() then return true end
 	if ns.Sources and ns.Sources.Due and ns.Sources.Due() then return true end
 	for _, name in ipairs(DAYLIGHT_DIALOGS) do
 		local f = _G[name]
@@ -539,7 +539,7 @@ local function AskProfit()
 			OnCancel = function(_, _, reason)
 				if reason == "clicked" then pcall(DUI.Set, DUI, ADDON, "duiProfit", false) end
 			end,
-			-- (Answered or put away: Professionally Lost's window, if it was waiting, may come.)
+			-- (Answered or put away: the retirement question, if it was waiting, may come.)
 			OnHide = function() if ns.Guide and ns.Guide.Hold then ns.Guide.Hold("profit", false) end end,
 			timeout = 0, whileDead = true, hideOnEscape = false, preferredIndex = 3,
 		}
@@ -560,7 +560,7 @@ function Pane.ShowingMissing()
 	return Pane.Shown() and tab == "missing" and not Folded()
 end
 
--- Whether this one of the pane's tabs ("recipe", "missing") is on show (API.Showing).
+-- Whether this one of the pane's tabs ("recipe", "missing", "route") is on show (API.Showing).
 function Pane.Showing(key)
 	return Pane.Shown() and tab == key and not Folded()
 end
@@ -620,6 +620,9 @@ function Pane.Render()
 	local ok, err
 	if missing then
 		ok, err = pcall(Pages.Missing, doc, ctx)
+	elseif tab == "route" and ns.RoutePage then
+		-- (The route of the profession open beside: RoutePage.lua, the window's Route tab's page.)
+		ok, err = pcall(ns.RoutePage.Draw, doc, ctx)
 	else
 		-- (Beside Daylight UI's window, which shows cost and profit itself: without ours, by
 		-- default; the first time, asked.)

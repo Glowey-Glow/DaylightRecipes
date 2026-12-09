@@ -3,7 +3,7 @@
 -- item rows, else its rules by class, quality and item level), the best to disenchant first, the
 -- Leveling Guide's Disenchant step and the Disenchant page drawn on a doc that keeps what was drawn,
 -- and the secure stand-in (SecureOver.lua): the cast goes on the item's bag slot, never in a fight.
--- luacheck: globals ADDON_ROOT IsPlayerSpell C_Container GetItemInfo C_Item InCombatLockdown GameTooltip NUM_BAG_SLOTS
+-- luacheck: globals ADDON_ROOT IsPlayerSpell C_Container GetItemInfo C_Item InCombatLockdown GameTooltip NUM_BAG_SLOTS C_SpellBook
 -- luacheck: globals GetProfessions GetProfessionInfo
 -- luacheck: read globals T UIParent ALL LoadGloweyLib
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
@@ -54,9 +54,11 @@ ns.Get = function(key)
 end
 ns.Faction = function() return "A" end
 ns.Changed, ns.ChangedSoon, ns.Print = function() end, function() end, function() end
-ns.Store = { version = 0, Count = function() return { mine = 0, bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0 } end }
+local CHAR = {}
+ns.Store = { version = 0, Char = function() return CHAR end, Count = function() return { mine = 0, bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0 } end }
 local AH = {}
 ns.Prices = { Mogul = function() return false end, Has = function() return true end, Get = function(id) return AH[id] end }
+load("Floors.lua", ns)
 load("Calc.lua", ns)
 local Calc = ns.Calc
 Calc.Talents = function() return 0, 0, {} end
@@ -92,6 +94,32 @@ T.case("Enchanting's points from disenchanting: the spell's own range, 20 to 60"
 	T.eq(DE.Chance(20), 1, "20: yellow, still sure")
 	T.eq(DE.Chance(40), 0.5, "40: half")
 	T.eq(DE.Chance(60), 0, "60: none")
+end)
+
+T.case("Disenchant known: the client's C_SpellBook.IsSpellKnown, IsPlayerSpell only a fallback", function()
+	-- (IsPlayerSpell is Blizzard_DeprecatedSpellBook's, there only with loadDeprecationFallbacks on.)
+	local keep = IsPlayerSpell
+	IsPlayerSpell = nil
+	local asked
+	C_SpellBook = { IsSpellKnown = function(id, bank) asked = { id, bank } return id == 13262 end }
+	T.eq(DE.Known(), true, "known through C_SpellBook with the deprecated wrapper absent")
+	T.eq(asked and asked[1], 13262, "asked for Disenchant (SpellName 13262)")
+	T.eq(asked and asked[2], 0, "in the player's spell bank (Enum.SpellBookSpellBank.Player = 0)")
+	C_SpellBook = { IsSpellKnown = function() return false end }
+	T.eq(DE.Known(), false, "not known")
+	C_SpellBook = nil
+	IsPlayerSpell = keep
+	T.eq(DE.Known(), true, "no C_SpellBook: the wrapper")
+end)
+
+T.case("item level bands: the client's ItemDisenchantLoot (5-99; purple from 40-45)", function()
+	Reset()
+	local R = Calc.DisenchantRule
+	T.ok(R(2, 10, "INVTYPE_CHEST", 4) ~= nil, "green armor of item level 10: its band 5-15 has rules")
+	T.eq(R(3, 1, "INVTYPE_TRINKET", 4), nil, "item level 1 (an Insignia, ItemSparse 18834): no loot row under 5")
+	T.eq(R(3, 4, "INVTYPE_CHEST", 4), nil, "item level 4: still none")
+	T.eq(R(4, 100, "INVTYPE_CHEST", 4), nil, "item level 100: no loot row over 99")
+	T.ok(R(4, 99, "INVTYPE_CHEST", 4) ~= nil, "item level 99, purple: the 61-99 band")
 end)
 
 T.case("which bag items count, and what they give", function()
@@ -194,7 +222,8 @@ T.case("the Disenchant page: a row an item, a pick, what it gives", function()
 	local drawn = 0
 	DE.Page(d, { redraw = function() drawn = drawn + 1 end })
 	T.ok(Has(d.lines, "until skill |cffffd10060|r (75% now)"), "Enchanting 30: a point three times in four")
-	T.eq(#d.buttons, 1, "one Disenchant button")
+	T.eq(#d.buttons, 2, "Disenchant and Ignore")
+	T.eq(d.buttons[2].text, "Ignore", "Ignore beside it")
 	local items = {}
 	for _, r in ipairs(d.rows) do if r.onClick then items[#items + 1] = r end end
 	T.eq(#items, 2, "a row each")
@@ -220,6 +249,64 @@ T.case("the Disenchant page: a row an item, a pick, what it gives", function()
 	local d4 = NewDoc()
 	DE.Page(d4, {})
 	T.ok(Has(d4.lines, "Nothing in bags"), "nothing to disenchant: said")
+end)
+
+T.case("Sell Instead, Disenchant Anyway, and the ignore list", function()
+	Reset()
+	G.bags = { 2300, 900001 }
+	G.info = { [2300] = { q = 2, lvl = 12, sell = 50 }, [900001] = { q = 2, lvl = 10, sell = 20 } }
+	for _, p in pairs(ns.DisenchantProfiles) do for _, m in ipairs(p) do AH[m[1]] = 100 end end
+	AH[2300] = 100000   -- 2300 sells for far more than it disenchants into
+	GetProfessions = function() return 1 end
+	GetProfessionInfo = function() return "Enchanting", 1, 100, 150, 0, 0, 333 end
+	S.line = 197
+	-- 2300 picked: worth more sold.
+	local d = NewDoc()
+	local state = d.state
+	local redraws = 0
+	local ctx = { redraw = function() redraws = redraws + 1 end }
+	DE.Page(d, ctx)
+	local row2300
+	for _, r in ipairs(d.rows) do if r.left == "Item2300" then row2300 = r end end
+	row2300.onClick()
+	d = NewDoc()
+	d.state = state
+	DE.Page(d, ctx)
+	T.eq(d.buttons[1].text, "Disenchant Anyway", "worth more sold: the button says Disenchant Anyway")
+	T.ok(Has(d.lines, "Sell Instead: worth more on the Auction House."), "and the page says Sell Instead")
+	-- The other one picked: worth more disenchanted, the plain button and no warning.
+	for _, r in ipairs(d.rows) do if r.left == "Item900001" then r.onClick() end end
+	d = NewDoc()
+	d.state = state
+	DE.Page(d, ctx)
+	T.eq(d.buttons[1].text, "Disenchant Item900001", "worth more disenchanted: Disenchant")
+	T.ok(not Has(d.lines, "Sell Instead"), "no Sell Instead")
+	-- Ignore it: off the list, saved for this character, counted at the end.
+	d.buttons[2].onClick()
+	T.eq(CHAR.deIgnore and CHAR.deIgnore[900001], true, "saved for this character, by item")
+	d = NewDoc()
+	d.state = state
+	DE.Page(d, ctx)
+	local names, count = {}, nil
+	for _, r in ipairs(d.rows) do
+		names[r.left] = r
+		if r.left == "1 Ignored" then count = r end
+	end
+	T.eq(names.Item900001, nil, "ignored: not on the list")
+	T.ok(count ~= nil and count.right == "Show", "'1 Ignored' with Show at the list's end")
+	count.onClick()
+	d = NewDoc()
+	d.state = state
+	DE.Page(d, ctx)
+	local back
+	for _, r in ipairs(d.rows) do if r.left == "Item900001" then back = r end end
+	T.ok(back and back.dim and back.sub == "Click to put it back.", "shown dimmed, with how to put it back")
+	back.onClick()
+	T.eq(CHAR.deIgnore[900001], nil, "put back")
+	T.eq(#DE.Bag(), 2, "and on the list again")
+	AH = {}
+	ns.Prices.Get = function(id) return AH[id] end
+	GetProfessions, GetProfessionInfo = nil, nil
 end)
 
 T.case("the secure stand-in: placed over its button out of a fight, with its action", function()

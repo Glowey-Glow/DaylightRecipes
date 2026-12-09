@@ -6,7 +6,10 @@
 -- Blacksmithing recipes neither site lists, of the tier where every one they cover is 25 below
 -- ForeverRecipes' skill; "split -25, the lower": recipes whose trainers disagree by exactly 25,
 -- set to the lower at every trainer (warcraftdb's value for the one it covers; checked in game).
+-- "foreverdb": fees ForeverDB.net saw at a Forever trainer, where Professionally Lost has the same;
+-- "learn seen": learn skills a character's SavedVariables know the recipe below, ForeverDB.net agreeing.
 -- Fees are full prices: what a trainer asks at Neutral.
+-- Data: ForeverDB.net (https://foreverdb.net). Reuse requires this credit (GPL-3.0 section 7(b)).
 local _, ns = ...
 
 -- Recipe -> { learn skill or false, fee in copper or false }: set at every trainer of the recipe.
@@ -43,10 +46,10 @@ ns.TrainerFixes = {
 [3337]={100,false}, -- spell 3337: learn split -25, the lower (100 / 125)
 [3448]={false,5000}, -- Lesser Invisibility Potion: fee warcraftdb (full price)
 [3452]={false,5000}, -- Mana Potion: fee warcraftdb (full price)
-[3501]={140,false}, -- Green Iron Bracers: learn pattern -25
-[3502]={145,false}, -- Green Iron Helm: learn pattern -25
-[3506]={130,false}, -- Green Iron Leggings: learn pattern -25
-[3508]={155,false}, -- Green Iron Hauberk: learn pattern -25
+[3501]={140,1000}, -- Green Iron Bracers: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[3502]={145,1250}, -- Green Iron Helm: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[3506]={130,5000}, -- Green Iron Leggings: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[3508]={155,7500}, -- Green Iron Hauberk: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
 [3759]={50,false}, -- spell 3759: learn split -25, the lower (50 / 75)
 [3760]={125,false}, -- Hillman's Cloak: learn warcraftdb
 [3761]={60,false}, -- Fine Leather Tunic: learn warcraftdb
@@ -56,7 +59,7 @@ ns.TrainerFixes = {
 [3768]={105,false}, -- Hillman's Shoulders: learn warcraftdb
 [3770]={110,false}, -- Toughened Leather Gloves: learn warcraftdb
 [3774]={135,false}, -- Green Leather Belt: learn warcraftdb
-[3776]={155,1080}, -- Green Leather Bracers: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
+[3776]={155,1200}, -- Green Leather Bracers: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
 [3780]={125,false}, -- Heavy Armor Kit: learn warcraftdb
 [3813]={125,false}, -- spell 3813: learn split -25, the lower (125 / 150)
 [3817]={75,false}, -- Cured Medium Hide: learn warcraftdb
@@ -71,10 +74,10 @@ ns.TrainerFixes = {
 [3852]={105,false}, -- spell 3852: learn split -25, the lower (105 / 130)
 [3855]={100,false}, -- spell 3855: learn split -25, the lower (100 / 125)
 [3859]={125,false}, -- spell 3859: learn split -25, the lower (125 / 150)
-[3861]={150,false}, -- Long Silken Cloak: learn warcraftdb
-[3865]={140,false}, -- Bolt of Mageweave: learn warcraftdb
+[3861]={150,1000}, -- Long Silken Cloak: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[3865]={140,1000}, -- Bolt of Mageweave: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
 [3866]={85,false}, -- spell 3866: learn split -25, the lower (85 / 110)
-[3871]={135,false}, -- Formal White Shirt: learn warcraftdb
+[3871]={135,500}, -- Formal White Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
 [3958]={false,800}, -- Iron Strut: fee warcraftdb (full price)
 [3961]={false,900}, -- Gyrochronatom: fee warcraftdb (full price)
 [3962]={false,1000}, -- Iron Grenade: fee warcraftdb (full price)
@@ -82,50 +85,50 @@ ns.TrainerFixes = {
 [3965]={false,1200}, -- Advanced Target Dummy: fee warcraftdb (full price)
 [3967]={false,1400}, -- Big Iron Bomb: fee warcraftdb (full price)
 [6517]={85,false}, -- spell 6517: learn split -25, the lower (85 / 110)
-[6661]={165,1800}, -- Barbaric Harness: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
+[6661]={165,2000}, -- Barbaric Harness: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
 [6690]={110,false}, -- spell 6690: learn split -25, the lower (110 / 135)
 [7135]={90,false}, -- Dark Leather Pants: learn warcraftdb
 [7147]={135,false}, -- Guardian Pants: learn warcraftdb
 [7151]={150,1200}, -- Barbaric Shoulders: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[7156]={165,2160}, -- Guardian Gloves: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
-[7223]={160,false}, -- Golden Scale Bracers: learn pattern -25
+[7156]={165,2400}, -- Guardian Gloves: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
+[7223]={160,1000}, -- Golden Scale Bracers: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
 [7408]={40,false}, -- spell 7408: learn split -25, the lower (40 / 65)
 [7817]={70,false}, -- spell 7817: learn split -25, the lower (70 / 95)
 [7818]={75,false}, -- spell 7818: learn split -25, the lower (75 / 100)
 [8467]={85,false}, -- spell 8467: learn split -25, the lower (85 / 110)
-[8483]={125,false}, -- White Swashbuckler's Shirt: learn warcraftdb
-[8489]={140,false}, -- Red Swashbuckler's Shirt: learn warcraftdb
+[8483]={125,500}, -- White Swashbuckler's Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[8489]={140,750}, -- Red Swashbuckler's Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
 [8758]={115,false}, -- spell 8758: learn split -25, the lower (115 / 140)
 [8760]={120,false}, -- spell 8760: learn split -25, the lower (120 / 145)
-[8762]={125,false}, -- Silk Headband: learn warcraftdb
-[8764]={135,false}, -- Earthen Vest: learn warcraftdb
-[8766]={140,false}, -- Azure Silk Belt: learn warcraftdb
+[8762]={125,750}, -- Silk Headband: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[8764]={135,900}, -- Earthen Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[8766]={140,1000}, -- Azure Silk Belt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
 [8768]={125,false}, -- spell 8768: learn split -25, the lower (125 / 150)
-[8770]={155,false}, -- Robe of Power: learn warcraftdb
-[8772]={140,false}, -- Crimson Silk Belt: learn warcraftdb
-[8774]={145,false}, -- Green Silken Shoulders: learn warcraftdb
+[8770]={155,1000}, -- Robe of Power: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[8772]={140,1000}, -- Crimson Silk Belt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[8774]={145,1000}, -- Green Silken Shoulders: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
 [8776]={15,false}, -- Linen Belt: learn warcraftdb
-[8791]={150,false}, -- Crimson Silk Vest: learn warcraftdb
-[8799]={160,false}, -- Crimson Silk Pantaloons: learn warcraftdb
-[8804]={175,false}, -- Crimson Silk Gloves: learn warcraftdb
+[8791]={150,2500}, -- Crimson Silk Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[8799]={160,3000}, -- Crimson Silk Pantaloons: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[8804]={175,5000}, -- Crimson Silk Gloves: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
 [9065]={45,false}, -- spell 9065: learn split -25, the lower (45 / 70)
 [9068]={70,false}, -- Light Leather Pants: learn warcraftdb
 [9074]={95,false}, -- Nimble Leather Gloves: learn warcraftdb
 [9145]={100,false}, -- Fletcher's Gloves: learn warcraftdb
 [9193]={125,false}, -- Heavy Quiver: learn warcraftdb
 [9194]={125,false}, -- Heavy Leather Ammo Pouch: learn warcraftdb
-[9196]={150,1350}, -- Dusky Leather Armor: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
-[9198]={155,1800}, -- Frost Leather Cloak: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
-[9201]={160,1800}, -- Dusky Bracers: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
-[9206]={170,2250}, -- Dusky Belt: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
-[9916]={175,false}, -- Steel Breastplate: learn pattern -25
-[9918]={175,false}, -- Solid Sharpening Stone: learn pattern -25
-[9920]={175,false}, -- Solid Grinding Stone: learn pattern -25
-[9921]={175,false}, -- Solid Weightstone: learn pattern -25
-[9926]={180,false}, -- Heavy Mithril Shoulder: learn pattern -25
-[9928]={180,false}, -- Heavy Mithril Gauntlet: learn pattern -25
-[9931]={195,false}, -- Mithril Plate Pants: learn wow-professions guide (crafted from 195)
-[9935]={190,false}, -- Steel Plate Helm: learn pattern -25
+[9196]={150,1500}, -- Dusky Leather Armor: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
+[9198]={155,2000}, -- Frost Leather Cloak: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
+[9201]={160,2000}, -- Dusky Bracers: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
+[9206]={170,2500}, -- Dusky Belt: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
+[9916]={175,2500}, -- Steel Breastplate: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[9918]={175,2500}, -- Solid Sharpening Stone: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[9920]={175,2500}, -- Solid Grinding Stone: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[9921]={175,2500}, -- Solid Weightstone: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[9926]={180,5000}, -- Heavy Mithril Shoulder: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[9928]={180,5000}, -- Heavy Mithril Gauntlet: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[9931]={195,5000}, -- Mithril Plate Pants: learn wow-professions guide (crafted from 195); fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[9935]={190,5000}, -- Steel Plate Helm: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
 [9954]={200,false}, -- Truesilver Gauntlets: learn pattern -25
 [9959]={205,false}, -- Heavy Mithril Breastplate: learn pattern -25
 [9961]={205,false}, -- Mithril Coif: learn pattern -25
@@ -134,17 +137,17 @@ ns.TrainerFixes = {
 [9985]={100,false}, -- Bronze Warhammer: learn warcraftdb
 [9986]={105,false}, -- spell 9986: learn split -25, the lower (105 / 130)
 [9987]={110,false}, -- spell 9987: learn split -25, the lower (110 / 135)
-[9993]={185,false}, -- Heavy Mithril Axe: learn pattern -25
+[9993]={185,10000}, -- Heavy Mithril Axe: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
 [10001]={205,false}, -- Big Black Mace: learn pattern -25
 [10003]={210,false}, -- The Shatterer: learn pattern -25
 [10007]={220,false}, -- Phantom Blade: learn pattern -25
 [10011]={225,false}, -- Blight: learn pattern -25
 [10015]={235,false}, -- Truesilver Champion: learn pattern -25
-[10487]={175,1800}, -- Thick Armor Kit: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
+[10487]={175,1800}, -- Thick Armor Kit: learn warcraftdb; fee warcraftdb (Una/Hahrana) = ForeverDB.net
 [10499]={180,3000}, -- Nightscape Tunic: learn warcraftdb; fee warcraftdb Honored price / 0.9
 [10507]={180,3000}, -- Nightscape Headband: learn warcraftdb; fee warcraftdb Honored price / 0.9
 [10511]={185,3000}, -- Turtle Scale Breastplate: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[10518]={185,3150}, -- Turtle Scale Bracers: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
+[10518]={185,3500}, -- Turtle Scale Bracers: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
 [10548]={205,4000}, -- Nightscape Pants: learn warcraftdb; fee warcraftdb Honored price / 0.9
 [10552]={205,4000}, -- Turtle Scale Helm: learn warcraftdb; fee warcraftdb Honored price / 0.9
 [10556]={210,4500}, -- Turtle Scale Leggings: learn warcraftdb; fee warcraftdb Honored price / 0.9
@@ -158,15 +161,15 @@ ns.TrainerFixes = {
 [11465]={false,12000}, -- Elixir of Greater Intellect: fee warcraftdb (full price)
 [11467]={false,12000}, -- Elixir of Greater Agility: fee warcraftdb (full price)
 [12046]={50,false}, -- spell 12046: learn split -25, the lower (50 / 75)
-[12048]={170,false}, -- Black Mageweave Vest: learn warcraftdb
-[12049]={170,false}, -- Black Mageweave Leggings: learn warcraftdb
-[12050]={175,false}, -- Black Mageweave Robe: learn warcraftdb
-[12053]={180,false}, -- Black Mageweave Gloves: learn warcraftdb
-[12061]={180,false}, -- Orange Mageweave Shirt: learn warcraftdb
-[12065]={190,false}, -- Mageweave Bag: learn warcraftdb
-[12067]={190,false}, -- Dreamweave Gloves: learn warcraftdb
-[12069]={190,false}, -- Cindercloth Robe: learn warcraftdb
-[12070]={190,false}, -- Dreamweave Vest: learn warcraftdb
+[12048]={170,4000}, -- Black Mageweave Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12049]={170,4000}, -- Black Mageweave Leggings: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12050]={175,4000}, -- Black Mageweave Robe: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12053]={180,5000}, -- Black Mageweave Gloves: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12061]={180,2500}, -- Orange Mageweave Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12065]={190,5000}, -- Mageweave Bag: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12067]={190,5000}, -- Dreamweave Gloves: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12069]={190,5000}, -- Cindercloth Robe: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
+[12070]={190,5000}, -- Dreamweave Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
 [12072]={190,false}, -- Black Mageweave Headband: learn warcraftdb
 [12073]={190,6000}, -- Black Mageweave Boots: learn warcraftdb; fee warcraftdb (full price)
 [12074]={190,6000}, -- Black Mageweave Shoulders: learn warcraftdb; fee warcraftdb (full price)
@@ -187,6 +190,7 @@ ns.TrainerFixes = {
 [12609]={false,8000}, -- Catseye Draught: fee warcraftdb (full price)
 [12618]={false,2200}, -- Rose Colored Goggles: fee warcraftdb (full price)
 [12619]={false,2400}, -- Hi-Explosive Bomb: fee warcraftdb (full price)
+[12895]={false,1500}, -- spell 12895: fee ForeverDB.net (seen at a Forever trainer), ours its Honored price
 [13640]={false,2700}, -- Enchant Chest - Greater Stamina: fee warcraftdb (full price)
 [13642]={false,2800}, -- Enchant Bracer - Spirit: fee warcraftdb (full price)
 [13648]={false,2800}, -- Enchant Bracer - Stamina: fee warcraftdb (full price)
@@ -207,12 +211,12 @@ ns.TrainerFixes = {
 [13887]={false,5000}, -- Enchant Gloves - Strength: fee warcraftdb (full price)
 [13890]={false,5000}, -- Enchant Boots - Minor Speed: fee warcraftdb (full price)
 [14379]={125,false}, -- spell 14379: learn split -25, the lower (125 / 150)
-[14380]={175,false}, -- Truesilver Rod: learn pattern -25
-[14930]={200,3240}, -- Quickdraw Quiver: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
-[14932]={200,3240}, -- Thick Leather Ammo Pouch: learn warcraftdb; fee warcraftdb (Una/Hahrana only: may be Honored)
+[14380]={175,2500}, -- Truesilver Rod: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[14930]={200,3600}, -- Quickdraw Quiver: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
+[14932]={200,3600}, -- Thick Leather Ammo Pouch: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
 [15255]={false,1500}, -- Mechanical Repair Kit: fee warcraftdb (full price)
 [15833]={false,10000}, -- Dreamless Sleep Potion: fee warcraftdb (full price)
-[15972]={155,false}, -- Glinting Steel Dagger: learn pattern -25
+[15972]={155,7500}, -- Glinting Steel Dagger: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
 [16639]={225,false}, -- Dense Grinding Stone: learn pattern -25
 [16640]={225,false}, -- Dense Weightstone: learn pattern -25
 [16641]={225,false}, -- Dense Sharpening Stone: learn pattern -25
@@ -223,13 +227,14 @@ ns.TrainerFixes = {
 [19058]={225,5000}, -- Rugged Armor Kit: learn warcraftdb; fee warcraftdb Honored price / 0.9
 [19666]={75,false}, -- spell 19666: learn split -25, the lower (75 / 100)
 [19667]={125,false}, -- spell 19667: learn split -25, the lower (125 / 150)
-[19668]={175,false}, -- Truesilver Skeleton Key: learn pattern -25
+[19668]={175,2500}, -- Truesilver Skeleton Key: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
 [19669]={250,false}, -- Arcanite Skeleton Key: learn pattern -25
 [20201]={250,false}, -- Arcanite Rod: learn pattern -25
 [20648]={75,false}, -- Medium Leather: learn warcraftdb
 [20649]={125,false}, -- Heavy Leather: learn warcraftdb
 [20650]={175,4000}, -- Thick Leather: learn warcraftdb; fee warcraftdb Honored price / 0.9
 [22808]={false,10000}, -- Draught of Greater Water Breathing: fee warcraftdb (full price)
+[1229737]={1,false}, -- Basic Campfire: SavedVariables know it at Cooking 4 and 16; ForeverDB.net spell page: orange at 1 (learn seen)
 }
 
 -- Into the trainer rows, as the data loads (after Data/Client.lua has merged its own in).
@@ -247,3 +252,33 @@ if type(ns.Trainers) == "table" then
 	end
 end
 ns.TrainerFixes = nil
+
+-- NPCs listed as trainers that teach nothing: their rows are taken out of every recipe list.
+ns.TrainerDrop = {
+[11557]=true, -- Meilosh (Timbermaw Hold, Felwood): a reputation vendor, not a trainer. ForeverDB.net npc/11557: vendor and quest giver, teaches nothing; Polestar Codex: a vendor, no profession it trains; the game client (ItemSparse) asks Timbermaw Hold standing for the patterns he sells
+}
+if type(ns.Trainers) == "table" then
+	for spell, list in pairs(ns.Trainers) do
+		if type(list) == "table" then
+			for i = #list, 1, -1 do
+				local rec = list[i]
+				if type(rec) == "table" and ns.TrainerDrop[rec[1]] then table.remove(list, i) end
+			end
+			if #list == 0 then ns.Trainers[spell] = nil end
+		end
+	end
+end
+ns.TrainerDrop = nil
+
+-- Recipe -> its orange threshold, where the data's is above the learn skill the game backs.
+ns.OrangeFixes = {
+[1229737]=1,
+}
+if type(ns.Recipes) == "table" then
+	for spell, orange in pairs(ns.OrangeFixes) do
+		local row = ns.Recipes[spell]
+		local t = type(row) == "table" and row[2]
+		if type(t) == "table" and type(t[1]) == "number" and t[1] > orange then t[1] = orange end
+	end
+end
+ns.OrangeFixes = nil

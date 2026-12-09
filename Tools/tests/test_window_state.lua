@@ -121,26 +121,14 @@ end
 -- ---- the tabs -----------------------------------------------------------------------------------
 do
 	local all = State.Tabs()
-	T.eq(table.concat(all, " "), "recipes queue missing", "three, in order (the Leveling Guide and Materials went with the guide)")
+	T.eq(table.concat(all, " "), "recipes queue missing route", "four, in order: Route after Missing (the Leveling Guide and Materials went with the guide)")
+	T.eq(State.TabFor("route"), "route", "Route")
+	T.ok(State.HasDetails("route", false), "the Route tab has a detail column (its step's recipe)")
 	T.eq(State.TabFor("queue"), "queue", "Queue")
 	T.eq(State.TabFor("missing"), "missing", "Missing")
 	T.eq(State.TabFor("guide"), "recipes", "a Leveling Guide tab saved by an older version is Recipes")
 	T.eq(State.TabFor("materials"), "recipes", "so is a saved Materials tab")
 	T.eq(State.TabFor("nonsense"), "recipes", "an unknown tab is Recipes")
-
-	-- Through the real ProfLost.lua when the runner loaded it (Tools/tests/mocks.lua's stand-in):
-	-- its step lights a recipe in the list on its own switch, and changes no tab.
-	local PL, install, game = ns.ProfLost, rawget(_G, "InstallProfLost"), rawget(_G, "GAME")
-	if PL and PL.Handed and install and game then
-		install({ guides = { 197 }, step = { [197] = 3852 } })
-		T.eq(PL.Handed("step", 197), false, "the step isn't lit until that row is on")
-		game.settings.plStep = true
-		T.ok(PL.Handed("step", 197) == true and PL.NextStepSpell(197) == 3852, "its step's recipe is the one to mark")
-		T.eq(PL.NextStepSpell(186), nil, "none for a profession with no step")
-		T.eq(#State.Tabs(), 3, "the tabs are the same")
-		game.settings.plStep = false
-		T.eq(PL.Handed("step", 197), false, "switched off: nothing of its is lit")
-	end
 end
 
 -- ---- the tab row: no label cut -----------------------------------------------------------------
@@ -192,6 +180,25 @@ do
 		"English fits the 420 column")
 	T.ok(State.TabLayout(sets.enUS).col <= 424, "and is 424 at most with a two-digit queue")
 	T.ok(widest <= 500, "the widest designed language (Russian) stays under 500: " .. widest)
+
+	-- The tab row since the merge: Recipes, Queue (99), Missing, Route and Profit's tab (Glowey's
+	-- Recipes: Profit registers it at login), in every language, at the same generous widths a
+	-- letter. Words: the strings list for Team E (pl-merge/strings/C.md) and Profit's own tab.
+	local merged = {
+		enUS = { px(7, LATIN), px(10, LATIN), px(7, LATIN), px(5, LATIN), px(6, LATIN) },     -- Recipes, Queue (99), Missing, Route, Profit
+		deDE = { px(7, LATIN), px(18, LATIN), px(7, LATIN), px(5, LATIN), px(6, LATIN) },     -- Rezepte, Warteschlange (99), Fehlend, Route, Gewinn
+		frFR = { px(8, LATIN), px(9, LATIN), px(10, LATIN), px(8, LATIN), px(8, LATIN) },     -- Recettes, File (99), Manquantes, Parcours, Bénéfice
+		esES = { px(7, LATIN), px(9, LATIN), px(6, LATIN), px(4, LATIN), px(9, LATIN) },      -- Recetas, Cola (99), Faltan, Ruta, Beneficio
+		ruRU = { px(7, CYR), px(12, CYR), px(11, CYR), px(7, CYR), px(7, CYR) },               -- Рецепты, Очередь (99), Неизученные, Маршрут, Прибыль
+		koKR = { px(3, WIDE), px(3, WIDE) + 30, px(3, WIDE), px(2, WIDE), px(2, WIDE) },       -- 제조법, 대기열 (99), 미습득, 경로, 수익
+		zhCN = { px(2, WIDE), px(2, WIDE) + 30, px(2, WIDE), px(2, WIDE), px(2, WIDE) },       -- 配方, 队列 (99), 缺少, 路线, 利润
+	}
+	for lang, widths in pairs(merged) do
+		local layout = State.TabLayout(widths)
+		sound(widths, layout, lang .. " (five tabs)")
+		T.eq(layout.rows, 1, lang .. " (five tabs): one row")
+		T.ok(layout.col >= State.W and layout.col <= State.MAX_W, lang .. " (five tabs): the column is 420 to 520: " .. layout.col)
+	end
 
 	-- Three tabs and a plugin's long one (24 letters) still fit 420 in English.
 	local plugin = { px(7, LATIN), px(10, LATIN), px(7, LATIN), px(24, LATIN) }

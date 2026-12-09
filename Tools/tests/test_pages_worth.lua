@@ -1,0 +1,173 @@
+-- The recipe page's value and cost (Pages.Worth, Pages.Cost) and the list's summary rule, drawn on
+-- the real Calc.lua and Prices.lua (mocks_prices.lua) through Calc.Verdict (PLAN-FINAL C#4,
+-- decision 8): no tiny profit is drawn anywhere Recipes draws. A profit under the floors reads
+-- "Under Profit Floors" in the off ink with no amount, for the Auction House, Vendor and
+-- Disenchant ways alike; a loss reads "Loss per Craft" with a positive amount; only a profit that
+-- clears every floor reads "Profit per Craft" with its amount. Material rows sit under "Materials
+-- per Craft". A price over three days old is named and never in an amount.
+-- luacheck: read globals T ADDON_ROOT
+local PW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_prices.lua")
+local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
+local DAY = PW.DAY
+local MAT, PRODUCT, DUST = 2589, 2575, 10940
+local RECIPES = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 1 }, { PRODUCT, 1 } } }
+
+local function World(o)
+	local w = PW.World({ recipes = RECIPES, known = { [500] = true }, vendors = o.cost and { [MAT] = o.cost } or {},
+		items = { [PRODUCT] = { sell = o.sell or 0 } } })
+	if o.price then
+		local lows = {}
+		for i = 1, (o.days or 3) do lows[i] = o.price end
+		w.Days(PRODUCT, lows, o.listed)
+		w.Own(PRODUCT, o.price, o.age or 60, o.listed)
+	end
+	local ns = w.ns
+	ns.Plural = function(n, one, many) return n == 1 and one or many end
+	ns.SpellName = function(id) return "Spell " .. id end
+	ns.HasData = function() return true end
+	PG.Doc(ns)
+	ns.Doc.Ago = function() return "2 days ago" end
+	PG.Load(ns, "Pages.lua")
+	-- (Its price-state line, shared with the route: RoutePage.PriceState.)
+	PG.Load(ns, "RoutePage.lua")
+	w.Pages = ns.Pages
+	function w.Money(c) return PG.Plain(ns.Text.Money(c)) end
+	function w.Worth()
+		local d = PG.NewDoc()
+		w.Pages.Worth(d, 500)
+		return d
+	end
+	return w
+end
+
+-- The verdict row under a way's value row ("Auction House, After the 5% Cut", "Vendor", ...).
+local function VerdictAfter(d, left)
+	for i, e in ipairs(d.items) do
+		if e.kind == "row" and e.left == left then
+			local v = d.items[i + 1]
+			return v and v.kind == "row" and v.indent == 8 and v or nil
+		end
+	end
+end
+
+T.case("2c Auction House profit: Under Profit Floors, no amount", function()
+	local w = World({ cost = 144, price = 154 })
+	local d = w.Worth()
+	local v = VerdictAfter(d, "Auction House, After the 5% Cut")
+	T.ok(v, "a verdict row under the Auction House's value")
+	T.eq(v.left, "Under Profit Floors", "Under Profit Floors")
+	T.eq(v.right, nil, "with no amount")
+	T.eq(v.leftInk, "OFF", "in the off ink")
+	T.ok(not d:Has("2c"), "the 2c is drawn nowhere")
+	T.ok(not d:Has("profit per craft"), "the old \"%s profit per craft\" line is gone")
+end)
+
+T.case("3c Vendor profit: Under Profit Floors, no amount", function()
+	local w = World({ cost = 100, sell = 103 })
+	local v = VerdictAfter(w.Worth(), "Vendor")
+	T.ok(v and v.left == "Under Profit Floors" and v.right == nil, "Under Profit Floors, no amount")
+end)
+
+T.case("3c Disenchant profit: Under Profit Floors, no amount", function()
+	local w = World({ cost = 100 })
+	w.ns.DisenchantItems = { [PRODUCT] = { 1 } }
+	w.ns.DisenchantProfiles = { [1] = { { DUST, 1, 1, 1 } } }
+	w.Days(DUST, { 108, 108, 108 })   -- (102.6 after the 5% cut: 3c)
+	w.Own(DUST, 108, 60)
+	local v = VerdictAfter(w.Worth(), "Disenchant, on Average")
+	T.ok(v and v.left == "Under Profit Floors" and v.right == nil, "Under Profit Floors, no amount")
+end)
+
+T.case("a 40c loss: Loss per Craft, 40c, never negative", function()
+	local w = World({ cost = 200, price = 168 })
+	local v = VerdictAfter(w.Worth(), "Auction House, After the 5% Cut")
+	T.eq(v.left, "Loss per Craft", "Loss per Craft")
+	T.eq(v.right, w.Money(40), "40c")
+	T.eq(v.leftInk, "BAD", "in the bad ink")
+	T.ok(v.right:sub(1, 1) ~= "-", "a positive amount")
+end)
+
+T.case("a profit past every floor: Profit per Craft, its amount, Estimate", function()
+	local w = World({ cost = 10000, price = 20000, listed = 40 })
+	local v = VerdictAfter(w.Worth(), "Auction House, After the 5% Cut")
+	T.eq(v.left, "Profit per Craft", "Profit per Craft")
+	T.eq(v.right, w.Money(9000), "90s")
+	T.eq(v.leftInk, "GOOD", "good ink")
+	T.eq(v.sub, "Estimate", "said to be an estimate")
+end)
+
+T.case("the summary line's sale: only by a way that clears the floors", function()
+	-- (WindowList's rule, read as it reads it: Calc.Verdict per way, "Sells for %s per Craft" only on GOOD.)
+	local function Sells(w)
+		for _, route in ipairs(w.Calc.Worth(500).routes) do
+			local v = w.Calc.Verdict(500, route.label)
+			if v and v.amount and v.ink == "GOOD" then return route.value end
+		end
+	end
+	T.eq(Sells(World({ cost = 144, price = 154 })), nil, "2c: no sale said")
+	T.eq(Sells(World({ cost = 10000, price = 20000, listed = 40 })), 19000, "a real profit: its sale value")
+	local src = assert(io.open(ADDON_ROOT .. "/WindowList.lua", "rb")):read("*a")
+	T.ok(src:find('Calc.Verdict(spell, route.label)', 1, true) and src:find('L["Sells for %s per Craft"]', 1, true),
+		"WindowList draws its summary through that rule")
+	T.ok(not src:find('Sells for %s (Auction House)', 1, true), "the ungated sale line is gone")
+end)
+
+T.case("the materials: per Craft in the heading; an old price named, never priced", function()
+	local w = World({ cost = 100 })
+	local d = PG.NewDoc()
+	w.Pages.Cost(d, 500)
+	T.ok(d.items[1].kind == "heading" and d.items[1].text == "Materials per Craft", "Materials per Craft")
+	-- (A material whose only Auction House price is 5 days old: no amount, named.)
+	local w2 = World({})
+	w2.Own(MAT, 300, 5 * DAY)
+	local d2 = PG.NewDoc()
+	w2.Pages.Cost(d2, 500)
+	local row = d2:Find("Item " .. MAT)
+	T.ok(row and row.right == nil, "no amount from a price over three days old")
+	T.eq(row.sub, "Price over 3 days old", "said so under it")
+	-- (Said once: its row says it, so no "Prices Over 3 Days Old" line names it again under the
+	-- cost, and no "Estimate · Prices 5 Days Old" line restates its age.)
+	T.ok(not d2:Has("Prices Over 3 Days Old"), "not named a second time under the cost")
+	T.ok(not d2:Has("Days Old"), "no age line about a price already said to be old")
+	local n = 0
+	for _, text in ipairs(d2:Texts()) do
+		if text:lower():find("over 3 days old", 1, true) then n = n + 1 end
+	end
+	T.eq(n, 1, "the old price said once on the page")
+end)
+
+T.case("Auction House Cut: Neutral takes 15% off every sale value and says so; Faction 5%", function()
+	-- 200 at 20000 cost 10000: Faction 19000 (90s profit), Neutral 17000 (70s profit).
+	local w = World({ cost = 10000, price = 20000, listed = 40 })
+	local Calc = w.ns.Calc
+	T.eq(Calc.Cut(), 0.05, "no setting saved: the faction houses' 5%")
+	local ah
+	for _, r in ipairs(Calc.Worth(500).routes) do if r.label == "Auction House" then ah = r end end
+	T.eq(ah and ah.value, 19000, "Faction: 20000 less 5%")
+	T.ok(VerdictAfter(w.Worth(), "Auction House, After the 5% Cut"), "the row says 5%")
+	w.settings.ahCut = "neutral"
+	Calc.Forget()
+	T.eq(Calc.Cut(), 0.15, "Neutral: 15%")
+	T.eq(w.ns.API and w.ns.API.AHCut and w.ns.API.AHCut() or Calc.Cut(), 0.15, "and what Profit is told")
+	ah = nil
+	for _, r in ipairs(Calc.Worth(500).routes) do if r.label == "Auction House" then ah = r end end
+	T.eq(ah and ah.value, 17000, "Neutral: 20000 less 15%")
+	T.eq(ah and ah.profit, 7000, "the profit with it")
+	local d = w.Worth()
+	local v = VerdictAfter(d, "Auction House, After the 15% Cut")
+	T.ok(v, "the row says 15%")
+	T.ok(not d:Has("After the 5% Cut"), "and 5% nowhere")
+	T.eq(v.right, w.Money(7000), "70s profit per craft")
+	-- A disenchanted dust sold at 1000: 850 after a neutral house's cut.
+	w.ns.DisenchantItems = { [PRODUCT] = { 1 } }
+	w.ns.DisenchantProfiles = { [1] = { { DUST, 1, 1, 1 } } }
+	w.Days(DUST, { 1000, 1000, 1000 })
+	w.Own(DUST, 1000, 60)
+	Calc.Forget()
+	local de = Calc.Disenchant(PRODUCT)
+	T.eq(de and de.mats[1].sale, 850, "a disenchant's dust: 1000 less 15%")
+	w.settings.ahCut = nil
+	Calc.Forget()
+end)
+
+return T.done()

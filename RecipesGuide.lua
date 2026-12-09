@@ -196,47 +196,72 @@ local TOUR_5_0_0 = {
 		  end,
 		  optionsStep = true,
 		  target = function() return OptionTarget("enchantNextKey", L["Enchant Next Key"]) end },
-		-- Professionally Lost's window has two rows now (the guide's hand-offs are gone).
-		{ title = L["Professionally Lost"],
-		  text = function()
-			return string.format(L["Two switches now: %s, and %s."], Pop(L["Gathering Loot and Farm In"]), Pop(L["Light Up Its Step"]))
-		  end,
-		  key = L["On means Professionally Lost does the job."],
-		  when = function() return ns.ProfLost ~= nil and ns.ProfLost.Loaded() == true end,
-		  open = function()
-			Lower()
-			Guide.OpenOption("recipes", "plGather")
-		  end,
-		  close = function(nextStep)
-			if not (nextStep and nextStep.optionsStep) then Guide.CloseOptions() end
-		  end,
-		  optionsStep = true,
-		  target = function()
-			local a = OptionTarget("plGather", L["Gathering Loot and Farm In"])
-			local b = OptionTarget("plStep", L["Light Up Its Step"])
-			if a and b then return { a, b } end
-			return a or b
-		  end },
 	},
 }
 
 ns.WhatsNewTour = TOUR_5_0_0   -- (for the tests: Tools/tests/dui/test_tour.lua)
+
+-- ---- What's New in 6.0.0: Professionally Lost joins; the Route tab --------------------------------
+-- The Route tab is RoutePage.lua's (ns.ExtraTabs.route); its parts for a tour come from
+-- Window.TourParts() (routeStep: the step card, routeSteps: the step list, routeTotals: the totals),
+-- each step lighting the tab and its page when a part isn't there.
+
+local function HasRoute() return OwnWindow() and ns.ExtraTabs ~= nil and ns.ExtraTabs.route ~= nil end
+
+-- The Route tab's button, with part (or the page under the tab when the part isn't drawn).
+local function RoutePart(name)
+	return function()
+		local p = Parts()
+		local tab = p.tabOf and p.tabOf.route
+		local part = p[name] or p.body
+		if tab and part then return { tab, part } end
+		return part or tab
+	end
+end
+
+local TOUR_6_0_0 = {
+	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
+	finished = Lower,
+	steps = {
+		{ title = L["Route"],
+		  text = function()
+			return string.format(L["%s is part of Glowey's Recipes now: the %s tab plans the cheapest way to the next skill cap."], Pop("Professionally Lost"), Pop(L["Route"]))
+		  end,
+		  key = L["Each step: the recipe, about how many crafts, the materials."],
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RoutePart("routeStep") },
+		{ title = L["Estimate or Exact"],
+		  text = L["Costs from prices up to 3 days old are an Estimate. Older prices are listed, never added."],
+		  key = L["At the Auction House, Check Prices makes costs Exact."],
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RoutePart("routeTotals") },
+	},
+}
+ns.WhatsNewTour6 = TOUR_6_0_0   -- (for the tests)
 
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	{ version = "6.0.0", tour = TOUR_6_0_0, lines = {
+		function() return L["%s is part of Glowey's Recipes now: routes, specializations, gathering."]:format(Pop("Professionally Lost")) end,
+		function() return L["%s tab: the cheapest steps to the next skill cap, trainers on the way."]:format(Pop(L["Route"])) end,
+		L["Route costs use prices up to 3 days old; older ones are listed, never added."],
+		function() return L["Profit shows only above the %s, in the options."]:format(Pop(L["Profit Floors"])) end,
+		function() return L["%s is now %s (Key Bindings > AddOns)."]:format(Pop(L["Enchant Again"]), Pop(L["Enchant Next"])) end,
+		function() return L["%s opens the Route tab."]:format(Pop("/proflost")) end,
+	} },
 	{ version = "5.0.0", tour = TOUR_5_0_0, lines = {
 		function() return L["The crafting %s is removed: its tabs, route and options. Gathering pages keep theirs."]:format(Pop(L["Leveling Guide"])) end,
 		function() return L["%s tab: the Auction House prices line and %s."]:format(Pop(L["Queue"]), Pop(L["Scan Auction House Prices"])) end,
 		function() return L["%s casts the enchant picked in the window."]:format(Pop(L["Enchant Next"])) end,
-		function() return L["%s goes by cost per skill point."]:format(Pop(L["Mark the Best Recipe"])) end,
 		L["Title bar: profession icons. An alt's page shows its icon too."],
 		L["Strips list the queue's materials; each row says what it covers."],
 		L["Money says its scale: per craft, in all, per skill point."],
 		L["Trainers: the skill and fee each one asks, read at its window."],
-		function() return L["%s: two switches, %s and %s."]:format(Pop(L["Professionally Lost"]), Pop(L["Gathering Loot and Farm In"]), Pop(L["Light Up Its Step"])) end,
 		L["Tours: each step's key point in its own band."],
 	} },
 	{ version = "3.2.0", lines = {
@@ -255,7 +280,6 @@ local NEWS = {
 		L["Vendors, trainers and the Auction House: the panels are now a thin strip under the window, only when there's something for you. List shows the items; press one to buy or learn it; Buy All Needed asks first."],
 		L["The strips keep all the Buy List gained in 2.6 to 2.8: profession tags, Shift-click Remove, and Check Prices at the Auction House."],
 		L["Tours no longer start on their own. Retake Tour, Shop Strip Tour and Enchanting Runs Tour are in Plugins > Recipes > Help."],
-		L["With Professionally Lost installed, a window asks once which addon does each job. Nothing changes until Apply; Put Everything Back in the options undoes it."],
 	} },
 	{ version = "2.5.0", lines = {
 		L["Enchanting in the Docked Pane: the item slot, Auto-Replace and enchant runs beside Daylight UI's or DaylightMogul's profession window, as in the Recipes window."],
@@ -296,10 +320,6 @@ Guide.Setup({
 		if DaylightHasCraft() and not Loaded("DaylightMogul") then
 			list[#list + 1] = L["Daylight UI's profession window is off while Glowey's Recipes' window is in use."]
 		end
-		-- (Nothing is handed over before the player answers that window: ProfLost.lua.)
-		if ns.ProfLost and ns.ProfLost.Loaded() then
-			list[#list + 1] = L["Professionally Lost is installed too: a window asks which addon does each job."]
-		end
 		return list
 	end,
 	tour = "window",
@@ -307,7 +327,9 @@ Guide.Setup({
 	-- card, which starts each of them.
 	help = L["Plugins > Recipes > Help"],
 	offerTour = function(id)
-		if id == "shop" or id == "enchant" or id == "proflost" then return id end
+		if id == "shop" or id == "enchant" then return id end
+		-- (The Route tab, the first time it opens: Window.SetTab offers "tab-route".)
+		if id == "tab-route" or id == "route" then return "route" end
 		return "window"
 	end,
 	moreTours = {
@@ -315,10 +337,8 @@ Guide.Setup({
 		  desc = L["The strip under vendors, trainers and the Auction House."] },
 		{ id = "enchant", label = L["Enchanting Runs Tour"],
 		  desc = L["A run of enchants, one click at a time."] },
-		-- (Only with Professionally Lost installed: ProfLost.lua offers it then.)
-		{ id = "proflost", label = L["Professionally Lost Tour"],
-		  desc = L["What Glowey's Recipes now does, and what stays with Professionally Lost."],
-		  when = function() return ns.ProfLost ~= nil and ns.ProfLost.Loaded() == true end },
+		{ id = "route", label = L["Route Tour"],
+		  desc = L["The Route tab: steps, costs and settings."] },
 	},
 	accept = function()
 		if Get("window") == "recipes" then
@@ -458,12 +478,8 @@ Guide.AddTour("window", {
 		  key = L["On the game's window, the same button comes back here."],
 		  enter = OnTab("recipes"),
 		  part = function() return Parts().swap end },
-		-- Only where they apply: Professionally Lost installed; the Docked Pane in use beside a
-		-- Daylight UI window that shows cost and profit itself (Pane.ProfitCould).
-		{ title = L["Professionally Lost"],
-		  text = L["Professionally Lost is installed too. The switches under Professionally Lost in the options set which addon shows gathering loot and Farm In in tooltips, and whether its guide's step is lit in the recipe list."],
-		  key = L["Put Everything Back in the options returns every job to Glowey's Recipes."],
-		  when = function() return ns.ProfLost ~= nil and ns.ProfLost.Loaded() == true end },
+		-- Only where it applies: the Docked Pane in use beside a Daylight UI window that shows cost and
+		-- profit itself (Pane.ProfitCould).
 		{ title = L["Cost and Profit"],
 		  text = L["Beside Daylight UI's profession window, the Docked Pane leaves materials total and Auction House profit to that window, which shows them."],
 		  key = L["Change it with Leave Cost and Profit to Daylight UI in the options."],
@@ -476,6 +492,40 @@ Guide.AddTour("window", {
 		  key = L["Turn on Blizzard Layout in the options to try it."],
 		  when = function() return Get("window") == "recipes" and Get("blizzardLayout") ~= true end },
 		{ title = L["Settings"], text = Settings, key = L["Retake Tour on the Help card replays this tour."] },
+	},
+})
+
+-- The Route tab (RoutePage.lua; offered the first time it opens, Window.SetTab's "tab-route"). Each
+-- card lights its part of the page (Window.TourParts' route parts), else the card stands alone.
+local function RouteTourPart(name)
+	return function()
+		if not HasRoute() then return nil end
+		return RoutePart(name)()
+	end
+end
+Guide.AddTour("route", {
+	start = function() if HasRoute() then ns.Window.ShowForTour() end end,
+	finished = function()
+		if ns.Window and ns.Window.TourDone then ns.Window.TourDone() end
+	end,
+	steps = {
+		{ title = L["Route"],
+		  text = L["The cheapest way from the skill now to the next cap: one step per recipe, trainers and ranks on the way."],
+		  key = L["Done steps drop off as the skill rises."],
+		  enter = OnTab("route"), part = RouteTourPart("routeStep") },
+		{ title = L["The Steps"],
+		  text = L["Each step: the recipe, about how many crafts, and its cost in all."],
+		  key = L["Amounts say their scale: per craft or in all."],
+		  enter = OnTab("route"), part = RouteTourPart("routeSteps") },
+		{ title = L["Estimate or Exact"],
+		  text = L["Costs from prices up to 3 days old are an Estimate. Older prices are listed, never added."],
+		  key = L["At the Auction House, Check Prices makes costs Exact."],
+		  enter = OnTab("route"), part = RouteTourPart("routeTotals") },
+		{ title = L["Gather It Yourself"],
+		  text = function()
+			return string.format(L["Off: routes price every material. On: counts to gather, gold only for what's bought. In the options under %s."], Pop(L["Route"]))
+		  end,
+		  key = L["Off by default."] },
 	},
 })
 
@@ -516,30 +566,6 @@ Guide.AddTour("shop", { steps = {
 	  text = L["Vendor and Auction House alike: Auction House purchases count before they reach the mailbox."],
 	  key = L["What you buy comes off the lists at once."],
 	  part = StripAndList },
-} })
-
--- With Professionally Lost installed too (offered by a toast from ProfLost.lua, started from the
--- Help card): what Glowey's Recipes does itself now, what stays Professionally Lost's, and where
--- the switches are. Cards only: nothing is lit, nothing opened.
-local function SettingsPlace()
-	if ns.standalone then return Pop("/glowey") end
-	return Pop(L["Plugins > Recipes"])
-end
-Guide.AddTour("proflost", { steps = {
-	{ title = L["Gathering in Glowey's Recipes"],
-	  text = function()
-		return string.format(L["Glowey's Recipes now does gathering: creatures, herbs, ore veins and fishing pools show what your gathering professions get, and raw materials say where to farm them in the tooltip (%s)."], Pop(L["Farm in Zone"]))
-	  end,
-	  key = L["Gathering works with or without Professionally Lost."] },
-	{ title = L["What Stays with Professionally Lost"],
-	  text = L["Glowey's Recipes never reads Professionally Lost's scanned prices: prices come from your Auction House addon or Glowey's Recipes' own scan."],
-	  key = L["Its guides, gathering panel and routes stay Professionally Lost's."] },
-	{ title = L["Where the Switches Are"],
-	  text = function()
-		return string.format(L["Which addon shows tooltip gathering loot and Farm In, and whether its step is lit: under %s in %s. %s and %s are under %s."],
-			Pop(L["Professionally Lost"]), SettingsPlace(), Pop(L["Gathering Loot in Tooltips"]), Pop(L["Farm in Zone"]), Pop(L["Help Around the Game"]))
-	  end,
-	  key = L["Put Everything Back returns every job to Glowey's Recipes."] },
 } })
 
 Guide.AddTour("enchant", { steps = {

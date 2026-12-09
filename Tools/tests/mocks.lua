@@ -1,6 +1,6 @@
 -- Offline mocks for Glowey's Recipes' tests (Tools/tests/run.py loads this, then the plugin's own
--- Locales/Locales.lua, ProfLost.lua, Prices.lua and Shop.lua, unchanged, then one test file).
--- Only the pure logic of the shop strips and the Professionally Lost hand-off is under test; the
+-- Locales/Locales.lua, Calc.lua, Prices.lua and Shop.lua, unchanged, then one test file).
+-- Only the pure logic of the shop strips and what Retire.lua does with Professionally Lost is under test; the
 -- rest of the plugin (Core, Store, Calc, Queue, Doc, the window) is stood in for by small tables a
 -- test fills in. Nothing here is the game: what only the game can show is in design/in-game-check.md.
 --
@@ -9,8 +9,8 @@
 --     the quantity is over the slot's cap or not a whole number of its lots, the vendor has too
 --     few left, the gold doesn't reach, or the bags are full. Every purchase is recorded in
 --     GAME.bought; tests then check that nothing over the need was bought.
---   * PROFESSIONALLY LOST IS READ-ONLY. T.snapshot() / T.untouched() compare its whole handle and
---     saved variables before and after: any write by our code fails the test.
+--   * PROFESSIONALLY LOST IS READ-ONLY. T.snapshot() / T.untouched() compare its saved variables
+--     (InstallRetiredPL) before and after: any write by our code fails the test.
 --   * Every error that reaches geterrorhandler() is collected in ERRORS; T.done() fails on one.
 --   * Time is the test's: C_Timer.After queues, T.run(seconds) plays the queue forward.
 --   * VENDORS COME AND GO. T.vendor(shelf) opens one (each has a number), T.leave() closes it,
@@ -81,7 +81,26 @@ function GetLocale() return "enUS" end
 NUM_BAG_SLOTS = 4
 MERCHANT_HIGH_PRICE_COST = 1500000
 
-C_AddOns = { IsAddOnLoaded = function(name) return GAME.addons[name] == true, GAME.addons[name] == true end }
+C_AddOns = { IsAddOnLoaded = function(name)
+		-- (Professionally Lost turned off is installed but never loads: InstallRetiredPL's enabled.)
+		local on = GAME.addons[name] == true and not (name == "ProfessionallyLost" and GAME.plEnabled == false)
+		return on, on
+	end,
+	DoesAddOnExist = function(name) return GAME.addons[name] == true end,
+	-- (Professionally Lost on for a character: InstallRetiredPL's enabled; the character is a GUID.)
+	GetAddOnEnableState = function(name, character)
+		if type(character) ~= "string" then error("GetAddOnEnableState: character") end
+		if name == "ProfessionallyLost" then return (GAME.addons[name] and GAME.plEnabled) and 2 or 0 end
+		return GAME.addons[name] and 2 or 0
+	end,
+	DisableAddOn = function(name, character)
+		GAME.disabled = GAME.disabled or {}
+		GAME.disabled[#GAME.disabled + 1] = tostring(name) .. "@" .. tostring(character)
+		if name == "ProfessionallyLost" then GAME.plEnabled = false end
+	end,
+	GetAddOnMetadata = function(name, field)
+		if name == "ProfessionallyLost" and field == "Version" then return "1.11.1" end
+	end }
 
 local timers = {}
 C_Timer = { After = function(delay, fn) timers[#timers + 1] = { at = GAME.now + (delay or 0), fn = fn } end }
@@ -208,11 +227,11 @@ function NewObj(kind, name, parent)
 		level = parent and (rawget(parent, "level") or 0) + 1 or 1, strata = parent and rawget(parent, "strata") or "MEDIUM",
 		enabled = true, points = {}, kids = {} }, MT)
 	if parent and rawget(parent, "kids") and kind ~= "Texture" and kind ~= "FontString" and kind ~= "AnimationGroup"
-		and kind ~= "Animation" then
+		and kind ~= "Animation" and kind ~= "Line" and kind ~= "MaskTexture" then
 		parent.kids[#parent.kids + 1] = o
 	end
 	-- (A frame's textures and font strings, for GetRegions: Guide.FindText reads them.)
-	if parent and (kind == "Texture" or kind == "FontString") then
+	if parent and (kind == "Texture" or kind == "FontString" or kind == "Line" or kind == "MaskTexture") then
 		local regs = rawget(parent, "regs") or {}
 		rawset(parent, "regs", regs)
 		regs[#regs + 1] = o
@@ -224,6 +243,7 @@ end
 
 function IMPL.GetObjectType(self) return self.kind end
 function IMPL.GetParent(self) return self.parent end
+function IMPL.SetParent(self, p) self.parent = p end
 function IMPL.Show(self)
 	local was = self.shown
 	rawset(self, "shown", true)
@@ -311,7 +331,20 @@ function IMPL.CreateTexture(self) return NewObj("Texture", nil, self) end
 function IMPL.CreateAnimationGroup(self) return NewObj("AnimationGroup", nil, self) end
 function IMPL.CreateAnimation(self) return NewObj("Animation", nil, self) end
 function IMPL.CreateFontString(self) return NewObj("FontString", nil, self) end
+-- (Lines and mask textures: the gathering loop on the map, GatherMap.lua; bag marks, BagMarks.lua.
+-- A texture keeps its file and color, and a line its two ends, so a test can see what was drawn.)
+function IMPL.CreateLine(self) return NewObj("Line", nil, self) end
+function IMPL.CreateMaskTexture(self) return NewObj("MaskTexture", nil, self) end
+function IMPL.SetTexture(self, file) rawset(self, "file", file) end
+function IMPL.GetTexture(self) return rawget(self, "file") end
+function IMPL.SetVertexColor(self, r, g, b, a) rawset(self, "color", { r, g, b, a }) end
+function IMPL.SetColorTexture(self, r, g, b, a) rawset(self, "color", { r, g, b, a }) end
+function IMPL.SetStartPoint(self, _, rel, x, y) rawset(self, "from", { x, y, rel = rel }) end
+function IMPL.SetEndPoint(self, _, rel, x, y) rawset(self, "to", { x, y, rel = rel }) end
+function IMPL.SetThickness(self, t) rawset(self, "thickness", t) end
 function IMPL.RegisterEvent(self, e) EVENTS[e] = EVENTS[e] or {} EVENTS[e][self] = true end
+-- (A unit event registered for one unit is heard like any other here: a test fires it with the unit.)
+function IMPL.RegisterUnitEvent(self, e) EVENTS[e] = EVENTS[e] or {} EVENTS[e][self] = true end
 -- (UnregisterEvent stays a no-op here: test_login.lua plays several sessions in one state, each
 -- with its own ADDON_LOADED. GloweyLib's Items.lua says itself whether it hears its event:
 -- ItemsListening below.)
@@ -520,58 +553,27 @@ function Bootstrap(ns)
 	}
 end
 
--- ---- Professionally Lost, as much of it as we read (its 1.2.0 shapes) ------------------------
--- InstallProfLost{ guides = { 197, 171 }, step = { [197] = 3852 }, prices = { [2589] = { 120, t } },
--- tooltip = false } loads a stand-in under its real names.
-function InstallProfLost(o)
+-- ---- Professionally Lost's saved variables, as it leaves them (PL 1.11.1 shapes) ----------------
+-- Professionally Lost retired into Glowey's Recipes (6.0.0, Retire.lua): only its saved tables are
+-- read now, never its code. InstallRetiredPL{ db = { fishCook = false, ... }, char = { specPicks = ...,
+-- deIgnore = ... }, enabled = true } sets ProfLostDB (its defaults, then db's values: as its
+-- applyDefaults leaves the saved file, Core/Init.lua:40-45) and ProfLostCharDB, and the AddOns list
+-- (installed; on for every character unless enabled == false).
+PL_DEFAULTS = { collect = true, mapIcons = true, otherZones = false, vendorAlerts = true, hideInCombat = true,
+	openWithProfession = true, gatherHideInCombat = true, windowHeight = 560, guideSteps = 4, gatherSide = "right",
+	gatherAttached = true, fishCook = true, textScale = 1, windowOpacity = 0.85, font = "general", unitTooltip = true,
+	itemTooltip = true, neededMarks = true, route = true, routeOnMap = true, vendorButton = true, minimapButton = true,
+	whatsNew = true, newerNotice = true, deEnchant = true, priceSource = "automatic" }
+function InstallRetiredPL(o)
 	o = o or {}
 	GAME.addons.ProfessionallyLost = true
-	local CP = { name = "ProfessionallyLost", calls = {} }
-	CP.Guides = {}
-	for _, line in ipairs(o.guides or { 171, 164, 185, 333, 202, 129, 165, 197 }) do CP.Guides[line] = { name = "Guide " .. line, steps = {} } end
-	local handlers = {}
-	function CP.On(_, event, fn)
-		handlers[event] = handlers[event] or {}
-		table.insert(handlers[event], fn)
-	end
-	function CP.Emit(_, event, ...)
-		for _, fn in ipairs(handlers[event] or {}) do fn(event, ...) end
-	end
-	CP.Window = {
-		Pick = function(id) CP.calls[#CP.calls + 1] = "Pick " .. tostring(id) end,
-		Open = function() CP.calls[#CP.calls + 1] = "Open" end,
-	}
-	CP.GatherPanel = { Open = function() CP.calls[#CP.calls + 1] = "Gather" end }
-	-- Its 1.9 herb, ore and fishing pool tooltip lines (UI/WorldTips.lua); o.noWorldTips: older.
-	if not o.noWorldTips then CP.WorldTips = { Add = function() return false end } end
-	CP.Panel = { OpenSettings = function(self)
-		if self ~= CP.Panel then error("OpenSettings is a method") end
-		CP.calls[#CP.calls + 1] = "Settings"
-	end }
-	local listeners = {}
-	CP.Scan = {
-		Price = function(itemID)
-			local e = (o.prices or {})[itemID]
-			if type(e) ~= "table" then return nil end
-			return e[1], e[2]
-		end,
-		HasData = function() return next(o.prices or {}) ~= nil end,
-		OnChange = function(fn) listeners[#listeners + 1] = fn end,
-		notify = function() for _, fn in ipairs(listeners) do fn() end end,
-	}
-	-- o.scan: its scan can be asked whether it is running and when it last finished (its 1.2.0:
-	-- Scan.Running, Scan.LastTime), from GAME.scan = { running, last }.
-	if o.scan then
-		GAME.scan = { running = false, last = nil }
-		CP.Scan.Running = function() return GAME.scan.running end
-		CP.Scan.LastTime = function() return GAME.scan.last end
-	end
-	ProfLost = CP
-	ProfLostCharDB = { nextStep = {} }
-	for line, spell in pairs(o.step or {}) do ProfLostCharDB.nextStep[line] = { spell = spell, from = 1, to = 2 } end
-	ProfLostDB = { itemTooltip = o.tooltip ~= false }
-	GAME.dui["ProfLost.itemTooltip"] = o.tooltip ~= false
-	return CP
+	GAME.plEnabled = o.enabled ~= false
+	local db = {}
+	for k, v in pairs(PL_DEFAULTS) do db[k] = v end
+	for k, v in pairs(o.db or {}) do db[k] = v end
+	ProfLostDB = db
+	ProfLostCharDB = o.char or {}
+	return db
 end
 
 -- ---- the tests' helpers ----------------------------------------------------------------------

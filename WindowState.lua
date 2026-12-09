@@ -27,7 +27,7 @@ State.GAP = 8
 State.ROW = 20
 State.VERSION = 2        -- the layout the saved state is for (1: the 1000 x 640 window)
 
-State.TAB_KEYS = { "recipes", "queue", "missing" }
+State.TAB_KEYS = { "recipes", "queue", "missing", "route" }   -- (route: RoutePage.lua draws it)
 -- A plugin's own tab (API.lua's RegisterTab), after ours, in the order they came. True when added.
 function State.AddTab(key)
 	if type(key) ~= "string" then return false end
@@ -77,7 +77,7 @@ function State.ClampHeight(h, screenH)
 	return floor(max(State.MIN_H, min(most, h)) + 0.5)
 end
 
--- Whether the detail column may open at all on this page: the five tabs have one; an alt's
+-- Whether the detail column may open at all on this page: every tab has one; an alt's
 -- recipes, a gathering profession's page and the camping page have nothing to detail.
 function State.HasDetails(tab, other)
 	if other then return false end

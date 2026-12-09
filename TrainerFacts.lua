@@ -23,11 +23,12 @@
 --     unit's identity is restricted; then nothing is read, issecretvalue,
 --     FrameScriptDocumentation.lua:287).
 --   * Whether the price is the full one: UnitReaction("npc", "player") (UnitDocumentation.lua:2983)
---     is 4, Neutral: no reputation discount (Calc.lua's DISCOUNT starts at 5, Friendly), and no
---     Bartering talent (Calc.Talents: it lowers vendor prices, and nothing says it leaves trainers
---     alone). Otherwise the skill alone is kept. The data's fees are full prices too (Data/Fixes.lua:
---     "what a trainer asks at Neutral"), and nothing of ours lowers a fee for reputation, so a kept fee
---     is the data's kind of number. Fees of "used" services (known already) are not kept: the game's
+--     is 4 or 5, Neutral or Friendly: no reputation discount (Calc.lua's DISCOUNT starts at 6,
+--     Honored: the prices the account's characters paid show none at Friendly), and no Bartering
+--     talent (Calc.Talents: it lowers vendor prices, and nothing says it leaves trainers alone).
+--     Otherwise the skill alone is kept. The data's fees are full prices too (Data/Fixes.lua: "what a
+--     trainer asks at Neutral"), so a kept fee is the data's kind of number; the pages take this
+--     character's discount off both alike (Calc.Paid). Fees of "used" services (known already) are not kept: the game's
 --     window doesn't show them (Blizzard_TrainerUI.lua:676-678).
 --   * Nothing is read in a fight (InCombatLockdown, RestrictedActionsDocumentation.lua:45): none of
 --     it is protected, but nothing here needs to run then; the next TRAINER_UPDATE reads it again.
@@ -92,7 +93,9 @@ end
 local function FullPrice()
 	if type(UnitReaction) ~= "function" then return false end
 	local ok, reaction = pcall(UnitReaction, "npc", "player")
-	if not ok or plain(reaction) ~= 4 then return false end
+	reaction = ok and plain(reaction) or nil
+	-- (Neutral or Friendly: no discount. Calc.lua's DISCOUNT starts at Honored, 6.)
+	if reaction ~= 4 and reaction ~= 5 then return false end
 	local Calc = ns.Calc
 	if Calc and Calc.Talents then
 		local okT, _, _, t = pcall(Calc.Talents)
@@ -143,7 +146,7 @@ end
 local function Changed()
 	TF.version = TF.version + 1
 	if ns.Where and ns.Where.ForgetTrainers then ns.Where.ForgetTrainers() end
-	-- (Craft Next keys on the store's version: worked out again.)
+	-- (The route keys on the store's version: worked out again.)
 	if ns.Store and type(ns.Store.version) == "number" then ns.Store.version = ns.Store.version + 1 end
 	if ns.ChangedSoon and ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 end

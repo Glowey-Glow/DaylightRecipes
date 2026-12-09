@@ -28,8 +28,11 @@ T.case("Daylight UI's and the game's windows: scripts only; ours: by method", fu
 	T.eq(#hooked, 0, "no method hooks on Daylight UI's or the game's frames")
 	T.ok(dui.scripts.OnShow ~= nil and dui.scripts.OnHide ~= nil and dui.scripts.OnSizeChanged ~= nil
 		and dui.scripts.OnMouseDown ~= nil, "their scripts hooked")
+	-- (Glowey's Gear's window: GloweyLib's Dock says when it docks or goes, 2026-12-08. No hook.)
 	Shop.WatchHost(gear)
-	T.eq(#hooked, 8, "Glowey's Gear's window hooked by method")
+	T.eq(#hooked, 0, "Glowey's Gear's window is not hooked by method any more")
+	Shop.WatchHost(named("DaylightMogulMainX"))
+	T.eq(#hooked, 8, "DaylightMogul's window still is, as before")
 	T.ok(EVENTS.UI_SCALE_CHANGED ~= nil and EVENTS.DISPLAY_SIZE_CHANGED ~= nil, "the UI scale events heard")
 end)
 hooksecurefunc = realHook

@@ -1,5 +1,5 @@
 -- The window itself, run end to end on stand-ins: the real Doc.lua, Pages.lua, Craft.lua,
--- Queue.lua, EnchantRow.lua, ProfLost.lua, WindowState.lua, WindowList.lua, WindowMenu.lua and
+-- Queue.lua, EnchantRow.lua, RoutePage.lua, WindowState.lua, WindowList.lua, WindowMenu.lua and
 -- Window.lua, loaded in the .toc's order over a mock game. It proves the code runs through every
 -- state and page (and the docked pane, Pane.lua) without a Lua error and that its own rules hold; it does not prove how the game
 -- draws it (design/in-game-check.md, "Window").
@@ -287,6 +287,7 @@ function IMPL.GetFont() return "font", 12, "" end
 function IMPL.CreateTexture(self) return NewObj("Texture", nil, self) end
 function IMPL.CreateFontString(self) return NewObj("FontString", nil, self) end
 function IMPL.CreateMaskTexture(self) return NewObj("MaskTexture", nil, self) end
+function IMPL.SetTexCoord(self, ...) rawset(self, "texCoord", { ... }) end
 function IMPL.SetClampRectInsets(self, l, r, t, b) rawset(self, "clampInsets", { l, r, t, b }) end
 function IMPL.GetVerticalScrollRange() return 0 end
 function IMPL.GetVerticalScroll() return 0 end
@@ -520,6 +521,7 @@ ns.Pad = {
 }
 ns.Calc = {
 	version = 1,
+	Cut = function() return 0.05 end, CutPercent = function() return 5 end,
 	Chance = function() return 0.62, 0.62, "ok" end,
 	Thresholds = function() return { 160, 170, 175, 180 } end,
 	Step = function() return 1 end,
@@ -529,6 +531,8 @@ ns.Calc = {
 	Cost = function() return { rows = { { itemID = 4306, count = 3, kind = "ah", unit = 1400, total = 4200 },
 		{ itemID = 2321, count = 2, kind = "vendor", unit = 90, total = 180, who = "Vendor" } }, total = 4380, complete = true } end,
 	Worth = function(spell) return { itemID = spell + 1, count = 1, routes = { { label = "Auction House", text = "Auction House", value = 6100, profit = 1720 } } } end,
+	-- (Calc.Verdict: 1720c clears the floors here, so the recipe page and the summary call it profit.)
+	Verdict = function() return { word = "Profit per Craft", amount = 1720, ink = "GOOD" } end,
 	Money = function(copper) return math.floor(copper) .. "c" end,
 	ItemInfo = function(itemID) return "Item " .. itemID, nil, 1, 9 end,
 	HasAH = function() return true end,
@@ -598,11 +602,20 @@ local function Load(file)
 	local chunk = assert(loadfile(ROOT .. "/" .. file))
 	chunk("DaylightRecipes", ns)
 end
-Load("ProfLost.lua")
+Load("Ranks.lua")
 Load("Queue.lua")
 Load("SecureOver.lua")
 Load("Doc.lua")
 Load("Pages.lua")
+-- (The route tab's page, on a fixture plan in RoutePlan.lua's shape: mocks_page.lua.)
+local PG = dofile(ROOT .. "/Tools/tests/mocks_page.lua")
+local ROUTE = PG.Route(ns, { [197] = PG.Plan() })
+ROUTE.QueueStep = function(line)
+	local st = ROUTE.Step(line)
+	ns.Queue.Add(st.spell, st.crafts, { route = { line = line, to = st.to } })
+	return st.crafts
+end
+Load("RoutePage.lua")
 Load("GatherPage.lua")
 Load("Disenchant.lua")
 Load("Craft.lua")
@@ -692,8 +705,8 @@ Window.Select(8762)
 Flush()
 eq(S.recipe, 8762, "a recipe picked from a list row")
 ok(strip(W.summary.name.textValue) == "Silk Headband", "the summary line names it")
-ok(tostring(W.summary.sub.textValue):find("Materials per craft: 4380c", 1, true) and tostring(W.summary.sub.textValue):find("Sells for 6100c (Auction House)", 1, true),
-	"and says what one craft costs and where it sells for that")
+ok(tostring(W.summary.sub.textValue):find("Materials per craft: 4380c", 1, true) and tostring(W.summary.sub.textValue):find("Sells for 6100c per Craft", 1, true),
+	"and says what one craft costs and, as it clears the profit floors, what it sells for")
 
 -- ---- details: slide out, remembered per tab ------------------------------------------------------
 Window.ToggleDetails()
@@ -718,7 +731,7 @@ Window.SetTab("missing")
 Flush()
 Hover("missing")
 eq(DaylightRecipesDB.win.tab, "missing", "the last tab is remembered")
--- The tab row: Recipes, Queue and Missing only, side by side (no gap where the Leveling Guide's
+-- The tab row: Recipes, Queue, Missing and Route, side by side (no gap where the Leveling Guide's
 -- and Materials' tabs were).
 do
 	local keys, prev = {}, nil
@@ -730,7 +743,7 @@ do
 			prev = b
 		end
 	end
-	eq(table.concat(keys, ","), "recipes,queue,missing", "the page tabs")
+	eq(table.concat(keys, ","), "recipes,queue,missing,route", "the page tabs")
 end
 -- Missing, compact: a pick opens its sources under its row, as before.
 local vest = DocRow("Crimson Silk Vest")
@@ -813,11 +826,20 @@ do
 	eq(W.gather, W.GATHERING, "its press shows the Gathering page")
 	ok(DocRow("Herbalism") ~= nil, "a row for your Herbalism")
 	local herbRow = DocRow("Herbalism")
-	eq(herbRow and strip(herbRow.sub.textValue), "Level it in Littlewood", "where to level it, from the zones")
+	-- (Where to level it is Gathering.lua's stretches (Team D's, Professionally Lost's guide since
+	-- the merge); this one-zone world is too small for them, so the row says either.)
+	local where = herbRow and strip(herbRow.sub.textValue)
+	ok(where == "Level it in Littlewood" or where == "No known zone gives points at your skill now.", "where to level it, from the zones: " .. tostring(where))
 	Hover("the Gathering page")
 	DocRow("Herbalism").scripts.OnClick(DocRow("Herbalism"), "LeftButton")
 	Flush()
 	eq(W.gather, 182, "a press on it: Herbalism's own page")
+	-- (Its rank by name, from Ranks.lua: Plan.lua's rank names are gone.)
+	local rankLine
+	for _, o in ipairs(ALL) do
+		if o.kind == "FontString" and o:IsVisible() and strip(o.textValue or "") == "Journeyman: skill 96 of 150." then rankLine = o end
+	end
+	ok(rankLine ~= nil, "the page names its rank: Journeyman: skill 96 of 150.")
 	Hover("a gathering profession with its zones")
 	ns.Gathering, ns.GatherLoot, ns.GatherNodes, ns.GatherMobs, ns.GatherZones = was.Gathering, nil, nil, nil, nil
 	C_Map = was.C_Map
@@ -863,7 +885,7 @@ do
 end
 Window.OpenProfession(197, 197)
 Flush()
-eq(#Window.TourParts().tabs, 3, "back on your profession: three tabs")
+eq(#Window.TourParts().tabs, 4, "back on your profession: four tabs")
 -- The "more" menu on a profession: Link to Chat and Unlearn, neither only in a tooltip. It opens
 -- from the row's three-dot button, a right-click, or a controller's Y (the row's padMore).
 W.nameButton:Click()
@@ -882,56 +904,106 @@ MENU.onPick("unlearn")
 ok(type(ns.Shop.asked) == "function", "Unlearn asks first")
 ok(not Menu.Shown(), "and the menu closes")
 
--- ---- Professionally Lost's step -------------------------------------------------------------------
-local opened = {}
-ProfLost = { Guides = { [197] = { name = "Tailoring" } },
-	Window = { Pick = function(id) opened[#opened + 1] = "pick " .. id end, Open = function() opened[#opened + 1] = "open" end } }
-ProfLostCharDB = { nextStep = { [197] = { spell = 8772 } } }
--- (Its step is lit only for a recipe of ours: one in the data.)
-local wasRecipes = ns.Recipes
-ns.Recipes = { [8772] = { 197 } }
-Window.Render()
-eq(#Window.TourParts().tabs, 3, "loaded: the same three tabs")
-eq(ns.WinList.StepSpell(), nil, "its step isn't lit until that row is on")
-SETTINGS.plStep = true
-eq(ns.WinList.StepSpell(), 8772, "Light Up Its Step: the recipe its guide is on is marked")
+-- ---- the Route tab: the step card, Queue This Step, the details and the list's light -------------
 do
-	-- On the list: that recipe's row has the step's square and the glow round it; another hasn't.
-	-- (The mock lays nothing out: the list is given room for twenty rows.)
-	local listH = W.list.h
-	W.list.h = 20 * 24
-	local glowAround, lit = ns.API.GlowAround, {}
-	ns.API.GlowAround = function(frame, on) lit[frame] = on and true or nil return true end
-	Window.SetTab("recipes")
-	local function RowOf(spell)
-		Window.Select(spell)
-		Window.Render()
-		Flush()
-		for _, o in ipairs(ALL) do
-			local e = rawget(o, "entry")
-			if e and e.spell == spell and rawget(o, "step") and rawget(o, "mark") and o:IsVisible() then return o end
-		end
+	ns.Where.KnownSet = function() return { [3839] = true } end
+	Window.SetTab("route")
+	Flush()
+	eq(W.tab, "route", "the Route tab opens")
+	eq(#Window.TourParts().tabs, 4, "Recipes, Queue, Missing, Route")
+	local parts = Window.TourParts()
+	ok(parts.routeTab and parts.routeTab.key == "route" and parts.routeTab:IsShown(), "the tours get the Route tab")
+	ok(parts.routePage and parts.routePage:IsVisible(), "and its page")
+	NoLabelCut("route")
+	local card = DocRow("Bolt of Silk Cloth")
+	ok(card and strip(card.right.textValue) == "Step 1 of 2", "the step card: the step's recipe, Step 1 of 2")
+	ok(DocRow("Crafts") and strip(DocRow("Crafts").right.textValue) == "About 12", "About 12 crafts")
+	ok(DocRow("Cost in All") and DocRow("Route Cost to 190"), "its cost in all and the route's")
+	local queued
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and rawget(o, "text") and o:IsVisible() and strip(o.text.textValue) == "Queue This Step" then queued = o end
 	end
-	local r = RowOf(8772)
-	ok(r and r.step:IsShown(), "its step's square on that recipe's row")
-	ok(r and lit[r], "and the glow round it")
-	r = RowOf(8762)
-	ok(r and not r.step:IsShown(), "no square on another recipe's row")
-	ok(r and not lit[r], "and no glow")
-	ns.API.GlowAround = glowAround
-	W.list.h = listH
+	ok(queued, "Queue This Step is a button on the page (a controller stop like every page button)")
+	local n = ns.Queue.Count()
+	queued:Click()
+	Flush()
+	eq(ns.Queue.Count(), n + 1, "a press queues the step")
+	local e = ns.Queue.List()[#ns.Queue.List()]
+	ok(e.spell == 3839 and e.count == 12 and e.route and e.route.to == 165, "its recipe, its 12 crafts, tagged with the step's end")
+	ns.Queue.Remove(#ns.Queue.List())
+	-- The step's recipe picked: the count box starts at the crafts the step still needs (owner
+	-- decision 2026-12-08: the game's repeat can't be stopped, so Create asks for no more).
+	-- (The recipe data's profession for it: Tailoring, as the route fixture's.)
+	local recipes = rawget(ns, "Recipes")
+	ns.Recipes = { [3839] = { 197, { 125, 135, 140, 145 }, {}, { 4305, 1 } } }
+	Window.SetTab("recipes")
+	Window.Select(8762)
+	W.craftBar.count:SetText("1")
+	Flush()
+	Window.Select(3839)
+	Flush()
+	eq(W.craftBar.count.textValue, "12", "the route's step picked: the count box says its 12 crafts")
+	W.craftBar.count:SetText("40")
+	W.craftBar.make:Click()
+	eq(CRAFTED[#CRAFTED][1], 3839, "Create makes the step's recipe")
+	eq(CRAFTED[#CRAFTED][2], 12, "40 typed: the step's 12 asked for, never more")
+	Craft.Cancel()
+	Window.Select(8762)
+	Flush()
+	eq(W.craftBar.count.textValue, "40", "another recipe: the player's own number stands")
+	W.craftBar.count:SetText("12")
+	Window.Select(3839)
+	Flush()
+	Window.Select(8762)
+	Flush()
+	eq(W.craftBar.count.textValue, "1", "the step's own 12 left behind: back to 1")
+	ns.Recipes = recipes
+	Window.SetTab("route")
+	Flush()
+	Hover("route")
+	-- With the details open: the step's recipe there.
+	Window.SetDetails(true)
+	for _ = 1, 10 do Tick(0.05) end
+	Flush()
+	eq(Window.Mode(), "expanded", "details on Route")
+	local chance = DocRow("Chance of Skill Up")
+	ok(chance and chance.parent.parent.parent == W.side, "the detail column shows the step's recipe")
+	-- The list lights the route's step while Mark the Route Step (marks) is on.
+	eq(ns.WinList.StepSpell(), 3839, "the step's recipe is the one the list lights")
+	SETTINGS.marks = false
+	eq(ns.WinList.StepSpell(), nil, "marks off: nothing lit")
+	SETTINGS.marks = true
+	do
+		local listH = W.list.h
+		W.list.h = 20 * 24
+		local glowAround, lit = ns.API.GlowAround, {}
+		ns.API.GlowAround = function(frame, on) lit[frame] = on and true or nil return true end
+		Window.SetTab("recipes")
+		local function RowOf(spell)
+			Window.Select(spell)
+			Window.Render()
+			Flush()
+			for _, o in ipairs(ALL) do
+				local en = rawget(o, "entry")
+				if en and en.spell == spell and rawget(o, "mark") and o:IsVisible() then return o end
+			end
+		end
+		local r = RowOf(3839)
+		ok(r and lit[r], "the glow round the step's row")
+		ok(r and r.mark:IsShown(), "and its one mark, the bar at its left edge")
+		ok(r and rawget(r, "step") == nil, "no second mark (Professionally Lost's old step square is gone)")
+		r = RowOf(8762)
+		ok(r and not lit[r], "and none round another")
+		ok(r and not r.mark:IsShown(), "nor a mark")
+		ns.API.GlowAround = glowAround
+		W.list.h = listH
+	end
+	Window.SetDetails(false)
+	for _ = 1, 10 do Tick(0.05) end
+	ns.Where.KnownSet = function() return {} end
+	Window.SetTab("recipes")
+	Flush()
 end
-ns.ProfLost.OpenGuide(197)
-eq(table.concat(opened, ", "), "pick 197, open", "Open Professionally Lost points its guide at this profession")
-SETTINGS.plGuide = true
-eq(#Window.TourParts().tabs, 3, "an old Leveling Guide hand-off in a profile changes no tab")
-SETTINGS.plGuide = nil
-ProfLost, ProfLostCharDB = nil, nil
-SETTINGS.plStep = nil
-eq(ns.WinList.StepSpell(), nil, "without it: nothing lit")
-ns.Recipes = wasRecipes
-Window.SetTab("recipes")
-Flush()
 
 -- ---- making, rolled up, and the secure Stop --------------------------------------------------------
 Window.Select(8762)
@@ -1354,7 +1426,7 @@ Case("L12: with the menu open, the window's own keys do nothing underneath", fun
 	ok(keyX.key == "X" and keyY.key == "Y", "the window's X and Y")
 	ok(keyX.when() == true and keyY.when(nil) == true, "menu shut: X is Create, Y is Details")
 	local list = win.padTabs()
-	eq(#list, 3, "and LB / RB step three tabs")
+	eq(#list, 4, "and LB / RB step the four tabs")
 	W.nameButton:Click()
 	ok(keyX.when() == false, "menu open: X does not press Create under it")
 	ok(keyY.when(nil) == false, "nor Y open the details")
@@ -1363,7 +1435,7 @@ Case("L12: with the menu open, the window's own keys do nothing underneath", fun
 	eq(#CRAFTED, made, "X run all the same crafts nothing")
 	eq(#(win.padTabs()), 0, "and LB / RB have no tab to step to")
 	Menu.Close()
-	ok(keyX.when() == true and #(win.padTabs()) == 3, "menu shut: they are back")
+	ok(keyX.when() == true and #(win.padTabs()) == 4, "menu shut: they are back")
 end, function() Menu.Close() end)
 
 -- ---- L13: someone's linked recipes always say whose they are ----------------------------------------
@@ -1558,7 +1630,20 @@ do
 	Pane.SetFolded(false)
 	for _ = 1, 10 do Tick(0.05) end
 	local keys, root = Tabs()
-	eq(table.concat(keys, " "), "recipe missing", "the pane's two tabs")
+	eq(table.concat(keys, " "), "recipe missing route", "the pane's three tabs")
+	-- Its Route tab: the route's page, the same as the window's (RoutePage.lua).
+	for _, b in ipairs(root.tabs) do if b.key == "route" then b:Click() end end
+	Flush()
+	ok(Pane.Showing("route"), "the pane's Route tab is on show")
+	ok(DocRow("Bolt of Silk Cloth") and DocRow("Queue This Step") == nil, "it draws the step card")
+	local queueButton
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and rawget(o, "text") and o:IsVisible() and strip(o.text.textValue) == "Queue This Step" then queueButton = o end
+	end
+	ok(queueButton, "with Queue This Step")
+	Hover("the pane's Route tab")
+	for _, b in ipairs(root.tabs) do if b.key == "recipe" then b:Click() end end
+	Flush()
 	eq(rawget(root, "pl"), nil, "no Professionally Lost button: nothing hands a tab over")
 	-- On DaylightMogul's window the pane is ours to place: flush, no gap.
 	local mogul = NewObj("Frame", "DaylightMogulCraft", UIParent)
@@ -2222,7 +2307,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	ok(attrs and attrs.type == "spell" and attrs.spell == 5041, "A on Cooking's chip casts its spell")
 	eq(keyA.label(cook), nil, "its hint is Daylight UI's Select")
 	eq(keyA.secure(ChipOf("Herbalism")), nil, "A on a gathering chip is the chip's own press")
-	eq(#(win.padTabs()), 3, "LB / RB still step the window's three tabs")
+	eq(#(win.padTabs()), 4, "LB / RB still step the window's four tabs")
 	-- The "more" chip: the rest of the menu, none of your professions as rows.
 	W.chipMore:Click()
 	ok(Menu.Shown(), "the more chip opens the menu")
@@ -2580,7 +2665,7 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	MENU.catcher:Hide()
 	-- The page tabs under the window, left to right.
 	local ltabs = Lay.Tabs()
-	eq(#ltabs, 3, "three page tabs under the window")
+	eq(#ltabs, 4, "four page tabs under the window (Route the fourth)")
 	local x = -1
 	for _, t in ipairs(ltabs) do
 		local at = t.points[1]
@@ -2590,7 +2675,7 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 		ok(t.w >= 6 * #strip(t.text.textValue) + 24, "a tab holds its words: " .. tostring(t.text.textValue))
 	end
 	local padList = win.padTabs()
-	eq(#padList, 3, "LB / RB step through them")
+	eq(#padList, 4, "LB / RB step through them")
 	eq(Window.TourParts().tabs[1], ltabs[1], "the tours light them")
 	ltabs[2]:Click()
 	Flush()
@@ -2745,9 +2830,10 @@ Case("Blizzard Layout in Blizzard Style: tabs off the art's edges, the clamp rou
 	ok(side[1].art and side[1].art.bg:IsShown(), "on the game's side tab art")
 	ok(not side[1].holder:IsShown(), "the look's own shell away")
 	local ltabs = Lay.Tabs()
-	ok(#ltabs == 3, "the page tabs")
-	eq(ltabs[1].key .. "," .. ltabs[2].key .. "," .. ltabs[3].key, "recipes,queue,missing", "Recipes, Queue, Missing")
-	for i = 2, 3 do
+	ok(#ltabs == 4, "the page tabs")
+	eq(ltabs[1].key .. "," .. ltabs[2].key .. "," .. ltabs[3].key .. "," .. ltabs[4].key, "recipes,queue,missing,route",
+		"Recipes, Queue, Missing, Route")
+	for i = 2, 4 do
 		eq(ltabs[i].points[1][4], ltabs[i - 1].points[1][4] + ltabs[i - 1].w + Lay.TAB_SPACING, "no gap before tab " .. i)
 	end
 	eq(ltabs[1].points[1][4], 22 - 9, "22 in from the art's left")
@@ -2765,6 +2851,91 @@ Case("Blizzard Layout in Blizzard Style: tabs off the art's edges, the clamp rou
 	Flush()
 	insets = win.clampInsets
 	ok(insets and insets[1] == -9 and insets[4] == -4, "off: the art's own clamp, as Host sets it")
+end, function()
+	SETTINGS.blizzardLayout = nil
+	local H = ns.Host
+	for _, k in ipairs({ "Blizzard", "Chrome", "Retitle", "Dress", "Tab", "Inset", "ScrollArt", "Atlas", "Looked", "Outset" }) do H[k] = nil end
+	W.Blz.ready = nil
+	Window.Relayout()
+	Flush()
+end)
+
+-- ---- Blizzard Style art for every kit, First Aid too ---------------------------------------------
+-- The rank bar's fill (Skillbar_Fill_Flipbook_<kit>) and the details' background
+-- (Professions-Recipe-Background-<kit>), as the atlases the client has: its UiTextureAtlasElement
+-- names (the local export, E:/daylight/gamedata/<build>; the case is skipped without it).
+Case("Blizzard Style: each profession's rank bar fill and background art, First Aid's too", function()
+	local names
+	for _, build in ipairs({ "1.60.1.71309" }) do
+		local fh = io.open("E:/daylight/gamedata/" .. build .. "/DBFilesClient/uitextureatlaselement.csv", "r")
+		if fh then
+			names = {}
+			for line in fh:lines() do
+				local n = line:match("^([^,]+),")
+				if n then names[n:lower()] = true end
+			end
+			fh:close()
+		end
+	end
+	if not names then return end
+	ok(names["skillbar_fill_flipbook_firstaid"] == true, "the export read: " .. tostring(names["skillbar_fill_flipbook_firstaid"]))
+	local H = ns.Host
+	H.Blizzard = function() return true end
+	H.Chrome = function(_, o) if o and o.close then o.close.__bzTitle = true end return true end
+	H.Retitle = function() end
+	H.Dress = function() return true end
+	H.Tab = function() return true end
+	H.Inset = function() return nil end
+	H.ScrollArt = function() return false end
+	H.Atlas = function(tex, atlas)
+		if type(atlas) ~= "string" or not names[atlas:lower()] then return false end
+		rawset(tex, "atlasName", atlas)
+		return true
+	end
+	H.Looked = function() end
+	H.Outset = function() return 9, 6, 24, 4 end
+	local keepTexture = rawget(_G, "C_Texture")
+	C_Texture = { GetAtlasInfo = function(atlas)
+		if type(atlas) == "string" and names[atlas:lower()] then return { width = 1712, height = 1020 } end
+	end }
+	local keep = { line = S.line, skill = S.skill, max = S.max }
+	win:Hide()
+	Window.SessionStarted()
+	Window.SetTab("recipes")
+	SETTINGS.blizzardLayout = true
+	local function shownAtlas(atlas)
+		for _, o in ipairs(ALL) do
+			if rawget(o, "atlasName") == atlas and o:IsVisible() then return true end
+		end
+		return false
+	end
+	-- (Each profession's skill line and its Enum.Profession name, the kit the game's art is named by:
+	-- ProfessionConstantsDocumentation.lua, Professions.GetAtlasKitSpecifier.)
+	local WANT = { [129] = "FirstAid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy",
+		[182] = "Herbalism", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering",
+		[333] = "Enchanting", [356] = "Fishing", [393] = "Skinning" }
+	for line, kit in pairs(WANT) do
+		local had = ns.LINES[line]
+		ns.LINES[line] = true
+		S.line, S.skill, S.max = line, 79, 150
+		for _, o in ipairs(ALL) do rawset(o, "atlasName", nil) end
+		Window.Relayout()
+		Flush()
+		ok(shownAtlas("Skillbar_Fill_Flipbook_" .. kit), kit .. ": the rank bar's own fill")
+		ok(shownAtlas("Professions-Recipe-Background-" .. kit), kit .. ": the details' own background")
+		ns.LINES[line] = had
+	end
+	-- The round portrait: the icon cut past its own drawn frame (its light top bar showed under the
+	-- circle mask as a white arc).
+	local masked
+	for _, o in ipairs(ALL) do
+		if o.kind == "MaskTexture" and rawget(o.parent, "icon") and rawget(o.parent, "ring") then masked = o.parent.icon end
+	end
+	local tc = masked and rawget(masked, "texCoord")
+	ok(tc and tc[1] > 0.05 and tc[3] > 0.05 and tc[2] < 0.95 and tc[4] < 0.95,
+		"the portrait's icon is cut past its frame: " .. table.concat(tc or {}, ","))
+	S.line, S.skill, S.max = keep.line, keep.skill, keep.max
+	C_Texture = keepTexture
 end, function()
 	SETTINGS.blizzardLayout = nil
 	local H = ns.Host

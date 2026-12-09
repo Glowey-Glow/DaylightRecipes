@@ -34,7 +34,7 @@ local function load(file)
 end
 LoadGloweyLib(ns)
 load("Locales/Locales.lua")
-for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
+for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections", "ForeverDB" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
 ns.Faction = function() return faction == "Horde" and "H" or "A" end
 ns.Get = function() return false end
 ns.Ask = function() return nil end
@@ -49,6 +49,9 @@ local Where = ns.Where
 local LINES = { [171] = "Alchemy", [164] = "Blacksmithing", [185] = "Cooking", [333] = "Enchanting", [202] = "Engineering",
 	[129] = "First Aid", [165] = "Leatherworking", [186] = "Mining", [197] = "Tailoring" }
 local CAPS = { 150, 225, 300 }
+-- (Ranks learned at their old cap, not 100 under: Cooking's Clamlette Surprise and First Aid's Triage
+-- quests ask skill 225, as both the wow-professions.com and warcrafttavern.com Forever guides say.)
+local AT = { [185] = { [300] = 225 }, [129] = { [300] = 225 } }
 
 T.case("every profession has all three ranks, each learnable before its cap", function()
 	for line, name in pairs(LINES) do
@@ -57,7 +60,8 @@ T.case("every profession has all three ranks, each learnable before its cap", fu
 		for _, cap in ipairs(CAPS) do
 			local rec = ranks and ranks[cap]
 			T.ok(type(rec) == "table", name .. " " .. cap)
-			if rec then T.eq(rec.at, cap - 100, name .. " " .. cap .. " is learned from 100 under its cap") end
+			local want = AT[line] and AT[line][cap] or cap - 100
+			if rec then T.eq(rec.at, want, name .. " " .. cap .. " is learned from " .. want) end
 		end
 	end
 end)
@@ -127,9 +131,83 @@ T.case("the answers the research was checked against", function()
 	T.eq(Where.RankInfo(185, 225).who.name, "Shandrina", "the Alliance's cookbook vendor")
 	expert = Where.RankInfo(197, 225).who.name
 	T.ok(expert == "Georgio Bolero" or expert == "Timothy Worthington", "Expert Tailoring for the Alliance: " .. tostring(expert))
-	-- A profession Ranks.lua doesn't hold: no record.
-	T.eq(Where.RankInfo(356, 150), nil, "Fishing has none here")
+	-- A profession Ranks.lua doesn't hold: no record. (Fishing's ranks moved in from the gathering page.)
+	T.eq(Where.RankInfo(182, 150), nil, "Herbalism has none here")
+	T.eq(Where.RankInfo(356, 225).how, "book", "Fishing's Expert: the book")
+	T.eq(Where.RankInfo(356, 225).who.name, "Old Man Heming", "its vendor")
 	faction = "Horde"
+end)
+
+T.case("the route's ranks: each lifts the cap it is learned under (75 -> 150, 150 -> 225)", function()
+	local L = ns.L
+	for line, name in pairs(LINES) do
+		local list = ns.Ranks.ForRoute(line)
+		T.eq(#list, 3, name .. ": three ranks")
+		T.eq(list[1] and list[1].cap, 75, name .. ": the first lifts 75")
+		T.eq(list[1] and list[1].newCap, 150, name .. ": to 150")
+		T.eq(list[1] and list[1].name, L["Journeyman"], name .. ": Journeyman")
+		T.eq(list[2] and list[2].cap, 150, name .. ": the second lifts 150")
+		T.eq(list[2] and list[2].name, L["Expert"], name .. ": Expert")
+		T.eq(list[3] and list[3].name, L["Artisan"], name .. ": Artisan")
+		for _, r in ipairs(list) do
+			T.ok(r.skill <= r.cap, name .. " " .. r.name .. ": learnable at or before the cap (" .. r.skill .. ")")
+		end
+	end
+	T.eq(ns.Ranks.RankName(129, 150), L["Journeyman"], "RankName(line, cap)")
+	T.eq(ns.Ranks.RankName(225), L["Expert"], "RankName(cap)")
+	T.eq(ns.Ranks.RankName(129, 999), nil, "no such rank")
+end)
+
+T.case("Fishing's ranks, moved from the gathering page: book at 125, Nat Pagle's quest at 225", function()
+	local f = ns.Ranks[356]
+	T.ok(f, "Fishing is in Ranks.lua")
+	T.eq(f[225].how, "book", "Expert from a book")
+	T.eq(f[225].item, 16083, "Expert Fishing - The Bass and You")
+	T.eq(f[225].at, 125, "at 125")
+	T.eq(f[225].who[1], 2626, "sold by Old Man Heming")
+	T.eq(f[300].quests[1].id, 6607, "Nat Pagle, Angler Extreme")
+	T.eq(f[300].quests[1].who[1], 12919, "from Nat Pagle")
+	T.eq(f[300].at, 225, "at 225")
+	T.eq(f[300].level, 35, "level 35")
+	for _, id in ipairs({ 2626, 12919 }) do
+		local who = Where.Npc(id)
+		T.ok(who, "NPC " .. id .. " is in the tables")
+	end
+	faction = "Alliance"
+	local list = ns.Ranks.ForRoute(356)
+	T.eq(list[3].quest, 6607, "the route's Artisan: the quest, for either side")
+	faction = "Horde"
+end)
+
+-- The 2026-12-08 facts check: fees two sources agree on, and the trainer the second source placed.
+T.case("rank fees and costs the route and the profession pages show", function()
+	local function Fee(line, cap) local info = Where.RankInfo(line, cap) return info and info.cost end
+	T.eq(Fee(165, 225), 5000, "Expert Leatherworking: 50s")
+	T.eq(Fee(165, 300), 50000, "Artisan Leatherworking: 5g")
+	T.eq(Fee(197, 300), 50000, "Artisan Tailoring: 5g")
+	T.eq(Fee(164, 300), 50000, "Artisan Blacksmithing: 5g")
+	T.eq(Fee(356, 225), 10000, "the Expert Fishing book: 1g")
+	local fishing = ns.Ranks.ForRoute(356)
+	T.eq(fishing[2] and fishing[2].fee, 10000, "the route's Expert Fishing row carries the book's 1g")
+	-- (Settled 2026-12-08: the sources that disagreed did so by the Honored 10%; the full fees are
+	-- 5s / 50s / 5g in every crafting profession.)
+	for _, line in ipairs({ 171, 164, 333, 197, 202, 165 }) do
+		T.eq(Fee(line, 150), 500, "Journeyman " .. line .. ": 5s")
+		T.eq(Fee(line, 225), 5000, "Expert " .. line .. ": 50s")
+		T.eq(Fee(line, 300), 50000, "Artisan " .. line .. ": 5g")
+	end
+	local route = ns.Ranks.ForRoute(171)
+	T.eq(route[3] and route[3].fee, 50000, "the route's Artisan Alchemy row: 5g at Neutral")
+end)
+
+T.case("Bena Winterhoof teaches Journeyman Alchemy in Thunder Bluff", function()
+	faction = "Horde"
+	local listed = false
+	for _, id in ipairs(ns.Ranks[171][150].who) do if id == 3009 then listed = true end end
+	T.ok(listed, "in Journeyman Alchemy's trainers")
+	local who, place = Where.Npc(3009)
+	T.eq(who, "Bena Winterhoof", "placed for the Horde")
+	T.eq(place and place.mapID, 1456, "in Thunder Bluff")
 end)
 
 return T.done()

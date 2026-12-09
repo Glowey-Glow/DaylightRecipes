@@ -1,0 +1,208 @@
+-- Recorded gathering spots as pins on the world map (GatherFinds.lua F.All, GatherMap.lua's pins), on
+-- the real files and the real gathering data, with the owner's own saved spots (2026-12-08,
+-- DaylightRecipes.lua of the account, character in Westfall): finds[1436] = { [1621] = { 53325078 },
+-- [1618] = { 50886143 } }. Before: they were saved (Briarthorn and Peacebloom, 4 yards from the data's
+-- own spawns) but only joined the loop's 200-330 points, so nothing on the map showed them. Now: a
+-- pin each, the herb's icon, edged in its gathering color at the skill now, the name on hover, clicks
+-- left to the map; a spot saved while the map shows is pinned at once; the switch hides them; a zone
+-- the data lacks still shows its spots. Recording: Cultivation counts, a corpse's Mining doesn't.
+-- luacheck: globals ADDON_ROOT C_Map C_Spell C_Item GetProfessions GetProfessionInfo WorldMapFrame
+-- luacheck: globals MapCanvasDataProviderMixin CreateFromMixins InCombatLockdown GameTooltip IsInInstance
+-- luacheck: globals issecretvalue EVENTS
+-- luacheck: read globals T Fire NewObj UIParent
+local ROOT = rawget(_G, "ADDON_ROOT") or "."
+local function load(file, ns)
+	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
+	local src = f:read("*a")
+	f:close()
+	assert(loadstring(src, "@" .. file))("DaylightRecipes", ns)
+end
+
+local DATA = {}
+load("DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", DATA)
+local WESTFALL = 1436
+
+local herb = 75
+GetProfessions = function() return 1 end
+GetProfessionInfo = function(i) if i == 1 then return "Herbalism", "icon", herb, 150, 0, 0, 182 end end
+InCombatLockdown = function() return false end
+IsInInstance = function() return false end
+issecretvalue = function() return false end
+C_Item = { GetItemIconByID = function(id) return 900000 + id end }
+C_Spell = { GetSpellName = function(id)
+	return ({ [2366] = "Herbalism", [2575] = "Mining", [1235230] = "Mining", [1312650] = "Cultivation" })[id]
+end }
+local tipLines = {}
+GameTooltip = { SetOwner = function(self, o) self.owner = o tipLines = {} end,
+	AddLine = function(_, text, r, g, b) tipLines[#tipLines + 1] = { text, r, g, b } end,
+	Show = function() end, Hide = function(self) self.owner = nil end,
+	IsOwned = function(self, o) return self.owner == o end }
+
+local function FakeMap(mapID)
+	local canvas = NewObj("Frame", nil, UIParent)
+	canvas.w, canvas.h = 1002, 668
+	local map = { mapID = mapID, scale = 1, providers = {} }
+	function map.GetCanvas() return canvas end
+	function map.GetMapID(self) return self.mapID end
+	function map.GetCanvasScale(self) return self.scale end
+	function map.GetPinFrameLevelsManager() return { GetValidFrameLevel = function() return 2000 end } end
+	function map.AddDataProvider(self, p)
+		self.providers[#self.providers + 1] = p
+		p:OnAdded(self)
+	end
+	MapCanvasDataProviderMixin = { OnAdded = function(self, m) self.owningMap = m end }
+	CreateFromMixins = function(base)
+		local t = {}
+		for k, v in pairs(base) do t[k] = v end
+		return t
+	end
+	WorldMapFrame = map
+	return map, canvas
+end
+
+local settings, db, at
+local function Fresh()
+	settings = { mapLoop = true, recordFinds = true, mapFinds = true }
+	-- (The owner's saved spots, as the file has them.)
+	db = { finds = { [WESTFALL] = { [1621] = { 53325078 }, [1618] = { 50886143 } } } }
+	at = { 0.3, 0.3 }
+	local ns = { ok = true }
+	for k, v in pairs(DATA) do ns[k] = v end
+	ns.Get = function(k) return settings[k] end
+	ns.Faction = function() return "A" end
+	ns.Print = function() end
+	ns.Gold = function(t) return t end
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	ns.API = { Accent = function() return 0.2, 0.6, 1 end }
+	ns.Items = { Name = function(_, fallback) return fallback end, Want = function() end }
+	ns.BagMarks = { Needs = function() return {} end }
+	-- (GatherTips.Color's fallbacks: orange, yellow, green, gray; red not yet.)
+	ns.GatherTips = { Color = function(d)
+		return ({ [0] = { 1, 0.25, 0.25 }, { 1, 0.5, 0.25 }, { 1, 1, 0 }, { 0.25, 0.75, 0.25 }, { 0.5, 0.5, 0.5 } })[d]
+	end }
+	ns.Store = { DB = function() return db end, Slot = function(key)
+		db[key] = type(db[key]) == "table" and db[key] or {}
+		return db[key]
+	end }
+	C_Map = { GetBestMapForUnit = function() return WESTFALL end, GetMapInfo = function() return { parentMapID = 0 } end,
+		GetPlayerMapPosition = function() return { GetXY = function() return at[1], at[2] end } end }
+	for _, e in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED",
+		"ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "UNIT_SPELLCAST_SENT",
+		"UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do EVENTS[e] = nil end
+	load("Zone.lua", ns)
+	load("Gathering.lua", ns)
+	load("GatherFinds.lua", ns)
+	load("GatherLoop.lua", ns)
+	load("GatherMap.lua", ns)
+	return ns
+end
+
+local function Pins(ns)
+	local out = {}
+	local _, _, n = ns.GatherMap.Drawn()
+	for i = 1, n or 0 do out[#out + 1] = ns.GatherMap.Pin(i) end
+	return out
+end
+local function ByName(list, name)
+	for _, p in ipairs(list) do if p.name == name then return p end end
+end
+
+T.case("the owner's two Westfall spots: a pin each, on the zone the map shows", function()
+	herb = 75
+	local ns = Fresh()
+	local map, canvas = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local pins = Pins(ns)
+	T.eq(#pins, 2, "two pins")
+	local briar, peace = ByName(pins, "Briarthorn"), ByName(pins, "Peacebloom")
+	T.ok(briar and peace, "Briarthorn (1621) and Peacebloom (1618)")
+	T.ok(briar and briar:IsVisible(), "shown over the map")
+	local pt = briar and briar.points[1]
+	T.ok(pt and math.abs(pt[4] - 0.5332 * canvas.w) < 1e-6 and math.abs(pt[5] + 0.5078 * canvas.h) < 1e-6,
+		"Briarthorn at 53.3, 50.8 in canvas units")
+	-- The herb's own icon (Briarthorn's item 2450), edged in its color at Herbalism 75.
+	T.eq(briar and briar.icon.file, 900000 + 2450, "Briarthorn's icon")
+	local orange, green = ns.GatherTips.Color(1), ns.GatherTips.Color(3)
+	T.ok(briar and briar.edge.color[1] == orange[1] and briar.edge.color[2] == orange[2], "Briarthorn at 75: orange edge")
+	T.ok(peace and peace.edge.color[1] == green[1] and peace.edge.color[2] == green[2], "Peacebloom at 75: green edge")
+	-- Hover: its name, skill and what it is; clicks left to the map.
+	briar.scripts.OnEnter(briar)
+	T.eq(tipLines[1] and tipLines[1][1], "Briarthorn", "hover: the name")
+	T.eq(tipLines[2] and tipLines[2][1], "Skill 70", "its skill")
+	T.eq(tipLines[3] and tipLines[3][1], "Recorded Spot", "a recorded spot")
+	briar.scripts.OnLeave(briar)
+	T.eq(GameTooltip.owner, nil, "leaving hides it")
+	-- Another zone: no pins there.
+	map.mapID = 1429
+	map.providers[1]:OnMapChanged()
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "Elwynn: none saved, no pins")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("pins with the loop off, gone with their own switch, back with it", function()
+	herb = 75
+	local ns = Fresh()
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	settings.mapLoop = false
+	map.providers[1]:RefreshAllData(true)
+	local lines, _, pins = ns.GatherMap.Drawn()
+	T.eq(lines, 0, "loop off: no loop")
+	T.eq(pins, 2, "the pins still")
+	settings.mapFinds = false
+	ns.GatherMap.Refresh()
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "Recorded Spots on Map off: none")
+	settings.mapFinds = true
+	ns.GatherMap.Refresh()
+	T.eq(select(3, ns.GatherMap.Drawn()), 2, "on again: back")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("a herb picked while the map shows: pinned at once; the zoom keeps the size on screen", function()
+	herb = 75
+	local ns = Fresh()
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	T.eq(select(3, ns.GatherMap.Drawn()), 2, "two before")
+	at = { 0.45, 0.4 }
+	Fire("UNIT_SPELLCAST_SENT", "player", "Briarthorn", "Cast-1", 2366)
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 2366)
+	T.eq(select(3, ns.GatherMap.Drawn()), 3, "three after, no reopening of the map")
+	T.eq(#db.finds[WESTFALL][1621], 2, "saved under Briarthorn's entry")
+	map.scale = 2
+	map.providers[1]:OnCanvasScaleChanged()
+	T.eq(ns.GatherMap.Pin(1).w, ns.GatherMap.PIN_PX / 2, "zoomed in twice: half the canvas size, the same on screen")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("a spot the data has no node for, in a zone the data lacks: a question-mark pin by name", function()
+	local ns = Fresh()
+	db.finds[4242] = { ["Ghost Bloom"] = { ns.GatherFinds.Pack(0.5, 0.5) } }
+	local map = FakeMap(4242)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local pin = ns.GatherMap.Pin(1)
+	T.ok(pin and pin.name == "Ghost Bloom", "named as saved")
+	T.ok(pin and tostring(pin.icon.file):find("QuestionMark", 1, true) ~= nil, "the question mark")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("recording: Cultivation counts; Mining a corpse (same name as the vein spell) doesn't", function()
+	local ns = Fresh()
+	db.finds = {}
+	Fire("UNIT_SPELLCAST_SENT", "player", "Briarthorn", "Cast-1", 1312650)
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 1312650)
+	T.ok(db.finds[WESTFALL] and db.finds[WESTFALL][1621], "Cultivation: Briarthorn saved")
+	at = { 0.6, 0.6 }
+	Fire("UNIT_SPELLCAST_SENT", "player", "Rock Elemental", "Cast-2", 1235230)
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 1235230)
+	T.eq(db.finds[WESTFALL]["Rock Elemental"], nil, "a corpse's Mining: nothing")
+	local _, n = ns.GatherFinds.Count()
+	T.eq(n, 1, "one spot in all")
+end)
+
+C_Map, C_Spell, C_Item, GetProfessions, GetProfessionInfo, InCombatLockdown, GameTooltip = nil, nil, nil, nil, nil, nil, nil
+IsInInstance, issecretvalue = nil, nil
+return T.done()

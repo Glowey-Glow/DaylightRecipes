@@ -287,11 +287,6 @@ local function MakeListRow()
 	r.mark = r:CreateTexture(nil, "ARTWORK")
 	r.mark:SetSize(3, 12)
 	r.mark:SetPoint("LEFT", r, "LEFT", 2, 0)
-	-- (Professionally Lost's guide step: a square that stays when the glow is off.)
-	r.step = r:CreateTexture(nil, "ARTWORK")
-	r.step:SetSize(6, 6)
-	r.step:SetPoint("LEFT", r, "LEFT", 11, 0)
-	r.step:Hide()
 	r.sign = Text(r, "body")
 	r.sign:SetPoint("LEFT", r, "LEFT", 8, 0)
 	r.sign:SetWidth(12)
@@ -362,15 +357,14 @@ local function MakeListRow()
 	return r
 end
 
--- The recipe Professionally Lost's guide is on, for the list's mark and glow, while "Light Up Its
--- Step" is on (ns.ProfLost.Handed("step", line) and NextStepSpell(line)) and the recipe is one of
--- ours; nothing when that is off. Only your own open profession.
+-- The recipe the route's current step crafts (RoutePlan.lua's Route.Step: its cache only, never a
+-- solve), for the list's glow, while "Mark the Route Step" (the marks setting) is on. Only the
+-- character's own open profession.
 local function StepSpell()
-	if not W.Own() then return nil end
-	local P = ns.ProfLost
-	if not (P and P.Handed and P.Handed("step", S.line)) then return nil end
-	local theirs = P.NextStepSpell and P.NextStepSpell(S.line) or nil
-	return theirs and ns.Recipes and ns.Recipes[theirs] and theirs or nil
+	if not W.Own() or ns.Get("marks") == false then return nil end
+	local R = ns.Route
+	local st = R and R.Step and R.Step(S.line) or nil
+	return st and st.spell or nil
 end
 List.StepSpell = StepSpell
 
@@ -381,7 +375,6 @@ PaintList = function()
 	ClampOffset()
 	local shown = VisibleRows()
 	listRows = listRows or {}
-	local best = ns.Tips and ns.Tips.Best and ns.Get("marks") and ns.Tips.Best() or nil
 	-- (Glowey's Gear's word on what each recipe makes: asked only for your own profession's
 	-- list. Its answers change with your gear: the list is painted again when they do.)
 	local gearUp = W.Own() and ns.Tips and ns.Tips.GearUp or nil
@@ -391,7 +384,7 @@ PaintList = function()
 			if listFrame and listFrame:IsVisible() and not listDirty then PaintList() end
 		end)
 	end
-	-- Professionally Lost's guide step, lit wherever its row is (rows are reused as it scrolls).
+	-- The route's step, lit wherever its row is (rows are reused as it scrolls).
 	local step = StepSpell()
 	local glow = Doc.GlowStyle() and step or nil
 	local ar, ag, ab = API.Accent()
@@ -433,7 +426,6 @@ PaintList = function()
 				r.ground:SetColorTexture(1, 1, 1, 0.03)
 				r.ground:Show()
 				r.mark:Hide()
-				r.step:Hide()
 				r.up:Hide()
 			else
 				r.sign:Hide()
@@ -486,17 +478,12 @@ PaintList = function()
 				else
 					r.ground:Hide()
 				end
-				if e.spell == best then
+				-- (The route's step: one mark, the bar at the row's left edge, and the glow above.)
+				if e.spell == step then
 					r.mark:SetColorTexture(ar, ag, ab, 1)
 					r.mark:Show()
 				else
 					r.mark:Hide()
-				end
-				if e.spell == step then
-					r.step:SetColorTexture(ar, ag, ab, 1)
-					r.step:Show()
-				else
-					r.step:Hide()
 				end
 			end
 			r:Show()
@@ -771,13 +758,15 @@ function List.PaintSummary(show)
 			parts[#parts + 1] = L["Materials per craft: %s"]:format(Calc.Money(cost.total))
 		end
 	end
+	-- (What it sells for, only by a way that clears the profit floors: Calc.Verdict's "Profit per
+	-- Craft". A way under them, or at a loss, is left out here; the recipe page says why.)
 	local worth = Calc.Worth(spell)
-	local sale = type(worth) == "table" and worth.routes[1] or nil
-	-- (Calc.Worth's first route: the Auction House's after its cut, else the vendor's. Said which.)
-	if sale and sale.label == "Auction House" then
-		parts[#parts + 1] = L["Sells for %s (Auction House)"]:format(Calc.Money(sale.value))
-	elseif sale and sale.label == "Vendor" then
-		parts[#parts + 1] = L["Sells for %s (Vendor)"]:format(Calc.Money(sale.value))
+	for _, route in ipairs(type(worth) == "table" and worth.routes or {}) do
+		local v = Calc.Verdict and Calc.Verdict(spell, route.label)
+		if v and v.amount and v.ink == "GOOD" then
+			parts[#parts + 1] = L["Sells for %s per Craft"]:format(Calc.Money(route.value))
+			break
+		end
 	end
 	local nameH = math.ceil(b.name:GetStringHeight())
 	b.sub:ClearAllPoints()
@@ -800,6 +789,8 @@ local BAR = State.FOOT
 local LIFT = 32                     -- how far above the bottom row the second row sits
 local craftBar, countBox
 local PaintCraftBar
+-- The count box's start for a route step (StepFill): the step and count it was last set to.
+local stepFill, stepFilled
 
 -- The bar's buttons fitted to their words (longer in some languages), never narrower than the
 -- design's widths. When they don't fit one row of the column, the count and Queue go on a row of
@@ -874,6 +865,27 @@ local function CountWanted()
 	local n = tonumber(countBox and countBox:GetText() or "") or 1
 	return math.max(1, math.floor(n))
 end
+
+-- The crafting route's current step picked: the count box starts at the crafts the step still
+-- needs, no more than the materials make (Craft.StepCount), so Create makes the step and stops
+-- there (the game's repeat can't be stopped once begun). Set again when the step or that count
+-- changes (a skill-up, more materials); the player's own number stands until then. Leaving the
+-- step puts back 1 when the box still holds the number set here.
+local function StepFill(spell)
+	if not countBox then return end
+	local n = spell and Craft.StepCount and Craft.StepCount(spell) or nil
+	local key = n and (spell .. ":" .. n) or nil
+	if key == stepFill then return end
+	if key then
+		countBox:SetText(tostring(n))
+		stepFilled = tostring(n)
+	elseif stepFilled then
+		if countBox:GetText() == stepFilled then countBox:SetText("1") end
+		stepFilled = nil
+	end
+	stepFill = key
+end
+List.StepFill = StepFill
 
 -- The crafting queue's next entry for the open profession (your own), as the Queue tab's Craft
 -- Next takes it: the entry, or nil.
@@ -1105,6 +1117,7 @@ PaintCraftBar = function()
 	cb.make.text:SetText(verb)
 	cb.make:Show()
 	cb.queue:Show()
+	StepFill(spell)
 	countBox:Show()
 	cb.minus:Show()
 	cb.plus:Show()

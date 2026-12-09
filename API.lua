@@ -4,6 +4,7 @@
 -- Glowey's Recipes is All Rights Reserved, but addons of your own may call this API (LICENSE.md).
 -- Recipes() and the other data calls hand out Glowey's Recipes: Data's tables (GPL-3.0-only).
 --   major                     1 (a change that breaks a call raises it)
+--   minor                     1 (6.0.0: the calls marked "minor 1" below; nil before: check it)
 --   Price(itemID)             the Auction House price in use (the picked addon's, DaylightMogul's,
 --                             Daylight UI's or our own), copper or nil
 --   PriceAge(itemID)          how long ago that price was seen, seconds, or nil (not known)
@@ -32,7 +33,8 @@
 --   Known()                   spell -> true: the recipes this character knows (read only), and the
 --                             ones every character has (Automatic)
 --   LearnAt(spell)            the skill it's learned at, or nil
---   TrainerCost(spell)        the cheapest of its trainers you can reach, copper, or nil
+--   TrainerCost(spell)        the cheapest of its trainers you can reach, copper (what this character
+--                             pays: its reputation discount there taken off), or nil
 --   Faction()                 "A" or "H"
 --   VariantFaction(spell)     the faction a recipe is for, when it has a variant per faction
 --   Automatic(spell)          whether every character has it
@@ -56,10 +58,41 @@
 --   OnPrices(fn)              fn() after prices change (once things are quiet), never in a burst
 --   Money(copper), ItemName(itemID, d), RecipeName(spell), Color(ink), PricesNote(d), Print(msg),
 --   L, Plural(n, one, many)   our look's and words' helpers, so a plugin's page reads as ours
+-- Minor 1 (6.0.0): one price pipeline, one cost, one profit and its floors (Calc.lua):
+--   Grade(age, hasSteps)      "exact" | "fresh" | "stale" | "old" | "none" (Calc.Grade's one table)
+--   PriceInfo(itemID)         { price, age, grade, days, usual, listed, source } or nil (a copy);
+--                             also as Confidence(itemID)
+--   Usual(itemID, days)       the median of the last 7 days' daily lows, nil with fewer than
+--                             `days` days (3 when not said), and how many days there are
+--   History(itemID)           { { day, low, qty, src }, ... } oldest first, the last 14 days
+--   PlanCost(itemID, n)       n bought for a plan: copper or nil (no price, or one over three days
+--                             old), exact, grade, "vendor" | "auction"
+--   MakeOrBuy(itemID, n, depth, line)  the cheaper of buying and making (this profession's
+--                             recipes you know, `depth` levels down, 2 when not said): copper or
+--                             nil, exact, worst grade, unpriced { itemID, ... }, how ("vendor" |
+--                             "auction" | the spell made with)
+--   Worth(spell)              what one craft is worth each way (Calc.Worth: a copy of its numbers,
+--                             routes = { { label, text, value, cost, profit, margin, exact, grade } })
+--   WorthIt(spell, label)     ok, fails { "price" | "age" | "days" | "listed" | "margin" | "craft" },
+--                             { profit, margin, confidence = "sure" | "likely", exact }
+--   Verdict(spell, label)     the words a page shows for it: { word, amount, ink, estimate } or nil
+--   Floors()                  { margin, craft, plan, days } (Recipes' Profit Floors settings)
+--   SetFloor(key, value)      sets one, from a player's click only ("margin" or "profitMargin",
+--                             one of its choices: FloorChoices()); true when saved
+--   FloorChoices()            { { key, field, default, choices = { ... } }, ... } (a copy)
+--   CheckPrices(ids, onDone)  reads the price steps of the items at the Auction House (Check
+--                             Prices); onDone() once it ends. false when it can't start
+--   CanCheckPrices()          whether that can start now (the Auction House open, ours in use)
+--   Deposit(itemID, qty)      the deposit of one 24-hour listing, copper, or nil (not told)
+--   AHCut()                   the Auction House's cut: 0.05, or 0.15 with the Auction House Cut
+--                             setting on Neutral (newer than 6.0.0: the setting)
+--   RouteMarks()              whether Mark the Route Step is on (Glowey's Gear reads it once, to
+--                             carry the old shared switch over to its own arrow setting). Newer
+--                             than 6.0.0: check it's there first.
 local _, ns = ...
 if not ns.ok then return end
 
-local API = { major = 1 }
+local API = { major = 1, minor = 1 }
 
 local function Calc() return ns.Calc end
 
@@ -117,7 +150,8 @@ function API.TrainerCost(spell)
 	local best
 	for _, rec in ipairs(list) do
 		if type(rec) == "table" and ns.Where.Npc(rec[1]) then
-			local copper = type(rec[2]) == "number" and rec[2] or 0
+			-- (What this character pays there: the full fee less its discount with the trainer's faction.)
+			local copper = type(rec[2]) == "number" and (ns.Calc.Paid(rec[2], rec[1])) or 0
 			if not best or copper < best then best = copper end
 		end
 	end
@@ -134,7 +168,12 @@ function API.Profession()
 	if not S or not S.line then return nil end
 	return { line = S.line, name = S.name, skill = S.skill, max = S.max, linked = S.linked and true or false }
 end
-function API.Version() return Calc().version end
+function API.Version()
+	-- (A fresh price step gone stale moves it too: Calc.Expire.)
+	local C = Calc()
+	if C.Expire then C.Expire() end
+	return C.version
+end
 -- The key of this character's Auction House (its price book's: Store.RealmKey).
 function API.HouseKey() return ns.Store.RealmKey() end
 
@@ -168,6 +207,53 @@ function ns.PricesHeard()
 		if not ok then geterrorhandler()(err) end
 	end
 end
+
+-- (Minor 1.)
+local function Copy(t, seen)
+	if type(t) ~= "table" then return t end
+	seen = seen or {}
+	if seen[t] then return seen[t] end
+	local out = {}
+	seen[t] = out
+	for k, v in pairs(t) do out[k] = Copy(v, seen) end
+	return out
+end
+function API.Grade(age, hasSteps) return Calc().Grade(age, hasSteps) end
+function API.PriceInfo(itemID) return Copy(Calc().PriceInfo(itemID)) end
+API.Confidence = API.PriceInfo
+function API.Usual(itemID, days) return Calc().Usual(itemID, days) end
+function API.History(itemID)
+	local P = ns.Prices
+	return Copy(P and P.History and P.History(itemID) or {})
+end
+function API.PlanCost(itemID, n) return Calc().PlanCost(itemID, n) end
+function API.MakeOrBuy(itemID, n, depth, line) return Calc().MakeOrBuy(itemID, n, depth, line) end
+function API.Worth(spell) return Copy(Calc().Worth(spell)) end
+function API.WorthIt(spell, label) return Calc().WorthIt(spell, label) end
+function API.Verdict(spell, label) return Calc().Verdict(spell, label) end
+function API.Floors() return Calc().Floors() end
+function API.SetFloor(key, value) return Calc().SetFloor(key, value) end
+function API.FloorChoices() return Copy(Calc().FLOORS) end
+function API.CanCheckPrices()
+	local P = ns.Prices
+	return P and P.CanCheck and P.CanCheck() and not P.Checking() or false
+end
+function API.CheckPrices(ids, onDone)
+	local P = ns.Prices
+	if not (P and P.Check) then return false end
+	local done = false
+	return P.Check(ids, function()
+		if done or P.Checking() then return end
+		done = true
+		if type(onDone) == "function" then
+			local ok, err = pcall(onDone)
+			if not ok then geterrorhandler()(err) end
+		end
+	end)
+end
+function API.Deposit(itemID, qty) return Calc().Deposit(itemID, qty) end
+function API.AHCut() return Calc().Cut() end
+function API.RouteMarks() return ns.Get("marks") ~= false end
 
 function API.Money(copper) return Calc().Money(copper) end
 function API.ItemName(itemID, d) return ns.Doc.ItemName(itemID, d) end

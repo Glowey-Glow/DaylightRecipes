@@ -1,4 +1,4 @@
--- What's New in 5.0.0 (RecipesGuide.lua): its lines and the tour of what it adds. Every step's
+-- What's New in 6.0.0 and 5.0.0 (RecipesGuide.lua): their lines and the tour of what they add. Every step's
 -- open, target and close run on stand-ins for the window, the strips and Daylight UI's options
 -- (and Glowey's settings window without it); each step's when() leaves it out where it doesn't
 -- apply; a step whose target isn't up is left out of a run by the engine; every L key of the
@@ -27,7 +27,7 @@ DaylightUI = { API = ns.API, Set = function(_, _, key, value) GAME.settings[key]
 ns.Host.OptionsShown = function() return OPT.open end
 ns.Host.ToggleOptions = function() OPT.open = not OPT.open end
 ns.Host.OpenOptions = function(pageId) OPT.open, OPT.opened = true, pageId end
-for _, key in ipairs({ "enchantNextKey", "plGather", "plStep" }) do
+for _, key in ipairs({ "enchantNextKey" }) do
 	OPT.rows[key] = NewObj("Frame")
 	OPT.rows[key]:SetSize(600, 30)
 end
@@ -49,14 +49,19 @@ win:SetSize(400, 600)
 local chipBar, nameButton = NewObj("Frame", nil, win), NewObj("Button", nil, win)
 local body = NewObj("Frame", nil, win)
 body:SetSize(380, 400)
-local tabOf = { recipes = NewObj("Button", nil, win), queue = NewObj("Button", nil, win), missing = NewObj("Button", nil, win) }
+local tabOf = { recipes = NewObj("Button", nil, win), queue = NewObj("Button", nil, win), missing = NewObj("Button", nil, win),
+	route = NewObj("Button", nil, win) }
+-- (The Route tab's parts: RoutePage.lua's step card and totals, through Window.TourParts.)
+local routeStep, routeTotals = NewObj("Frame", nil, body), NewObj("Frame", nil, body)
+ns.ExtraTabs = { route = {} }
 -- (The Queue page's foot: Pages.Prices' scan row, its label a font string.)
 local scanRow = NewObj("Button", nil, body)
 scanRow:SetSize(360, 30)
 scanRow:CreateFontString():SetText("Scan Auction House Prices")
 local tabbed, raised = {}, 0
 ns.Window = {
-	TourParts = function() return { menu = W.named and nameButton or chipBar, body = body, tabOf = tabOf } end,
+	TourParts = function() return { menu = W.named and nameButton or chipBar, body = body, tabOf = tabOf,
+		routeStep = routeStep, routeTotals = routeTotals } end,
 	SetTab = function(key) tabbed[#tabbed + 1] = key W.alt, W.named = nil, false end,
 	ShowForTour = function() ns.Window.tourRaised = true raised = raised + 1 end,
 	TourDone = function() ns.Window.tourRaised = nil end,
@@ -74,8 +79,6 @@ strip.list = NewObj("Frame", nil, strip)
 strip.list:SetSize(300, 200)
 local STRIP = strip
 ns.Shop.TourPart = function() return STRIP end
-local PL_LOADED = true
-ns.ProfLost.Loaded = function() return PL_LOADED end
 GAME.settings.window = "recipes"
 GAME.settings.useAH = true
 
@@ -88,24 +91,26 @@ local function value(v) if type(v) == "function" then return v() end return v en
 
 -- ---- the note ---------------------------------------------------------------------------------------
 local tour
-T.case("after the update: 5.0.0's lines, and Start Tour", function()
+T.case("after the update: 6.0.0's and 5.0.0's lines, and Start Tour", function()
 	Guide.News(false)
 	local n = Note()
 	T.ok(n and n:IsShown(), "the What's New note shows")
 	local text = n.body:GetText()
-	T.ok(text:find("5.0.0", 1, true), "it names 5.0.0")
+	T.ok(text:find("6.0.0", 1, true) and text:find("5.0.0", 1, true), "it names 6.0.0 and 5.0.0")
+	T.ok(text:find("Professionally Lost", 1, true) and text:find("is part of Glowey's Recipes now", 1, true), "6.0.0: Professionally Lost joined")
+	T.ok(text:find("/proflost", 1, true), "and where /proflost goes")
 	T.ok(not text:find("3.2.0", 1, true), "and only what wasn't read")
 	T.ok(not text:find("function", 1, true) and not text:find("%s", 1, true), "every line drawn, every blank filled")
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 10, "ten lines")
+	T.eq(bullets, 6 + 8, "six lines and eight")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
 	T.eq(n.main.text:GetText(), "Start Tour", "Start Tour: a step can run")
-	T.eq(DaylightRecipesDB.guide.newsSeen, "5.0.0", "read")
+	T.eq(DaylightRecipesDB.guide.newsSeen, "6.0.0", "read")
 	n:Hide()
 	tour = Guide.Tour(Guide.NEWS_TOUR)
-	T.ok(tour and tour.news and #tour.steps == 6, "the tour of 5.0.0: six steps (" .. tostring(tour and #tour.steps) .. ")")
+	T.ok(tour and tour.news and #tour.steps == 7, "the tour of 6.0.0 and 5.0.0: two steps and five (" .. tostring(tour and #tour.steps) .. ")")
 end)
 tour = tour or Guide.Tour(Guide.NEWS_TOUR)
 
@@ -125,7 +130,7 @@ T.case("every step: a title, short words, a key point said once", function()
 		T.ok(step.target ~= nil, what .. ": points at something")
 		T.ok(not text:lower():find("leveling guide", 1, true), what .. ": no tour step about the Leveling Guide")
 	end
-	for _, title in ipairs({ "Profession Icons", "Auction House Prices", "Alt Pages", "The Strip's List", "Enchant Next", "Professionally Lost" }) do
+	for _, title in ipairs({ "Route", "Estimate or Exact", "Profession Icons", "Auction House Prices", "Alt Pages", "The Strip's List", "Enchant Next" }) do
 		T.ok(byTitle[title] ~= nil, "a step: " .. title)
 	end
 end)
@@ -140,7 +145,13 @@ T.case("each step opens what it shows, lights the real part, and closes it", fun
 		T.ok(ok, title .. ": target() runs")
 		return step, got
 	end
-	local _, got = walk("Profession Icons")
+	local _, got = walk("Route")
+	T.eq(tabbed[#tabbed], "route", "Route: the Route tab opened")
+	T.ok(got and got[1] == tabOf.route and got[2] == routeStep, "its tab and the step card")
+	_, got = walk("Estimate or Exact")
+	T.ok(got and got[1] == tabOf.route and got[2] == routeTotals, "Estimate or Exact: the tab and the totals")
+
+	_, got = walk("Profession Icons")
 	T.eq(got, chipBar, "Profession Icons: the title bar's chips")
 	T.eq(tabbed[#tabbed], "recipes", "on the Recipes tab")
 	T.ok(ns.Window.tourRaised, "the window raised")
@@ -172,12 +183,8 @@ T.case("each step opens what it shows, lights the real part, and closes it", fun
 	T.ok(OPT.open and OPT.opened == "recipes", "Enchant Next: the options on the Recipes page")
 	T.eq(OPT.jumped[#OPT.jumped], "enchantNextKey", "jumped to its row")
 	T.eq(got, OPT.rows.enchantNextKey, "lit: the Enchant Next Key row")
-	step.close(byTitle["Professionally Lost"])
+	step.close({ optionsStep = true })
 	T.ok(OPT.open, "close() toward another options step: the options stay")
-
-	step, got = walk("Professionally Lost")
-	T.eq(OPT.jumped[#OPT.jumped], "plGather", "Professionally Lost: jumped to its group")
-	T.ok(got and got[1] == OPT.rows.plGather and got[2] == OPT.rows.plStep, "lit: both switches")
 	step.close(nil)
 	T.ok(not OPT.open, "close() at the end: the options closed")
 end)
@@ -188,13 +195,13 @@ T.case("the options row has the key the step jumps to", function()
 	local src = f:read("*a")
 	f:close()
 	T.ok(src:find('label = L%["Enchant Next Key"%][^\n]*alsoKeys = { "enchantNextKey" }'), "Core.lua: alsoKeys on the Enchant Next Key button")
-	T.ok(src:find('key = "plGather"', 1, true) and src:find('key = "plStep"', 1, true), "and the two Professionally Lost switches are keyed")
+	T.ok(not src:find('key = "plGather"', 1, true) and not src:find('key = "plStep"', 1, true), "and no Professionally Lost switch is left")
 end)
 
 -- ---- when() ---------------------------------------------------------------------------------------
 T.case("when(): left out where it doesn't apply", function()
 	local function on(title) local w = byTitle[title].when return w == nil or w() == true end
-	T.ok(on("Profession Icons") and on("Auction House Prices") and on("Alt Pages") and on("Professionally Lost"), "all on")
+	T.ok(on("Profession Icons") and on("Auction House Prices") and on("Alt Pages") and on("Route"), "all on")
 	LAYOUT = true
 	T.ok(not on("Profession Icons") and not on("Alt Pages"), "Blizzard Layout: no icons, no alt page step")
 	T.ok(on("Auction House Prices"), "but its Queue tab's")
@@ -212,9 +219,9 @@ T.case("when(): left out where it doesn't apply", function()
 	GAME.settings.altProfs = false
 	T.ok(not on("Alt Pages"), "Show Alts' Professions off: none")
 	GAME.settings.altProfs = nil
-	PL_LOADED = false
-	T.ok(not on("Professionally Lost"), "without Professionally Lost: no step about it")
-	PL_LOADED = true
+	ns.ExtraTabs = nil
+	T.ok(not on("Route") and not on("Estimate or Exact"), "no Route tab: no step about it")
+	ns.ExtraTabs = { route = {} }
 	T.ok(on("The Strip's List") and on("Enchant Next"), "the strip's and Enchant Next's: always asked")
 end)
 
@@ -236,19 +243,19 @@ local function Run()
 end
 T.case("a run shows what applies, in order, and puts everything back", function()
 	local seen = Run()
-	T.eq(table.concat(seen, ","), "Profession Icons,Auction House Prices,Alt Pages,The Strip's List,Enchant Next,Professionally Lost",
-		"everything up: all six")
+	T.eq(table.concat(seen, ","), "Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,The Strip's List,Enchant Next",
+		"everything up: all seven, the newest first")
 	T.eq(ns.Window.tourRaised, nil, "the window lowered at the end")
 	T.ok(not OPT.open, "the options closed at the end")
 	T.eq(W.alt, nil, "not left on an alt's page")
 	STRIP = nil
 	seen = Run()
-	T.eq(table.concat(seen, ","), "Profession Icons,Auction House Prices,Alt Pages,Enchant Next,Professionally Lost",
+	T.eq(table.concat(seen, ","), "Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,Enchant Next",
 		"away from a vendor: the strip's step left out silently")
-	GAME.settings.window, PL_LOADED = "pane", false
+	GAME.settings.window = "pane"
 	seen = Run()
-	T.eq(table.concat(seen, ","), "Enchant Next", "the Docked Pane, no Professionally Lost: Enchant Next alone")
-	GAME.settings.window, PL_LOADED, STRIP = "recipes", true, strip
+	T.eq(table.concat(seen, ","), "Enchant Next", "the Docked Pane: Enchant Next alone")
+	GAME.settings.window, STRIP = "recipes", strip
 end)
 
 -- ---- Glowey's settings window (no Daylight UI): the row scrolled into view ------------------------
@@ -283,7 +290,7 @@ T.case("without Daylight UI: the row found by its label and scrolled into view",
 	ns.standalone = nil
 end)
 
--- ---- every word of 5.0.0 in the six languages -------------------------------------------------------
+-- ---- every word of 6.0.0 and 5.0.0 in the six languages -------------------------------------------------------
 T.case("every L key of the entry has a line in all six languages", function()
 	local function read(path)
 		local f = assert(io.open(ADDON_ROOT .. "/" .. path, "r"))

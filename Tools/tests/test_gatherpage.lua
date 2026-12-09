@@ -28,11 +28,12 @@ local function P(x, y, n)   -- one point, as the data writes it (base 92)
 end
 
 -- ---- a small world -----------------------------------------------------------------------------------
--- Three zones of 2 km² each. Herb node 10 (skill 1, item 1), node 11 (skill 100, item 2), a fishing
--- pool 12 (item 5); creature 20 (level 12: Skinning 20, item 3). Zone 100: 10 of node 10, a guide's
--- pick for Herbalism 1-70 and on the Alliance path at 1-13. Zone 200: 12 of node 10 and the Horde's
--- home (its lanes only). Zone 300: 20 of node 11, levels 40-50. Zone 400: open water, fishing level
--- 50; zone 500: fishing level -70.
+-- Zones of 2 km² each. Herb node 10 (skill 1, item 1), node 11 (skill 100, item 2), a fishing pool 12
+-- (item 5); creature 20 (levels 11-12: Skinning 10, item 3). Zone 100 (the Alliance's ground): 30 of
+-- node 10 and 24 of creature 20, a guide's pick for Herbalism 1-70 and on the Alliance path at 1-13.
+-- Zone 200 (the Horde's ground): 36 of node 10. Zone 300 (contested): 40 of node 11, levels 40-50.
+-- Zone 600 (contested): 12 of node 10, too few to be worth the trip. Zone 400: open water, fishing
+-- level 50; zone 500: fishing level -70.
 local WORLD = {
 	GatherLoot = { g1 = { 1, 100, 1 }, g2 = { 2, 100, 1 }, s20 = { 3, 90, 1, 4, 10, 1 }, f1 = { 5, 70, 1, 6, 30, 1 },
 		f2 = { 7, 100, 1 } },
@@ -40,66 +41,74 @@ local WORLD = {
 		[12] = { false, "f1", 356, "Test School" } },
 	GatherMobs = { [20] = { 11, 12, 393, "s20" } },
 	GatherZones = {
-		[100] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = { [10] = { 10, P(0.2, 0.2) .. P(0.21, 0.2) } },
-			mobs = { [20] = { 6, P(0.6, 0.6, 6) } } },
-		[200] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = { [10] = { 12, P(0.5, 0.5) } } },
-		[300] = { map = 0, w = 2000, h = 1000, lo = 40, hi = 50, nodes = { [11] = { 20, P(0.5, 0.5) } } },
+		[100] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = { [10] = { 30, P(0.2, 0.2) .. P(0.21, 0.2) } },
+			mobs = { [20] = { 24, P(0.6, 0.6, 24) } } },
+		[200] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = { [10] = { 36, P(0.5, 0.5) } } },
+		[300] = { map = 0, w = 2000, h = 1000, lo = 40, hi = 50, nodes = { [11] = { 40, P(0.5, 0.5) } } },
+		[600] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = { [10] = { 12, P(0.5, 0.5) } } },
 		[400] = { map = 0, w = 2000, h = 1000, lo = 30, hi = 40, fish = { 50, "f1" }, nodes = { [12] = { 4, P(0.3, 0.3) } } },
 		[500] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, fish = { -70, "f2" } },
 		[100900] = { map = 900, w = 2000, h = 1000, lo = 1, hi = 10, inst = 900, nodes = { [10] = { 90, P(0.5, 0.5) } } },
 	},
+	GatherTerritory = { [100] = "A", [200] = "H" },
 	GatherLanes = { A = { { 1, 13, { 100 } } }, H = { { 1, 13, { 200 } } } },
 	GatherBands = { [182] = { A = { { 1, 70, { 100 } } }, H = { { 1, 70, { 200 } } } } },
 }
 local you = function(level, faction) return { level = level, faction = faction or "A" } end
 
-T.case("where to raise a skill: the points still to get there, a guide's pick, your path, the foe's home", function()
+T.case("where to raise a skill: never the other side's ground, a guide's pick, your path, enough spawns", function()
 	local _, G = Fresh(WORLD)
+	T.eq(G.Territory(100, "A"), "own", "zone 100: the Alliance's ground")
+	T.eq(G.Territory(200, "A"), "enemy", "zone 200: the Horde's, for the Alliance")
+	T.eq(G.Territory(300, "A"), "contested", "zone 300: contested")
+	T.eq(G.Territory(1433, "H"), "theirs", "Redridge: contested ground the Alliance levels on")
 	local list = G.LevelZones(182, 1, you(5))
-	T.eq(#list, 2, "two zones give Herbalism 1 points (zone 300's node asks 100; the instance never counts)")
-	T.eq(list[1].zone, 100, "Alliance: zone 100, a guide's pick on your path, beats zone 200's twelve")
+	T.eq(#list, 1, "Herbalism 1 for the Alliance: zone 100 only (200 is the Horde's, 600 has too few, the instance never counts)")
+	T.eq(list[1].zone, 100, "zone 100")
 	T.eq(list[1].band, true, "a guide's pick")
 	T.eq(list[1].lane, true, "on your path")
-	T.eq(list[2].foe, true, "zone 200: the Horde's home")
+	T.eq(list[1].ground, "own", "your own ground")
 	T.eq(list[1].best.item, 1, "Testbloom's herb gives the points there")
 	T.eq(list[1].best.difficulty, 1, "orange at 1")
-	-- Each boost as said: twice for a guide's pick, half again for the path, a third for the foe's home.
-	T.ok(math.abs(list[1].score - 10 / 2 * 2 * 1.5) < 1e-6, "10 spawns in 2 km², twice, half again")
-	T.ok(math.abs(list[2].score - 12 / 2 / 3) < 1e-6, "12 spawns in 2 km², a third")
 	local horde = G.LevelZones(182, 1, you(5, "H"))
 	T.eq(horde[1].zone, 200, "Horde: zone 200 first")
-	-- The colors' shares: yellow at need + 25, green at + 50, gray at + 100 (nothing).
-	local _, G2 = Fresh(WORLD)
-	local y = G2.LevelZones(182, 30, you(5))
-	T.eq(y[1].best.difficulty, 2, "Herbalism 30 on a skill 1 herb: yellow")
-	T.ok(math.abs(y[1].score - 10 / 2 * 0.75 * 2 * 1.5) < 1e-6, "yellow counts three quarters")
-	local gray = G2.LevelZones(182, 101, you(5))
-	T.eq(#gray, 1, "Herbalism 101: only zone 300's herb (skill 1's is gray)")
-	T.eq(gray[1].zone, 300, "zone 300")
-	T.ok(math.abs(gray[1].score - 20 / 2 * 0.25) < 1e-6, "level 5 in a level 40 zone: a quarter")
-	local green = G2.LevelZones(182, 99, you(45))
-	T.eq(#green, 2, "Herbalism 99: zones 100 and 200, green; zone 300 not yet (red)")
-	T.eq(green[1].best.difficulty, 3, "green")
+	for _, z in ipairs(horde) do T.ok(z.zone ~= 100, "and never the Alliance's zone 100") end
+	-- The colors' shares: orange 1, yellow 0.75, green only 0.1 (and a green-only zone a tenth again).
+	local o = G.GuideZones(182, 1, { side = "A" })
+	local y = G.GuideZones(182, 30, { side = "A" })
+	local g = G.GuideZones(182, 60, { side = "A" })
+	T.ok(math.abs(y[1].score / o[1].score - 0.75) < 1e-6, "yellow counts three quarters of orange")
+	T.ok(math.abs(g[1].score / o[1].score - 0.1 * 0.1) < 1e-6, "green: a tenth, and a green-only zone a tenth of that")
+	T.eq(g[1].greenOnly, true, "marked green only")
+	T.eq(#G.GuideZones(182, 101, { side = "A" }), 1, "Herbalism 101: skill 1's herb is gray; only zone 300")
+	T.eq(G.GathersTo(1, 25, { { req = 1 } }), 24, "orange: a point a find")
+	T.eq(G.GathersTo(26, 30, { { req = 1 } }), 5, "yellow: four points take about five finds")
+	T.eq(G.GathersTo(101, 105, { { req = 1 } }), nil, "gray: no count")
 end)
 
-T.case("creatures: Skinning by their level, only up to a few levels over yours", function()
+T.case("creatures: Skinning by their middle level", function()
 	local _, G = Fresh(WORLD)
 	local list = G.LevelZones(393, 20, you(10))
-	T.eq(#list, 1, "Skinning 20: zone 100's level 12 creatures")
+	T.eq(#list, 1, "Skinning 20: zone 100's level 11-12 creatures")
 	T.eq(list[1].best.item, 3, "their leather, the most they give")
-	T.eq(list[1].best.need, 20, "Skinning 20")
-	T.eq(#G.LevelZones(393, 20, you(5)), 0, "level 5: level 11 creatures are too far over yours")
+	T.eq(list[1].best.need, 10, "Skinning 10 (level 11)")
 end)
 
-T.case("Fishing: by how sure a catch is", function()
+T.case("Fishing: water where every bite lands, and catches to the next rank", function()
 	local _, G = Fresh(WORLD)
 	local list = G.LevelZones(356, 1, you(5))
-	T.eq(#list, 1, "Fishing 1: zone 500 only (zone 400 catches under half)")
+	T.eq(#list, 1, "Fishing 1: zone 500 only (zone 400 lands nothing yet)")
 	T.eq(list[1].zone, 500, "zone 500")
 	T.ok(math.abs(list[1].rate - 0.76) < 1e-6, "76% of casts at 1 in a -70 zone")
 	list = G.LevelZones(356, 150, you(35))
-	T.eq(list[1].zone, 400, "Fishing 150 at level 35: zone 400 (sure there, and zone 500 is no better)")
-	T.eq(G.CatchRate(145, 50), 1, "sure from the zone's level + 95")
+	T.eq(list[1].zone, 400, "Fishing 150 at level 35: zone 400 (every bite lands, the higher water first)")
+	T.eq(G.CatchRate(145, 50), 1, "every bite from the zone's level + 95")
+	T.eq(G.CatchesTo(1, 75), 74, "a point a catch below 75")
+	T.eq(G.CatchesTo(75, 76), 1, "at 75: 25 / 25")
+	T.eq(G.CatchesTo(100, 101), 2, "at 100: 25 / 50, two catches")
+	local ladder = G.Stretches(356, 1, you(5))
+	T.eq(#ladder, 4, "Fishing: four stretches, by rank")
+	T.eq(ladder[1].gathers, 74, "the first: 74 catches")
 end)
 
 T.case("a zone's list: a row a material, by profession then skill, in your skill's color", function()
@@ -108,7 +117,7 @@ T.case("a zone's list: a row a material, by profession then skill, in your skill
 	T.eq(#list, 2, "the herb and the leather")
 	T.eq(list[1].line, 182, "Herbalism first")
 	T.eq(list[1].item, 1, "its herb")
-	T.eq(list[1].spawns, 10, "10 spawns")
+	T.eq(list[1].spawns, 30, "30 spawns")
 	T.eq(list[1].difficulty, 2, "yellow at 30")
 	T.eq(list[2].line, 393, "then Skinning")
 	T.eq(list[2].kind, "mob", "from creatures")
@@ -125,7 +134,7 @@ T.case("a zone's list: a row a material, by profession then skill, in your skill
 	T.ok(gives[1] and gives[3] and gives[4], "every material the zone gives, whoever takes it")
 	T.eq(gives[3].line, 393, "the leather: Skinning")
 	local zones = G.Zones()
-	T.eq(#zones, 5, "every zone but the instance, for the picker")
+	T.eq(#zones, 6, "every zone but the instance, for the picker")
 	T.eq(zones[#zones], 300, "by their levels: the level 40 zone last")
 end)
 
@@ -208,14 +217,19 @@ T.case("on the real data: starting zones first, the guides' picks for their band
 	T.ok(top(393, 50, 10, "H")[1411] == 1, "Horde Skinning 50 at level 10: Durotar first")
 	local fish = G.LevelZones(356, 1, you(5, "A"))
 	T.ok(fish[1] and fish[1].rate and fish[1].rate >= 0.5, "Fishing 1: a zone that catches")
-	T.ok(not ({ [1411] = 1, [1412] = 1, [1420] = 1 })[fish[1].zone], "not the Horde's home first")
-	-- The ladder: the guides' bands, first to last, each with its zones.
-	local ladder = G.Ladder(182, you(30, "A"))
-	T.eq(#ladder, 7, "Herbalism: seven bands")
+	for _, z in ipairs(fish) do T.ok(G.Territory(z.zone, "A") ~= "enemy", "never the Horde's ground: " .. z.zone) end
+	-- The stretches from 1 to 300, each with its zone and its count of finds.
+	local ladder = G.Stretches(182, 1, you(5, "A"))
+	T.ok(#ladder >= 3 and #ladder <= 12, "Herbalism: a few stretches (" .. #ladder .. ")")
 	T.eq(ladder[1].from, 1, "from 1")
 	T.eq(ladder[#ladder].to, 300, "to 300")
-	for _, b in ipairs(ladder) do T.ok(#b.zones >= 1, ("band %d-%d has a zone"):format(b.from, b.to)) end
-	T.eq(#G.Ladder(356, you(30, "A")), 4, "Fishing: four bands, by rank")
+	for i, b in ipairs(ladder) do
+		T.ok(#b.zones >= 1, ("stretch %d-%d has a zone"):format(b.from, b.to))
+		if i > 1 then T.eq(b.from, ladder[i - 1].to, "each starts where the last ended") end
+		T.ok(b.gathers == nil or b.gathers >= b.to - b.from, "a count of finds, at least a point each")
+		for _, z in ipairs(b.zones) do T.ok(G.Territory(z.zone, "A") ~= "enemy", "never the Horde's ground: " .. z.zone) end
+	end
+	T.eq(#G.Stretches(356, 1, you(30, "A")), 4, "Fishing: four stretches, by rank")
 end)
 
 -- ---- the page -----------------------------------------------------------------------------------------
@@ -242,17 +256,18 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 		ItemTip = function() return function() end end, SpellTip = function() return function() end end,
 		Pct = function(v) return tostring(v) end }, { __index = function() return Any end })
 	ns.Calc = { ItemInfo = function(id) return "Item " .. id end }
-	ns.Plan = { RankName = function(cap) return ({ [150] = "Journeyman", [225] = "Expert" })[cap] end }
 	-- Your queue needs 6 of item 1, 4 of item 3 and 2 of item 9 (no zone gives it); you hold 2 of item 1.
 	ns.Queue = { Needs = function() return { [1] = 6, [9] = 2, [3] = 4 } end }
 	ns.Store = { Char = function() return {} end,
 		Count = function(id) return { mine = id == 1 and 2 or 0 } end }
-	ns.Ranks = {}
 	ns.PolestarNames = { quest = {} }
 	ns.ProfLost = {}
 	local printed = {}
 	ns.Print = function(s) printed[#printed + 1] = s end
 	setmetatable(ns, { __index = function() return Any end })
+	-- (The real Ranks.lua: rank names, and Fishing's book and quest ranks GatherPage reads.)
+	rawset(ns, "ok", true)
+	load("Ranks.lua", ns)
 	load("GatherTips.lua", ns)
 	load("Where.lua", ns)
 	load("Pages.lua", ns)
@@ -298,7 +313,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.ok(has(d.lines, "Littlewood"), "naming the zone you're in")
 	local herb = row(d, "Item 1")
 	T.ok(herb ~= nil, "the herb here")
-	T.eq(herb.sub, "Herbalism 1 · 10 spawns", "its skill and spawns")
+	T.eq(herb.sub, "Herbalism 1 · 30 spawns", "its skill and spawns")
 	T.ok(herb.color ~= nil, "in the game's gathering color")
 	local skinRow
 	for _, r in ipairs(d.rows) do if r.left == "Item 3" and r.right == nil then skinRow = r end end
@@ -312,7 +327,9 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.eq(GP.Needs()[9], 2, "the rest is still needed")
 	-- The Leveling Guide: the guides' bands (here one, 1-70: you're in it), its zones, the train stop in it.
 	T.ok(has(d.lines, "Leveling Guide"), "a Leveling Guide")
-	T.ok(has(d.lines, "Skill 1 to 70 · you're here"), "the band you're in, marked")
+	local first
+	for _, l in ipairs(d.lines) do if l:find("^Skill 30 to %d+ · you're here · About %d+ finds$") then first = l end end
+	T.ok(first ~= nil, "the stretch you're in, marked, with its count of finds")
 	T.ok(has(d.lines, "At 50: train Journeyman (level 10)."), "the train stop that falls in it")
 	local stops = GP.Stops(356)
 	T.eq(#stops, 3, "Fishing: three stops")
@@ -320,16 +337,14 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.eq(stops[2].at, 125, "Expert: the book, at 125")
 	T.ok(stops[2].text:find("^At 125: buy and read") ~= nil, "said as a book")
 	T.eq(stops[3].at, 225, "Artisan: the quest, at 225")
-	ns.Ranks = { [186] = { [150] = { at = 50 }, [225] = { at = 125 }, [300] = { at = 200 } } }
 	T.eq(GP.Stops(186)[1].text, "At 50: train Journeyman.", "Mining asks no level (Ranks.lua)")
-	ns.Ranks = {}
 	-- Plan Another Zone.
 	T.ok(has(d.lines, "Plan Another Zone"), "Plan Another Zone")
 	T.eq(#d.pickers, 1, "a zone picker")
 	local pick = d.pickers[1]
 	T.eq(pick.current, "", "nothing picked yet")
 	T.eq(pick.keys[1], "", "its first choice: none")
-	T.eq(#pick.keys, 6, "and every zone")
+	T.eq(#pick.keys, 6, "and every zone with a name")
 	T.eq(pick.values["300"], "Highrock (40 to 50)", "each with its levels")
 	pick.onPick("300")
 	T.eq(GP.Planned(), 300, "picked")
@@ -338,7 +353,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.eq(d2.pickers[1].current, "300", "shown as the choice")
 	local high = row(d2, "Item 2")
 	T.ok(high ~= nil, "Highrock's herb")
-	T.eq(high.sub, "needs Herbalism 100 · 20 spawns", "red: it asks more than your skill")
+	T.eq(high.sub, "needs Herbalism 100 · 40 spawns", "red: it asks more than your skill")
 	-- A zone with nothing for you.
 	pick.onPick("500")
 	local d3 = NewDoc()
@@ -402,6 +417,49 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	Fire("USER_WAYPOINT_UPDATED")
 	T.eq(drawn, 1, "nothing of ours on show: nothing drawn")
 	ns.Changed, ns.Shown = changedWas, shownWas
+	-- Route Needs: Tailoring and First Aid both need item 1 (one row, both counts), item 9 can't be
+	-- gathered (no row), item 3 is had already (no row); only the cached routes are read.
+	local askedCached
+	ns.Route = { Needs = function(cachedOnly)
+		askedCached = cachedOnly
+		return { [1] = { need = 40, have = 6, lines = { [197] = 20, [129] = 20 } }, [9] = { need = 3, have = 0, lines = { [197] = 3 } },
+			[3] = { need = 2, have = 2, lines = { [165] = 2 } } }
+	end }
+	ns.Tips.LineName = function(line) return ({ [182] = "Herbalism", [197] = "Tailoring", [129] = "First Aid", [165] = "Leatherworking" })[line] end
+	local dr = NewDoc()
+	GP.RouteNeeds(dr)
+	T.eq(askedCached, true, "the cached routes only: the page never starts a solve")
+	T.ok(has(dr.lines, "Route Needs"), "a Route Needs heading")
+	T.eq(#dr.rows, 1, "one row: item 1 (item 9 has no gathering source, item 3 is had)")
+	T.eq(dr.rows[1].left, "Item 1", "item 1")
+	T.eq(dr.rows[1].right, "6 / 40", "have / need on the right")
+	T.eq(dr.rows[1].sub, "First Aid 20 · Tailoring 20", "both routes, with their counts")
+	C_Map.pin = nil
+	ns.Get = function() return false end
+	dr.rows[1].onClick("LeftButton")
+	T.ok(C_Map.pin and C_Map.pin.m == 100, "a click: a waypoint where item 1 is farmed")
+	-- Double suggestions: on the Gathering page, an item the routes need (Route Needs) is not
+	-- listed again under In This Zone's Materials for the Queue (a queued route step needs what the
+	-- route does); a queued item no route needs still is.
+	local winWas = rawget(ns, "Win")
+	ns.Win = { MyProfessions = function() return { p } end }
+	local dpp = NewDoc()
+	dpp.buttons = {}
+	function dpp:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
+	GP.PartPage(dpp)
+	local item1 = {}
+	for _, r in ipairs(dpp.rows) do if r.left == "Item 1" and r.right then item1[#item1 + 1] = r.right end end
+	T.eq(#item1, 1, "item 1: one row with a count on the Gathering page")
+	T.eq(item1[1], "6 / 40", "the Route Needs row")
+	local leather
+	for _, r in ipairs(dpp.rows) do if r.left == "Item 3" and r.right == "need 4 more" then leather = r end end
+	T.ok(leather ~= nil, "item 3, which no route still needs: under Materials for the Queue")
+	ns.Win = winWas
+	ns.Route = { Needs = function() return {} end }
+	local de = NewDoc()
+	GP.RouteNeeds(de)
+	T.eq(#de.lines + #de.rows, 0, "no route needs: no section")
+	ns.Route = nil
 	ns.Get, TomTom, C_SuperTrack = getWas, nil, nil
 	UnitLevel, GetProfessions, GetProfessionInfo, C_Map, UiMapPoint = nil, nil, nil, nil, nil
 end)

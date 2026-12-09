@@ -126,6 +126,13 @@ function Pages.MaterialSub(m, have)
 		local isSecret = rawget(_G, "issecretvalue")
 		if type(who) ~= "string" or (isSecret and isSecret(who)) or who == "" then who = L["Vendor"] end
 		sub = L["%s, %s each"]:format(who, Calc.Money(m.unit))
+	elseif m.kind == "make" and m.unit then
+		-- (Made with a recipe this character knows, its own materials costed the same way: Calc.MakeOrBuy.)
+		sub = L["%s, %s each"]:format(m.spell and RecipeName(m.spell) or L["Made"], Calc.Money(m.unit))
+	elseif m.old then
+		-- (Its only price is over three days old: never in an amount, Calc.Grade.)
+		sub = L["Price over 3 days old"]
+		stale = true
 	else
 		sub = L["No price yet"]
 	end
@@ -143,7 +150,7 @@ function Pages.MaterialSub(m, have)
 end
 
 function Pages.Cost(d, spell, chance, opts)
-	d:Heading(L["Materials"])
+	d:Heading(L["Materials per Craft"])
 	local cost = Calc.Cost(spell)
 	if #cost.rows == 0 then
 		d:Line(L["It takes no materials."], "small", "OFF")
@@ -173,11 +180,16 @@ function Pages.CostFoot(d, spell, cost, chance, opts)
 		end
 	end
 	-- What to do about it, right under the cost, in the warning ink: a material with no price (it
-	-- names the first and how many more), else a price seen over a day ago (Calc.Stale).
-	local stale, missing, more = false, nil, 0
+	-- names the first and how many more); a price over three days old (named, never in the cost);
+	-- else, with Auction House prices in it, "Estimate" (Check Prices at the Auction House makes it
+	-- exact: RoutePage.PriceState, the route's own line).
+	local missing, more = nil, 0
+	local old, items = {}, {}
 	for _, m in ipairs(cost.rows or {}) do
-		if m.kind == "ah" and Calc.Stale(m.itemID) == true then stale = true end
-		if not m.total then
+		if m.kind == "ah" or not m.total then items[#items + 1] = m.itemID end
+		if m.old then
+			old[#old + 1] = m.itemID
+		elseif not m.total then
 			if missing then more = more + 1 else missing = ItemName(m.itemID, d) end
 		end
 	end
@@ -186,8 +198,12 @@ function Pages.CostFoot(d, spell, cost, chance, opts)
 			d:Line(L["%s and %d more have no price. Scan the Auction House to price them."]:format(missing, more), "body", "WARN")
 		elseif missing then
 			d:Line(L["%s has no price. Scan the Auction House to price it."]:format(missing), "body", "WARN")
-		elseif stale then
-			d:Line(L["Some prices here are over a day old. Scan the Auction House to update them."], "body", "WARN")
+		end
+		if ns.RoutePage and (#old > 0 or (cost.complete and cost.exact == false and #items > 0)) then
+			-- (Each old price is said on its material's row, "Price over 3 days old": not named
+			-- again under them, and left out of the prices' age.)
+			ns.RoutePage.PriceState(d, { exact = false, old = old, oldShown = true, items = items,
+				redraw = function() if ns.Changed then ns.Changed() end end })
 		end
 	end
 	if cost.complete and chance and chance > 0 then
@@ -228,28 +244,28 @@ function Pages.Worth(d, spell, handed)
 	end
 	for _, route in ipairs(routes) do
 		local sub, ink
-		if route.profit then
-			-- (Per craft: what one craft's materials cost against what it sells for.)
-			if route.profit >= 0 then
-				sub, ink = L["%s profit per craft"]:format(Calc.Money(route.profit)), "GOOD"
-			else
-				sub, ink = L["%s loss per craft"]:format(Calc.Money(-route.profit)), "BAD"
-			end
-		end
 		-- (The Auction House's value from a price seen over a day ago: said. Calc.Stale.)
 		if route.label == "Auction House" then
 			local old, age = Calc.Stale(worth.itemID)
 			if old == true then
-				sub = (sub and (sub .. " · ") or "") .. Pages.StaleText(age)
-				ink = "WARN"
+				sub, ink = Pages.StaleText(age), "WARN"
 			end
 		end
 		-- (The label is Calc's English word, text its name in your language. The Auction House's value
-		-- is what you get after its 5% cut: said on its own line, so it never reads as the price.)
+		-- is what you get after its cut (5%, or 15% at a neutral house: Calc.Cut): said on its own
+		-- line, so it never reads as the price.)
 		-- (Disenchanting's value is an average over many disenchants: said.)
-		local left = route.label == "Auction House" and L["Auction House, After the 5% Cut"]
+		local left = route.label == "Auction House" and L["Auction House, After the %d%% Cut"]:format(Calc.CutPercent())
 			or route.label == "Disenchant" and L["Disenchant, on Average"] or route.text or route.label
 		d:Row({ left = left, leftInk = "TEXT", right = Calc.Money(route.value), sub = sub, subInk = ink })
+		-- Per craft, this way: only a profit that clears the profit floors is called one (Calc.Verdict:
+		-- "Profit per Craft"); under them "Under Profit Floors" with no amount; a loss as a loss, its
+		-- amount positive. (No tiny profit drawn anywhere: PLAN-FINAL decision 8.)
+		local v = Calc.Verdict and Calc.Verdict(spell, route.label)
+		if v then
+			d:Row({ left = v.word, leftInk = v.ink, right = v.amount and Calc.Money(v.amount) or nil, rightInk = v.ink,
+				indent = 8, sub = v.estimate and L["Estimate"] or nil, subInk = "WARN" })
+		end
 	end
 	local de = worth.de
 	if de then
@@ -325,9 +341,9 @@ function Pages.RepLine(d, rep, indent)
 	local need = Standing(rep.standing)
 	local text, ink
 	if not rep.mine then
-		text, ink = L["Needs %s with %s; not met yet."]:format(need, rep.name), "WARN"
+		text, ink = L["Needs %s %s; not met yet."]:format(rep.name, need), "WARN"
 	else
-		text = L["Needs %s with %s (Current Rep: %s)."]:format(need, rep.name, Standing(rep.mine))
+		text = L["Needs %s %s (Current Rep: %s)."]:format(rep.name, need, Standing(rep.mine))
 		ink = rep.mine >= rep.standing and "GOOD" or "WARN"
 	end
 	d:Line(text, "small", ink, indent)
@@ -514,26 +530,32 @@ function Pages.Prices(d)
 		end
 	end
 	if not P or P.Mogul() then return end
-	if P.Daylight and P.Daylight() and not P.Scanning() then
+	local state, text = "off", nil
+	if P.ScanState then state, text = P.ScanState() end
+	if P.Daylight and P.Daylight() and state ~= "scanning" then
 		local at = P.DaylightAt()
 		-- (Over a day old, Calc.STALE: in the warning ink, as our own scan's line below.)
 		local old = at and time() - at > Calc.STALE
 		if at then d:Line(L["Auction House prices from Daylight UI, read %s."]:format(Doc.Ago(at)), old and "small" or "tiny", old and "WARN" or "OFF") end
-		if at and not P.CanScan() then return end
+		if at and state ~= "ready" then return end
 	end
-	if P.Scanning() then
-		d:Line(L["Reading Auction House prices..."], "small", "ACCENT")
-	elseif P.CanScan() then
-		d:Row({ left = L["Scan Auction House Prices"], leftInk = "ACCENT",
+	-- (What the scan row says is Prices.ScanState's: ready, scanning, another addon on the Auction
+	-- House (named), the last scan, or nothing of ours here.)
+	if state == "scanning" then
+		d:Line(text or L["Reading Auction House prices..."], "small", "ACCENT")
+	elseif state == "ready" then
+		d:Row({ left = text or L["Scan Auction House Prices"], leftInk = "ACCENT",
 			sub = P.LastScan() and L["Last scan %s"]:format(Doc.Ago(P.LastScan())) or L["Prices for materials, from one full scan"],
 			subInk = "TEXT", onClick = function() P.Scan() end })
-	elseif not P.Has() then
-		d:Line(L["No Auction House prices yet: scan from here at the Auction House, or browse it."], "small", "OFF")
-	elseif P.LastScan() then
+	elseif state == "busy" then
+		d:Line(text, "small", "WARN")
+	elseif state == "done" and P.LastScan() then
 		-- (Prices move: a scan over a day old, Calc.STALE, is said to be, in the warning ink.)
 		local old = time() - P.LastScan() > Calc.STALE
 		d:Line((old and L["Auction House prices from your scan %s: scan again for today's."]
 			or L["Auction House prices from your scan %s."]):format(Doc.Ago(P.LastScan())), old and "small" or "tiny", old and "WARN" or "OFF")
+	elseif text then
+		d:Line(text, "small", "OFF")
 	end
 end
 

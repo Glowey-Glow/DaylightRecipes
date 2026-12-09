@@ -56,6 +56,7 @@ SlashCmdList = SlashCmdList or {}
 IsLoggedIn = function() return false end
 LoadGloweyLib(ns)
 assert(loadstring(read("Locales/Locales.lua"), "@Locales/Locales.lua"))("DaylightRecipes", ns)
+assert(loadstring(read("Floors.lua"), "@Floors.lua"))("DaylightRecipes", ns)
 assert(loadstring(read("Core.lua"), "@Core.lua"))("DaylightRecipes", ns)
 
 T.case("Core.lua loads on GloweyLib's Settings: ns.Get and ns.Set are its", function()

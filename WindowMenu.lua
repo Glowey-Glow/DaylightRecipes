@@ -1399,10 +1399,9 @@ function Menu.GatherPage(d)
 		d:Line(L["That profession is no longer known."], "body", "OFF")
 		return
 	end
-	local Plan = ns.Plan
 	local skill, cap = p.skill or 0, p.max or 0
 	d:Heading(L["Skill"])
-	local rank = cap > 0 and Plan and Plan.RankName(cap)
+	local rank = cap > 0 and ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(p.game, cap)
 	if rank then
 		d:Line(L["%s: skill %d of %d."]:format(rank, skill, cap), "body", "VALUE")
 	elseif cap > 0 then
@@ -1419,23 +1418,6 @@ function Menu.GatherPage(d)
 		GP.Leveling(d, p)
 	elseif GP then
 		GP.TrainStop(d, p)
-	end
-	-- Professionally Lost's guide window and its gathering panel, while it is loaded (the hand-off
-	-- study, section 5: "on the gathering profession pages"). Each button only while the function
-	-- behind it is there (CanOpenGuide, CanOpenGathering).
-	local PL = ns.ProfLost
-	if PL and PL.Loaded and PL.Loaded() then
-		local buttons = {}
-		if PL.OpenGuide and (not PL.CanOpenGuide or PL.CanOpenGuide()) then
-			buttons[#buttons + 1] = { text = L["Open Professionally Lost"], onClick = function() PL.OpenGuide(p.game) end }
-		end
-		if PL.OpenGathering and PL.CanOpenGathering and PL.CanOpenGathering() then
-			buttons[#buttons + 1] = { text = L["Gathering Panel"], onClick = function() PL.OpenGathering() end }
-		end
-		if #buttons > 0 then
-			d:Gap(4)
-			d:Buttons(buttons)
-		end
 	end
 	if p.crafts then
 		d:Heading(L["Recipes"])

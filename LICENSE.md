@@ -16,6 +16,14 @@ This license covers every version after 3.4.0, from 4.0.0 on.
 
 Exceptions, under their own licenses:
 
+- Portions from Professionally Lost by PinnoWasHere (All Rights Reserved): Glowey's Recipes
+  includes code, art and facts of Professionally Lost, used and changed with its author's
+  permission (given 2026-12-04): among them the route planner, specializations, the bag marks,
+  the gathering loop and finds (BagMarks.lua, GatherLoop.lua, GatherMap.lua, GatherFinds.lua)
+  and the gathering pages' level and skill bands (GatherLanes.lua). They stay
+  PinnoWasHere's; that permission is not passed on to anyone else, and they are not under the GPL.
+  Professionally Lost's guide files (Data/Guides) are not included. Data from its GPL-3.0 data
+  files ships in DaylightRecipes_Data, under that license (below).
 - The DaylightRecipes_Data folder, "Glowey's Recipes: Data" (an addon of its own that ships in the
   same download): the recipe, source, NPC, camping and disenchant data from ForeverRecipes by Ismail
   (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under the
@@ -25,10 +33,6 @@ Exceptions, under their own licenses:
   ForeverDB.net (https://foreverdb.net); and the scripts that generate it. It is under the GNU
   General Public License, version 3 only: see its own DaylightRecipes_Data/LICENSE.md, which names whose each file is. Glowey's Recipes holds none of
   that data; it reads it from that addon while the game runs (DataLink.lua).
-- GatherLanes.lua: facts (zone ids, level and skill bands, faction) from Professionally Lost by
-  PinnoWasHere (its Data/Lanes.lua and Data/SiteZones.lua, All Rights Reserved), used with its
-  author's permission. They are not part of Glowey's Recipes' own work and not under the GPL; no
-  code or text of Professionally Lost's is included.
 - Daylight UI, DaylightMogul and the other addons Glowey's Recipes works with belong to their
   authors and keep their own licenses; none of their code or art is included.
 

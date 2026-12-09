@@ -7,8 +7,8 @@
 -- makes them (a controller's A is the same OnClick). GAME.limit makes the vendor itself raise on
 -- the first item bought over the need. Each case stands alone (T.case), so one run against an
 -- older Shop.lua names every rule it breaks.
--- luacheck: globals GAME PRINTS ERRORS DaylightUI ProfLost ProfLostCharDB ProfLost_Open ProfLost_Panel DaylightRecipesDB MerchantFrame GetPhysicalScreenSize NS
--- luacheck: read globals T Fire NewObj InstallProfLost ALL
+-- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB MerchantFrame GetPhysicalScreenSize NS UnitGUID
+-- luacheck: read globals T Fire NewObj ALL
 local ns = NS
 local Shop = ns.Shop
 
@@ -489,7 +489,7 @@ T.case("L20: the seam is the host's own border where its shell has one", functio
 end)
 
 -- ---- the trainer --------------------------------------------------------------------------------
--- (The strip offers the next rank only now: the recipes a Leveling Guide's route learned went with it.)
+-- (The strip offers the next rank, and the recipes the crafting route learns here: Route.LearnHere.)
 ns.Recipes = { [3915] = { 197 }, [3916] = { 197 }, [3917] = { 197 }, [3918] = { 197 } }
 local function services(cost)
 	return {
@@ -635,6 +635,39 @@ T.case("the next rank is offered at every cap, and nothing under it", function()
 	T.run(1)
 	T.ok(not (trainStrip() and trainStrip():IsShown()), "nothing to learn here now: no strip")
 	T.leaveTrainer()
+end)
+
+T.case("the route's recipes at their trainer: listed, and Learn All learns only those", function()
+	fresh()
+	GAME.prof = { [197] = { skill = 60, max = 75 } }
+	local asked
+	ns.Route = { LearnHere = function(npc) asked = npc return { 3917 } end }
+	UnitGUID = function(u) return u == "npc" and "Creature-0-1-0-1-1103-0000000001" or nil end
+	T.trainer({
+		{ name = "Spell 3915", kind = "used", cost = 100, spell = 3915 },
+		{ name = "Spell 3916", kind = "available", cost = 200, spell = 3916 },
+		{ name = "Spell 3917", kind = "available", cost = 300, spell = 3917 },
+		{ name = "Journeyman", kind = "unavailable", cost = 500, step = true, req = 125 },
+	})
+	T.run(1)
+	T.eq(asked, 1103, "asked for this trainer's NPC")
+	local s = trainStrip()
+	T.ok(s and s:IsShown(), "the strip shows: the route learns a recipe here")
+	if s and s.list and not s.list:IsShown() and s.listButton then s.listButton:Click() end
+	T.eq(#s.doc.rows, 1, "one row: the route's recipe, not the trainer's other one")
+	T.eq(s.doc.rows[1].left, "Spell 3917", "its name")
+	s.main:Click()
+	T.run(2)
+	T.eq(#GAME.learned, 1, "Learn All Recommended learns one")
+	T.eq(GAME.learned[1].spell, 3917, "the route's recipe")
+	T.leaveTrainer()
+	-- Another trainer (no route recipe there): nothing of ours.
+	ns.Route = { LearnHere = function() return {} end }
+	T.trainer({ { name = "Spell 3916", kind = "available", cost = 200, spell = 3916 } })
+	T.run(1)
+	T.ok(not (trainStrip() and trainStrip():IsShown()), "nothing the route learns here: no strip")
+	T.leaveTrainer()
+	ns.Route, UnitGUID = nil, nil
 end)
 
 fresh()

@@ -15,7 +15,8 @@ local function load(file, ns)
 end
 
 -- ---- the game ----------------------------------------------------------------------------------------
-local BRACER, WEAPON, TWO_HAND = 7418, 7786, 7793      -- Enchant Bracer - Minor Health, Weapon - Minor Beastslayer, 2H Weapon - Lesser Intellect
+local BRACER, WEAPON, TWO_HAND = 7418, 7786, 7793      -- Enchant Bracer - Inferior Stamina (SpellName 7418 on Forever), Weapon - Minor Beastslayer, 2H Weapon - Lesser Intellect
+local OFF_HAND, INQUISITOR = 1219577, 1232172          -- Enchant Off-Hand - Superior Intellect, 2H Weapon - Grand Inquisitor
 local G = { bagItems = { "bag-guid-1" }, worn = {}, casts = {}, can = 5, replaced = 0 }
 local function Loc(kind, where)
 	return { kind = kind, where = where, IsEquipmentSlot = function() return kind == "equip" end }
@@ -42,7 +43,7 @@ C_Item = {
 }
 C_TradeSkillUI = {
 	GetEnchantItems = function() return G.bagItems end,
-	GetRecipeInfo = function(id) return { isEnchantingRecipe = id == BRACER or id == WEAPON or id == TWO_HAND } end,
+	GetRecipeInfo = function(id) return { isEnchantingRecipe = id == BRACER or id == WEAPON or id == TWO_HAND or id == OFF_HAND or id == INQUISITOR } end,
 	GetCraftableCount = function() return G.can end,
 	CraftEnchant = function(spell, n, _, loc) G.casts[#G.casts + 1] = { spell = spell, n = n, loc = loc } end,
 	CraftRecipe = function() end,
@@ -55,8 +56,9 @@ local ns = { ok = true, state = {} }
 local S = ns.state
 LoadGloweyLib(ns)
 load("Locales/Locales.lua", ns)
-ns.RecipeNames = { [BRACER] = "Enchant Bracer - Minor Health", [WEAPON] = "Enchant Weapon - Minor Beastslayer",
-	[TWO_HAND] = "Enchant 2H Weapon - Lesser Intellect" }
+ns.RecipeNames = { [BRACER] = "Enchant Bracer - Inferior Stamina", [WEAPON] = "Enchant Weapon - Minor Beastslayer",
+	[TWO_HAND] = "Enchant 2H Weapon - Lesser Intellect", [OFF_HAND] = "Enchant Off-Hand - Superior Intellect",
+	[INQUISITOR] = "Enchant 2H Weapon - Grand Inquisitor" }
 ns.NameLess = function(a, b) return tostring(a) < tostring(b) end
 ns.SpellName = function(id) return ns.RecipeNames[id] end
 local said = {}
@@ -95,6 +97,14 @@ T.case("the picker: what you carry, then the worn gear the enchant fits", functi
 	G.bagItems = { "bag-guid-1" }
 	G.worn = {}
 	T.eq(Names(Craft.Targets(BRACER)), "Bag bag-guid-1", "nothing worn: your bags only")
+	-- (The client's SpellEquippedItems: Enchant Off-Hand asks a held-in-off-hand item, inventory type
+	-- 23; Grand Inquisitor, a "2H" enchant, takes any melee weapon, subclass mask 189939.)
+	G.worn = { [16] = { guid = "sword-guid", id = 104, equip = "INVTYPE_WEAPONMAINHAND" },
+		[17] = { guid = "orb-guid", id = 105, equip = "INVTYPE_HOLDABLE" } }
+	T.eq(Names(Craft.Targets(OFF_HAND)), "Bag bag-guid-1, Worn 17*", "an off-hand enchant: the orb you hold")
+	T.eq(Names(Craft.Targets(INQUISITOR)), "Bag bag-guid-1, Worn 16*", "Grand Inquisitor: the one-handed sword too")
+	T.eq(Names(Craft.Targets(TWO_HAND)), "Bag bag-guid-1", "any other 2H enchant: two-handers only")
+	G.worn = {}
 end)
 
 T.case("Enchant Next: the picked enchant on the item in the slot, a run going on with each press", function()

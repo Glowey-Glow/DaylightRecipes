@@ -12,6 +12,12 @@
 -- from "Check Prices" on the Auction House's buy list (Prices.Check: one search an item, one at a
 -- time). Kept for the session only and trusted for FRESH seconds: a ladder changes with every
 -- purchase and undercut, so one from an earlier session would be wrong more often than right.
+-- History: each item's lowest price of each day, the last 14 days, per Auction House
+-- (DaylightRecipesDB.books.history, Store.HistoryBook): filed from what's read here, from the
+-- picked addon's or DaylightMogul's prices once the Auction House closes (Sightings), and once
+-- from Glowey's Recipes: Profit's own old history (FoldProfit); Daylight UI's daily lows are merged
+-- in when read, never copied. Calc.Usual is the median of its last week. Every time here is the
+-- server's (GetServerTime), as Daylight UI's.
 local _, ns = ...
 if not ns.ok then return end
 local L = ns.L
@@ -19,8 +25,13 @@ local L = ns.L
 local Prices = {}
 ns.Prices = Prices
 
-local STALE = 14 * 24 * 3600     -- a price older than two weeks isn't used
+-- A price older than two weeks isn't used (Calc.lua's one freshness table: its "keep").
+local STALE = ns.Calc and ns.Calc.GRADES and ns.Calc.GRADES.keep or 14 * 24 * 3600
 local PER_FRAME = 400            -- browse results gone through per frame
+local DAY = 86400
+
+-- The server's clock: every stamp and age here (Daylight UI's prices are on it too).
+local function Now() return _G.GetServerTime and _G.GetServerTime() or time() end
 
 -- Whether DaylightMogul's prices are in use (then this module stays quiet). (GloweyLib's AH.lua.)
 function Prices.Mogul()
@@ -51,14 +62,13 @@ local function Row(itemID)
 	return row
 end
 
--- Only what you browsed or scanned is read here: never another addon's own scan (Professionally
--- Lost's included). Another price addon's prices come through PriceSources.lua, when it is the
--- one picked.
+-- Only what you browsed or scanned is read here: never another addon's own scan. Another price
+-- addon's prices come through PriceSources.lua, when it is the one picked.
 
 -- The lowest buyout seen for one item, or nil (none, or too old).
 function Prices.Get(itemID)
 	local row = Row(itemID)
-	if row and row.p and time() - (row.t or 0) <= STALE then return row.p end
+	if row and row.p and Now() - (row.t or 0) <= STALE then return row.p end
 	return nil
 end
 
@@ -66,7 +76,7 @@ end
 local function OwnAge(itemID)
 	local row = Row(itemID)
 	if not (row and row.p) then return nil end
-	local age = time() - (row.t or 0)
+	local age = math.max(0, Now() - (row.t or 0))
 	if age > STALE then return nil end
 	return age
 end
@@ -78,9 +88,12 @@ function Prices.Has()
 	return old ~= nil and next(old.items) ~= nil
 end
 
--- When the last full scan finished, or nil.
+-- When the last full scan finished (on this computer's clock, time(), as the pages' "ago" reads
+-- it), or nil.
 function Prices.LastScan()
-	return Book().scanned
+	local at = Book().scanned
+	if type(at) ~= "number" then return nil end
+	return time() - math.max(0, Now() - at)
 end
 
 -- itemID -> true: what's worth a price (materials, what recipes make, what disenchanting gives).
@@ -99,10 +112,13 @@ local function Wanted()
 	return wanted
 end
 
+local File                -- (below) a day's low into the history
+
 -- quantity: how many are up (a browse result's total), when known: kept as q, added up over an
 -- item's keys in one scan.
 local function Seen(itemID, copper, items, stamp, quantity)
 	if not itemID or not copper or copper <= 0 or not Wanted()[itemID] then return end
+	File(itemID, copper, quantity, "own", stamp)
 	local row = items[itemID]
 	if row and row.t == stamp then
 		if type(quantity) == "number" then row.q = (row.q or 0) + quantity end
@@ -117,10 +133,11 @@ end
 -- How many of an item were up when its price was read, or nil (not known).
 function Prices.Quantity(itemID)
 	local row = Row(itemID)
-	if not row or time() - (row.t or 0) > STALE then return nil end
+	if not row or Now() - (row.t or 0) > STALE then return nil end
 	return row.q
 end
 
+local ExpireLater         -- (below) steps go stale: the pages drawn from them are drawn again
 local Touched             -- (below) prices changed: what's drawn from them is drawn again
 
 -- ---------------------------------------------------------------------------------------------
@@ -159,8 +176,6 @@ local function Published()
 	return nil
 end
 
-local function Now() return _G.GetServerTime and _G.GetServerTime() or time() end
-
 -- Daylight UI's price for an item: copper and how old it is, or nil (none, or over our two weeks).
 local function Daylight(itemID)
 	if not ns.Get("useAH") then return nil end
@@ -190,7 +205,7 @@ local function DaylightWins(itemID)
 	local copper, age = Daylight(itemID)
 	if not copper then return nil end
 	local row = Book().items[itemID]
-	if row and row.p and time() - (row.t or 0) < age then return nil end
+	if row and row.p and Now() - (row.t or 0) < age then return nil end
 	return copper
 end
 
@@ -217,6 +232,11 @@ local OwnGet, OwnQuantity, OwnHas = Prices.Get, Prices.Quantity, Prices.Has
 
 function Prices.Get(itemID)
 	return DaylightWins(itemID) or OwnGet(itemID)
+end
+
+-- Whose price Prices.Get gives: "dui" (Daylight UI's) or "own".
+function Prices.Source(itemID)
+	return DaylightWins(itemID) and "dui" or "own"
 end
 
 -- How long ago the price Prices.Get gives was seen, in seconds, or nil (no price). For the
@@ -284,6 +304,188 @@ function Prices.Has()
 	return ok and type(n) == "number" and n > 0 or false
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- History: one low a day
+-- ---------------------------------------------------------------------------------------------
+-- Kept per Auction House as a flat list per item, oldest first: day (days since 1970, server
+-- time), low (copper), quantity up (0: not known), source ("own", "profit", a reader's id,
+-- "mogul"), ... The same day keeps the lower low (as Daylight UI's own daily lows) and the larger
+-- count. KEEP_DAYS days are kept.
+local KEEP_DAYS = 14
+
+local function Today() return math.floor(Now() / DAY) end
+
+-- The history of an Auction House (this character's when not said), or one of its side shelves.
+local function HistoryBook(house, shelf)
+	if ns.Store.HistoryBook then return ns.Store.HistoryBook(house, shelf) end
+	local db = ns.Store.DB()
+	local name = shelf or "history"
+	db[name] = type(db[name]) == "table" and db[name] or {}
+	local key = house or ns.Store.RealmKey()
+	local book = db[name][key]
+	if type(book) ~= "table" then
+		book = {}
+		db[name][key] = book
+	end
+	return book
+end
+
+-- One day's low of an item into a book.
+local function FileInto(book, itemID, copper, qty, src, day)
+	if type(itemID) ~= "number" or type(copper) ~= "number" or copper <= 0 or type(day) ~= "number" then return end
+	local oldest = Today() - KEEP_DAYS
+	if day <= oldest or day > Today() + 1 then return end
+	local h = book[itemID]
+	if type(h) ~= "table" then
+		h = {}
+		book[itemID] = h
+	end
+	qty = type(qty) == "number" and qty > 0 and qty or 0
+	local n = #h
+	local pos = n + 1
+	for i = n - 3, 1, -4 do
+		local d = h[i]
+		if d == day then
+			if copper < h[i + 1] then h[i + 1], h[i + 3] = copper, src end
+			if qty > (h[i + 2] or 0) then h[i + 2] = qty end
+			return
+		end
+		if type(d) == "number" and d < day then break end
+		pos = i
+	end
+	table.insert(h, pos, src)
+	table.insert(h, pos, qty)
+	table.insert(h, pos, copper)
+	table.insert(h, pos, day)
+	while type(h[1]) == "number" and h[1] <= oldest do
+		for _ = 1, 4 do table.remove(h, 1) end
+	end
+end
+
+-- A low seen at `at` (server time).
+function File(itemID, copper, qty, src, at)
+	if type(at) ~= "number" then return end
+	FileInto(HistoryBook(), itemID, copper, qty, src, math.floor(at / DAY))
+end
+
+-- An item's days, oldest first: { { day, low, qty (nil: not known), src }, ... }, the last
+-- KEEP_DAYS, Daylight UI's daily lows merged in (the lower low of a day wins). {} with none.
+function Prices.History(itemID)
+	local out = {}
+	if type(itemID) ~= "number" then return out end
+	local oldest = Today() - KEEP_DAYS
+	local byDay = {}
+	local h = HistoryBook()[itemID]
+	if type(h) == "table" then
+		for i = 1, #h - 3, 4 do
+			local day, low = h[i], h[i + 1]
+			if type(day) == "number" and day > oldest and type(low) == "number" then
+				byDay[day] = { day = day, low = low, qty = (h[i + 2] or 0) > 0 and h[i + 2] or nil, src = h[i + 3] }
+			end
+		end
+	end
+	local lows = Prices.DaylightLows(itemID)
+	for i = 1, #(lows or {}) - 1, 2 do
+		local day, low = lows[i], lows[i + 1]
+		if day > oldest then
+			local e = byDay[day]
+			if not e or low < e.low then byDay[day] = { day = day, low = low, qty = e and e.qty or nil, src = "dui" } end
+		end
+	end
+	for _, e in pairs(byDay) do out[#out + 1] = e end
+	table.sort(out, function(a, b) return a.day < b.day end)
+	return out
+end
+
+-- Glowey's Recipes: Profit kept a history of its own before 6.0.0 (DaylightRecipesProfitDB.market:
+-- house -> itemID -> day, price, listed, ... (its first layout) or day, price, ... (marketV 2)).
+-- Folded into ours once (DaylightRecipesDB.historyFolded); Profit's saved data is only read.
+-- True when it folded now.
+function Prices.FoldProfit()
+	local db = ns.Store.DB()
+	if db.historyFolded then return false end
+	local P = rawget(_G, "DaylightRecipesProfitDB")
+	if type(P) ~= "table" or type(P.market) ~= "table" then return false end
+	local step = P.marketV == 2 and 2 or 3
+	for house, book in pairs(P.market) do
+		if type(house) == "string" and type(book) == "table" then
+			local into = HistoryBook(house)
+			for itemID, h in pairs(book) do
+				itemID = tonumber(itemID)
+				if itemID and type(h) == "table" then
+					for i = 1, #h - step + 1, step do
+						local day, price = tonumber(h[i]), tonumber(h[i + 1])
+						local listed = step == 3 and tonumber(h[i + 2]) or nil
+						if day and price and price > 0 then FileInto(into, itemID, price, listed, "profit", math.floor(day)) end
+					end
+				end
+			end
+		end
+	end
+	db.historyFolded = Now()
+	return true
+end
+
+-- The picked addon's and DaylightMogul's prices into the history (our own and Daylight UI's are
+-- there already), once a visit to the Auction House ends: every wanted item, a few hundred a
+-- frame. An addon that gives a price's age files it under the day it was seen (up to three days
+-- old: older, it's not known what day's low it was); one that keeps no age (TSM, Auctioneer,
+-- DaylightMogul) under today, and only when its price changed since the last one filed from it
+-- (an unchanged number is no new sighting).
+local SIGHT_PER_FRAME = 200
+local sight = { list = nil, head = 1 }
+local sightWorker = CreateFrame("Frame")
+sightWorker:Hide()
+
+local function Sight(itemID, book, last)
+	local C = ns.Calc
+	if not (C and type(C.AHSource) == "function") then return end
+	local copper, age, src = C.AHSource(itemID)
+	if not copper or src == "own" or src == "dui" then return end
+	if age then
+		if age > 3 * DAY then return end
+		FileInto(book, itemID, copper, nil, src, math.floor((Now() - age) / DAY))
+		return
+	end
+	local key = tostring(src)
+	local was = last[itemID]
+	if type(was) == "table" and was[1] == key and was[2] == copper then return end
+	last[itemID] = { key, copper }
+	FileInto(book, itemID, copper, nil, src, Today())
+end
+
+-- (Shown only while the job runs: hidden once its list is done, or when it has none.)
+local SightStep
+sightWorker:SetScript("OnUpdate", function() SightStep() end)
+function SightStep()
+	local list = sight.list
+	if not list then
+		sightWorker:Hide()
+		return
+	end
+	local book, last = HistoryBook(), HistoryBook(nil, "sighted")
+	local stop = math.min(#list, sight.head + SIGHT_PER_FRAME - 1)
+	for i = sight.head, stop do Sight(list[i], book, last) end
+	sight.head = stop + 1
+	if sight.head > #list then
+		sight.list = nil
+		sightWorker:Hide()
+	end
+end
+
+-- Starts the job (a job already running starts over). True when there is one to do.
+function Prices.Sightings()
+	if not ns.Get("useAH") then return false end
+	local external = ns.Sources and ns.Sources.External()
+	if not external and not Prices.Mogul() then return false end
+	local list = {}
+	for itemID in pairs(Wanted()) do list[#list + 1] = itemID end
+	if #list == 0 then return false end
+	sight.list, sight.head = list, 1
+	sightWorker:Show()
+	return true
+end
+
 -- Prices changed (Daylight UI's, a scan's batch or a search of its; a price ladder read): what's
 -- worked out from prices is forgotten now, which costs nothing until someone asks, and the buy
 -- lists follow at once. The pages are drawn again once things have been quiet for half a second,
@@ -294,7 +496,7 @@ local function Redraw()
 	if Prices.Checking() then return end
 	-- (A plugin hears of it once things are quiet: API.lua's OnPrices.)
 	if ns.PricesHeard then ns.PricesHeard() end
-	if ns.Plan and ns.Plan.Forget then ns.Plan.Forget() end
+	if ns.Route and ns.Route.Forget then ns.Route.Forget("prices") end
 	if ns.ShowingPlan() then ns.Changed() end
 end
 local quietAt = 0
@@ -347,6 +549,7 @@ end
 -- that the list doesn't cost a purchase by auctions that were sold a while ago. Past it the buy
 -- list goes back to "about": the lowest price times the count.
 local FRESH = 15 * 60
+Prices.FRESH = FRESH
 
 local steps = {}          -- realm key -> itemID -> { at, list = { { q, p }, ... } cheapest first, full }
 
@@ -365,8 +568,22 @@ end
 -- An empty list: none were for sale. nil: not read, or too long ago.
 function Prices.Steps(itemID)
 	local e = Ladders()[itemID]
-	if not e or time() - e.at > FRESH then return nil end
+	if not e or Now() - e.at > FRESH then return nil end
 	return e
+end
+
+-- When steps read at `at` stop being fresh, what was drawn from them ("Exact Costs", "Sure") is
+-- drawn again: one C_Timer.After per minute of reads, each firing once (not a ticker, never
+-- rescheduled). Calc.Expire throws the kept answers away on the next read as well.
+local expiring = {}       -- minute -> true while its one-shot waits
+function ExpireLater(at)
+	local minute = math.ceil((at + FRESH) / 60)
+	if expiring[minute] then return end
+	expiring[minute] = true
+	C_Timer.After(math.max(1, minute * 60 - Now() + 1), function()
+		expiring[minute] = nil
+		Touched()
+	end)
 end
 
 -- Keeps an item's steps: rows = { { q, p }, ... } in any order (rows of one price are joined).
@@ -383,9 +600,14 @@ function Prices.SetSteps(itemID, rows, full)
 		local last = joined[#joined]
 		if last and last.p == r.p then last.q = last.q + r.q else joined[#joined + 1] = r end
 	end
-	Ladders()[itemID] = { at = time(), list = joined, full = full ~= false }
-	-- (The lowest price kept between sessions follows: the first step's.)
-	if joined[1] then Seen(itemID, joined[1].p, Book().items, time()) end
+	Ladders()[itemID] = { at = Now(), list = joined, full = full ~= false }
+	ExpireLater(Now())
+	-- (The lowest price kept between sessions follows: the first step's, with how many are up.)
+	if joined[1] then
+		local up = 0
+		for _, r in ipairs(joined) do up = up + r.q end
+		Seen(itemID, joined[1].p, Book().items, Now(), up)
+	end
 	Touched()
 end
 
@@ -682,7 +904,7 @@ worker:SetScript("OnUpdate", Work)
 
 local function Queue(results)
 	if type(results) ~= "table" then return end
-	if tail == 0 then stamp = time() end
+	if tail == 0 then stamp = Now() end
 	for _, r in ipairs(results) do
 		tail = tail + 1
 		queue[tail] = r
@@ -696,6 +918,7 @@ end
 
 local scanning = false
 local firstRead = false   -- a scan's first page has been read
+local got = 0             -- results our scan's pages have brought so far
 
 -- (Not while Daylight UI's own Auction House window is the one in use and its prices are read:
 -- its Full scan fills the book above, and two scans would share the game's one request line.)
@@ -707,12 +930,60 @@ local function DaylightScans()
 	return ok and covers and true or false
 end
 
+-- Who else uses the Auction House now (GloweyLib's AH claims: Glowey's Gear's sweep, AHDB's
+-- flag set by another addon), as a name to show, or nil. Our own claims don't count.
+local HOLDERS = { GloweyGear = "Glowey's Gear" }
+function Prices.Holder()
+	local AH = ns.AH
+	if not (AH and type(AH.Claims) == "function") then return nil end
+	local c = AH.Claims()
+	for owner in pairs(type(c) == "table" and type(c.owners) == "table" and c.owners or {}) do
+		local who = tostring(owner)
+		if who:sub(1, 16) ~= "DaylightRecipes:" then
+			-- (A claim is "<addon>:<what>": the addon's own name when it isn't one we know.)
+			local name = who:match("^[^:]+") or ""
+			return HOLDERS[name] or (name ~= "" and name) or L["Another addon"]
+		end
+	end
+	local A = rawget(_G, "AuctionDB")
+	if type(A) == "table" and A.ahBusy and not (type(c) == "table" and c.set) then return "Auction House DataBase" end
+	return nil
+end
+
 function Prices.CanScan()
 	return ahOpen and not scanning and not Prices.Mogul() and C_AuctionHouse ~= nil and not DaylightScans()
-		and not (ns.Sources and ns.Sources.ScanHandedOff())
+		and not (ns.Sources and ns.Sources.ScanHandedOff()) and Prices.Holder() == nil
 end
 
 function Prices.Scanning() return scanning end
+
+-- What the scan row says (Pages.lua draws it): state, text (nil: nothing to say).
+--   "off"       no scan of ours here: Auction House prices off, DaylightMogul's, the picked
+--               addon's own scan, Daylight UI's Full Scan, or the Auction House shut
+--   "busy"      another addon uses the Auction House now: named
+--   "scanning"  ours runs
+--   "ready"     the Auction House is open and ours can start
+--   "done"      shut, our last scan's time to say
+function Prices.ScanState()
+	if not ns.Get("useAH") or Prices.Mogul() then return "off", nil end
+	local X = ns.Sources and ns.Sources.External()
+	if X and X.scans then
+		return "off", L["Scan the Auction House with %s for fresh prices."]:format(X.name)
+	end
+	if scanning then return "scanning", L["Reading Auction House prices..."] end
+	if ahOpen and C_AuctionHouse ~= nil and not DaylightScans() then
+		local who = Prices.Holder()
+		if who then return "busy", L["%s is using the Auction House."]:format(who) end
+		return "ready", L["Scan Auction House Prices"]
+	end
+	if Prices.LastScan() and ns.Doc and ns.Doc.Ago then
+		return "done", L["Auction House prices from your scan %s."]:format(ns.Doc.Ago(Prices.LastScan()))
+	end
+	if not Prices.Has() then
+		return "off", L["No Auction House prices yet: scan from here at the Auction House, or browse it."]
+	end
+	return "off", nil
+end
 
 local function Ready()
 	local ready = C_AuctionHouse.IsThrottledMessageSystemReady
@@ -750,8 +1021,14 @@ function More()
 		Hold("scan", false)
 		return
 	end
+	-- (Someone else took the Auction House meanwhile: its browse is not ours to page through.)
+	local who = Prices.Holder()
+	if who then
+		Finish(L["%s is using the Auction House: prices read so far are kept."]:format(who))
+		return
+	end
 	if C_AuctionHouse.HasFullBrowseResults and C_AuctionHouse.HasFullBrowseResults() then
-		Book().scanned = time()
+		Book().scanned = Now()
 		Finish(L["Auction House prices read."])
 		return
 	end
@@ -774,7 +1051,7 @@ function Prices.Scan()
 		ns.Print(L["The Auction House didn't take the scan."])
 		return
 	end
-	scanning, firstRead, tries = true, false, 0
+	scanning, firstRead, tries, got = true, false, 0, 0
 	Hold("scan", true)
 	asked = asked + 1
 	Watch(asked)
@@ -791,7 +1068,12 @@ f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(self, event, arg)
 	if event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
+		-- (Profit's old history, once; every addon's saved data is in by now.)
+		pcall(Prices.FoldProfit)
 		if not Prices.Mogul() then HearDaylight() end
+		-- (DaylightMogul owns the house: nothing of ours reads it, but its prices still go into the
+		-- history once a visit ends.)
+		if Prices.Mogul() and C_AuctionHouse then pcall(self.RegisterEvent, self, "AUCTION_HOUSE_CLOSED") end
 		if Prices.Mogul() or not C_AuctionHouse then return end
 		for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
 			"AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED" }) do
@@ -803,6 +1085,9 @@ f:SetScript("OnEvent", function(self, event, arg)
 		ahOpen = true
 		if ns.ShowingPlan() then ns.Changed() end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
+		-- (The picked addon's or DaylightMogul's prices of this visit, into the history.)
+		Prices.Sightings()
+		if Prices.Mogul() then return end
 		ahOpen, scanning = false, false
 		Hold("scan", false)
 		Prices.StopCheck()
@@ -820,13 +1105,27 @@ f:SetScript("OnEvent", function(self, event, arg)
 	if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
 		-- The whole list so far: read in full for a browse of yours and for a scan's first page;
 		-- a scan's later pages come one by one (ADDED below).
+		local results = C_AuctionHouse.GetBrowseResults()
+		local n = type(results) == "table" and #results or 0
+		if scanning and firstRead and n < got then
+			-- A list shorter than our pages brought: a browse of someone else's replaced ours (the
+			-- game keeps one browse at a time; our own pages only add to the list). It's read like any
+			-- browse, and our scan stops paging: its next page would be that browse's.
+			Queue(results)
+			Finish(L["Another browse took the Auction House: prices read so far are kept."])
+			return
+		end
 		if not scanning or not firstRead then
-			Queue(C_AuctionHouse.GetBrowseResults())
-			if scanning then firstRead = true end
+			Queue(results)
+			if scanning then
+				firstRead = true
+				got = n
+			end
 		end
 		if scanning then C_Timer.After(0.1, More) end
 	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
 		Queue(arg)
+		if scanning and type(arg) == "table" then got = got + #arg end
 		if scanning then C_Timer.After(0.1, More) end
 	elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
 		-- (Every row, not the first alone: the whole ladder, and its first step the lowest price.)

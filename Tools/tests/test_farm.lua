@@ -85,20 +85,28 @@ T.case("creatures: the skill their level asks for, and not far over your level",
 	T.eq(list[1].can, false, "Skinning 140 at level 30: not yet anywhere")
 end)
 
-T.case("the other faction's home zones count for a third, as for leveling", function()
+T.case("never on the other side's ground; a creature by how fast it dies; another continent for less", function()
 	local data = {}
 	for k, v in pairs(WORLD) do data[k] = v end
-	-- (Zone 100: the Horde's home, on its lanes only; zone 200 on both.)
-	data.GatherLanes = { A = { { 1, 20, { 200 } } }, H = { { 1, 20, { 100, 200 } } } }
+	-- (Zone 100: the Horde's territory, the client's FactionGroupMask.)
+	data.GatherTerritory = { [100] = "H" }
 	local _, G = Fresh(data)
 	local horde = G.Farm(1, you(20, { [182] = 60 }, "H"))
 	local ally = G.Farm(1, you(20, { [182] = 60 }, "A"))
 	T.eq(horde[1].zone, 100, "the Horde: its own zone 100 first")
-	T.eq(ally[1].zone, 200, "the Alliance: zone 100 is the Horde's home, so zone 200 first")
-	local h100, a100
-	for _, e in ipairs(horde) do if e.zone == 100 then h100 = e.score end end
-	for _, e in ipairs(ally) do if e.zone == 100 then a100 = e.score end end
-	T.ok(math.abs(a100 - h100 * G.FOE_SHARE) < 1e-9, "by a third")
+	T.eq(horde[1].ground, "own", "said as its own ground")
+	T.eq(#ally, 1, "the Alliance: zone 200 only")
+	T.eq(ally[1].zone, 200, "zone 100 is the Horde's territory: never offered")
+	T.ok(G.KillSpeed(20, 20) == 1 and G.KillSpeed(24, 20) == 0.15 and G.KillSpeed(10, 20) == 1.4, "kill speed: even 1, four over 0.15, far under 1.4")
+	-- Another continent counts for 0.4.
+	local here = G.Farm(1, { level = 20, skills = { [182] = 60 }, faction = "A", here = 200 })
+	local away = G.Farm(1, { level = 20, skills = { [182] = 60 }, faction = "A", here = 300 })
+	data.GatherZones[300].map = 1
+	local _, G2 = Fresh(data)
+	local across = G2.Farm(1, { level = 20, skills = { [182] = 60 }, faction = "A", here = 300 })
+	data.GatherZones[300].map = 0
+	T.ok(math.abs(here[1].score - away[1].score) < 1e-9, "the same continent: the same score")
+	T.ok(math.abs(across[1].score - here[1].score * 0.4) < 1e-9, "another continent: 0.4 of it")
 end)
 
 T.case("cloth: only droppers your faction may fight", function()

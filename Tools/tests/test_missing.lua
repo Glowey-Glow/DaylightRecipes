@@ -101,6 +101,7 @@ ns.Store = {
 	SaveKnown = function() end,
 }
 ns.Prices = { Mogul = function() return false end, Has = function() return true end, Get = function() return 100 end }
+load("Floors.lua")
 load("Calc.lua")
 load("Zone.lua")
 load("Where.lua")
@@ -156,8 +157,14 @@ local READ = {
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- Data/GatherItems.lua
 	"GatherItems",
+	-- Data/VendorLimited.lua
+	"VendorLimited",
+	-- Data/Specs.lua
+	"SpecTrainers",
+	-- Data/NpcFactions.lua
+	"NpcFactions",
 	-- DaylightRecipes_GatherData/Gather.lua
-	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones",
+	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones", "GatherTerritory", "GatherSides",
 }
 -- (Written empty by their generators today: nothing of the kind is in the sources.)
 local MAY_BE_EMPTY = { AutomaticQuests = true, OtherDrops = true }

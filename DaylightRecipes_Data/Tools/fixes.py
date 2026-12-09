@@ -31,11 +31,22 @@ Every value is a fact one of these sources states, or follows from the stated ru
                           Stormwind, listed at 105 for Rough Bronze Leggings, teaches it at 86).
                           Splits of other sizes are left alone: there the evidence points both ways
                           (Copper Chain Pants and Linen Belt are the higher value everywhere).
-Nothing comes from another addon's data. The evidence files (the owner's research, 2026-11-28):
+  "foreverdb"             recipes warcraftdb has no trainer for, whose fee ForeverDB.net saw at a
+                          Forever trainer (its addon data's Recipes.lua: recipeInfo tc, with tf=1),
+                          where Professionally Lost's fee (the evidence's pl_fee) is the same number:
+                          two sources that agree. Ours was the Honored price (0.9 x) for 16 of them.
+                          (Pinno, Professionally Lost's author, gave permission to use its data,
+                          2026-12-04; its value is only read as the second source, never alone.)
+  LEARN_SEEN              a recipe's learn skill (and the orange threshold it shows) the game's own
+                          record backs: a character's SavedVariables know it below ours, and
+                          ForeverDB.net's spell page (orange at, from the Forever client) agrees.
+The evidence files (the owner's research, 2026-11-28; the 2026-12-08 facts check):
   warcraftdb-evidence.csv   per disputed recipe: our learn skill and fees, warcraftdb's (wcdb_*), and
                             the verdict between ours and the other value.
   wowprof-evidence.csv      per recipe a guide covers: the skill it is crafted from (learn_at_most).
-Only the columns named above are read (never pl_*).
+  <ForeverDB addon>/Recipes.lua  ForeverDB.net's addon data (GPL-3.0, with its section 7(b) credit:
+                            Data/Fixes.lua carries it).
+Only the columns named above are read (pl_fee only to agree with ForeverDB's).
 
 Left alone (each waits for an in-game check, design/in-game-check.md): the Forever dyes and Bronze
 Warhammer's skill (ours is right), learn skills neither site has outside Blacksmithing, fees neither
@@ -43,7 +54,10 @@ site has, and the fees both sources give at what looks like an Honored price.
 
 Run from the DaylightRecipes_Data folder:
 
-	python -I Tools/fixes.py <folder with the evidence CSVs> [--report FILE]
+	python -I Tools/fixes.py <folder with the evidence CSVs> --foreverdb <ForeverDB addon folder> [--report FILE]
+
+(The ForeverDB addon: https://foreverdb.net/downloads/addon-manifest.json; its Recipes.lua is read as
+text, never run.)
 """
 import csv, os, re, sys, collections
 
@@ -64,6 +78,34 @@ GUIDE_CAP = {9931}
 # Una (Thunder Bluff) and Hahrana Ironhide (Feralas): trainers whose warcraftdb price is the Honored
 # one in most rows.
 UNA_HAHRANA = {3007, 11098}
+# Learn skills the game's own record backs (recipe -> (skill, why)). Set at every trainer, and as the
+# recipe's orange threshold when that is higher (a recipe can't be orange above where it is learned).
+# A full trainer fee is a round price: a multiple of this many copper.
+ROUND = 50
+# NPCs ForeverRecipes lists as trainers that teach nothing (npc -> why): their rows are taken out.
+TRAINER_DROP = {
+	11557: 'Meilosh (Timbermaw Hold, Felwood): a reputation vendor, not a trainer. ForeverDB.net npc/11557: '
+		'vendor and quest giver, teaches nothing; Polestar Codex: a vendor, no profession it trains; the '
+		'game client (ItemSparse) asks Timbermaw Hold standing for the patterns he sells',
+}
+LEARN_SEEN = {
+	1229737: (1, 'Basic Campfire: SavedVariables know it at Cooking 4 and 16; ForeverDB.net spell page: orange at 1'),
+}
+
+
+def foreverdb_fees(folder):
+	"""ForeverDB.net's recipeInfo: spell -> trainer cost (copper), only those seen at a Forever trainer (tf=1)."""
+	text = open(os.path.join(folder, 'Recipes.lua'), encoding='utf-8').read()
+	if 'Data: ForeverDB.net' not in text.split('\n', 1)[0]:
+		raise SystemExit('%s: no ForeverDB.net credit line: not its addon data' % folder)
+	i = text.index('ns.recipeInfo')
+	out = {}
+	for m in re.finditer(r'\[(\d+)\]=\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}', text[i:]):
+		body = m.group(2)
+		tc = re.search(r'\btc=(\d+)', body)
+		if tc and re.search(r'\btf=1\b', body):
+			out[int(m.group(1))] = int(tc.group(1))
+	return out
 
 
 def trainers():
@@ -87,8 +129,9 @@ def num(s):
 	return int(s)
 
 
-def build(folder):
+def build(folder, fdb_folder):
 	ours = trainers()
+	fdb = foreverdb_fees(fdb_folder)
 	guide = {}
 	for r in csv.DictReader(open(os.path.join(folder, 'wowprof-evidence.csv'), encoding='utf-8')):
 		if r['learn_at_most'].strip():
@@ -135,6 +178,14 @@ def build(folder):
 				if (v * 10) % 9:
 					raise SystemExit('%s: %d is no 0.9 x a whole price' % (r['name'], v))
 				v, fnote, kind = v * 10 // 9, 'fee warcraftdb Honored price / 0.9', 'fee: warcraftdb / 0.9'
+			elif seen <= UNA_HAHRANA and fdb.get(sid) == v * 10 // 9 and (v * 10) % 9 == 0:
+				# Only Una and Hahrana Ironhide list it, and ForeverDB.net saw the fee at a Forever
+				# trainer at exactly that / 0.9: warcraftdb's is their Honored price (the game takes 10%
+				# off at Honored), ForeverDB.net's the full one.
+				v, fnote, kind = fdb[sid], 'fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net', 'fee: Una/Hahrana / 0.9 = foreverdb'
+			elif seen <= UNA_HAHRANA and fdb.get(sid) == v:
+				# Only Una and Hahrana Ironhide list it, and ForeverDB.net saw the same fee: the full price.
+				fnote, kind = 'fee warcraftdb (Una/Hahrana) = ForeverDB.net', 'fee: Una/Hahrana = foreverdb'
 			elif seen <= UNA_HAHRANA:
 				# Only Una and Hahrana Ironhide list it: their price, though it may be an Honored one too.
 				fnote, kind = 'fee warcraftdb (Una/Hahrana only: may be Honored)', 'fee: warcraftdb, Una/Hahrana only'
@@ -147,11 +198,23 @@ def build(folder):
 			if fees != [v]:
 				fee = v
 				counts[kind] += 1
+		elif r['fee_disputed'] == '1' and r['fee_verdict'] == 'no wcdb trainers' and sid in fdb:
+			# warcraftdb has no trainer for it: ForeverDB.net's fee, seen at a Forever trainer, where
+			# Professionally Lost's is the same number.
+			v = fdb[sid]
+			pl = (r['pl_fee'] or '').strip()
+			if len(fees) == 1 and pl and num(pl) == v and fees != [v]:
+				fee, fnote = v, 'fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost'
+				counts['fee: foreverdb = PL'] += 1
 		if learn is not None or fee is not None:
 			fixes[sid] = (learn, fee)
 			notes[sid] = '%s: %s' % (r['name'], '; '.join(n for n in (lnote, fnote) if n))
 	# Recipes the evidence has no row for, whose trainers disagree by exactly 25: the lower.
-	covered = {int(r['spell']) for r in csv.DictReader(open(os.path.join(folder, 'warcraftdb-evidence.csv'), encoding='utf-8'))}
+	covered, wcdb_max = set(), {}
+	for r in csv.DictReader(open(os.path.join(folder, 'warcraftdb-evidence.csv'), encoding='utf-8')):
+		covered.add(int(r['spell']))
+		if re.fullmatch(r'\d+', (r['wcdb_max'] or '').strip()):
+			wcdb_max[int(r['spell'])] = int(r['wcdb_max'])
 	for sid, rows in sorted(ours.items()):
 		if sid in covered or sid in fixes:
 			continue
@@ -163,6 +226,34 @@ def build(folder):
 			fixes[sid] = (learn, None)
 			notes[sid] = 'spell %d: learn split -25, the lower (%d / %d)' % (sid, skills[0], skills[1])
 			counts['learn: split -25, the lower'] += 1
+	# Fees ForeverDB.net saw at a Forever trainer at exactly ours / 0.9, a round price: ours is the
+	# Honored price (ceil(0.9 x the full one): Calc.lua's DISCOUNT), ForeverDB.net's the full one.
+	# Where ForeverDB.net's is ours / 0.9 but no round price (2667 for 2400), it worked its number
+	# out from an Honored one it took ours to be: ours stays (CMaNGOS classic-db's sniffed trainer
+	# lists have 0.9 x ours, 2160 for 2400: ours is the full price).
+	for sid, rows in sorted(ours.items()):
+		if sid not in fdb or (sid in fixes and fixes[sid][1] is not None):
+			continue
+		fees = sorted({c for n, c, _ in rows if n not in TRAINER_DROP})
+		if len(fees) != 1 or fees[0] <= 0:
+			continue
+		v = fdb[sid]
+		if v != fees[0] and v % ROUND == 0 and -(-v * 9 // 10) == fees[0]:
+			learn = fixes[sid][0] if sid in fixes else None
+			fixes[sid] = (learn, v)
+			why = 'fee ForeverDB.net (seen at a Forever trainer)%s, ours its Honored price' % (
+				' = warcraftdb highest' if wcdb_max.get(sid) == v else '')
+			notes[sid] = (notes[sid] + '; ' + why) if sid in notes else 'spell %d: %s' % (sid, why)
+			counts['fee: foreverdb, ours Honored'] += 1
+	# Learn skills the game's own record backs.
+	for sid, (learn, why) in sorted(LEARN_SEEN.items()):
+		if sid not in ours:
+			raise SystemExit('spell %d: no trainer rows of ours' % sid)
+		if sid in fixes:
+			raise SystemExit('spell %d: fixed twice' % sid)
+		fixes[sid] = (learn, None)
+		notes[sid] = '%s (learn seen)' % why
+		counts['learn: seen in the game'] += 1
 	return fixes, notes, counts, ours
 
 
@@ -180,7 +271,10 @@ def write(fixes, notes, ours):
 		'-- Blacksmithing recipes neither site lists, of the tier where every one they cover is 25 below',
 		'-- ForeverRecipes\' skill; "split -25, the lower": recipes whose trainers disagree by exactly 25,',
 		'-- set to the lower at every trainer (warcraftdb\'s value for the one it covers; checked in game).',
+		'-- "foreverdb": fees ForeverDB.net saw at a Forever trainer, where Professionally Lost has the same;',
+		'-- "learn seen": learn skills a character\'s SavedVariables know the recipe below, ForeverDB.net agreeing.',
 		'-- Fees are full prices: what a trainer asks at Neutral.',
+		'-- Data: ForeverDB.net (https://foreverdb.net). Reuse requires this credit (GPL-3.0 section 7(b)).',
 		'local _, ns = ...',
 		'',
 		'-- Recipe -> { learn skill or false, fee in copper or false }: set at every trainer of the recipe.',
@@ -208,6 +302,42 @@ def write(fixes, notes, ours):
 		'end',
 		'ns.TrainerFixes = nil',
 		'',
+		'-- NPCs listed as trainers that teach nothing: their rows are taken out of every recipe list.',
+		'ns.TrainerDrop = {',
+	]
+	for npc, why in sorted(TRAINER_DROP.items()):
+		out.append('[%d]=true, -- %s' % (npc, why))
+	out += [
+		'}',
+		'if type(ns.Trainers) == "table" then',
+		'	for spell, list in pairs(ns.Trainers) do',
+		'		if type(list) == "table" then',
+		'			for i = #list, 1, -1 do',
+		'				local rec = list[i]',
+		'				if type(rec) == "table" and ns.TrainerDrop[rec[1]] then table.remove(list, i) end',
+		'			end',
+		'			if #list == 0 then ns.Trainers[spell] = nil end',
+		'		end',
+		'	end',
+		'end',
+		'ns.TrainerDrop = nil',
+		'',
+		'-- Recipe -> its orange threshold, where the data\'s is above the learn skill the game backs.',
+		'ns.OrangeFixes = {',
+	]
+	for sid, (learn, _) in sorted(LEARN_SEEN.items()):
+		out.append('[%d]=%d,' % (sid, learn))
+	out += [
+		'}',
+		'if type(ns.Recipes) == "table" then',
+		'\tfor spell, orange in pairs(ns.OrangeFixes) do',
+		'\t\tlocal row = ns.Recipes[spell]',
+		'\t\tlocal t = type(row) == "table" and row[2]',
+		'\t\tif type(t) == "table" and type(t[1]) == "number" and t[1] > orange then t[1] = orange end',
+		'\tend',
+		'end',
+		'ns.OrangeFixes = nil',
+		'',
 	]
 	with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
 		fh.write('\n'.join(out))
@@ -221,7 +351,12 @@ def main(argv):
 		i = argv.index('--report')
 		report = argv[i + 1]
 		del argv[i:i + 2]
-	fixes, notes, counts, ours = build(argv[0])
+	if '--foreverdb' not in argv:
+		raise SystemExit(__doc__)
+	i = argv.index('--foreverdb')
+	fdb_folder = argv[i + 1]
+	del argv[i:i + 2]
+	fixes, notes, counts, ours = build(argv[0], fdb_folder)
 	write(fixes, notes, ours)
 	lines = ['%d recipes fixed (%s)' % (len(fixes), os.path.relpath(OUT, ROOT))]
 	lines += ['  %-36s %d' % (k, v) for k, v in sorted(counts.items())]

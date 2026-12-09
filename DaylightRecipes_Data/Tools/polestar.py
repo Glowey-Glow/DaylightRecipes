@@ -2,19 +2,26 @@
 ForeverRecipes' tables have no source for, the reputation a recipe item asks for, the NPCs and names
 those need, and every profession's camping items. Run from the DaylightRecipes_Data folder with the AddOns folder:
 
-	python Tools/polestar.py "D:/World of Warcraft/_forever_/Interface/AddOns"
+	python Tools/polestar.py "D:/World of Warcraft/_forever_/Interface/AddOns" [--db2 <folder>]
 
 Reads Polestar_Codex/*.lua (the facts, decoded the way Polestar/Lookup/Codex.lua does) and this
 plugin's Data/Recipes.lua, Sources.lua and Npcs.lua, and Data/Client.lua's recipes (run
 Tools/client.py first when the client or ForeverRecipes' tables changed). Facts only Polestar's QuestieDB source has
 (provenance "q" alone) are left out: QuestieDB's maintainers ask that their data be treated as all
 rights reserved. Pass --questie to keep them anyway.
+
+--db2: the client's tables as CSV (the local export of the installed client,
+E:/daylight/gamedata/<build>/DBFilesClient, the game-data skill; the default below). A recipe item
+the Codex names that has no ItemSparse row in the client is no item of this game (the Codex keeps
+Classic's Plans: Ornate Mithril Boots, 7988; the client has no such item): it is never written as
+the item that teaches a recipe.
 """
 import os, re, sys, glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ADDONS = next((a for a in sys.argv[1:] if not a.startswith('--')), r'D:\World of Warcraft\_forever_\Interface\AddOns')
 KEEP_QUESTIE = '--questie' in sys.argv
+DB2 = sys.argv[sys.argv.index('--db2') + 1] if '--db2' in sys.argv else 'E:/daylight/gamedata/1.60.1.71309/DBFilesClient'
+ADDONS = next((a for a in sys.argv[1:] if not a.startswith('--') and a != DB2), r'D:\World of Warcraft\_forever_\Interface\AddOns')
 CODEX = os.path.join(ADDONS, 'Polestar_Codex')
 OUT = os.path.join(ROOT, 'Data', 'Polestar.lua')
 
@@ -135,6 +142,19 @@ def as_list(v):
 	if isinstance(v, dict):
 		return [v[k] for k in sorted(v)]
 	return v
+
+
+def client_item_ids():
+	"""The item ids of the client's ItemSparse (--db2): the items this game has."""
+	import csv
+	path = os.path.join(DB2, 'ItemSparse.csv')
+	if not os.path.exists(path):
+		path = os.path.join(DB2, 'itemsparse.csv')
+	if not os.path.exists(path):
+		sys.exit('no ItemSparse.csv in %s (pass --db2 <the DBFilesClient folder of the client export>)' % DB2)
+	csv.field_size_limit(10 ** 9)
+	with open(path, encoding='utf-8') as f:
+		return set(int(r['ID']) for r in csv.DictReader(f))
 
 
 def with_client(data):
@@ -294,12 +314,13 @@ def main():
 	with_client(data)
 	recipes, npcs = data['Recipes'], data['Npcs']
 
-	# Recipe items by the spell they teach.
+	# Recipe items by the spell they teach: only items the client has (an ItemSparse row).
+	client_items = client_item_ids()
 	teaches = {}
 	for g in ('recipe', 'item'):
 		for i, r in cx[g]['recs'].items():
 			it = decode_item(r)
-			if it['spell'] and it['spell'] not in teaches:
+			if it['spell'] and it['spell'] not in teaches and i in client_items:
 				teaches[it['spell']] = i
 
 	def any_source(spell, teach):

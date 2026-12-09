@@ -2,14 +2,17 @@
 -- and Enchanting's skill from disenchanting.
 --   The Disenchant page (the window's part page "disenchant": WindowMenu.lua), DE.Page: every bag
 --   item you can disenchant, what each gives (the data's yields), its value against the vendor and
---   the Auction House, and a Disenchant button, one item a press.
+--   the Auction House, and a Disenchant button, one item a press. An item worth more sold than
+--   disenchanted says Sell Instead, and its button reads Disenchant Anyway. Ignore takes an item off
+--   the list for this character (saved: chars[guid].deIgnore, by item); the line at the list's end
+--   shows the ignored ones again; a click on one puts it back.
 -- The Disenchant buttons are secure stand-ins (SecureOver.lua): the spell is cast by the game's own
 -- secure button on the item's bag slot, out of a fight only, one item each press (the game asks a
 -- hardware event for every cast).
 --
 -- The facts and where they come from:
 --   * No Enchanting skill is needed to disenchant an item on Forever: the client's own disenchant
---     table (ItemDisenchantLoot, build 1.60.1.71037, read through wago.tools) has SkillRequired 0 on
+--     table (ItemDisenchantLoot, build 1.60.1.71309, the local client export) has SkillRequired 0 on
 --     every row, and wow-professions.com's Forever disenchanting guide says the same ("you can
 --     disenchant everything from Enchanting skill 1"). Only a quality of green, blue or purple and a
 --     weapon or armor (not a shirt or a tabard) count.
@@ -39,7 +42,16 @@ DE.ICON = "Interface\\Icons\\INV_Enchant_Disenchant"
 
 local floor, max = math.floor, math.max
 
+-- (C_SpellBook.IsSpellKnown, SpellBookDocumentation.lua: the client's own call. IsPlayerSpell is
+-- only a Lua wrapper of it in Blizzard_DeprecatedSpellBook, loaded with the CVar
+-- loadDeprecationFallbacks on: not in the client itself.)
 function DE.Known()
+	local SB = rawget(_G, "C_SpellBook")
+	if type(SB) == "table" and type(SB.IsSpellKnown) == "function" then
+		local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+		local ok, yes = pcall(SB.IsSpellKnown, DE.SPELL, bank)
+		if ok then return yes == true end
+	end
 	return type(IsPlayerSpell) == "function" and IsPlayerSpell(DE.SPELL) == true
 end
 
@@ -62,6 +74,26 @@ local waiting = {}      -- itemID -> true: its info hadn't come when the bags we
 local Arrived
 local WAIT = "DaylightRecipes.disenchant"
 
+-- This character's ignored items: { [itemID] = true } (make: a table is made when there is none).
+function DE.Ignored(make)
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	if type(c) ~= "table" then return make and {} or nil end
+	if type(c.deIgnore) ~= "table" then
+		if not make then return nil end
+		c.deIgnore = {}
+	end
+	return c.deIgnore
+end
+
+-- Ignores an item (on true) or stops ignoring it; the bags are read again.
+function DE.Ignore(itemID, on)
+	if type(itemID) ~= "number" then return end
+	local t = DE.Ignored(on)
+	if not t then return end
+	t[itemID] = on and true or nil
+	DE.Forget()
+end
+
 -- Whether the item in this bag slot is in one of your equipment sets (false when the client can't say).
 local function InSet(bag, slot)
 	local C = C_Container
@@ -74,11 +106,14 @@ end
 -- Every item in your bags you can disenchant, the best to disenchant first: { { bag, slot, itemID,
 -- link, name, icon, quality, de (Calc.Disenchant's), deValue, vendor, ah (after the cut; nil when
 -- bound or unpriced), best ("Disenchant", "Vendor" or "Auction House"), gain (what disenchanting
--- gets over the better of the other two) }, ... }. Read again after the bags or prices change.
+-- gets over the better of the other two), sell (worth more sold: Sell Instead) }, ... }. Read
+-- again after the bags or prices change. Second answer: the ignored ones (DE.Ignored), same shape.
+local keptIgnored
 function DE.Bag()
 	local key = version * 100000 + (Calc.version or 0)
-	if kept and keptAt == key then return kept end
-	local out = {}
+	if kept and keptAt == key then return kept, keptIgnored end
+	local out, ignored = {}, {}
+	local skip = DE.Ignored() or {}
 	local C = C_Container
 	if C and C.GetContainerNumSlots and C.GetContainerItemInfo then
 		for bag = 0, (NUM_BAG_SLOTS or 4) do
@@ -104,28 +139,33 @@ function DE.Bag()
 							vendor = type(sell) == "number" and sell > 0 and sell or nil, bound = info.isBound == true }
 						if not e.bound then
 							local ah = Calc.AH(id)
-							if ah then e.ah = floor(ah * (1 - (Calc.AH_CUT or 0.05)) + 0.5) end
+							if ah then e.ah = floor(ah * (1 - Calc.Cut()) + 0.5) end
 						end
 						local other = max(e.vendor or 0, e.ah or 0)
 						e.gain = e.deValue - other
 						if e.deValue > 0 and e.deValue >= other then e.best = "Disenchant"
 						elseif e.ah and e.ah >= (e.vendor or 0) then e.best = "Auction House"
 						elseif e.vendor then e.best = "Vendor" end
-						out[#out + 1] = e
+						-- (Sell Instead only on a full disenchant value: a guess with no price for some
+						-- of what it gives says nothing either way.)
+						e.sell = e.de.complete and e.best ~= nil and e.best ~= "Disenchant" or nil
+						if skip[id] then ignored[#ignored + 1] = e else out[#out + 1] = e end
 					end
 				end
 			end
 		end
 	end
 	-- Best to disenchant first: what it gains over selling, then the cheaper item.
-	table.sort(out, function(a, b)
+	local function Order(a, b)
 		if a.gain ~= b.gain then return a.gain > b.gain end
 		if a.itemID ~= b.itemID then return a.itemID < b.itemID end
 		if a.bag ~= b.bag then return a.bag < b.bag end
 		return a.slot < b.slot
-	end)
-	kept, keptAt = out, key
-	return out
+	end
+	table.sort(out, Order)
+	table.sort(ignored, Order)
+	kept, keptIgnored, keptAt = out, ignored, key
+	return out, ignored
 end
 
 -- The secure action that disenchants this item now: nil when the slot holds something else now,
@@ -181,10 +221,12 @@ local function Tip(e)
 end
 
 -- The Disenchant button for an item: the secure action's stand-in. After a press nothing is drawn
--- at once: the bag changes when the cast lands, and that draws the page again.
+-- at once: the bag changes when the cast lands, and that draws the page again. An item worth more
+-- sold (e.sell): Disenchant Anyway.
 local function Button(e, text)
 	local fight = InCombatLockdown()
-	return { text = text or L["Disenchant %s"]:format(e.name or ""), off = fight or not DE.Known(),
+	text = text or (e.sell and L["Disenchant Anyway"] or L["Disenchant %s"]:format(e.name or ""))
+	return { text = text, off = fight or not DE.Known(),
 		secure = function() return DE.Attrs(e) end,
 		tip = function(tip)
 			tip:SetText(L["Disenchant"])
@@ -206,7 +248,8 @@ function DE.Page(d, ctx)
 		return
 	end
 	local st = d.state
-	local list = DE.Bag()
+	local list, ignored = DE.Bag()
+	ignored = ignored or {}
 	-- (An item whose info hasn't come yet isn't listed: its arrival draws the page again.)
 	for id in pairs(waiting) do d.waiting[id] = true end
 	d:Line(L["Bag gear you can disenchant, best first. Click one to pick it."], "small", "TEXT")
@@ -216,10 +259,34 @@ function DE.Page(d, ctx)
 			"small", "GOOD")
 	end
 	-- (Said once, at the top: every Auction House figure below is after its cut.)
-	d:Line(L["Auction House amounts are after its 5% cut."], "small", "LABEL")
+	d:Line(L["Auction House amounts are after its %d%% cut."]:format(Calc.CutPercent()), "small", "LABEL")
+	local function Redraw()
+		if ctx and ctx.redraw then ctx.redraw() elseif ns.ChangedSoon then ns.ChangedSoon() end
+	end
+	-- The ignored ones, shown on a press of the line at the list's end; a click puts one back.
+	local function IgnoredRows()
+		if #ignored == 0 then return end
+		d:Gap(4)
+		d:Row({ left = Plural(#ignored, "%d Ignored", "%d Ignored"):format(#ignored), leftInk = "LABEL",
+			right = st.deShowIgnored and L["Hide"] or L["Show"], rightInk = "ACCENT",
+			onClick = function()
+				st.deShowIgnored = not st.deShowIgnored or nil
+				Redraw()
+			end })
+		if not st.deShowIgnored then return end
+		for _, e in ipairs(ignored) do
+			d:Row({ icon = e.icon, dim = true, left = e.name, leftInk = "OFF", sub = L["Click to put it back."], subInk = "OFF",
+				tip = Tip(e), link = e.link,
+				onClick = function()
+					DE.Ignore(e.itemID, false)
+					Redraw()
+				end })
+		end
+	end
 	if #list == 0 then
 		d:Gap(4)
 		d:Line(L["Nothing in bags to disenchant."], "body", "OFF")
+		IgnoredRows()
 		return
 	end
 	local picked
@@ -228,7 +295,18 @@ function DE.Page(d, ctx)
 	end
 	picked = picked or list[1]
 	d:Gap(4)
-	d:Buttons({ Button(picked) })
+	d:Buttons({ Button(picked), { text = L["Ignore"], tip = function(tip)
+			tip:SetText(L["Ignore"])
+			tip:AddLine(L["Off this list for this character."], nil, nil, nil, true)
+		end,
+		onClick = function()
+			DE.Ignore(picked.itemID, true)
+			Redraw()
+		end } })
+	if picked.sell then
+		d:Line(picked.best == "Vendor" and L["Sell Instead: worth more at a vendor."]
+			or L["Sell Instead: worth more on the Auction House."], "small", "WARN")
+	end
 	if InCombatLockdown() then d:Line(L["You can't disenchant in a fight."], "small", "WARN") end
 	d:Heading(Plural(#list, "%d Item", "%d Items"):format(#list))
 	for _, e in ipairs(list) do
@@ -237,9 +315,10 @@ function DE.Page(d, ctx)
 			sub = ValueText(e), subInk = "TEXT", marked = e == picked, tip = Tip(e), link = e.link,
 			onClick = function()
 				st.dePick, st.deItem = e.bag .. ":" .. e.slot, e.itemID
-				if ctx and ctx.redraw then ctx.redraw() end
+				Redraw()
 			end })
 	end
+	IgnoredRows()
 	d:Heading(L["%s Disenchants Into"]:format(picked.name or ""))
 	for _, m in ipairs(picked.de.mats) do
 		local mname, micon = ns.Doc.ItemName(m.itemID, d)
