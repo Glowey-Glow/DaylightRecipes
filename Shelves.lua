@@ -102,6 +102,9 @@ function Sh.Menu(owner, spell)
 	if not (owner and spell and API and API.Menu) then return end
 	local on = Sh.IsFavorite(spell)
 	API.Menu(owner, { "fav" }, { fav = on and L["Remove Favorite"] or L["Set Favorite"] }, nil, function()
+		-- (A list row: it keeps showing this recipe as the Favorites shelf comes or goes above it.)
+		local List = ns.WinList
+		if rawget(owner, "listRow") and List and List.Hold then List.Hold(owner, spell) end
 		Sh.SetFavorite(spell, not on)
 	end, 160, { atCursor = true })
 end
@@ -112,8 +115,16 @@ function Sh.Changed()
 	local draw = ns.ChangedSoon or ns.Changed
 	if ns.state and ns.state.mode == "win" and draw then draw() end
 	-- (A controller's menu-right on the row now says the other word: Window.lua's padKeys.)
+	-- (Asked once the list is drawn again, so it is worked out for the recipe the row shows then:
+	-- WindowList.lua's List.HintsAfter. Nothing to draw: at once.)
 	local win = ns.Win and ns.Win.win
-	if win and ns.Pad and ns.Pad.Hints then ns.Pad.Hints(win) end
+	if not (win and ns.Pad and ns.Pad.Hints) then return end
+	local List = ns.WinList
+	if ns.state and ns.state.mode == "win" and draw and List and List.HintsAfter then
+		List.HintsAfter(win)
+	else
+		ns.Pad.Hints(win)
+	end
 end
 
 -- The game says a favorite changed (from its window, Daylight UI's, or ours): the list again.
@@ -222,15 +233,28 @@ local function ShelfLess(a, b)
 	return a.key < b.key
 end
 
+-- A fold's saved key. Folds are kept for the whole account (DaylightRecipesDB.win.folded): a key
+-- made of a category's number (its leaf, "g:<category>", "d:<category>:<cure>") belongs to one
+-- profession, as every key did in 5.2.0; the shelves 5.3.0 made that are no category's (Favorites,
+-- an armor type, a slot, Weapons) are the same words in several professions (Blacksmithing's and
+-- Leatherworking's Mail > Feet), so they are saved under the profession too: "<line>/<key>".
+-- ("0", Other, stays as it was in 5.2.0.) line nil: the key as it is.
+local function FoldKey(key, line)
+	if not line or key:match("^%d+$") or key:match("^g:%d+$") or key:match("^d:%d+:") then return key end
+	return tostring(line) .. "/" .. key
+end
+Sh.FoldKey = FoldKey
+
 -- rows: the recipes the list keeps (after search and filters), each { spell, name, catID, trivial,
--- ilvl, fav, ... }: the row WindowList draws. opts: folded (key -> true), searching, favorites (show
--- the Favorites shelf). Returns the entries in order: a header is { cat = key, name, fold, n,
--- depth, group }, a recipe its row (depth set), a favorite's copy { ..., depth = 0, copy = true }.
+-- ilvl, fav, ... }: the row WindowList draws. opts: folded (saved key -> true), searching, favorites
+-- (show the Favorites shelf), line (the profession: its folds kept apart, FoldKey). Returns the
+-- entries in order: a header is { cat = key, fk = its saved fold key, name, fold, n, depth, group }, a recipe its row (depth set), a favorite's copy { ..., depth = 0, copy = true }.
 function Sh.Arrange(rows, opts)
 	opts = opts or {}
 	words = Words()
 	local folded = type(opts.folded) == "table" and opts.folded or {}
 	local searching = opts.searching == true
+	local line = opts.line
 	local leaves, groups, tops = {}, {}, {}
 	local seen = 0
 	local favs = {}
@@ -285,7 +309,7 @@ function Sh.Arrange(rows, opts)
 	local function Carry(t)
 		for old in pairs(t.old) do
 			if folded[old] and not leaves[old] then
-				folded[t.key] = true
+				folded[FoldKey(t.key, line)] = true
 				moved[old] = true
 			end
 		end
@@ -303,13 +327,15 @@ function Sh.Arrange(rows, opts)
 		end
 	end
 	local function Leaf(l, depth)
-		local fold = folded[l.key] and not searching
-		out[#out + 1] = { cat = l.key, name = l.name, fold = fold and true or false, n = #l.list, depth = depth }
+		local fk = FoldKey(l.key, line)
+		local fold = folded[fk] and not searching
+		out[#out + 1] = { cat = l.key, fk = fk, name = l.name, fold = fold and true or false, n = #l.list, depth = depth }
 		if not fold then Recipes(l.list, depth) end
 	end
 	if #favs > 0 then
-		local fold = folded[Sh.FAV] and true or false
-		out[#out + 1] = { cat = Sh.FAV, name = L["Favorites"], fold = fold, n = #favs, depth = 0 }
+		local fk = FoldKey(Sh.FAV, line)
+		local fold = folded[fk] and true or false
+		out[#out + 1] = { cat = Sh.FAV, fk = fk, name = L["Favorites"], fold = fold, n = #favs, depth = 0 }
 		if not fold then
 			local copies = {}
 			for i, row in ipairs(favs) do
@@ -325,8 +351,9 @@ function Sh.Arrange(rows, opts)
 		if t.isGroup then
 			local n = 0
 			for _, l in ipairs(t.leaves) do n = n + #l.list end
-			local fold = folded[t.key] and not searching
-			out[#out + 1] = { cat = t.key, name = t.name, fold = fold and true or false, n = n, depth = 0, group = true }
+			local fk = FoldKey(t.key, line)
+			local fold = folded[fk] and not searching
+			out[#out + 1] = { cat = t.key, fk = fk, name = t.name, fold = fold and true or false, n = n, depth = 0, group = true }
 			if not fold then
 				table.sort(t.leaves, function(a, b)
 					if (a.rank or 0) ~= (b.rank or 0) then return (a.rank or 0) < (b.rank or 0) end

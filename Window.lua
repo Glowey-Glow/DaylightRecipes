@@ -808,7 +808,10 @@ local function BuildPad()
 			when = function(stop) return not Menu.Shown() and List.FavSpell(stop) ~= nil end,
 			run = function(stop)
 				local spell = List.FavSpell(stop)
-				if spell and not Menu.Shown() then ns.Shelves.Toggle(spell) end
+				if not spell or Menu.Shown() then return end
+				-- (The cursor's row keeps showing this recipe as the Favorites shelf comes or goes.)
+				List.Hold(stop, spell)
+				ns.Shelves.Toggle(spell)
 			end },
 	}
 	Pad.Follow(win, CloseOne)

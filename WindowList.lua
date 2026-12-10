@@ -128,6 +128,10 @@ end
 -- seek: a recipe to scroll to once the list is built (the one last picked in this profession).
 local seek
 local ApplySeek          -- (below ClampOffset: scrolls to the recipe List.Reset was given)
+-- A row that keeps its recipe as the list is made again (List.Hold): { row, spell, copy, at }.
+local hold
+local Anchor             -- (below ClampOffset)
+local hintsFor           -- a window whose controller hints are asked again once the list is drawn
 
 -- The list worked out again: the open profession's learned recipes, searched and filtered, on
 -- their shelves (Shelves.lua: Favorites, then the categories in the game's order, armor by type
@@ -165,7 +169,9 @@ local function BuildList()
 	end
 	if Sh then
 		-- (A search shows every match, folded or not, and no Favorites: each match once.)
-		for _, e in ipairs(Sh.Arrange(rows, { folded = db.folded, searching = filterText ~= "", favorites = own })) do
+		-- (line: each profession's folds its own, Shelves.lua's FoldKey.)
+		for _, e in ipairs(Sh.Arrange(rows, { folded = db.folded, searching = filterText ~= "", favorites = own,
+			line = S.line or S.game })) do
 			entries[#entries + 1] = e
 			if e.spell then first = first or e.spell end
 		end
@@ -185,6 +191,7 @@ local function BuildList()
 		ns.Window.RecipeChanged()
 	end
 	if anyLearned and ApplySeek then ApplySeek() end
+	if Anchor then Anchor() end
 end
 
 local function VisibleRows()
@@ -202,6 +209,7 @@ ApplySeek = function()
 	local spell = seek
 	seek = nil
 	if not spell then return end
+	hold = nil
 	for i, e in ipairs(entries) do
 		if e.spell == spell then
 			local shown = VisibleRows()
@@ -210,6 +218,32 @@ ApplySeek = function()
 			return
 		end
 	end
+end
+
+-- A favorite set or taken off from a row (its star, its menu, a controller's menu-right) brings the
+-- Favorites shelf or takes it away above it, and moves every row under it: the list is scrolled
+-- so the row (the cursor or the mouse on it) still shows that recipe; its copy in Favorites while
+-- there is one, else the recipe in its category. Kept until the row is left or the list scrolled.
+Anchor = function()
+	local h = hold
+	if not h then return end
+	local at
+	for i, e in ipairs(entries) do
+		if e.spell == h.spell and not e.cat then
+			if (e.copy == true) == h.copy then
+				at = i
+				break
+			end
+			at = at or i
+		end
+	end
+	if not (at and h.row.index) then
+		hold = nil
+		return
+	end
+	offset = at - h.row.index
+	ClampOffset()
+	h.at = at
 end
 
 -- On a controller the list scrolls under the cursor: the D-pad past its first or last row moves it
@@ -227,6 +261,7 @@ local scrollCtl = {
 	set = function(v)
 		local to = math.floor(v / ROW + 0.5)
 		if to == offset then return end
+		hold = nil
 		offset = to
 		PaintList()
 	end,
@@ -321,6 +356,7 @@ local function MakeListRow()
 	r:SetScript("OnLeave", function(self)
 		self.wash:Hide()
 		self.hot = nil
+		if hold and hold.row == self then hold = nil end
 		List.PaintStar(self)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)
@@ -329,7 +365,8 @@ local function MakeListRow()
 		if not e then return end
 		if e.cat then
 			local folded = DB().folded
-			folded[e.cat] = not folded[e.cat] or nil
+			local key = e.fk or e.cat
+			folded[key] = not folded[key] or nil
 			ns.Window.Dirty()
 			return
 		end
@@ -347,6 +384,7 @@ local function MakeListRow()
 				return
 			end
 			if self.star:IsShown() and self.star:IsMouseOver() then
+				List.Hold(self, e.spell)
 				Sh.Toggle(e.spell)
 				return
 			end
@@ -358,6 +396,7 @@ local function MakeListRow()
 		local n = by > 0 and VisibleRows() or 1
 		if r.index ~= n then return false end
 		local was = offset
+		hold = nil
 		offset = offset + by
 		PaintList()
 		if offset == was then return false end
@@ -559,10 +598,41 @@ PaintList = function()
 		Doc.Glow(r, false)
 		r:Hide()
 	end
+	-- (A held row the list could not scroll far enough for, at its top or foot: the cursor goes to
+	-- the row that shows the recipe now. Daylight UI's Settle, out of a fight: Guide.lua's Pad.Settle.)
+	if hold and hold.at then
+		local i = hold.at - offset
+		hold.at = nil
+		local r = listRows[i]
+		if r and r ~= hold.row and i >= 1 and i <= shown and r:IsShown() then
+			hold.row = r
+			if Pad and Pad.Settle then Pad.Settle(r) end
+		end
+	end
 	PaintThumb()
 	if listPad and not stickMoving then listPad.Sync() end
+	-- (The controller's hints for the row as it shows now: Shelves.lua's Sh.Changed.)
+	if hintsFor then
+		local f = hintsFor
+		hintsFor = nil
+		if Pad and Pad.Hints then Pad.Hints(f) end
+	end
 end
 List.Paint = function() PaintList() end
+
+-- Keeps recipe `spell` on row `r` through the next lists (Anchor): a favorite about to be set or
+-- taken off from it.
+function List.Hold(r, spell)
+	if type(r) ~= "table" or not spell then return end
+	local e = rawget(r, "entry")
+	hold = { row = r, spell = spell, copy = type(e) == "table" and e.copy == true }
+end
+
+-- The controller's hints for `frame` asked again once the list is next drawn (Sh.Changed): a hint
+-- worked out before the draw reads the recipe the row showed before it.
+function List.HintsAfter(frame)
+	hintsFor = frame
+end
 
 
 function List.Dirty() listDirty = true end
@@ -570,6 +640,7 @@ function List.Dirty() listDirty = true end
 -- A profession just opened: the list from its top.
 function List.Reset(spell)
 	listDirty = true
+	hold = nil
 	offset = 0
 	seek = type(spell) == "number" and spell or nil
 end
@@ -585,7 +656,10 @@ function List.ShowInList(spell)
 	for i, e in ipairs(entries) do
 		if e.spell == spell then
 			local shown = VisibleRows()
-			if i <= offset or i > offset + shown then offset = i - math.floor(shown / 2) end
+			if i <= offset or i > offset + shown then
+				hold = nil
+				offset = i - math.floor(shown / 2)
+			end
 			ClampOffset()
 			return
 		end
@@ -611,6 +685,7 @@ function List.PadScroller()
 		set = function(v)
 			local n = math.floor(v / ROW + 0.5)
 			if n == offset then return end
+			hold = nil
 			offset = n
 			stickMoving = true
 			PaintList()
@@ -638,6 +713,7 @@ function List.Build(body)
 			if text == filterText then return end
 			filterText = text
 			W.Debounce(function()
+				hold = nil
 				offset = 0
 				ns.Window.Dirty()
 			end)
@@ -652,6 +728,7 @@ function List.Build(body)
 	listFrame = CreateFrame("Frame", nil, body)
 	listFrame:EnableMouseWheel(true)
 	listFrame:SetScript("OnMouseWheel", function(_, delta)
+		hold = nil
 		offset = offset - delta * 3
 		PaintList()
 	end)

@@ -537,7 +537,7 @@ ns.Pad = {
 	Skip = function(frame) padSkipped[frame] = true end,
 	Edge = function() end,
 	Scroller = function() return { Sync = function() end } end,
-	Stick = function() end, Into = function() end,
+	Stick = function() end, Into = function() end, Hints = function() end,
 }
 ns.Calc = {
 	version = 1,
@@ -1528,16 +1528,60 @@ Case("R4: categories in the game's order, Favorites first, the star, the menu, Y
 	local yKey
 	for _, e in ipairs(win.padKeys) do if e.key == "Y" then yKey = e end end
 	eq(yKey.label(), "Details", "Y on the row still reads Details")
-	menuRight.run(favRow)
+	-- (R4-FAV-pad-cursor-shift: the Favorites shelf coming in above the cursor's row, or going, moves
+	-- every row under it. The cursor must stay on the recipe it pressed on: the same row frame,
+	-- scrolled, or, where the list can't scroll that far (it fits, or its foot), the frame the
+	-- cursor is put on (Pad.Settle). The hint is asked once the list is drawn again, for that row.)
+	local realHints, realSettle = ns.Pad.Hints, ns.Pad.Settle
+	local cursor, asked, aimed
+	ns.Pad.Settle = function(aim)
+		if aim then cursor, aimed = aim, true end
+		return realSettle(aim)
+	end
+	ns.Pad.Hints = function(f)
+		local top = ShownEntries()[1]
+		asked[#asked + 1] = { top = top and top.entry.cat, label = menuRight.label(cursor) }
+		return realHints(f)
+	end
+	local function Presses(how, scrolled)
+		cursor, asked, aimed = ListRow(8762), {}, false
+		ok(cursor ~= nil, how .. ": 8762's row on show")
+		menuRight.run(cursor)
+		Flush()
+		eq(FAVS[8762], true, how .. ": menu-right sets the game's favorite")
+		if not scrolled then eq(ShownEntries()[1].entry.cat, "fav", how .. ": the Favorites header on top") end
+		eq(cursor:IsShown() and cursor.entry.spell, 8762, how .. ": the cursor's row shows the recipe it set (not one pushed under it)")
+		eq(menuRight.label(cursor), "Remove Favorite", how .. ": and on it reads Remove Favorite")
+		local last = asked[#asked]
+		if not scrolled then eq(last and last.top, "fav", how .. ": the hints asked once the list is drawn again (Favorites on show)") end
+		eq(last and last.label, "Remove Favorite", how .. ": for the recipe on the cursor's row then")
+		local first = aimed
+		-- The second press where the cursor is, as a controller does: takes this recipe's star off.
+		aimed = false
+		menuRight.run(cursor)
+		Flush()
+		eq(FAVS[8762], nil, how .. ": menu-right again: taken off")
+		local others = 0
+		for _ in pairs(FAVS) do others = others + 1 end
+		eq(others, 0, how .. ": and no other recipe set")
+		eq(cursor:IsShown() and cursor.entry.spell, 8762, how .. ": the cursor's row still shows it")
+		eq(menuRight.label(cursor), "Set Favorite", how .. ": reading Set Favorite")
+		return first or aimed
+	end
+	local okRun, errRun = pcall(function()
+		-- The whole list on show: it can't scroll, so the cursor is put on the row that shows it.
+		Presses("a list that fits")
+		-- A long list, scrolled: the same row frame keeps the recipe (the list scrolls under it).
+		Resize(60)
+		ns.WinList.ShowInList(8762)
+		ns.WinList.Paint()
+		local moved = Presses("a list scrolled, three rows", true)
+		ok(not moved, "a list scrolled: the cursor stays on its own row frame")
+	end)
+	ns.Pad.Hints, ns.Pad.Settle = realHints, realSettle
+	Resize(400)
 	Flush()
-	eq(FAVS[8762], true, "menu-right: the game's favorite set")
-	rows = ShownEntries()
-	eq(rows[1].entry.cat, "fav", "the Favorites header on top")
-	favRow = ListRow(8762)
-	eq(menuRight.label(favRow), "Remove Favorite", "and now it reads Remove Favorite")
-	menuRight.run(favRow)
-	Flush()
-	eq(FAVS[8762], nil, "menu-right again: taken off")
+	assert(okRun, errRun)
 	local header = ShownEntries()[1]
 	ok(not menuRight.when(header), "not offered on a header")
 	-- Someone's linked recipes: no star, no menu; a right-click picks the recipe.

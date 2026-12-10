@@ -376,4 +376,46 @@ T.case("a fold saved before 5.3.0 under a split category's number carries to its
 	T.ok(folded["2459"] == true, "Reagents ('2459') unchanged")
 end)
 
+T.case("folds are each profession's own (one saved table for the whole account)", function()
+	-- (R4-FOLD-cross-profession, T-FAV-FOLD-SHARED: DaylightRecipesDB.win.folded is one table;
+	-- Blacksmithing's and Leatherworking's Mail > Feet, Blacksmithing's and Enchanting's Weapons,
+	-- and every profession's Favorites are the same shelf words.)
+	Sh.Forget()
+	local function Head(s, key)
+		for _, e in ipairs(s.out) do if e.cat == key then return e end end
+	end
+	local function Click(e, folded)          -- (WindowList.lua's header OnClick)
+		local key = e.fk or e.cat
+		folded[key] = not folded[key] or nil
+	end
+	local folded = {}
+	local feet = "a:3:8"
+	-- A 5.2.0 fold on Leatherworking's Mail Boots (2568) carried: Blacksmithing's Mail > Feet stays open.
+	folded["2568"] = true
+	local lw = Shown(165, { folded = folded, line = 165 })
+	T.ok(Head(lw, feet) and Head(lw, feet).fold, "Leatherworking's Mail > Feet folded (carried from '2568')")
+	local bs = Shown(164, { folded = folded, line = 164 })
+	T.ok(Head(bs, feet) and not Head(bs, feet).fold, "Blacksmithing's Mail > Feet still open")
+	-- A click on Blacksmithing's Weapons folds Blacksmithing's only, not Enchanting's.
+	Click(Head(bs, "g:weapons"), folded)
+	bs = Shown(164, { folded = folded, line = 164 })
+	T.ok(Head(bs, "g:weapons").fold, "Blacksmithing's Weapons folded by its click")
+	local en = Shown(333, { folded = folded, line = 333 })
+	T.ok(Head(en, "g:weapons") and not Head(en, "g:weapons").fold, "Enchanting's Weapons still open")
+	-- Favorites folded in Blacksmithing: Cooking's stay open.
+	local rows = Rows(164)
+	rows[1].fav = true
+	local out = Sh.Arrange(rows, { favorites = true, folded = folded, line = 164 })
+	Click(out[1], folded)
+	out = Sh.Arrange(rows, { favorites = true, folded = folded, line = 164 })
+	T.ok(out[1].cat == Sh.FAV and out[1].fold, "Blacksmithing's Favorites folded by its click")
+	local cook = Rows(185)
+	cook[1].fav = true
+	out = Sh.Arrange(cook, { favorites = true, folded = folded, line = 185 })
+	T.ok(out[1].cat == Sh.FAV and not out[1].fold, "Cooking's Favorites still open")
+	-- A category's own number stays the key it was in 5.2.0 (one profession's).
+	T.eq(Head(bs, "2459").fk, "2459", "Reagents keeps '2459'")
+	T.eq(Sh.FoldKey("g:2533", 129), "g:2533", "a split category's group keeps its key")
+end)
+
 return T.done()
