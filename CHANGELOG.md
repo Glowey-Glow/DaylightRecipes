@@ -28,6 +28,7 @@
 - Gathering tooltips: the Auction House line is the price at Price Basis, with its Price Days when short; a vendor's price is never shown as the Auction House's.
 - Recorded Spots: a spot gathered before the gathering data loads (in a fight) is saved under its zone, not a cave's or town's map.
 - Data: recipe materials match the current game client (1.60.1.71346); 176 recipes changed, most of them need fewer.
+- Data: where recipes come from is rebuilt from Polestar 0.4.5 and QuestieDB 1.1.1 over the current recipes: 139 recipe items gain a vendor, drop or quest, and 114 NPC places are updated.
 - Profit floors: Price Days choices are 2, 3, 5 and 7 days with a price in the last 14 (default 3). A price is Sure on 5 of 14.
 - Profit floors: an amount or verdict short on Price Days says so ("Price Days: 1 of 14", or No Price History): the recipe page's Auction House and Disenchant amounts (with or without a verdict), each Disenchants Into row, each Disenchant row and its Sell Instead, and the Profit tab (on the row's line, before any other note), so Under Profit Floors never reads as a bad market. Under 7-Day Average the days are counted over 7 ("2 of 7", or "0 of 7" with none in the last 7).
 - Profit: the tooltip's last line names the basis the sale was really priced at ("Sale priced at the Lowest Posting, in place of the Median (14 Days)."). The note "over 6x materials: check price" leads with the fact (was "check price: over 6x materials").
