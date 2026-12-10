@@ -128,8 +128,12 @@ end
 -- seek: a recipe to scroll to once the list is built (the one last picked in this profession).
 local seek
 local ApplySeek          -- (below ClampOffset: scrolls to the recipe List.Reset was given)
--- A row that keeps its recipe as the list is made again (List.Hold): { row, spell, copy, at }.
+-- A row that keeps its recipe as the list is made again (List.Hold): { row, spell, copy, want }.
+-- One-shot: let go once the favorite change it was set for is in the list (Anchor), and on every
+-- other path (the row left, the list scrolled or reset, a header folded or unfolded).
 local hold
+-- The row the cursor goes to once the list is drawn (Anchor): { row, at }, used once by PaintList.
+local settle
 local Anchor             -- (below ClampOffset)
 local hintsFor           -- a window whose controller hints are asked again once the list is drawn
 
@@ -223,10 +227,22 @@ end
 -- A favorite set or taken off from a row (its star, its menu, a controller's menu-right) brings the
 -- Favorites shelf or takes it away above it, and moves every row under it: the list is scrolled
 -- so the row (the cursor or the mouse on it) still shows that recipe; its copy in Favorites while
--- there is one, else the recipe in its category. Kept until the row is left or the list scrolled.
+-- there is one, else the recipe in its category. Applied once the list shows the change, then let
+-- go: a later list (a header folded or unfolded) leaves the scroll where it is (R4-HOLD-stale).
 Anchor = function()
 	local h = hold
 	if not h then return end
+	settle = nil
+	-- (Done: the game's favorite reads as it was set. Until then, the list is still the old one.)
+	local Sh = ns.Shelves
+	local done = h.want == nil or not Sh or Sh.IsFavorite(h.spell) == h.want
+	-- Taken off from its copy in Favorites: the copy goes and the rows under it move up one; the
+	-- view stays where it is. (Scrolling to the recipe in its category would take the Favorites
+	-- shelf off screen: R3-HOLD-COPY-JUMP.)
+	if h.copy then
+		if done then hold = nil end
+		return
+	end
 	local at
 	for i, e in ipairs(entries) do
 		if e.spell == h.spell and not e.cat then
@@ -243,7 +259,8 @@ Anchor = function()
 	end
 	offset = at - h.row.index
 	ClampOffset()
-	h.at = at
+	settle = { row = h.row, at = at }
+	if done then hold = nil end
 end
 
 -- On a controller the list scrolls under the cursor: the D-pad past its first or last row moves it
@@ -364,6 +381,7 @@ local function MakeListRow()
 		local e = self.entry
 		if not e then return end
 		if e.cat then
+			hold = nil
 			local folded = DB().folded
 			local key = e.fk or e.cat
 			folded[key] = not folded[key] or nil
@@ -600,12 +618,13 @@ PaintList = function()
 	end
 	-- (A held row the list could not scroll far enough for, at its top or foot: the cursor goes to
 	-- the row that shows the recipe now. Daylight UI's Settle, out of a fight: Guide.lua's Pad.Settle.)
-	if hold and hold.at then
-		local i = hold.at - offset
-		hold.at = nil
+	if settle then
+		local i = settle.at - offset
+		local was = settle.row
+		settle = nil
 		local r = listRows[i]
-		if r and r ~= hold.row and i >= 1 and i <= shown and r:IsShown() then
-			hold.row = r
+		if r and r ~= was and i >= 1 and i <= shown and r:IsShown() then
+			if hold and hold.row == was then hold.row = r end
 			if Pad and Pad.Settle then Pad.Settle(r) end
 		end
 	end
@@ -625,7 +644,11 @@ List.Paint = function() PaintList() end
 function List.Hold(r, spell)
 	if type(r) ~= "table" or not spell then return end
 	local e = rawget(r, "entry")
-	hold = { row = r, spell = spell, copy = type(e) == "table" and e.copy == true }
+	local Sh = ns.Shelves
+	-- (want: what the favorite will read once set; the hold lets go when the list shows it.)
+	local want
+	if Sh then want = not Sh.IsFavorite(spell) end
+	hold = { row = r, spell = spell, copy = type(e) == "table" and e.copy == true, want = want }
 end
 
 -- The controller's hints for `frame` asked again once the list is next drawn (Sh.Changed): a hint
@@ -640,7 +663,7 @@ function List.Dirty() listDirty = true end
 -- A profession just opened: the list from its top.
 function List.Reset(spell)
 	listDirty = true
-	hold = nil
+	hold, settle = nil, nil
 	offset = 0
 	seek = type(spell) == "number" and spell or nil
 end
