@@ -17,7 +17,7 @@ local at = {}      -- zone -> the stop index pinned now
 local mine = false -- whether the game's pin is ours
 
 function Follow.On()
-	return ns.Get("followLoop") == true and ns.Get("mapLoop") ~= false
+	return ns.Get("followLoop") == true and ns.Get("mapLoop") ~= false and ns.Get("mapDraw") ~= false
 end
 
 local function PlayerAt(zone)

@@ -96,6 +96,12 @@ local DEFAULTS = {
 	-- game's map pin, moved on by each herb or ore gathered (GatherFollow.lua).
 	zoneVendors = true,
 	followLoop = false,
+	-- 5.3.0 Map group (GatherMap.lua): a master switch over everything drawn on maps, and a switch
+	-- each for the grind pins, the vendor pins and the world map's loop button.
+	mapDraw = true,
+	mapGrind = true,
+	mapVendors = true,
+	mapButton = true,
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},
 }
@@ -566,6 +572,8 @@ local function FollowOpacity(get) return get("duiOpacity") ~= false end
 
 -- The route's fish plan applies only while it plans with what the player gathers.
 local function NoGather(get) return get("routeGather") ~= true end
+-- (The Map group's layers: grayed while Draw on Maps is off.)
+local function MapOff(get) return get("mapDraw") == false end
 
 -- Money in the floors' choices, in the game's coin icons (no word to translate).
 local function Coins(copper)
@@ -702,21 +710,35 @@ local pages = {
 		{ label = L["Gathering"], items = {
 			{ type = "toggle", key = "bagMarks", label = L["Mark Materials in Bags"],
 			  desc = L["A profession icon on bag and bank items a route or the queue needs."] },
-			{ type = "toggle", key = "mapLoop", label = L["Gathering Loop on Map"],
-			  desc = L["World map: a herb and ore loop for route needs, else skill-ups."] },
 			{ type = "toggle", key = "recordFinds", label = L["Record Gathering Spots"],
 			  desc = L["Saves where herbs and ore are gathered; the map loop uses them."] },
-			{ type = "toggle", key = "mapFinds", label = L["Recorded Spots on Map"],
-			  desc = L["World map: a pin on each recorded herb and ore spot."] },
-			{ type = "toggle", key = "zoneVendors", label = L["Route Pattern Vendors"],
-			  desc = L["Chat line and map pins for vendors here selling route patterns."] },
-			{ type = "toggle", key = "followLoop", label = L["Loop on Minimap"], disabled = function(get) return get("mapLoop") == false end,
-			  desc = L["Minimap pin on the loop's next stop; moves on each gather."] },
+			{ type = "toggle", key = "zoneVendors", label = L["Pattern Vendor Alerts"],
+			  desc = L["Chat line and merchant prompt for route patterns sold here."] },
 			{ type = "button", label = L["GatherMate2 Spots"], text = L["Import"], alsoKeys = { "gm2Import" },
 			  hidden = function() return not (ns.GatherFinds and ns.GatherFinds.GatherMate()) end,
 			  disabled = function(get) return get("recordFinds") == false end,
 			  desc = L["Adds GatherMate2's herb and ore spots to the recorded ones."],
 			  func = function() if ns.GatherFinds then ns.GatherFinds.ImportGatherMate(true) end end },
+		} },
+		-- Everything Glowey's Recipes draws on the world map and the minimap (GatherMap.lua,
+		-- GatherFollow.lua): one master switch, then one per layer. The world map's loop button is
+		-- mouse-only; these rows are its controller path.
+		{ label = L["Map"], items = {
+			{ type = "toggle", key = "mapDraw", label = L["Draw on Maps"],
+			  desc = L["Off: hides every loop, pin and button on the world map and minimap."] },
+			{ type = "toggle", key = "mapLoop", label = L["Gathering Loop"], disabled = MapOff,
+			  desc = L["World map: a herb and ore loop for route needs, else skill-ups."] },
+			{ type = "toggle", key = "mapFinds", label = L["Recorded Spots"], disabled = MapOff,
+			  desc = L["World map: a pin on each recorded herb and ore spot."] },
+			{ type = "toggle", key = "mapGrind", label = L["Skinning Grind Spots"], disabled = MapOff,
+			  desc = L["World map: the best Skinning patches in the zone shown."] },
+			{ type = "toggle", key = "mapVendors", label = L["Pattern Vendor Pins"], disabled = MapOff,
+			  desc = L["World map: vendors here selling route patterns."] },
+			{ type = "toggle", key = "mapButton", label = L["Loop Button"], disabled = MapOff,
+			  desc = L["World map: the herb button that turns the loop on or off."] },
+			{ type = "toggle", key = "followLoop", label = L["Loop on Minimap"],
+			  disabled = function(get) return get("mapDraw") == false or get("mapLoop") == false end,
+			  desc = L["Minimap pin on the loop's next stop; moves on each gather."] },
 		} },
 		-- The floors every profit line passes (Calc.WorthIt): the recipe page, the list's sale line,
 		-- the pane and Glowey's Recipes: Profit. Under them, no profit amount is drawn anywhere.
@@ -838,10 +860,12 @@ me.On("SettingChanged", function(scope, path)
 		if ns.BagMarks then ns.BagMarks.Refresh() ns.BagMarks.PaintGame() end
 		return
 	end
-	if path == "mapLoop" or path == "mapFinds" or path == "zoneVendors" then
+	if path == "mapLoop" or path == "mapFinds" or path == "zoneVendors" or path == "mapDraw" or path == "mapGrind"
+		or path == "mapVendors" or path == "mapButton" then
 		if ns.GatherMap then ns.GatherMap.Refresh() end
-		-- (Loop on Minimap follows the map loop: off takes its pin away, on puts it back.)
-		if path == "mapLoop" and ns.GatherFollow then ns.GatherFollow.Changed() end
+		-- (Loop on Minimap follows the map loop and the master switch: off takes our pin away, on
+		-- puts it back.)
+		if (path == "mapLoop" or path == "mapDraw") and ns.GatherFollow then ns.GatherFollow.Changed() end
 		return
 	end
 	if path == "followLoop" then

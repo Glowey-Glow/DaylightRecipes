@@ -40,25 +40,54 @@ check("its two choices", cut and cut.item.values.faction == "5% (Faction)" and c
 check("Mark the Route Step: on the Recipes page, in Help Around the Game",
 	marks and marks.page == "recipes" and marks.group == "Help Around the Game" and marks.item.label == "Mark the Route Step")
 
--- Phase 2 of the Professionally Lost merge: the Gathering group (bag marks, the map loop, recorded spots).
-for key, label in pairs({ bagMarks = "Mark Materials in Bags", mapLoop = "Gathering Loop on Map",
-	recordFinds = "Record Gathering Spots", mapFinds = "Recorded Spots on Map" }) do
+-- Phase 2 of the Professionally Lost merge: the Gathering group (bag marks, recording, vendor alerts).
+for key, label in pairs({ bagMarks = "Mark Materials in Bags", recordFinds = "Record Gathering Spots",
+	zoneVendors = "Pattern Vendor Alerts" }) do
 	local g = groupOf[key]
 	check(label .. ": on the Recipes page, in Gathering", g and g.page == "recipes" and g.group == "Gathering"
 		and g.item.label == label and g.item.type == "toggle", g and (g.page .. " / " .. g.group))
 	check(label .. ": on by default", mod.defaults[key] == true and ns.Get(key) ~= false)
 end
--- 5.2.0: Specialization Notes (Route, on), Route Pattern Vendors (Gathering, on), Loop on Minimap
--- (Gathering, off; grayed only while Gathering Loop on Map is off).
-for key, w in pairs({ specNotes = { "Route", "Specialization Notes", true },
-	zoneVendors = { "Gathering", "Route Pattern Vendors", true }, followLoop = { "Gathering", "Loop on Minimap", false } }) do
-	local g = groupOf[key]
-	check(w[2] .. ": on the Recipes page, in " .. w[1], g and g.page == "recipes" and g.group == w[1]
-		and g.item.label == w[2] and g.item.type == "toggle" and g.item.hidden == nil, g and (g.page .. " / " .. g.group))
-	check(w[2] .. ": default " .. tostring(w[3]), mod.defaults[key] == w[3] and (ns.Get(key) ~= false) == w[3])
+check("Specialization Notes: in Route, on", groupOf.specNotes and groupOf.specNotes.group == "Route"
+	and mod.defaults.specNotes == true)
+-- 2026-12-09 (owner item 5, M5): a "Map" group right after Gathering: Draw on Maps (the master
+-- switch), then one switch per layer, grayed while Draw on Maps is off; Loop on Minimap last, grayed
+-- while Draw on Maps or Gathering Loop is off.
+local MAP_ROWS = { { "mapDraw", "Draw on Maps", true }, { "mapLoop", "Gathering Loop", true },
+	{ "mapFinds", "Recorded Spots", true }, { "mapGrind", "Skinning Grind Spots", true },
+	{ "mapVendors", "Pattern Vendor Pins", true }, { "mapButton", "Loop Button", true },
+	{ "followLoop", "Loop on Minimap", false } }
+local groupNames, mapItems = {}, nil
+for _, p in ipairs(mod.options.pages) do
+	if p.id == "recipes" then
+		for _, g in ipairs(p.groups) do
+			groupNames[#groupNames + 1] = g.label
+			if g.label == "Map" then mapItems = g.items end
+		end
+	end
+end
+local gatherAt
+for i, n in ipairs(groupNames) do if n == "Gathering" then gatherAt = i end end
+check("Map: a group right after Gathering", gatherAt and groupNames[gatherAt + 1] == "Map", table.concat(groupNames, ","))
+local onGet = function(k) return ns.Get(k) end
+local drawOff = function(k) if k == "mapDraw" then return false end return ns.Get(k) end
+local loopOff = function(k) if k == "mapLoop" then return false end return ns.Get(k) end
+for i, w in ipairs(MAP_ROWS) do
+	local item = mapItems and mapItems[i]
+	check(w[2] .. ": row " .. i .. " of Map, a toggle", item and item.key == w[1] and item.label == w[2]
+		and item.type == "toggle" and item.hidden == nil, item and item.key)
+	check(w[2] .. ": default " .. tostring(w[3]), mod.defaults[w[1]] == w[3] and (ns.Get(w[1]) ~= false) == w[3])
+	check(w[2] .. ": description fits one line (70)", item and type(item.desc) == "string" and #item.desc <= 70,
+		item and item.desc and #item.desc)
+	if i > 1 then
+		check(w[2] .. ": grayed while Draw on Maps is off, not while on", item and item.disabled
+			and item.disabled(drawOff) == true and item.disabled(onGet) == false)
+	else
+		check("Draw on Maps: never grayed", item and item.disabled == nil)
+	end
 end
 local fl = groupOf.followLoop
-check("Loop on Minimap: not grayed with the map loop on", fl and fl.item.disabled(function(k) return ns.Get(k) end) == false)
+check("Loop on Minimap: grayed while Gathering Loop is off", fl and fl.item.disabled(loopOff) == true)
 local gm2
 for _, p in ipairs(mod.options.pages) do
 	for _, g in ipairs(p.groups) do
@@ -108,7 +137,8 @@ local ok, err = pcall(P.Show, "DaylightRecipes.recipes")
 Advance(1)
 check("the Recipes page opens", ok and P.IsShown() == true, tostring(err) .. " " .. tostring(P.Current()))
 local pf = P.PageFrame and P.PageFrame()
-for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds", "specNotes", "zoneVendors", "followLoop", "winPlace" }) do
+for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds", "specNotes", "zoneVendors", "followLoop", "winPlace",
+	"mapDraw", "mapGrind", "mapVendors", "mapButton" }) do
 	local card, row
 	if pf and pf.Find then card, row = pf.Find(key) end
 	check(key .. ": a row Daylight UI built, shown", type(row) == "table" and card:IsVisible() == true
@@ -116,9 +146,10 @@ for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "
 	-- (The words on it, as drawn.)
 	local label = row and row.item and row.item.label
 	local want = ({ ahCut = "Auction House Cut", marks = "Mark the Route Step", bagMarks = "Mark Materials in Bags",
-		mapLoop = "Gathering Loop on Map", recordFinds = "Record Gathering Spots",
-		mapFinds = "Recorded Spots on Map", specNotes = "Specialization Notes", zoneVendors = "Route Pattern Vendors",
-		followLoop = "Loop on Minimap", winPlace = "Window Placement" })[key]
+		mapLoop = "Gathering Loop", recordFinds = "Record Gathering Spots",
+		mapFinds = "Recorded Spots", specNotes = "Specialization Notes", zoneVendors = "Pattern Vendor Alerts",
+		followLoop = "Loop on Minimap", winPlace = "Window Placement", mapDraw = "Draw on Maps",
+		mapGrind = "Skinning Grind Spots", mapVendors = "Pattern Vendor Pins", mapButton = "Loop Button" })[key]
 	check(key .. ": labeled " .. tostring(label), label == want)
 end
 do

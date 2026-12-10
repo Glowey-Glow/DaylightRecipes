@@ -37,8 +37,15 @@ Map.MAX_PINS = 800  -- pins drawn at most on one map (GatherMate2's spots come i
 -- (Client listfile 134400: the question mark, for a spot the gathering data has no node for.)
 local UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
 
-function Map.On() return ns.Get("mapLoop") ~= false end
-function Map.PinsOn() return ns.Get("mapFinds") ~= false end
+-- Map switches (Core.lua's "Map" group): "mapDraw" is the master switch, every layer ANDs with it.
+-- Player-clicked waypoints (Where.lua rows) are the player's own act on the game's pin and stay
+-- outside it (owner decision D9, 2026-12-09).
+function Map.DrawOn() return ns.Get("mapDraw") ~= false end
+function Map.On() return Map.DrawOn() and ns.Get("mapLoop") ~= false end
+function Map.PinsOn() return Map.DrawOn() and ns.Get("mapFinds") ~= false end
+function Map.GrindOn() return Map.DrawOn() and ns.Get("mapGrind") ~= false end
+function Map.VendorsOn() return Map.DrawOn() and ns.Get("mapVendors") ~= false end
+function Map.ButtonOn() return Map.DrawOn() and ns.Get("mapButton") ~= false end
 
 local owner, frame, canvas, provider
 local lines, dots, pins = {}, {}, {}
@@ -254,9 +261,9 @@ end
 
 Map.GRIND_ICON = 134366   -- INV_Misc_Pelt_Wolf_01: a Skinning grind spot
 
--- Skinning grind spots on the zone shown (with the loop's switch, "mapLoop"), a pin each after `n`.
+-- Skinning grind spots on the zone shown ("mapGrind"), a pin each after `n`.
 local function DrawGrind(n)
-	if not (frame and owner and Map.On()) or Combat() then return n end
+	if not (frame and owner and Map.GrindOn()) or Combat() then return n end
 	local zone = Call(owner, "GetMapID")
 	local Loop = ns.GatherLoop
 	if type(zone) ~= "number" or not (Loop and Loop.GrindSpots) then return n end
@@ -270,10 +277,11 @@ local function DrawGrind(n)
 end
 Map.DrawGrind = DrawGrind
 
--- Vendors on the map shown selling the kept routes' patterns ("zoneVendors"), a pin each after `n`.
+-- Vendors on the map shown selling the kept routes' patterns ("mapVendors"; "zoneVendors" is only the
+-- chat line and the merchant prompt), a pin each after `n`.
 local function DrawVendors(n)
 	n = DrawGrind(n)
-	if not (frame and owner and ns.Get("zoneVendors") ~= false) then return n end
+	if not (frame and owner and Map.VendorsOn()) then return n end
 	local map = Call(owner, "GetMapID")
 	local X, W = ns.RouteExtras, ns.Where
 	if type(map) ~= "number" or not (X and X.PatternsIn and W and W.ZoneOf) then return n end
@@ -362,7 +370,7 @@ local function ButtonPaint()
 	if not button then return end
 	local G = ns.Gathering
 	local has = G and G.Skills and next(G.Skills()) ~= nil
-	button:SetShown(has and true or false)
+	button:SetShown(has and Map.ButtonOn() and true or false)
 	button.icon:SetDesaturated(not Map.On())
 	button.icon:SetAlpha(Map.On() and 1 or 0.6)
 end
@@ -415,9 +423,23 @@ function Map.Refresh()
 	ButtonPaint()
 	if frame and frame:IsVisible() then return Map.Draw() end
 	if not Map.On() then ClearLoop() end
-	if not Map.PinsOn() then ClearPins() end
+	if not (Map.PinsOn() or Map.GrindOn() or Map.VendorsOn()) then ClearPins() end
 	return 0
 end
+
+-- One time per character (5.3.0): the grind and vendor pins got switches of their own. A player who
+-- had turned their old switch off keeps them off: "mapLoop" off turns "mapGrind" off, "zoneVendors"
+-- off turns "mapVendors" off. Run at Login, when the settings are there.
+function Map.Migrate()
+	local S = ns.Store
+	local done = S and S.Slot and S.Slot("mapSwitches")
+	if type(done) ~= "table" or done.v == 1 or not ns.Set then return false end
+	if ns.Get("mapLoop") == false then ns.Set("mapGrind", false) end
+	if ns.Get("zoneVendors") == false then ns.Set("mapVendors", false) end
+	done.v = 1
+	return true
+end
+if ns.me and ns.me.On then ns.me.On("Login", function() Map.Migrate() end) end
 
 -- ---------------------------------------------------------------------------------------------
 -- The map's data provider

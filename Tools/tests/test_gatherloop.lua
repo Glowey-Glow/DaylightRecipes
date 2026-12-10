@@ -326,10 +326,11 @@ T.case("5.2.0 grind spots: Skinning's densest beasts, a pin each on the map", fu
 	local pins = select(3, ns.GatherMap.Drawn())
 	T.eq(pins, 1, "a pin on the map")
 	T.eq(ns.GatherMap.Pin(1).name, "Grind Spot", "named Grind Spot")
-	settings.mapLoop = false
+	-- (2026-12-09, M5: the grind pins have their own switch, Skinning Grind Spots.)
+	settings.mapGrind = false
 	map.providers[1]:RefreshAllData(true)
-	T.eq(select(3, ns.GatherMap.Drawn()), 0, "the loop's switch off: none")
-	settings.mapLoop = true
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "Skinning Grind Spots off: none")
+	settings.mapGrind = true
 	-- Vendors selling route patterns: a pin where the vendor stands (RouteExtras.PatternsIn).
 	profs = { { 182, 50 } }
 	Fire("SKILL_LINES_CHANGED")
@@ -342,9 +343,9 @@ T.case("5.2.0 grind spots: Skinning's densest beasts, a pin each on the map", fu
 	local vendor
 	for i = 1, select(3, ns.GatherMap.Drawn()) do if ns.GatherMap.Pin(i).name == "Vendor" then vendor = ns.GatherMap.Pin(i) end end
 	T.ok(vendor and vendor.lines[1] == "Spell 7", "the vendor's pin, its pattern in the tooltip")
-	settings.zoneVendors = false
+	settings.mapVendors = false
 	map.providers[1]:RefreshAllData(true)
-	T.eq(select(3, ns.GatherMap.Drawn()), 0, "Route Pattern Vendors off: no pin")
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "Pattern Vendor Pins off: no pin")
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 

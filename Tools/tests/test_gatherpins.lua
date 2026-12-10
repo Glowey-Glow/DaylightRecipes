@@ -46,6 +46,8 @@ local function FakeMap(mapID)
 	function map.GetMapID(self) return self.mapID end
 	function map.GetCanvasScale(self) return self.scale end
 	function map.GetPinFrameLevelsManager() return { GetValidFrameLevel = function() return 2000 end } end
+	local box = NewObj("Frame", nil, UIParent)
+	function map.GetCanvasContainer() return box end
 	function map.AddDataProvider(self, p)
 		self.providers[#self.providers + 1] = p
 		p:OnAdded(self)
@@ -62,13 +64,15 @@ end
 
 local settings, db, at
 local function Fresh()
-	settings = { mapLoop = true, recordFinds = true, mapFinds = true }
+	settings = { mapLoop = true, recordFinds = true, mapFinds = true, mapDraw = true, mapGrind = true,
+		mapVendors = true, mapButton = true, zoneVendors = true }
 	-- (The owner's saved spots, as the file has them.)
 	db = { finds = { [WESTFALL] = { [1621] = { 53325078 }, [1618] = { 50886143 } } } }
 	at = { 0.3, 0.3 }
 	local ns = { ok = true }
 	for k, v in pairs(DATA) do ns[k] = v end
 	ns.Get = function(k) return settings[k] end
+	ns.Set = function(k, v) settings[k] = v return true end
 	ns.Faction = function() return "A" end
 	ns.Print = function() end
 	ns.Gold = function(t) return t end
@@ -201,6 +205,82 @@ T.case("recording: Cultivation counts; Mining a corpse (same name as the vein sp
 	T.eq(db.finds[WESTFALL]["Rock Elemental"], nil, "a corpse's Mining: nothing")
 	local _, n = ns.GatherFinds.Count()
 	T.eq(n, 1, "one spot in all")
+end)
+
+
+-- 2026-12-09 (owner item 5, M5): every map layer has a switch, and Draw on Maps hides them all.
+local function Layers(ns)
+	-- (A grind spot and a pattern vendor on Westfall, stood in for: their own code is tested elsewhere.)
+	ns.GatherLoop.GrindSpots = function() return { { x = 0.4, y = 0.4, value = 1, spawns = 5, need = 1 } } end
+	ns.RouteExtras = { PatternsIn = function() return { { name = "Vendor", spells = { 1 }, npc = 1,
+		place = { mapID = WESTFALL, x = 60, y = 60 } } } end }
+	ns.Where = { ZoneOf = function(m) return m end, PlaceOn = function(_, m) return { mapID = m, x = 60, y = 60 } end }
+	ns.Plural = function(_, one) return one end
+end
+local function Kinds(ns)
+	local k = { spot = 0, grind = 0, vendor = 0 }
+	for _, p in ipairs(Pins(ns)) do
+		if p.name == "Grind Spot" then k.grind = k.grind + 1
+		elseif p.name == "Vendor" then k.vendor = k.vendor + 1
+		else k.spot = k.spot + 1 end
+	end
+	return k
+end
+
+T.case("Map switches: Draw on Maps off hides loop, pins, grind, vendors and the button", function()
+	herb = 75
+	local ns = Fresh()
+	Layers(ns)
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local k = Kinds(ns)
+	T.ok(k.spot == 2 and k.grind == 1 and k.vendor == 1, "all on: spots, a grind pin and a vendor pin")
+	T.ok(ns.GatherMap.Button() and ns.GatherMap.Button():IsShown(), "the loop button shows")
+	settings.mapDraw = false
+	ns.GatherMap.Refresh()
+	local l, d, p = ns.GatherMap.Drawn()
+	T.ok(l == 0 and d == 0 and p == 0, "Draw on Maps off: 0 lines, 0 dots, 0 pins")
+	T.ok(not ns.GatherMap.Button():IsShown(), "and the button hidden")
+	settings.mapDraw = true
+	ns.GatherMap.Refresh()
+	T.eq(select(3, ns.GatherMap.Drawn()), 4, "on again: all back")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("Map switches: each layer on its own", function()
+	herb = 75
+	local ns = Fresh()
+	Layers(ns)
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	settings.mapGrind = false
+	ns.GatherMap.Refresh()
+	local k = Kinds(ns)
+	T.ok(k.grind == 0 and k.vendor == 1 and k.spot == 2, "Skinning Grind Spots off: no grind pin, the rest stay")
+	T.ok(select(1, ns.GatherMap.Drawn()) > 0, "the loop still drawn")
+	settings.mapGrind, settings.zoneVendors = true, false
+	ns.GatherMap.Refresh()
+	T.eq(Kinds(ns).vendor, 1, "Pattern Vendor Alerts off: the vendor pin stays (chat line only)")
+	settings.mapVendors = false
+	ns.GatherMap.Refresh()
+	T.eq(Kinds(ns).vendor, 0, "Pattern Vendor Pins off: none")
+	settings.mapButton = false
+	ns.GatherMap.Refresh()
+	T.ok(not ns.GatherMap.Button():IsShown(), "Loop Button off: hidden")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("Map switches: one-time migration keeps an old Off off", function()
+	local ns = Fresh()
+	settings.mapLoop, settings.zoneVendors = false, false
+	ns.Set = function(k, v) settings[k] = v return true end
+	ns.Store.Char = function() return db end
+	T.ok(ns.GatherMap.Migrate(), "runs the first time")
+	T.ok(settings.mapGrind == false and settings.mapVendors == false, "Gathering Loop was off: grind off; alerts off: vendor pins off")
+	settings.mapGrind = true
+	T.ok(not ns.GatherMap.Migrate() and settings.mapGrind == true, "never again: a later On stays On")
 end)
 
 C_Map, C_Spell, C_Item, GetProfessions, GetProfessionInfo, InCombatLockdown, GameTooltip = nil, nil, nil, nil, nil, nil, nil

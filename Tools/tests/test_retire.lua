@@ -460,8 +460,8 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 		routeEnchant = { "Route", "Plan for Enchanting", true },
 		-- (5.2.0: the rest of Professionally Lost's features.)
 		specNotes = { "Route", "Specialization Notes", true },
-		zoneVendors = { "Gathering", "Route Pattern Vendors", true },
-		followLoop = { "Gathering", "Loop on Minimap", false },
+		zoneVendors = { "Gathering", "Pattern Vendor Alerts", true },
+		followLoop = { "Map", "Loop on Minimap", false },
 		profitMargin = { "Profit Floors", "Least Return", 0.2, "20%" },
 		profitCraft = { "Profit Floors", "Least per Craft", 2500, "25" },
 		profitPlan = { "Profit Floors", "Least per Plan", 20000, "2" },
