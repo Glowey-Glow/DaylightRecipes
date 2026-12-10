@@ -32,7 +32,18 @@ Map.DOT_PX = 8      -- a stop's dot on screen
 Map.ALPHA = 0.85
 -- (The game's round portrait mask, used as a plain white disc: file 130924 in the client's listfile.)
 local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-Map.PIN_PX = 14     -- a recorded spot's pin on screen
+-- Pins (2026-12-09, owner item 6, M6): round (a disc in the gathering color, the icon masked round
+-- inside it), sized by the ground they cover: PIN_YD yards across, as many screen pixels as the map's
+-- size and zoom make that, between MIN_PX and MAX_PX, times the map's own pin scale (Blizzard's
+-- GetGlobalPinScale, Blizzard_MapCanvas.lua:1137). Recorded spots closer than MERGE of a pin's width
+-- share one pin, grouped again only once a zoom settles (MapCanvasScrollControllerMixin:IsZoomingIn/
+-- Out, MapCanvas_ScrollContainerMixin.lua:714-720; OnCanvasScaleChanged fires each frame of a zoom,
+-- :354-370, the last with the target reached). Vendor and grind pins never merge.
+Map.PIN_YD = 35
+Map.MIN_PX = 9
+Map.MAX_PX = 20
+Map.MERGE = 0.8
+Map.ICON_SHARE = 0.72  -- the icon's width inside the disc (the rest is the colored ring)
 Map.MAX_PINS = 800  -- pins drawn at most on one map (GatherMate2's spots come in as recorded ones)
 -- (Client listfile 134400: the question mark, for a spot the gathering data has no node for.)
 local UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -64,14 +75,46 @@ local function Scale()
 	return type(s) == "number" and s > 0 and s or 1
 end
 
+-- A zone map's width in yards: the gathering data's (when loaded; never loaded for this), else the
+-- game's (C_Map.GetMapWorldSize, MapUI), else nil.
+local function ZoneYards(zone)
+	local zones = rawget(ns, "GatherZones")
+	local z = type(zones) == "table" and zones[zone]
+	if type(z) == "table" and type(z.w) == "number" and z.w > 0 then return z.w end
+	local C = rawget(_G, "C_Map")
+	if type(zone) == "number" and type(C) == "table" and type(C.GetMapWorldSize) == "function" then
+		local ok, w = pcall(C.GetMapWorldSize, zone)
+		local sec = rawget(_G, "issecretvalue")
+		if ok and not (sec and sec(w)) and type(w) == "number" and w > 0 then return w end
+	end
+	return nil
+end
+
+-- A pin's width on screen now, in pixels.
+function Map.PinPx()
+	local px = Map.MAX_PX
+	local w = canvas and canvas:GetWidth()
+	local yd = owner and ZoneYards(Call(owner, "GetMapID"))
+	if yd and type(w) == "number" and w > 0 then
+		local ydPerPx = yd / (w * Scale())
+		px = math.max(Map.MIN_PX, math.min(Map.MAX_PX, Map.PIN_YD / ydPerPx))
+	end
+	local g = Call(owner, "GetGlobalPinScale")
+	if type(g) == "number" and g > 0 then px = px * g end
+	return px
+end
+
+local function SizePin(pin, px, s)
+	pin:SetSize(px / s, px / s)
+	pin.icon:SetSize(px * Map.ICON_SHARE / s, px * Map.ICON_SHARE / s)
+end
+
 local function Thickness()
 	local s = Scale()
 	for i = 1, drawn.lines do lines[i]:SetThickness(Map.LINE_PX / s) end
 	for i = 1, drawn.dots do dots[i]:SetSize(Map.DOT_PX / s, Map.DOT_PX / s) end
-	for i = 1, drawn.pins do
-		pins[i]:SetSize(Map.PIN_PX / s, Map.PIN_PX / s)
-		pins[i].icon:SetSize((Map.PIN_PX - 3) / s, (Map.PIN_PX - 3) / s)
-	end
+	local px = Map.PinPx()
+	for i = 1, drawn.pins do SizePin(pins[i], px, s) end
 end
 
 local function ClearLoop()
@@ -205,6 +248,16 @@ local function PinEnter(pin)
 		tip:Show()
 		return
 	end
+	if pin.members then
+		-- (A merged pin, D11: each node there with its count; the first line is the best's name.)
+		for _, m in ipairs(pin.members) do
+			local c = m.color or { 1, 1, 1 }
+			tip:AddLine(("%s (%d)"):format(tostring(m.name), m.n), c[1], c[2], c[3])
+		end
+		tip:AddLine(ns.L["Recorded Spots"], 0.6, 0.6, 0.6)
+		tip:Show()
+		return
+	end
 	if pin.need then tip:AddLine(ns.L["Skill %d"]:format(pin.need), 1, 1, 1) end
 	tip:AddLine(ns.L["Recorded Spot"], 0.6, 0.6, 0.6)
 	tip:Show()
@@ -217,12 +270,25 @@ end
 
 local function NewPin()
 	local pin = CreateFrame("Frame", nil, frame)
+	-- A disc in the gathering color (the game's round portrait mask as a white disc, as the loop's dots).
 	pin.edge = pin:CreateTexture(nil, "ARTWORK")
 	pin.edge:SetAllPoints(pin)
-	pin.edge:SetTexture("Interface\\Buttons\\WHITE8X8")
+	pin.edge:SetTexture(DISC)
+	-- The icon inside it, clipped round: a mask of the same disc, clamped to black at its edge so no
+	-- texel smears past it (BagMarks.lua's mask; Blizzard's MaskTexture wrap mode, e.g.
+	-- ActionButtonTemplate.xml).
 	pin.icon = pin:CreateTexture(nil, "OVERLAY")
 	pin.icon:SetPoint("CENTER", pin, "CENTER", 0, 0)
 	pin.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	if type(pin.CreateMaskTexture) == "function" then
+		local mask = pin:CreateMaskTexture()
+		if mask then
+			mask:SetAllPoints(pin.icon)
+			mask:SetTexture(DISC, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			pin.icon:AddMaskTexture(mask)
+			pin.mask = mask
+		end
+	end
 	-- (Hover only: the map keeps every click.)
 	if pin.SetMouseClickEnabled and pin.SetMouseMotionEnabled then
 		pin:SetMouseClickEnabled(false)
@@ -237,8 +303,9 @@ end
 
 Map.VENDOR_ICON = 134939   -- INV_Scroll_03 (a recipe scroll): a vendor selling route patterns
 
--- Pin `i` placed at (x, y) of the canvas (0-1), with its look.
-local function Place(i, x, y, icon, name, color, need, tipLines, foot)
+-- Pin `i` placed at (x, y) of the canvas (0-1), with its look. `top`: a vendor or grind pin, drawn
+-- over the spots' pins.
+local function Place(i, x, y, icon, name, color, need, tipLines, foot, members, top)
 	local w, h = canvas:GetWidth(), canvas:GetHeight()
 	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return false end
 	local s = Scale()
@@ -248,11 +315,12 @@ local function Place(i, x, y, icon, name, color, need, tipLines, foot)
 		pins[i] = pin
 	end
 	drawn.pins = i
-	pin.name, pin.need, pin.color, pin.lines, pin.foot = name, need, color, tipLines, foot
+	pin.name, pin.need, pin.color, pin.lines, pin.foot, pin.members = name, need, color, tipLines, foot, members
 	pin.icon:SetTexture(icon)
 	pin.edge:SetVertexColor(color[1], color[2], color[3], 1)
-	pin:SetSize(Map.PIN_PX / s, Map.PIN_PX / s)
-	pin.icon:SetSize((Map.PIN_PX - 3) / s, (Map.PIN_PX - 3) / s)
+	SizePin(pin, Map.PinPx(), s)
+	local base = frame.GetFrameLevel and frame:GetFrameLevel() or 0
+	if pin.SetFrameLevel then pin:SetFrameLevel(base + (top and 2 or 1)) end
 	pin:ClearAllPoints()
 	pin:SetPoint("CENTER", frame, "TOPLEFT", x * w, -y * h)
 	pin:Show()
@@ -271,7 +339,7 @@ local function DrawGrind(n)
 	for _, s in ipairs(Loop.GrindSpots(zone)) do
 		if n >= Map.MAX_PINS then break end
 		local said = { ns.Plural(s.spawns, "%d beast", "%d beasts"):format(s.spawns) .. " · " .. L["Skinning %d"]:format(s.need or 1) }
-		if Place(n + 1, s.x, s.y, Map.GRIND_ICON, L["Grind Spot"], { 0.8, 0.55, 0.3 }, nil, said, L["Skinning"]) then n = n + 1 end
+		if Place(n + 1, s.x, s.y, Map.GRIND_ICON, L["Grind Spot"], { 0.8, 0.55, 0.3 }, nil, said, L["Skinning"], nil, true) then n = n + 1 end
 	end
 	return n
 end
@@ -291,14 +359,53 @@ local function DrawVendors(n)
 		if p and p.mapID == map and type(p.x) == "number" and n < Map.MAX_PINS then
 			local said = {}
 			for _, spell in ipairs(e.spells) do said[#said + 1] = ns.SpellName and ns.SpellName(spell) or tostring(spell) end
-			if Place(n + 1, p.x / 100, p.y / 100, Map.VENDOR_ICON, e.name, { 1, 0.82, 0 }, nil, said) then n = n + 1 end
+			if Place(n + 1, p.x / 100, p.y / 100, Map.VENDOR_ICON, e.name, { 1, 0.82, 0 }, nil, said, nil, nil, true) then n = n + 1 end
 		end
 	end
 	return n
 end
 Map.DrawVendors = DrawVendors
 
--- The recorded spots of the zone the map shows, a pin each (nothing while "mapFinds" is off).
+-- (A spot's color rank: orange, yellow, green, gray, then red: not yet.)
+local function Rank(d)
+	if type(d) ~= "number" then return 6 end
+	if d == 0 then return 5 end
+	return d
+end
+
+-- Spots ({ x, y, look }, 0-1) into groups: each spot joins the first group whose anchor (a spot of its
+-- own, where the pin stands) is within `reach` canvas units, else starts one. Anchors stay `reach`
+-- apart, so pins overlap at most by 1 - MERGE of their width. Cells `reach` wide: O(n).
+function Map.Group(spots, w, h, reach)
+	local cells, groups = {}, {}
+	for _, sp in ipairs(spots) do
+		local X, Y = sp.x * w, sp.y * h
+		local cx, cy = math.floor(X / reach), math.floor(Y / reach)
+		local best, bestD
+		for dx = -1, 1 do
+			for dy = -1, 1 do
+				for _, g in ipairs(cells[(cx + dx) * 65536 + (cy + dy)] or {}) do
+					local ex, ey = g.X - X, g.Y - Y
+					local d = ex * ex + ey * ey
+					if d < reach * reach and (not bestD or d < bestD) then best, bestD = g, d end
+				end
+			end
+		end
+		if best then
+			best.members[#best.members + 1] = sp
+		else
+			local g = { X = X, Y = Y, x = sp.x, y = sp.y, members = { sp } }
+			local key = cx * 65536 + cy
+			cells[key] = cells[key] or {}
+			table.insert(cells[key], g)
+			groups[#groups + 1] = g
+		end
+	end
+	return groups
+end
+
+-- The recorded spots of the zone the map shows, a pin each, close ones merged (nothing while
+-- "mapFinds" is off).
 local function DrawPins()
 	ClearPins()
 	if not (frame and owner and Map.PinsOn()) then return DrawVendors(0) end
@@ -313,9 +420,8 @@ local function DrawPins()
 	if G and G.Has then G.Has() end
 	local w, h = canvas:GetWidth(), canvas:GetHeight()
 	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return 0 end
-	local s = Scale()
 	local color = ns.GatherTips and ns.GatherTips.Color
-	local looks = {}
+	local looks, list = {}, {}
 	for i = 1, math.min(#spots, Map.MAX_PINS) do
 		local spot = spots[i]
 		local key = spot[3] or spot[4]
@@ -324,27 +430,49 @@ local function DrawPins()
 			local icon, name = NodeLook(spot[3], spot[4])
 			local diff = NodeDifficulty(spot[3])
 			local node = spot[3] and ns.GatherNodes and ns.GatherNodes[spot[3]]
-			look = { icon = icon, name = name, need = type(node) == "table" and type(node[1]) == "number" and node[1] or nil,
+			look = { key = key, icon = icon, name = name, diff = diff,
+				need = type(node) == "table" and type(node[1]) == "number" and node[1] or nil,
 				color = diff and color and color(diff) or { 0.85, 0.85, 0.85 } }
 			looks[key] = look
 		end
-		local pin = pins[i]
-		if not pin then
-			pin = NewPin()
-			pins[i] = pin
-		end
-		drawn.pins = i
-		pin.name, pin.need, pin.color, pin.lines = look.name, look.need, look.color, nil
-		pin.icon:SetTexture(look.icon)
-		pin.edge:SetVertexColor(look.color[1], look.color[2], look.color[3], 1)
-		pin:SetSize(Map.PIN_PX / s, Map.PIN_PX / s)
-		pin.icon:SetSize((Map.PIN_PX - 3) / s, (Map.PIN_PX - 3) / s)
-		pin:ClearAllPoints()
-		pin:SetPoint("CENTER", frame, "TOPLEFT", spot[1] * w, -spot[2] * h)
-		pin:Show()
+		list[#list + 1] = { x = spot[1], y = spot[2], look = look }
 	end
-	return DrawVendors(drawn.pins)
+	local reach = Map.MERGE * Map.PinPx() / Scale()
+	local n = 0
+	for _, g in ipairs(Map.Group(list, w, h, reach)) do
+		local best, counts, order = nil, {}, {}
+		for _, m in ipairs(g.members) do
+			local lk = m.look
+			if not best or Rank(lk.diff) < Rank(best.diff) then best = lk end
+			if not counts[lk.key] then
+				counts[lk.key] = { name = lk.name, n = 0, color = lk.color, diff = lk.diff }
+				order[#order + 1] = counts[lk.key]
+			end
+			counts[lk.key].n = counts[lk.key].n + 1
+		end
+		local members
+		if #g.members > 1 then
+			table.sort(order, function(a, b)
+				if Rank(a.diff) ~= Rank(b.diff) then return Rank(a.diff) < Rank(b.diff) end
+				return tostring(a.name) < tostring(b.name)
+			end)
+			members = order
+		end
+		if Place(n + 1, g.x, g.y, best.icon, best.name, best.color, best.need, nil, nil, members) then n = n + 1 end
+	end
+	return DrawVendors(n)
 end
+
+-- The zoom changed: sizes follow every frame of it; the spots are grouped again once it settles.
+local function ScaleChanged()
+	if Call(owner, "IsZoomingIn") or Call(owner, "IsZoomingOut") then
+		Thickness()
+		return
+	end
+	Thickness()
+	if frame and frame:IsVisible() then DrawPins() end
+end
+Map.ScaleChanged = ScaleChanged
 
 -- The zone the map shows: its loop and its recorded spots. The loop's stop count.
 -- ---------------------------------------------------------------------------------------------
@@ -485,7 +613,7 @@ function Map.Install()
 	p.RefreshAllData = function() Map.Draw() end
 	p.OnMapChanged = function() Map.Draw() end
 	p.OnCanvasSizeChanged = function() Map.Draw() end
-	p.OnCanvasScaleChanged = function() Thickness() end
+	p.OnCanvasScaleChanged = function() ScaleChanged() end
 	provider = p
 	local ok = pcall(wm.AddDataProvider, wm, p)
 	if not ok then provider = nil end

@@ -175,9 +175,10 @@ T.case("a herb picked while the map shows: pinned at once; the zoom keeps the si
 	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 2366)
 	T.eq(select(3, ns.GatherMap.Drawn()), 3, "three after, no reopening of the map")
 	T.eq(#db.finds[WESTFALL][1621], 2, "saved under Briarthorn's entry")
-	map.scale = 2
+	-- (2026-12-09, M6: the size follows the ground, not a fixed 14 px: the zoom cases below.)
+	map.scale = 1.5
 	map.providers[1]:OnCanvasScaleChanged()
-	T.eq(ns.GatherMap.Pin(1).w, ns.GatherMap.PIN_PX / 2, "zoomed in twice: half the canvas size, the same on screen")
+	T.ok(math.abs(ns.GatherMap.Pin(1).w * 1.5 - 35 / (3500 / (1002 * 1.5))) < 1e-6, "zoomed in: the pin grows on screen")
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 
@@ -312,6 +313,107 @@ T.case("M12: G.Here before the gathering data: nil, not latched; after it: the z
 	T.eq(ns.Gathering.Here(), nil, "no data yet: no zone")
 	ns.GatherZones, ns.GatherLoot = zones, loot
 	T.eq(ns.Gathering.Here(), WESTFALL, "the data came: the same session finds Westfall")
+end)
+
+-- 2026-12-09 (owner item 6, M6): round pins sized by the ground they cover, close ones merged once the
+-- zoom settles, a merged pin's tooltip listing each node with its count (D11).
+T.case("M6: a pin is a disc with its icon masked round (clamped to black)", function()
+	herb = 75
+	local ns = Fresh()
+	local masks = {}
+	-- (The stand-in keeps a texture's file only: here every new region also keeps its wrap modes and
+	-- the mask a texture is given.)
+	local newObj = NewObj
+	NewObj = function(...)
+		local o = newObj(...)
+		rawset(o, "SetTexture", function(self, file, wh, wv) rawset(self, "file", file) rawset(self, "wrap", { wh, wv }) end)
+		rawset(o, "AddMaskTexture", function(self, m) masks[self] = m end)
+		return o
+	end
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local pin = ns.GatherMap.Pin(1)
+	T.eq(pin.edge.file, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "the edge is the disc, not WHITE8X8")
+	local mask = masks[pin.icon]
+	T.ok(mask and mask.file == "Interface\\CharacterFrame\\TempPortraitAlphaMask", "the icon has a round mask")
+	T.ok(mask and mask.wrap[1] == "CLAMPTOBLACKADDITIVE" and mask.wrap[2] == "CLAMPTOBLACKADDITIVE", "clamped to black: no bleed")
+	T.ok(pin.icon.w < pin.w, "the icon inside the disc, a colored ring round it")
+	NewObj = newObj
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("M6: size = 35 yards on screen, 9 to 20 px, times the map's pin scale", function()
+	herb = 75
+	local ns = Fresh()
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local M = ns.GatherMap
+	-- Westfall 3500 yd across a 1002-unit canvas.
+	local function px(scale) map.scale = scale map.providers[1]:OnCanvasScaleChanged() return M.Pin(1).w * scale end
+	T.ok(math.abs(px(1) - 35 * 1002 / 3500) < 1e-6, ("canvas scale 1: %.2f px"):format(px(1)))
+	T.eq(px(0.7), 9, "windowed, zoomed out: 9 px (the floor)")
+	T.ok(math.abs(px(1.5) - 35 * 1002 * 1.5 / 3500) < 1e-6, "zoomed in: 15 px")
+	T.eq(px(3), 20, "maximized at full zoom: 20 px (the ceiling)")
+	map.GetGlobalPinScale = function() return 1.25 end
+	T.eq(px(3), 25, "the map's own pin scale applies")
+	map.GetGlobalPinScale = nil
+	-- Another canvas width (the same map's art drawn larger): yards per pixel follow it.
+	map.GetCanvas().w = 2004
+	T.ok(math.abs(px(1) - 20) < 1e-6, "a canvas twice as wide: 20 px at scale 1")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("M6: two spots 20 yards apart merge zoomed out, split zoomed in; regroup only once the zoom settles", function()
+	herb = 75
+	local ns = Fresh()
+	local dx = 20 / 3500
+	db.finds[WESTFALL] = { [1621] = { ns.GatherFinds.Pack(0.5, 0.5) }, [1618] = { ns.GatherFinds.Pack(0.5 + dx, 0.5) } }
+	local map = FakeMap(WESTFALL)
+	local zooming = false
+	map.IsZoomingIn = function() return zooming end
+	Fire("PLAYER_LOGIN")
+	map.scale = 0.7
+	map.providers[1]:RefreshAllData(true)
+	T.eq(select(3, ns.GatherMap.Drawn()), 1, "zoomed out: one pin")
+	local pin = ns.GatherMap.Pin(1)
+	pin.scripts.OnEnter(pin)
+	local words = {}
+	for _, l in ipairs(tipLines) do words[#words + 1] = l[1] end
+	T.ok(words[1] == "Briarthorn" and words[2] == "Briarthorn (1)" and words[3] == "Peacebloom (1)" and words[4] == "Recorded Spots",
+		"its tooltip: each node with its count (" .. table.concat(words, " / ") .. ")")
+	pin.scripts.OnLeave(pin)
+	zooming = true
+	map.scale = 3
+	map.providers[1]:OnCanvasScaleChanged()
+	T.eq(select(3, ns.GatherMap.Drawn()), 1, "mid-zoom: sizes only, no regroup")
+	T.eq(ns.GatherMap.Pin(1).w * 3, 20, "but the size already follows")
+	zooming = false
+	map.providers[1]:OnCanvasScaleChanged()
+	T.eq(select(3, ns.GatherMap.Drawn()), 2, "settled at full zoom: two pins")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("M6: vendor and grind pins never merge, and sit over the spots' pins", function()
+	herb = 75
+	local ns = Fresh()
+	Layers(ns)
+	ns.GatherLoop.GrindSpots = function() return { { x = 0.5, y = 0.5, value = 1, spawns = 5, need = 1 },
+		{ x = 0.5005, y = 0.5, value = 1, spawns = 5, need = 1 } } end
+	db.finds[WESTFALL] = { [1621] = { ns.GatherFinds.Pack(0.5, 0.5) } }
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.scale = 0.7
+	map.providers[1]:RefreshAllData(true)
+	local k = Kinds(ns)
+	T.ok(k.grind == 2 and k.spot == 1, "two grind pins 2 yards apart: both drawn")
+	local spot, grind
+	for _, p in ipairs(Pins(ns)) do
+		if p.name == "Grind Spot" then grind = p elseif p.name ~= "Vendor" then spot = p end
+	end
+	T.ok(grind and spot and grind:GetFrameLevel() > spot:GetFrameLevel(), "over the spot's pin")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 
 C_Map, C_Spell, C_Item, GetProfessions, GetProfessionInfo, InCombatLockdown, GameTooltip = nil, nil, nil, nil, nil, nil, nil
