@@ -129,12 +129,15 @@ end
 local seek
 local ApplySeek          -- (below ClampOffset: scrolls to the recipe List.Reset was given)
 -- A row that keeps its recipe as the list is made again (List.Hold): { row, spell, copy, want,
--- heard }. One-shot: let go once the favorite change it was set for is in the list (Anchor), once
--- the game has answered and the favorite isn't as asked (List.Heard: refused, or set elsewhere
--- meanwhile), when the set fails (List.Release), and on every other path (the row left, the list
--- scrolled or reset, a header folded or unfolded). Never set for a change that can't come (the
--- favorite already reads as asked).
+-- till }. One-shot: applied only by the list that shows the favorite change it was set for, then
+-- let go (Anchor). A list drawn before that (the change not in yet) leaves the scroll alone. Let go
+-- unapplied once `till` has passed with no change (HOLD_FOR after the set, HEARD_FOR after the
+-- game's event: R4-HOLD-silent-noop), when the set fails (List.Release), and on every other path
+-- (the row left, the list scrolled or reset, a header folded or unfolded). Never set for a change
+-- that can't come (the favorite already reads as asked).
 local hold
+local HOLD_FOR = 2      -- seconds a set's change has to show in the list
+local HEARD_FOR = 1     -- seconds after the game's event (its flag is read again the frame after)
 -- The row the cursor goes to once the list is drawn (Anchor): { row, at }, used once by PaintList.
 local settle
 local Anchor             -- (below ClampOffset)
@@ -236,13 +239,22 @@ Anchor = function()
 	local h = hold
 	if not h then return end
 	settle = nil
-	-- (Done: the game's favorite reads as it was set. Until then, the list is still the old one.)
+	-- (Past `till`: nothing is coming. A change that shows after it (set from another window) is
+	-- not this hold's: R4-HOLD-silent-noop.)
+	if GetTime() > h.till then
+		hold = nil
+		return
+	end
+	-- (Done: the game's favorite reads as it was set, so this list shows the change. BuildList read
+	-- the same flag for its Favorites shelf.)
 	local Sh = ns.Shelves
 	local done = h.want == nil or not Sh or Sh.IsFavorite(h.spell) == h.want
-	-- (The game answered and the favorite isn't as asked: the list won't change for it. Let go
-	-- unapplied, so no later list scrolls back to it: R4-HOLD-never-released.)
-	if not done and h.heard then
-		hold = nil
+	if not done then
+		-- (Not in yet: this list is the old one, or another change (a recipe learned or unlearned)
+		-- drawn meanwhile; the scroll stays where it is. The game's event can come before its flag
+		-- reads the new value (its backend refreshes on the next frame:
+		-- Blizzard_ProfessionsCrafterOrderPage.lua:373-375, forever), so an answered hold waits for
+		-- the list after it: R4-HOLD-heard-nextframe-regression.)
 		return
 	end
 	-- Taken off from its copy in Favorites: the copy goes and the rows under it move up one; the
@@ -668,14 +680,23 @@ function List.Hold(r, spell, want)
 	else
 		want = nil
 	end
-	hold = { row = r, spell = spell, copy = type(e) == "table" and e.copy == true, want = want }
+	hold = { row = r, spell = spell, copy = type(e) == "table" and e.copy == true, want = want,
+		till = GetTime() + HOLD_FOR }
 	return true
 end
 
 -- The game says recipe `spell`'s favorite changed (TRADE_SKILL_FAVORITES_CHANGED: Shelves.lua): a
--- hold for it is answered (Anchor lets it go if the favorite still isn't as asked).
+-- hold for it waits HEARD_FOR more for the list that shows it (Shelves draws it again the frame
+-- after), then lets go if the favorite still isn't as asked.
 function List.Heard(spell)
-	if hold and spell ~= nil and hold.spell == spell then hold.heard = true end
+	if not (hold and spell ~= nil and hold.spell == spell) then return end
+	local now = GetTime()
+	-- (Already past its time: let go; this change isn't the hold's.)
+	if now > hold.till then
+		hold = nil
+		return
+	end
+	hold.till = math.max(hold.till, now + HEARD_FOR)
 end
 
 -- The set for recipe `spell` failed (Shelves.SetFavorite): its hold lets go, no change is coming.

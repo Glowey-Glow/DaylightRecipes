@@ -137,11 +137,14 @@ end
 -- list row's hold for that recipe is answered (WindowList.lua's List.Heard).
 -- (TradeSkillUIDocumentation.lua:1359, forever: payload isFavorite, recipeSpellID. pcall: an event
 -- the client doesn't know raises.)
+-- (Drawn from the next frame: the game's flag may read the new value only then. Blizzard does the
+-- same after this event: Blizzard_ProfessionsCrafterOrderPage.lua:373-375, forever, RunNextFrame.
+-- A draw already due this frame would show the old list: R4-HOLD-heard-nextframe-regression.)
 local events = CreateFrame("Frame")
 pcall(events.RegisterEvent, events, "TRADE_SKILL_FAVORITES_CHANGED")
 events:SetScript("OnEvent", function(_, _, _, spell)
 	if ns.WinList and ns.WinList.Heard then ns.WinList.Heard(spell) end
-	Sh.Changed()
+	C_Timer.After(0, Sh.Changed)
 end)
 
 -- ---------------------------------------------------------------------------------------------
