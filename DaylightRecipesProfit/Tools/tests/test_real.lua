@@ -3,9 +3,10 @@
 -- numbers on the page are the one pipeline's. Run by run.py in Glowey's Recipes' own harness (its
 -- mocks.lua: the game's stand-in), so ADDON_ROOT is that repo; this plugin's files are read from
 -- its DaylightRecipesProfit/ (beside it before 5.1.0).
---   R5 D4   50 scales at 990 now / 1019 usual: an Estimate at the dearer; Check Prices: exact
+--   R5 D4   50 scales at 990 now / 1019 usual: an Estimate at Price Basis (the median); Check
+--           Prices: exact
 --   C#6     after Check Prices the plan is worked out again: a pick that no longer clears drops
---   D1/D2   a 2c profit is no row; no usual price (2 days) is no row and no crafts
+--   D1/D2   a 2c profit is no row; no usual price (2 days) is a thin row, 1 craft at most (D4)
 -- luacheck: read globals T GAME ADDON_ROOT
 -- luacheck: globals DaylightRecipesProfitDB DaylightRecipes
 local PW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_prices.lua")
@@ -69,7 +70,7 @@ T.case("the belt: the real Worth's numbers, an Estimate, and the plan's 10 craft
 	local found = P._Search(165, "known")
 	local belt = Row(found, 2002)
 	T.ok(belt, "the belt clears the floors")
-	T.eq(belt.cost, 10190, "10 scales at the dearer of now (990) and usual (1019): never 9900")
+	T.eq(belt.cost, 10190, "10 scales at Price Basis, the 14-day median (1019), not the price now (990)")
 	T.eq(belt.sale, 13300, "14000 less the 5% cut")
 	T.eq(belt.profit, 3110, "31s 10c a craft")
 	T.eq(belt.confidence, "likely", "an Estimate")
@@ -83,14 +84,18 @@ T.case("the belt: the real Worth's numbers, an Estimate, and the plan's 10 craft
 	T.eq(w.API.PlanCost(SCALE, 100), 101900, "the same number Recipes' own API gives")
 end)
 
-T.case("D1/D2: the 2c bolt and the 2-day product are no rows, counted under the floors", function()
+T.case("D1/D2/D4: the 2c bolt is no row; the 2-day product is a thin row, 1 craft at most", function()
 	local _, pns = World()
 	local found = pns.Profit._Search(165, "known")
 	T.eq(Row(found, 2001), nil, "2c on 1s 44c: no row")
-	T.eq(Row(found, 2003), nil, "two days of prices: no usual, no row")
-	T.eq(found.stats.under, 2, "both counted under the floors")
-	local plan = pns.Profit.Plan(found, nil)
-	T.eq(Pick(plan, 2003), nil, "no usual price: no crafts")
+	local thin = Row(found, 2003)
+	T.ok(thin and thin.thin, "two days of prices (Price Days 3): a thin row")
+	T.eq(thin and thin.takes, 1, "1 craft at most")
+	T.eq(found.stats.under, 1, "the bolt counted under the floors")
+	-- (Its 90000 is over 6x its materials: a suspect price, never planned. test_profit.lua plans a
+	-- thin row that isn't for 1 craft.)
+	T.ok(thin and thin.suspect, "and a suspect price")
+	T.eq(Pick(pns.Profit.Plan(found, nil), 2003), nil, "so not planned")
 end)
 
 T.case("C#6 / D4: Check Prices reads the steps; the plan is worked out again and drops under the floors", function()

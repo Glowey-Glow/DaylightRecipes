@@ -13,20 +13,20 @@ local _, ns = ...
 -- The one line said without Glowey's Recipes' words (below): this plugin's name, then Glowey's
 -- Recipes'. (Machine drafts, as the rest of the six languages.)
 ns.NEEDS = {
-	enUS = "%s needs %s 5.1.0 or newer: update it to see the Profit tab.",
-	deDE = "%s benötigt %s 5.1.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.",
-	esES = "%s necesita %s 5.1.0 o posterior: actualízalo para ver la pestaña Beneficio.",
-	frFR = "%s nécessite %s 5.1.0 ou plus récent : mettez-le à jour pour voir l'onglet Bénéfice.",
-	koKR = "%s에는 %s 5.1.0 이상이 필요합니다: 업데이트하면 이익 탭이 보입니다.",
-	ruRU = "%s требует %s 5.1.0 или новее: обновите его, чтобы увидеть вкладку «Прибыль».",
-	zhCN = "%s 需要 %s 5.1.0 或更新版本：更新后即可看到利润标签。",
+	enUS = "%s needs %s 5.3.0 or newer: update it to see the Profit tab.",
+	deDE = "%s benötigt %s 5.3.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.",
+	esES = "%s necesita %s 5.3.0 o posterior: actualízalo para ver la pestaña Beneficio.",
+	frFR = "%s nécessite %s 5.3.0 ou plus récent : mettez-le à jour pour voir l'onglet Bénéfice.",
+	koKR = "%s에는 %s 5.3.0 이상이 필요합니다: 업데이트하면 이익 탭이 보입니다.",
+	ruRU = "%s требует %s 5.3.0 или новее: обновите его, чтобы увидеть вкладку «Прибыль».",
+	zhCN = "%s 需要 %s 5.3.0 或更新版本：更新后即可看到利润标签。",
 }
 ns.NEEDS.esMX = ns.NEEDS.esES
 
 local R = _G.DaylightRecipes and _G.DaylightRecipes.API
-if type(R) ~= "table" or R.major ~= 1 or (tonumber(R.minor) or 0) < 1 then
-	-- A Glowey's Recipes from before 5.1.0 (its API's minor 1: one price pipeline, one cost, the
-	-- profit floors): say so once at login rather than show nothing.
+if type(R) ~= "table" or R.major ~= 1 or (tonumber(R.minor) or 0) < 2 then
+	-- A Glowey's Recipes from before 5.3.0 (its API's minor 2: Price Basis; minor 1, 5.1.0: one
+	-- price pipeline, one cost, the profit floors): say so once at login rather than show nothing.
 	-- (Its own six languages: the words are Glowey's Recipes', and this one has none for us. The
 	-- two names in the game's gold.)
 	local f = CreateFrame("Frame")

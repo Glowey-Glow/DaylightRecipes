@@ -22,15 +22,15 @@ local function Pop(text) return "|cffffd100" .. tostring(text) .. "|r" end
 local function Pct(v) return L["%d%%"]:format(math.floor(math.abs(v) * 100 + 0.5)) end
 
 -- What the market says of an item, in a few words, and its ink: the tooltip's "Market: ..." line
--- (or, with fewer days of history than Price Days asks, "Price history: 1 day of 3", in the quiet ink).
+-- (or, with fewer days of history than Price Days asks, Glowey's Recipes' plain note: "Price Days:
+-- 1 of 14" or "No Price History", in the warning ink: owner decision D2).
 local function MarketText(sig)
 	local floors = Profit.Floors and Profit.Floors()
-	local want = math.max(3, tonumber(floors and floors.days) or 3)
-	local days = sig and tonumber(sig.days)
-	if not sig or not sig.usual or (days and days < want) then
-		days = days or 0
-		return Plural(days, "Price history: %d day of %d", "Price history: %d days of %d"):format(days, want), "OFF", true
-	end
+	local want = tonumber(floors and floors.days) or 3
+	local days = sig and tonumber(sig.days) or 0
+	local note = R.DataNote(days, want)
+	if note then return note, "WARN", true end
+	if not (sig and sig.usual) then return L["Price Days: %d of %d"]:format(days, 14), "TEXT", true end
 	local t = sig.trend or 0
 	if t >= 0.05 then return L["%s over usual price"]:format(Pct(t)), "TEXT" end
 	if t <= -0.05 then return L["%s under usual price"]:format(Pct(t)), "TEXT" end
@@ -47,6 +47,11 @@ local function Warnings(r)
 		local text = r.learnHow == "auction" and L["buy the recipe first"] or L["learn it first"]
 		if r.payback then text = L["%s, pays back in %d crafts"]:format(text, r.payback) end
 		out[#out + 1] = { key = "learn", text = text, warn = true }
+	end
+	-- (Thin: only Price Days short, 1 craft at most; its days said plainly.)
+	if r.thin then
+		local s = r.signal
+		out[#out + 1] = { key = "thin", text = R.DataNote(s and s.days or 0, s and s.need) or L["Estimate"], warn = true }
 	end
 	if r.suspect then out[#out + 1] = { key = "suspect", text = L["check price: over 6x materials"], warn = true } end
 	if r.confidence ~= "sure" then out[#out + 1] = { key = "estimate", text = L["Estimate"] } end
@@ -91,11 +96,16 @@ local function RowTip(r, why, planned)
 		tip:AddDoubleLine(L["Sale After the %d%% Cut"]:format(CutPercent()) .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
 		tip:AddDoubleLine(L["Profit per Craft"], Money(r.profit), 1, 1, 1, Color("GOOD"))
 		local s = r.signal
-		if s and s.usual then
-			tip:AddDoubleLine(L["Usual Price (Week's Median)"], Money(s.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+		-- (The price the sale is worked out at, by the basis used: Price Basis, or the one that stood
+		-- in for it. The 14-day median besides only when that isn't it.)
+		if s and s.basis then
+			tip:AddDoubleLine(R.BasisWord(s.basisHow), Money(s.basis), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+		end
+		if s and s.usual and s.basisHow ~= "median" then
+			tip:AddDoubleLine(L["Usual Price (14-Day Median)"], Money(s.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
 		end
 		if s and s.days then
-			tip:AddDoubleLine(L["Price Days"], L["%d of 7"]:format(s.days), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+			tip:AddDoubleLine(L["Price Days"], L["%d of %d"]:format(s.days, 14), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
 		end
 		local listed = R.Listed(r.itemID)
 		if type(listed) == "number" and listed > 0 then
@@ -104,7 +114,10 @@ local function RowTip(r, why, planned)
 		-- (Paid back when it sells: never part of the profit. Said only when the game tells it.)
 		local deposit = R.Deposit and R.Deposit(r.itemID, math.max(1, math.floor(r.each or 1)))
 		if type(deposit) == "number" and deposit > 0 then
-			tip:AddDoubleLine(L["Deposit If Unsold"], Money(deposit), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+			-- (For the duration the game's sell frame is set to, in the game's words: "24 Hours".)
+			local _, words = R.Duration()
+			local label = words and L["Deposit If Unsold (%s)"]:format(words) or L["Deposit If Unsold"]
+			tip:AddDoubleLine(label, Money(deposit), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
 		end
 		local warns = Warnings(r)
 		local also = {}
@@ -119,10 +132,11 @@ local function RowTip(r, why, planned)
 		local words, ink, early = MarketText(s)
 		tip:AddLine(early and words or L["Market: %s"]:format(words), Color(ink))
 		tip:AddLine(L["%s return on gold."]:format(Pop(Pct(r.margin or 0))), Color("TEXT"))
+		local basis = R.BasisWord(Profit.Basis())
 		if r.confidence == "sure" then
-			tip:AddLine(L["Sure: exact costs, a price under a day old, 5 of 7 days."], Color("GOOD"))
+			tip:AddLine(L["Sure: exact costs, a price under a day old, 5 of 14 days."], Color("GOOD"))
 		else
-			tip:AddLine(L["Estimate: costs at the higher of now and usual. Check Prices for exact."], Color("OFF"))
+			tip:AddLine(L["Estimate: costs at the %s. Check Prices for exact."]:format(basis), Color("OFF"))
 		end
 		if r.cooldown then
 			local left, wait = Profit.Cooling(r.spell)
@@ -136,7 +150,7 @@ local function RowTip(r, why, planned)
 				or L["Materials %s over usual price."]):format(Pop(Pct(r.matTrend))), Color(r.matTrend < 0 and "GOOD" or "WARN"))
 		end
 		local lr, lg, lb = Color("OFF")
-		tip:AddLine(L["Sale priced at the lower of now and usual."], lr, lg, lb, true)
+		tip:AddLine(L["Sale priced at the %s."]:format(basis), lr, lg, lb, true)
 		if planned then
 			tip:AddLine(L["Click: Recipe"], Color("LABEL"))
 		elseif r.known then
@@ -210,8 +224,31 @@ local function Pickers(d)
 		{ label = L["Spend"], keys = keys, values = budgets, current = tostring(Profit.Share()),
 		  onPick = function(k) Profit.SetShare(tonumber(k)) end },
 	}
+	-- Price Basis: Glowey's Recipes' setting (the options row writes the same). Its warning in chat
+	-- comes from Glowey's Recipes' settings hook, whichever wrote it.
+	local bases, bkeys = {}, {}
+	for _, c in ipairs(R.BasisChoices()) do
+		bkeys[#bkeys + 1] = c.key
+		bases[c.key] = c.label
+	end
+	list[#list + 1] = { label = L["Price Basis"], keys = bkeys, values = bases, current = Profit.Basis(),
+		onPick = function(k) Profit.SetBasis(k) end }
 	FloorPickers(list)
 	d:Pickers(list)
+	-- While the basis is short on some of this profession's items, one line says so (the count is
+	-- Glowey's Recipes', worked out a slice a frame when this page asks; drawn again once done).
+	local c = R.Coverage()
+	if not c then
+		R.BasisCoverage(function() if Profit._Showing() then R.Redraw() end end)
+	elseif c.short > 0 then
+		local used = c.basis == "lowest" and "median" or "lowest"
+		local word
+		for _, ch in ipairs(R.BasisChoices()) do
+			if ch.key == c.basis then word = ch.label end
+			if ch.key == used then used = ch.label end
+		end
+		d:Line(L["%s short on %d of %d items: %s used."]:format(word or c.basis, c.short, c.total, used), "small", "WARN")
+	end
 end
 
 -- The Change Floors link: the floors' pickers are at the top of the page, so it scrolls there.
@@ -379,7 +416,7 @@ function Page.Draw(d, ctx)
 	end
 	if under > 0 or #plan.picks == 0 then ChangeFloors(d) end
 	d:Gap(6)
-	d:Line(L["Sales aren't known: the plan makes up to a tenth of what's listed."], "tiny", "OFF")
+	d:Line(L["Sales aren't known: a plan makes a tenth of what's listed, else 1."], "tiny", "OFF")
 end
 
 R.RegisterTab("profit", L["Profit"], Page.Draw)

@@ -1,6 +1,6 @@
 -- The profit search and plan (Profit.lua), what the market says (Market.lua) and the page
 -- (Page.lua), on the plugin's real files over a stand-in for Glowey's Recipes' API
--- (DaylightRecipes.API, minor 1): prices, recipes, what's known, the floors and the queue are the
+-- (DaylightRecipes.API, minor 2): prices, recipes, what's known, the floors and the queue are the
 -- test's own. The stand-in's Worth / WorthIt / MakeOrBuy / PlanCost follow Calc.lua's rules in
 -- small; test_real.lua runs the same plugin on Glowey's Recipes' real Calc.lua.
 -- luacheck: globals T ADDON_ROOT DaylightRecipes DaylightRecipesProfitDB GetLocale DEFAULT_CHAT_FRAME GetMoney
@@ -57,6 +57,20 @@ local function Defaults() FLOORS = { margin = 0.20, craft = 2500, plan = 20000, 
 Loose()
 
 local function Usable(g) return g == "exact" or g == "fresh" or g == "stale" end
+-- Price Basis (Glowey's Recipes' setting): median (the usual price, else the price now: short),
+-- lowest (the price now, else the usual one), average (here: as median).
+local BASIS = "median"
+local COVERAGE, COVERED = nil, 0
+local function BasisOf(info)
+	if not info then return nil end
+	if BASIS == "lowest" then
+		if info.price then return info.price, "lowest", false end
+		if info.usual then return info.usual, "median", true end
+		return nil
+	end
+	if info.usual then return info.usual, BASIS, false end
+	if info.price then return info.price, "lowest", true end
+end
 local function Grade(age)
 	if age == nil then return "stale" end
 	if age <= DAY then return "fresh" end
@@ -72,16 +86,18 @@ local function Info(id)
 	local age = AGE[id]
 	if age == false then age = nil elseif age == nil then age = 0 end
 	local grade = p and (STEPS[id] and "exact" or Grade(age)) or "none"
-	return { price = p, age = age, grade = grade, days = days, usual = usual, listed = QTY[id] }
+	local out = { price = p, age = age, grade = grade, days = days, usual = usual, listed = QTY[id], need = FLOORS.days }
+	out.basis, out.basisHow, out.basisShort = BasisOf(out)
+	return out
 end
--- Calc.PlanCost in small: a vendor exact; the Auction House at the dearer of now and usual (an
--- Estimate), or its price steps (exact); over three days old or none: nil.
+-- Calc.PlanCost in small: a vendor exact; the Auction House at Price Basis (an Estimate), or its
+-- price steps (exact); over three days old or none: nil.
 local function PlanCost(id, n)
 	local v = VENDOR[id]
 	local info = Info(id)
 	local unit
 	if info and info.price and Usable(info.grade) then
-		unit = STEPS[id] and info.price or math.max(info.price, info.usual or 0)
+		unit = STEPS[id] and info.price or info.basis
 	end
 	if unit and (not v or unit < v) then return floor(unit * n + 0.5), STEPS[id] == true, info.grade, "auction" end
 	if v then return floor(v * n + 0.5), true, "exact", "vendor" end
@@ -123,7 +139,7 @@ end
 local Self      -- (the stand-in itself, for its own calls)
 local R = {
 	major = 1,
-	minor = 1,
+	minor = 2,
 	L = setmetatable({}, { __index = function(_, k) return k end }),
 	Plural = function(n, one, many) return n == 1 and one or many end,
 	Price = function(id) return AHP[id] end,
@@ -193,7 +209,7 @@ local R = {
 		out.costExact = ok and ex
 		local info = Info(id)
 		if info and info.price and Usable(info.grade) then
-			local each = info.usual and math.min(info.price, info.usual) or info.price
+			local each = info.basis or info.price
 			local r = { label = "Auction House", value = floor(each * count * 0.95 + 0.5), cost = out.cost, info = info,
 				grade = info.grade }
 			if out.cost then
@@ -219,7 +235,7 @@ local R = {
 		end
 		local sure = w.costExact and (info.days or 0) >= 5 and info.age ~= nil and info.age <= DAY
 		return #fails == 0, fails, { profit = route.profit, margin = route.margin,
-			confidence = sure and "sure" or "likely", exact = w.costExact }
+			confidence = sure and "sure" or "likely", exact = w.costExact, days = info.days, need = FLOORS.days }
 	end,
 	Floors = function() return { margin = FLOORS.margin, craft = FLOORS.craft, plan = FLOORS.plan, days = FLOORS.days } end,
 	SetFloor = function(key, value)
@@ -231,8 +247,42 @@ local R = {
 		return { { key = "profitMargin", field = "margin", default = 0.20, choices = { 0.10, 0.20, 0.30, 0.50 } },
 			{ key = "profitCraft", field = "craft", default = 2500, choices = { 500, 2500, 10000, 50000 } },
 			{ key = "profitPlan", field = "plan", default = 20000, choices = { 10000, 20000, 50000, 100000 } },
-			{ key = "profitDays", field = "days", default = 3, choices = { 3, 5, 7 } } }
+			{ key = "profitDays", field = "days", default = 3, choices = { 2, 3, 5, 7 } } }
 	end,
+	Basis = function(id)
+		if id == nil then return BASIS end
+		return BasisOf(Info(id))
+	end,
+	SetBasis = function(key)
+		if key ~= "median" and key ~= "lowest" and key ~= "average" then return false end
+		BASIS = key
+		version = version + 1
+		return true
+	end,
+	BasisChoices = function()
+		return { { key = "median", label = "Median", word = "Median (14 Days)" },
+			{ key = "lowest", label = "Lowest Posting", word = "Lowest Posting" },
+			{ key = "average", label = "7-Day Average", word = "7-Day Average" } }
+	end,
+	BasisWord = function(key)
+		return key == "lowest" and "Lowest Posting" or key == "average" and "7-Day Average" or "Median (14 Days)"
+	end,
+	-- (The count: the case sets COVERAGE (else all covered once counted); a call asks for one,
+	-- counted in COVERED, done at once.)
+	BasisCoverage = function(fn)
+		COVERED = COVERED + 1
+		COVERAGE = COVERAGE or { basis = BASIS, total = 0, short = 0, none = 0 }
+		if fn then fn(COVERAGE) end
+		return true
+	end,
+	Coverage = function() return COVERAGE end,
+	CoverageLines = function() return {} end,
+	DataNote = function(days, need)
+		if type(days) ~= "number" or days >= (need or FLOORS.days) then return nil end
+		if days <= 0 then return "No Price History" end
+		return ("Price Days: %d of 14"):format(days)
+	end,
+	Duration = function() return 3, "24 Hours" end,
 	CanCheckPrices = function() return CHECK.can end,
 	CheckPrices = function(ids, onDone)
 		CHECK.asked, CHECK.done = ids, onDone
@@ -401,7 +451,7 @@ T.case("D1: a 2c profit is no row; one count line and the Change Floors link", f
 end)
 
 -- D2 (a): margin 19.8% and 22s per craft: under Least Return and Least per Craft.
-T.case("D2: 22s per craft at 19.8% is under the floors; no usual price is no crafts", function()
+T.case("D2: 22s per craft at 19.8% is under the floors; no usual price is 1 craft (D4)", function()
 	Prices()
 	Defaults()
 	-- One recipe: 111 cloth at 100 = 11100; sold at 14000 -> 13300 after the cut: 2200 (22s), 19.8%.
@@ -413,14 +463,28 @@ T.case("D2: 22s per craft at 19.8% is under the floors; no usual price is no cra
 	T.eq(Row(found, 300), nil, "not listed")
 	local ok, fails = R.WorthIt(300, "Auction House")
 	T.ok(not ok and table.concat(fails, ","):find("craft") and table.concat(fails, ","):find("margin"), "fails margin and craft")
-	-- (c) Two days of prices: no usual price, so no crafts at all (the 1-craft rule is gone).
+	-- (c) Two days of prices (Price Days 3): no usual price, so 1 craft at most (the owner's
+	-- decision 2026-12-02, D4 2026-12-09): listed after the rest as thin, its days said.
 	AHP[5000] = 40000
 	DAYS[5000] = 2
 	version = version + 1
 	found = Profit._Search(197, "known")
-	T.eq(Row(found, 300), nil, "a 2-day product: not listed, so never planned")
+	local thin = Row(found, 300)
+	T.ok(thin and thin.thin, "a 2-day product: listed, thin")
+	T.eq(thin and thin.takes, 1, "1 craft at most")
+	local at, lastPass = 0, 0
+	for i, row in ipairs(found.rows) do
+		if row == thin then at = i elseif not row.suspect and not row.thin then lastPass = i end
+	end
+	T.ok(at > lastPass, "after the rows that pass (" .. at .. " > " .. lastPass .. ")")
+	local tp = Pick(Profit.Plan(found, nil), 300)
+	T.eq(tp and tp.n, 1, "planned for 1 craft")
 	local _, f2 = R.WorthIt(300, "Auction House")
 	T.eq(f2[1], "days", "why: days")
+	local w = ns.Page._Warnings(thin)
+	T.eq(w[1] and w[1].text, "Price Days: 2 of 14", "the row says its days plainly (D2)")
+	-- No price at all: nothing planned.
+	T.eq(Market.Takes(4242), 0, "no price: 0")
 	DAYS[5000] = 3
 	version = version + 1
 	found = Profit._Search(197, "known")
@@ -567,8 +631,21 @@ T.case("the floors' pickers: on the page under Spend, each pick saved through Gl
 	local list = ns._Drawn(d, "pickers").a
 	local labels = {}
 	for _, p in ipairs(list) do labels[#labels + 1] = p.label end
-	T.eq(table.concat(labels, ","), "Show Recipes,Spend,Least Return,Least per Craft,Least per Plan,Price Days",
-		"all four floors in plain sight")
+	T.eq(table.concat(labels, ","), "Show Recipes,Spend,Price Basis,Least Return,Least per Craft,Least per Plan,Price Days",
+		"Price Basis after Spend, then all four floors in plain sight")
+	local basis = list[3]
+	local bshown = {}
+	for _, k in ipairs(basis.keys) do bshown[#bshown + 1] = basis.values[k] end
+	T.eq(table.concat(bshown, ","), "Median,Lowest Posting,7-Day Average", "Price Basis' choices")
+	T.eq(basis.current, "median", "the one in use")
+	redraws = 0
+	local v0 = version
+	basis.onPick("lowest")
+	T.eq(BASIS, "lowest", "picked: saved as Glowey's Recipes' setting")
+	T.ok(version > v0, "the prices' version moved (the search re-keys)")
+	T.eq(redraws, 1, "the page drawn again")
+	basis.onPick("median")
+	table.remove(list, 3)
 	local margin = list[3]
 	local shown = {}
 	for _, k in ipairs(margin.keys) do shown[#shown + 1] = margin.values[k] end
@@ -576,6 +653,7 @@ T.case("the floors' pickers: on the page under Spend, each pick saved through Gl
 	T.eq(margin.values[margin.current], "10%", "the one in use")
 	T.eq(list[4].values["2500"], "2500", "Least per Craft in money")
 	T.eq(list[6].values["5"], "5", "Price Days")
+	T.eq(list[6].values["2"], "2", "Price Days 2 (P1)")
 	redraws = 0
 	list[3].onPick("0.3")
 	T.eq(FLOORS.margin, 0.3, "picked: saved as Glowey's Recipes' setting")
@@ -701,7 +779,7 @@ T.case("D7: a cooldown material is made once, the rest bought", function()
 	T.eq(make[1], nil, "(nothing leaks)")
 end)
 
-T.case("no sales known: a small guess from what's listed, never hundreds, none from nothing", function()
+T.case("no sales known: a small guess from what's listed, never hundreds; 1 with a price and no count (P3)", function()
 	Prices()
 	QTY[3000] = 3000
 	T.eq(Market.Takes(3000), 10, "a pile of 3000 listed: ten at most")
@@ -710,15 +788,16 @@ T.case("no sales known: a small guess from what's listed, never hundreds, none f
 	QTY[3000] = 3
 	T.eq(Market.Takes(3000), 1, "at least one")
 	QTY[3000] = nil
-	T.eq(Market.Takes(3000), 0, "nothing says how many are listed: none")
+	T.eq(Market.Takes(3000), 1, "nothing says how many are listed (DaylightMogul): 1, it has a price")
 	version = version + 1
 	local found = Profit._Search(197, "known")
 	local shirt = Row(found, 101)
 	T.ok(shirt, "the shirt is still listed")
-	T.eq(shirt.takes, 0, "with no crafts for the plan")
+	T.eq(shirt.takes, 1, "1 craft for the plan")
 	local plan = Profit.Plan(found, nil)
-	T.eq(Pick(plan, 101), nil, "and isn't planned")
-	T.eq(plan.why[shirt], "sales", "why: sales not known")
+	T.eq(Pick(plan, 101) and Pick(plan, 101).n, 1, "planned for 1 (the plan was empty with DaylightMogul)")
+	AHP[3000] = nil
+	T.eq(Market.Takes(3000), 0, "no price at all: none")
 end)
 
 T.case("what the market says: Glowey's Recipes' usual price and the trend", function()
@@ -729,12 +808,14 @@ T.case("what the market says: Glowey's Recipes' usual price and the trend", func
 	T.eq(s.days, 5, "five days")
 	T.eq(s.usual, 1000, "the usual price")
 	T.ok(math.abs(s.trend + 0.1) < 1e-9, "10% under it now")
-	T.eq(Market.SellPrice(3000), 900, "sold at the lower of now and usual")
+	T.eq(Market.SellPrice, nil, "no second sale rule here: Glowey's Recipes' Worth only (P10)")
+	T.eq(s.basis, 1000, "the price at Price Basis (Median)")
 	T.eq(ns.Page._MarketText(s), "10% under usual price", "the market line")
-	T.eq(ns.Page._MarketText({ days = 1 }), "Price history: 1 day of 3", "a day's history says so")
+	T.eq(ns.Page._MarketText({ days = 1 }), "Price Days: 1 of 14", "a day's history says so plainly")
+	T.eq(ns.Page._MarketText({ days = 0 }), "No Price History", "none at all")
 	FLOORS.days = 5
-	T.eq(ns.Page._MarketText({ days = 3, usual = 1000, trend = 0 }), "Price history: 3 days of 5",
-		"Price Days 5: three days is short of it, and the tooltip says 5")
+	T.eq(ns.Page._MarketText({ days = 3, usual = 1000, trend = 0 }), "Price Days: 3 of 14",
+		"Price Days 5: three days is short of it")
 	T.eq(ns.Page._MarketText({ days = 5, usual = 1000, trend = 0 }), "at usual price", "five days: the market line")
 	FLOORS.days = 3
 	T.eq(DaylightRecipesProfitDB.market, nil, "no history of Profit's own is written")
@@ -945,12 +1026,21 @@ T.case("a recipe's tooltip: Title Case labels, price days, the deposit only when
 		AddDoubleLine = function(_, left, right) labels[#labels + 1] = left rights[left] = right end,
 	}
 	local r = { spell = 101, itemID = 3000, each = 2, cost = 650, sale = 1900, profit = 1250, known = true,
-		signal = { usual = 1000, days = 5 } }
+		signal = { usual = 1000, days = 5, basis = 1000, basisHow = "median" } }
 	ns.Page._RowTip(r)(tip)
 	local want = { "Materials per Craft", "Sale After the 5% Cut (Makes 2)", "Profit per Craft",
-		"Usual Price (Week's Median)", "Price Days", "Listed at Last Scan" }
-	T.eq(table.concat(labels, " | "), table.concat(want, " | "), "the labels")
-	T.eq(rights["Price Days"], "5 of 7", "price days: 5 of 7")
+		"Median (14 Days)", "Price Days", "Listed at Last Scan" }
+	T.eq(table.concat(labels, " | "), table.concat(want, " | "), "the labels: the basis by its word, the median once")
+	T.eq(rights["Price Days"], "5 of 14", "price days: 5 of 14")
+	T.eq(rights["Median (14 Days)"], "1000", "the price at the basis")
+	-- Lowest Posting: its price, and the usual (14-day median) beside it.
+	labels, rights = {}, {}
+	r.signal = { usual = 1000, days = 5, basis = 900, basisHow = "lowest" }
+	ns.Page._RowTip(r)(tip)
+	T.eq(rights["Lowest Posting"], "900", "Lowest Posting's price")
+	T.eq(rights["Usual Price (14-Day Median)"], "1000", "and the usual price")
+	r.signal = { usual = 1000, days = 5, basis = 1000, basisHow = "median" }
+	labels, rights = {}, {}
 	for _, l in ipairs(labels) do
 		local good, word = TitleCase(l)
 		T.ok(good, "'" .. l .. "' is Title Case (" .. tostring(word) .. ")")
@@ -958,7 +1048,7 @@ T.case("a recipe's tooltip: Title Case labels, price days, the deposit only when
 	DEPOSIT[3000] = 300
 	labels, rights = {}, {}
 	ns.Page._RowTip(r)(tip)
-	T.eq(rights["Deposit If Unsold"], "300", "the deposit, when the game says it")
+	T.eq(rights["Deposit If Unsold (24 Hours)"], "300", "the deposit, when the game says it, for the duration it's for (P4)")
 	for _, l in ipairs(labels) do T.ok(TitleCase(l), "'" .. l .. "' is Title Case") end
 	T.ok(TitleCase("Profit If All Sell") and TitleCase("Cost in All") and TitleCase("Change Floors")
 		and TitleCase("Exact Costs"), "the page's new labels are Title Case")
@@ -977,7 +1067,7 @@ T.case("a row's line: Profit per craft and the one note that matters most", func
 	Prices()
 	local W = ns.Page._Warnings
 	local base = { spell = 101, itemID = 3000, each = 1, cost = 650, sale = 1900, profit = 1250, margin = 0.38,
-		known = true, confidence = "sure", signal = { usual = 1000 } }
+		known = true, confidence = "sure", signal = { usual = 1000, days = 5 } }
 	local function with(t)
 		local r = {}
 		for k, v in pairs(base) do r[k] = v end
@@ -996,9 +1086,14 @@ T.case("a row's line: Profit per craft and the one note that matters most", func
 	T.ok(tip:find("Market: at usual price", 1, true), "the market in one line")
 	T.ok(tip:find("38% return on gold.", 1, true), "the margin")
 	T.ok(raw:find("|cffffd10038%|r return on gold.", 1, true), "in gold")
-	T.ok(tip:find("Estimate: costs at the higher of now and usual. Check Prices for exact.", 1, true), "an estimate says how to make it exact")
-	T.ok(TipLines(base):find("Sure: exact costs", 1, true), "a sure one says so")
-	T.eq(colors["Sale priced at the lower of now and usual."], 0.5, "the method note in the quiet ink")
+	T.ok(tip:find("Estimate: costs at the Median (14 Days). Check Prices for exact.", 1, true), "an estimate says its basis and how to make it exact")
+	T.ok(TipLines(base):find("Sure: exact costs, a price under a day old, 5 of 14 days.", 1, true), "a sure one says so")
+	T.eq(colors["Sale priced at the Median (14 Days)."], 0.5, "the method note, by the basis, in the quiet ink")
+	R.SetBasis("lowest")
+	T.ok(TipLines(base):find("Sale priced at the Lowest Posting.", 1, true), "another basis: its words")
+	R.SetBasis("median")
+	T.ok(TipLines(with({ signal = { usual = 1000, days = 1 } })):find("Price Days: 1 of 14", 1, true),
+		"too few days: said plainly (D2)")
 	COOLDOWN[101] = true
 	READY[101] = 3 * 3600 + 5 * 60
 	tip = TipLines(with({ cooldown = true }))
@@ -1114,7 +1209,7 @@ T.case("another player's recipes, learnable rows, the login line", function()
 	Profit.SetScope("known")
 	PlayFrames(50)
 	R.Redraw = wasRedraw
-	-- Without Glowey's Recipes 5.1.0's API (minor 1): the login line in the game's language.
+	-- Without Glowey's Recipes 5.3.0's API (minor 2): the login line in the game's language.
 	local said
 	local wasLocale, wasDR = rawget(_G, "GetLocale"), DaylightRecipes
 	GetLocale = function() return "deDE" end
@@ -1127,7 +1222,12 @@ T.case("another player's recipes, learnable rows, the login line", function()
 	local f = FRAMES[before + 1]
 	f.UnregisterAllEvents = function() end
 	f.scripts.OnEvent(f, "PLAYER_LOGIN")
-	T.eq(said, "|cffffd100Glowey's Recipes: Profit|r benötigt |cffffd100Glowey's Recipes|r 5.1.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.", "German")
+	T.eq(said, "|cffffd100Glowey's Recipes: Profit|r benötigt |cffffd100Glowey's Recipes|r 5.3.0 oder neuer: Aktualisiert es, um den Reiter Gewinn zu sehen.", "German")
+	-- A 5.1.0/5.2.0 Recipes (minor 1, no Price Basis): off too.
+	DaylightRecipes = { API = { major = 1, minor = 1 } }
+	local ns3 = {}
+	assert(loadstring(read("Core.lua"), "@Core.lua"))("DaylightRecipesProfit", ns3)
+	T.eq(ns3.ok, nil, "an API with minor 1: Profit stays off (needs minor 2)")
 	local ns2 = {}
 	DaylightRecipes = nil
 	assert(loadstring(read("Core.lua"), "@Core.lua"))("DaylightRecipesProfit", ns2)
@@ -1136,6 +1236,23 @@ T.case("another player's recipes, learnable rows, the login line", function()
 		T.eq(n, 2, loc .. ": both names")
 	end
 	GetLocale, DaylightRecipes, DEFAULT_CHAT_FRAME = wasLocale, wasDR, nil
+end)
+
+T.case("Price Basis short on some items: one warning line under the pickers while it lasts", function()
+	Prices()
+	COVERAGE, COVERED = nil, 0
+	local d = DrawDone()
+	T.ok(COVERED >= 1, "the page asked for the count")
+	for _, t in ipairs(Lines(d)) do T.ok(not t:find("short on", 1, true), "all covered: no line (" .. t .. ")") end
+	COVERAGE = { basis = "median", total = 1240, short = 812, none = 0 }
+	d = DrawDone()
+	local line = Drawn(d, "line", "Median short on 812 of 1240 items: Lowest Posting used.")
+	T.ok(line ~= nil, "the line: " .. table.concat(Lines(d), " | "))
+	T.eq(line and line.c, "WARN", "in the warning ink")
+	COVERAGE = { basis = "lowest", total = 10, short = 3, none = 0 }
+	d = DrawDone()
+	T.ok(Says(d, "Lowest Posting short on 3 of 10 items: Median used."), "Lowest Posting: the median stands in")
+	COVERAGE = nil
 end)
 
 return T.done()

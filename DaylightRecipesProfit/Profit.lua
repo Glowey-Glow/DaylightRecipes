@@ -5,15 +5,18 @@
 -- this addon is All Rights Reserved (LICENSE.md).)
 -- Every number is Glowey's Recipes' (its API, minor 1: one price pipeline, one cost, one profit and
 -- its floors), never worked out here a second way:
---   A row      R.Worth(spell)'s Auction House way: the sale is the lower of the price now and the
---              usual one, times what a craft makes, less the Auction House's cut (5%, or 15% with
---              Glowey's Recipes' Auction House Cut on Neutral) (no deposit: paid back on a
---              sale); each material the cheaper of buying it (an Auction House price at the dearer of
---              now and usual, an Estimate, until Check Prices reads its listings) and making it with
---              a recipe of this profession the character knows, two levels down (R.MakeOrBuy).
---              Listed only when R.WorthIt passes: the product seen on Price Days of the last 7 and
+--   A row      R.Worth(spell)'s Auction House way: the sale at Glowey's Recipes' Price Basis
+--              (Median, Lowest Posting or 7-Day Average: R.Basis), times what a craft makes, less
+--              the Auction House's cut (5%, or 15% with Glowey's Recipes' Auction House Cut on
+--              Neutral) (no deposit: paid back on a sale); each material the cheaper of buying it
+--              (an Auction House price at the same basis, an Estimate, until Check Prices reads its
+--              listings) and making it with a recipe of this profession the character knows, two
+--              levels down (R.MakeOrBuy).
+--              Listed when R.WorthIt passes: the product seen on Price Days of the last 14 and
 --              priced at most 3 days ago, something listed, every material priced at most 3 days
---              ago, Least Return and Least per Craft met. The rest are one count line.
+--              ago, Least Return and Least per Craft met. A row failing only Price Days is listed
+--              after them as thin (its days said) and planned for 1 craft at most: no usual price
+--              means 1 craft (the owner's decision 2026-12-02, D4). The rest are one count line.
 --   The plan   the best profit per craft first, each as many crafts as the market takes
 --              (Market.Takes) and the budget allows, each pick checked again at its real count
 --              (R.PlanCost over the whole plan: a material two picks use isn't counted cheapest
@@ -71,6 +74,15 @@ end
 function Profit.SetShare(v)
 	Saved().share = tonumber(v) or SHARE
 	R.Redraw()
+end
+
+-- Price Basis: Glowey's Recipes' setting (Options > Recipes > Prices, and this page's picker):
+-- "median" | "lowest" | "average".
+function Profit.Basis() return R.Basis() end
+function Profit.SetBasis(key)
+	local ok = R.SetBasis(key)
+	R.Redraw()
+	return ok
 end
 
 -- The profit floors: Glowey's Recipes' settings (Options > Glowey's Recipes > Profit Floors, and
@@ -146,13 +158,15 @@ function Profit.Bound(itemID)
 end
 local Bound = Profit.Bound
 
--- How a recipe not known is learned: cost, "trainer" | "vendor" | "auction", or nil.
+-- How a recipe not known is learned: cost, "trainer" | "vendor" | "auction", or nil. A recipe
+-- item on the Auction House is priced as a plan buys it (R.PlanCost: Price Basis, one bought).
 local function Learn(spell, data)
 	local c = R.TrainerCost(spell)
 	if c then return c, "trainer" end
 	if data[5] then
 		local v = R.Vendor(data[5])
-		local a = R.Price(data[5])
+		local a, _, _, how = R.PlanCost(data[5], 1)
+		if how ~= "auction" then a = nil end
 		if v and (not a or v <= a) then return v, "vendor" end
 		if a then return a, "auction" end
 	end
@@ -187,7 +201,8 @@ end
 -- unsure = { itemID, ... } }. (Rows under the floors are only counted: nothing of them is drawn.)
 -- row: { spell, itemID, each, cost, sale (all a craft makes, after the cut), profit, margin,
 -- confidence ("sure" | "likely"), exact (costs), known, learn, learnHow, learnAt, payback (crafts
--- that pay the learning back), suspect, cooldown, signal, takes (crafts), matTrend, fails }.
+-- that pay the learning back), suspect, cooldown, signal, takes (crafts), matTrend, fails, thin
+-- (only Price Days short: 1 craft at most) }.
 local function Search(line, scope)
 	local known = R.Known()
 	local mine = R.Faction()
@@ -226,10 +241,13 @@ local function Search(line, scope)
 							exact = v and v.exact or false, known = isKnown, learn = learn, learnHow = learnHow,
 							learnAt = R.LearnAt(spell), suspect = way.cost > 0 and way.value > way.cost * WILD,
 							cooldown = R.Cooldown(spell), signal = ns.Market.Signal(itemID), fails = fails }
-						if ok then
+						-- (Only Price Days short: thin, 1 craft at most.)
+						local thin = not ok and #fails == 1 and fails[1] == "days"
+						if ok or thin then
 							local t = ns.Market.Takes(itemID)
 							r.takes = t > 0 and max(1, ceil(t / each)) or 0
-							if r.cooldown then r.takes = min(r.takes, 1) end
+							if r.cooldown or thin then r.takes = min(r.takes, 1) end
+							if thin then r.thin, r.confidence = true, "likely" end
 							if learn and learn > 0 and r.profit > 0 then r.payback = ceil(learn / r.profit) end
 							-- (The materials' trend: the ones bought, against their usual price.)
 							local now, usual = 0, 0
@@ -249,6 +267,7 @@ local function Search(line, scope)
 	end
 	table.sort(rows, function(a, b)
 		if a.suspect ~= b.suspect then return not a.suspect end
+		if (a.thin == true) ~= (b.thin == true) then return not a.thin end
 		if a.profit ~= b.profit then return a.profit > b.profit end
 		return a.spell < b.spell
 	end)
@@ -519,7 +538,7 @@ local function Key(line, scope)
 	local skill = scope == "all" and prof and prof.skill or 0
 	local f = Profit.Floors()
 	return table.concat({ tostring(line), scope, tostring(R.Version()), known, tostring(skill),
-		tostring(f.margin), tostring(f.craft), tostring(f.days) }, ":")
+		tostring(f.margin), tostring(f.craft), tostring(f.days), tostring(R.Basis()) }, ":")
 end
 
 local function Start(line, scope, key)
