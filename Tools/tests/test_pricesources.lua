@@ -452,4 +452,23 @@ T.case("Auctioneer's last full scan is its read of the house, only while its sca
 	Pick("auto")
 end)
 
+-- P7 (a), owner 2026-12-10: an addon with no price age (TSM) files a price only when it changes,
+-- so a steady price adds no Price Day: its popup row says so; an addon with an age doesn't.
+T.case("the popup names the no-age limit on TSM's row only", function()
+	DaylightRecipesDB = {}
+	NS.DUI = { Set = function() end }
+	NS.Host = { Ink = function() end }
+	Pick("auto")
+	T.ok(S.ShowDialog(), "shown")
+	local f = _G.DaylightRecipesPriceSource
+	local said = {}
+	for _, row in ipairs(f.rows) do if row:IsShown() then said[row.id] = row.what:GetText() or "" end end
+	local limit = "An unchanged price adds no Price Day."
+	T.ok(said.tsm and said.tsm:find(limit, 1, true) ~= nil, "TSM's row names it")
+	for _, id in ipairs({ "own", "auctionator", "oribos", "auctioneer" }) do
+		T.ok(said[id] and said[id]:find(limit, 1, true) == nil, id .. "'s row doesn't")
+	end
+	f:Hide()
+end)
+
 return T.done()

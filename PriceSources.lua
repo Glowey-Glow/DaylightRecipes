@@ -153,7 +153,7 @@ local READERS = {
 		return copper, age
 	  end },
 
-	{ id = "tsm", folder = "TradeSkillMaster", name = "TradeSkillMaster", scans = false, lowKind = "DBMinBuyout",
+	{ id = "tsm", folder = "TradeSkillMaster", name = "TradeSkillMaster", scans = false, lowKind = "DBMinBuyout", noAge = true,
 	  desc = L["TSM's prices come from the TSM desktop app; without it they're empty and Glowey's Recipes uses its own."],
 	  kinds = { { "DBMarket", L["Market Value"] }, { "DBMinBuyout", L["Lowest Buyout"] },
 		{ "DBRecent", L["Recent Value"] }, { "DBRegionMarketAvg", L["Region Market Average"] } },
@@ -612,12 +612,16 @@ function S.ShowDialog()
 	-- Ours (or DaylightMogul's, which stands in for ours while it's loaded) first, then each addon.
 	local choices = {}
 	if MogulLoaded() then
-		choices[1] = { id = "mogul", name = "Daylight Mogul", desc = L["DaylightMogul's prices, as before."] }
+		choices[1] = { id = "mogul", name = "Daylight Mogul", desc = L["DaylightMogul's prices, as before."] .. " " .. L["An unchanged price adds no Price Day."] }
 	else
 		choices[1] = { id = "own", name = "Glowey's Recipes",
 			desc = L["What you browse and scan at the Auction House, plus Daylight UI's prices when it has them."] }
 	end
-	for _, r in ipairs(ready) do choices[#choices + 1] = { id = r.id, name = r.name, desc = r.desc } end
+	-- (An addon that gives no age (TSM) and DaylightMogul file a price only when it changes: a
+	-- steady price adds no Price Day. Said on their rows, owner decision P7 (a), 2026-12-10.)
+	for _, r in ipairs(ready) do
+		choices[#choices + 1] = { id = r.id, name = r.name, desc = r.noAge and (r.desc .. " " .. L["An unchanged price adds no Price Day."]) or r.desc }
+	end
 	local y = EDGE + math.ceil(f.title:GetStringHeight() or 20) + 8 + math.ceil(f.lead:GetStringHeight() or 30) + 12
 	for i, c in ipairs(choices) do
 		local row = f.rows[i] or Row(f)
