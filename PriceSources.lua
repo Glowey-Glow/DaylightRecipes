@@ -18,6 +18,9 @@
 --                                  AuctionMaster 11.9.3)
 --   ns.Sources.ScanHandedOff()-> bool   the picked addon scans the Auction House itself, so our
 --                                       own full scan isn't offered (Prices.CanScan)
+--   ns.Sources.LastRead()     -> time() of the picked addon's last full scan of this house, or nil
+--                                (only a reader that scans and has no lowest buyout to file says:
+--                                Auctioneer; Prices.HouseRead)
 --   ns.Sources.Busy(key, on)  tells AHDB that one of our scans is using the Auction House
 --   ns.Sources.Due()          -> bool   the "which prices" window is still to come at this login
 --   ns.Sources.ShowDialog()   the window that asks which prices to use
@@ -66,6 +69,12 @@
 --                        error (:222, :242); a number goes through GetItemInfo (nil until cached),
 --                        so "item:<id>" is passed; its server key exists only after the first
 --                        PLAYER_ENTERING_WORLD (CoreMain.lua:677-722): nil before.
+--                        CoreAPI.lua:499-503 AucAdvanced.API.GetScanStats(serverKey) -> its scan
+--                        stats (nil key: this server, Auc-ScanData ScanData.lua:379-383);
+--                        CoreScan.lua:1899, 2081-2085 .LastFullScan = time() at the end of a whole
+--                        unfiltered scan that wasn't cut short. Its scan data is a load-on-demand
+--                        addon (Auc-ScanData) that GetScanStats loads when it isn't
+--                        (CoreScan.lua:187-213, 273-281), so it is read only while loaded.
 --   ForeverForge Auction 2.8.14  folder ForeverForge_Auction (needs the ForeverForge core: every
 --                        file returns without it, Market.lua:41); no public API: Market.lua:376-379
 --                        ForeverForgeAuction.Market.KeyFor(itemID, link) -> key; :381-397
@@ -217,6 +226,17 @@ local READERS = {
 	  get = function(itemID)
 		local ok, copper = pcall(_G.AucAdvanced.API.GetMarketValue, "item:" .. itemID)
 		return ok and Copper(copper) or nil, nil
+	  end,
+	  -- (Its last full scan of this house: it files no lowest buyout, so this is its read of it.)
+	  lastRead = function()
+		if not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Auc-ScanData")) then return nil end
+		local A = _G.AucAdvanced
+		local f = Fn(type(A) == "table" and A.API or nil, "GetScanStats")
+		if not f then return nil end
+		local ok, stats = pcall(f)
+		if not ok or type(stats) ~= "table" then return nil end
+		local at = stats.LastFullScan
+		return type(at) == "number" and at > 0 and at or nil
 	  end },
 
 	{ id = "ffauction", folder = "ForeverForge_Auction", name = "ForeverForge AH", scans = true, lowKind = "low",
@@ -385,6 +405,13 @@ end
 function S.ScanHandedOff()
 	local r = S.External()
 	return r ~= nil and r.scans == true
+end
+
+function S.LastRead()
+	local r = S.External()
+	if not (r and r.scans == true and type(r.lastRead) == "function") then return nil end
+	local ok, at = pcall(r.lastRead)
+	return ok and type(at) == "number" and at > 0 and at or nil
 end
 
 function S.Name()

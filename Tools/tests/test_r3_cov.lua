@@ -1,6 +1,7 @@
 -- Fix round 2 (ADV-COV-UNCACHED), from the round 2 tester's adv_cov.lua: coverage count edge cases,
 -- API copies, Prune.
--- luacheck: read globals T ADDON_ROOT GAME
+-- luacheck: read globals T ADDON_ROOT
+-- luacheck: globals GAME
 local PW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_prices.lua")
 local DAY = PW.DAY
 local function today() return math.floor(GAME.clock / DAY) end
@@ -129,6 +130,63 @@ T.case("ADV3-COV-EMPTYREAD: an unchanged number with no age files nothing and is
 	w.Prices.Sightings()
 	w.Updates()
 	T.eq(w.Prices.HouseRead(), true, "a changed number is filed: read")
+end)
+
+-- Round 7 (ADV3-COV-EMPTYREAD-refile): a reader that gives an age, whose price is the same day's
+-- already filed, files nothing: that visit is no new read (the 14-day window isn't stretched).
+T.case("ADV3-COV-EMPTYREAD-refile: an aged price already filed is no new read", function()
+	local MAT, PRODUCT = 2589, 2575
+	local R = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 2 }, { PRODUCT, 1 } } }
+	local w = PW.World({ recipes = R, known = { [500] = true } })
+	ReaderOver(w, { [MAT] = 50 }, 3600)
+	w.Prices.Sightings()
+	w.Updates()
+	local first = w.ns.Store.PriceBook().sighted
+	T.ok(type(first) == "number", "the first visit filed a price: read")
+	GAME.clock = GAME.clock + DAY
+	ReaderOver(w, { [MAT] = 50 }, 3600 + DAY)          -- not scanned again: the same price, a day older
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.ns.Store.PriceBook().sighted, first, "a visit that filed nothing new doesn't move the read")
+	ReaderOver(w, { [MAT] = 48 }, 600)                 -- scanned again today: a new day filed
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.ns.Store.PriceBook().sighted, GAME.clock, "a new day filed: read now")
+end)
+
+-- Round 7 (ADV3-COV-EMPTYREAD-auctioneer): Auctioneer scans the house itself (our scan stands down)
+-- and has no lowest buyout, so it files nothing; its own full scan of this house is the read.
+local function Auctioneer(w, lastFull)
+	local r = { id = "auctioneer", name = "Auctioneer", scans = true }
+	w.ns.Sources = {
+		External = function() return r end,
+		Get = function(_, low) if low then return nil end return 5000 end,
+		HasLow = function() return false end,
+		Quantity = function() return nil end,
+		ScanHandedOff = function() return true end,
+		LastRead = function() return lastFull end,
+	}
+end
+
+T.case("ADV3-COV-EMPTYREAD-auctioneer: Auctioneer's full scan of the house is a read", function()
+	local MAT, PRODUCT = 2589, 2575
+	local R = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 2 }, { PRODUCT, 1 } } }
+	local w = PW.World({ recipes = R, known = { [500] = true } })
+	Auctioneer(w, nil)
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.Prices.HouseRead(), false, "no Auctioneer full scan: not read")
+	Auctioneer(w, GAME.clock - 20 * DAY)
+	T.eq(w.Prices.HouseRead(), false, "its last full scan 20 days ago: not read")
+	Auctioneer(w, GAME.clock - 600)
+	T.eq(w.Prices.HouseRead(), true, "a full scan 10 minutes ago: read")
+	w.Prices.Sightings()
+	w.Updates()
+	-- (Kept with the house: still read once Auctioneer's scan data isn't loaded, at a later login.)
+	Auctioneer(w, nil)
+	T.eq(w.Prices.HouseRead(), true, "kept after the visit")
+	GAME.clock = GAME.clock + 15 * DAY
+	T.eq(w.Prices.HouseRead(), false, "15 days later: not read")
 end)
 
 return T.done()

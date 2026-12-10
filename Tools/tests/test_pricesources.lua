@@ -423,4 +423,33 @@ T.case("R3-P8-3: AHDB's and ForeverForge AH's lowest kinds are strict", function
 	Pick("auto")
 end)
 
+-- Round 7 (ADV3-COV-EMPTYREAD-auctioneer): Auctioneer files no lowest buyout, so its own last full
+-- scan of this house (GetScanStats().LastFullScan) is its read of it; read only while its scan data
+-- (Auc-ScanData, load on demand) is loaded, so Recipes never loads it.
+T.case("Auctioneer's last full scan is its read of the house, only while its scan data is loaded", function()
+	local asked = 0
+	AucAdvanced.API.GetScanStats = function(key)
+		asked = asked + 1
+		if key ~= nil then error("this server's") end
+		return { LastScan = NOW - 60, LastFullScan = NOW - 3600 }
+	end
+	Pick("auctioneer")
+	T.eq(S.LastRead(), nil, "scan data not loaded: not asked")
+	T.eq(asked, 0, "GetScanStats not called (it would load Auc-ScanData)")
+	installed["Auc-ScanData"] = true
+	T.eq(S.LastRead(), NOW - 3600, "its last full scan, not its last partial one")
+	AucAdvanced.API.GetScanStats = function() error("boom") end
+	T.eq(S.LastRead(), nil, "an error: nil")
+	AucAdvanced.API.GetScanStats = function() return { LastScan = NOW } end
+	T.eq(S.LastRead(), nil, "no full scan yet: nil")
+	AucAdvanced.API.GetScanStats = function() return { LastFullScan = NOW - 10 } end
+	for _, id in ipairs({ "auctionator", "tsm", "oribos", "own" }) do
+		Pick(id)
+		T.eq(S.LastRead(), nil, id .. ": nil (files its own prices, ships its data, or is ours)")
+	end
+	installed["Auc-ScanData"] = nil
+	AucAdvanced.API.GetScanStats = nil
+	Pick("auto")
+end)
+
 return T.done()

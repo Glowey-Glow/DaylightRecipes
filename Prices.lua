@@ -90,14 +90,24 @@ function Prices.Has()
 	return old ~= nil and next(old.items) ~= nil
 end
 
--- Whether the whole Auction House was read in the last 14 days: our own full scan finished, or
--- the picked addon's (or DaylightMogul's) prices read after a visit filed at least one day for
--- this house (Sightings). After one, an
+-- When the picked addon last read this whole house itself (S.LastRead: Auctioneer's last full
+-- scan, on this computer's clock), on the server's clock as Book() keeps it; nil when not known.
+local function ExternalRead()
+	local S = ns.Sources
+	local at = S and type(S.LastRead) == "function" and S.LastRead() or nil
+	if type(at) ~= "number" or at <= 0 then return nil end
+	return Now() - math.max(0, time() - at)
+end
+
+-- Whether the whole Auction House was read in the last 14 days: our own full scan finished, the
+-- picked addon's (or DaylightMogul's) prices read after a visit filed at least one price for
+-- this house (Sightings), or the picked addon's own full scan of it (ExternalRead). After one, an
 -- item that still has no price at all is taken as not posted (Calc's coverage count), not as
 -- waiting for a scan.
 function Prices.HouseRead()
 	local b = Book()
-	local at = math.max(type(b.scanned) == "number" and b.scanned or 0, type(b.sighted) == "number" and b.sighted or 0)
+	local at = math.max(type(b.scanned) == "number" and b.scanned or 0, type(b.sighted) == "number" and b.sighted or 0,
+		ExternalRead() or 0)
 	return at > 0 and Now() - at <= 14 * DAY
 end
 
@@ -345,11 +355,12 @@ local function HistoryBook(house, shelf)
 	return book
 end
 
--- One day's low of an item into a book.
+-- One day's low of an item into a book. True when it filed a price: a new day, or a lower low for a
+-- day already there (the same or a higher one is nothing new).
 local function FileInto(book, itemID, copper, qty, src, day)
-	if type(itemID) ~= "number" or type(copper) ~= "number" or copper <= 0 or type(day) ~= "number" then return end
+	if type(itemID) ~= "number" or type(copper) ~= "number" or copper <= 0 or type(day) ~= "number" then return false end
 	local oldest = Today() - KEEP_DAYS
-	if day <= oldest or day > Today() + 1 then return end
+	if day <= oldest or day > Today() + 1 then return false end
 	local h = book[itemID]
 	if type(h) ~= "table" then
 		h = {}
@@ -361,9 +372,10 @@ local function FileInto(book, itemID, copper, qty, src, day)
 	for i = n - 3, 1, -4 do
 		local d = h[i]
 		if d == day then
-			if copper < h[i + 1] then h[i + 1], h[i + 3] = copper, src end
+			local lower = copper < h[i + 1]
+			if lower then h[i + 1], h[i + 3] = copper, src end
 			if qty > (h[i + 2] or 0) then h[i + 2] = qty end
-			return
+			return lower
 		end
 		if type(d) == "number" and d < day then break end
 		pos = i
@@ -375,6 +387,7 @@ local function FileInto(book, itemID, copper, qty, src, day)
 	while type(h[1]) == "number" and h[1] <= oldest do
 		for _ = 1, 4 do table.remove(h, 1) end
 	end
+	return true
 end
 
 -- A low seen at `at` (server time).
@@ -496,7 +509,7 @@ local sight = { list = nil, head = 1, filed = 0 }
 local sightWorker = CreateFrame("Frame")
 sightWorker:Hide()
 
--- True when it filed a day.
+-- True when it filed a price (FileInto: a new day or a lower low; one already filed is no read).
 local function Sight(itemID, book, last)
 	local copper, age, src
 	local S = ns.Sources
@@ -512,15 +525,13 @@ local function Sight(itemID, book, last)
 	if type(copper) ~= "number" or copper <= 0 then return false end
 	if age then
 		if age > 3 * DAY then return false end
-		FileInto(book, itemID, copper, nil, src, math.floor((Now() - age) / DAY))
-		return true
+		return FileInto(book, itemID, copper, nil, src, math.floor((Now() - age) / DAY))
 	end
 	local key, today = tostring(src), Today()
 	local was = last[itemID]
 	if type(was) == "table" and was[1] == key and was[2] == copper then return false end
 	last[itemID] = { key, copper, today }
-	FileInto(book, itemID, copper, nil, src, today)
-	return true
+	return FileInto(book, itemID, copper, nil, src, today)
 end
 
 -- (Shown only while the job runs: hidden once its list is done, or when it has none.)
@@ -541,10 +552,14 @@ function SightStep()
 	if sight.head > #list then
 		sight.list = nil
 		sightWorker:Hide()
-		-- (When the picked addon's or DaylightMogul's prices last filed a day for this house after a
+		-- (When the picked addon's or DaylightMogul's prices last filed a price for this house after a
 		-- visit: what Prices.HouseRead takes for a read of the whole house. A visit that filed none,
-		-- the addon knowing no price here or only old or unchanged ones, is no read: ADV3-COV-EMPTYREAD.)
-		if sight.filed > 0 then Book().sighted = Now() end
+		-- the addon knowing no price here or only old, unchanged or already filed ones, is no read:
+		-- ADV3-COV-EMPTYREAD. An addon that scans with no lowest buyout to file (Auctioneer) gives
+		-- the time of its own last full scan of this house instead, kept here so it still counts
+		-- once that addon's scan data isn't loaded.)
+		local b, mark = Book(), sight.filed > 0 and Now() or ExternalRead()
+		if mark and mark > (type(b.sighted) == "number" and b.sighted or 0) then b.sighted = mark end
 	end
 end
 
