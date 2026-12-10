@@ -61,6 +61,9 @@ ns.DATA_TABLES = {
 	-- The reputation faction of each NPC (Data/NpcFactions.lua: CMaNGOS classic-db's creature
 	-- factions through the game client's; read by Calc.lua for the reputation discount)
 	"NpcFactions",
+	-- How a profession's recipes are grouped in the list (Data/Shelves.lua, from the game client's
+	-- own tables; read by Shelves.lua)
+	"ShelfOrder", "ShelfCats", "ShelfSpells", "ShelfSpellCats",
 }
 -- The tables the gathering addon gives (the rest come from DaylightRecipes_Data).
 ns.GATHER_TABLES = { GatherLoot = true, GatherMobs = true, GatherNodes = true, GatherZones = true,

@@ -163,6 +163,8 @@ local READ = {
 	"SpecTrainers",
 	-- Data/NpcFactions.lua
 	"NpcFactions",
+	-- Data/Shelves.lua
+	"ShelfOrder", "ShelfCats", "ShelfSpells", "ShelfSpellCats",
 	-- DaylightRecipes_GatherData/Gather.lua
 	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones", "GatherTerritory", "GatherSides",
 }

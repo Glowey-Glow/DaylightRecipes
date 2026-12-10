@@ -32,6 +32,7 @@ is missing or turned off".
 | `Data/GatherItems.lua`, `DaylightRecipes_GatherData/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
 | `Data/VendorLimited.lua` | CMaNGOS classic-db's `npc_vendor` / `npc_vendor_template` maxcount, kept where ForeverRecipes' `Data/Sources.lua` lists the same vendor | `Tools/vendorlimited.py` |
 | `Data/NpcFactions.lua` | CMaNGOS classic-db's `creature_template` faction (GPL-3.0) through the game client's `FactionTemplate` and `Faction` tables; ForeverRecipes' `VendorSellers` repFactionID for NPCs CMaNGOS lacks | `Tools/npcfactions.py` |
+| `Data/Shelves.lua` | the game client's own tables (TradeSkillCategory, SkillLineAbility, Item, ItemXItemEffect, ItemEffect, SpellEffect) over the recipes of `Data/Recipes.lua` and `Data/Client.lua` | `Tools/shelves.py` |
 | `Data/Specs.lua` | the specialization-only trainers from ForeverRecipes' `Data/Sources.lua` `Trainers` | by hand (facts only) |
 | `Export.lua`, `DaylightRecipes_GatherData/Export.lua` | | hand the tables to Glowey's Recipes |
 
@@ -146,6 +147,17 @@ are the gathering addon's (`DaylightRecipesGatherData`); `GatherItems` is this a
 - `GatherTerritory`: uiMapID -> `"A"` or `"H"`: that faction's ground (the client's AreaTable
   FactionGroupMask, as Professionally Lost's file has it); a zone not listed is contested.
 - `GatherSides`: creature -> `"A"` or `"H"`: only that faction farms it (it is hostile to that one alone).
+
+### `Data/Shelves.lua`
+
+- `ShelfOrder`: category -> the game's uiOrder (TradeSkillCategory.OrderIndex), for every category a recipe sits in.
+- `ShelfCats`: category -> `"a:<armor subclass>:<slot>"` (an armor leaf: listed under its armor type, named by its
+  slot, InventoryType) or `"w"` (a weapon leaf, under Weapons). Only where a profession has 2 or more such leaves.
+- `ShelfSpellCats`: recipe spell -> its game category (SkillLineAbility), where its row in `Recipes` says
+  otherwise (`Data/Client.lua`'s rows have 0): for lists the game isn't asked about (an alt's recipes).
+- `ShelfSpells`: recipe spell -> the category it is listed under instead of its own (its item is another
+  category's kind, or food giving another category's Well Fed stat), or `"d:<category>:<kind>"` (poison, disease,
+  bleed: a leaf of its own under that category, First Aid's curatives by what they cure).
 
 ### `Data/Specs.lua`
 

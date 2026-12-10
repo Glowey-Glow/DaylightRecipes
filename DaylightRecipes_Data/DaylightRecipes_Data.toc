@@ -24,4 +24,5 @@ Data\Specs.lua
 Data\ForeverDB.lua
 Data\ToolVendors.lua
 Data\NpcFactions.lua
+Data\Shelves.lua
 Export.lua
