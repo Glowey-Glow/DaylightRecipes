@@ -909,8 +909,8 @@ local function DressSide(t, bz, size, h, kind, e)
 end
 
 local function HideSide()
-	-- (The secure button over a tab goes with it, out of a fight.)
-	if #sideTabs > 0 then Menu.HideCaster() end
+	-- (The secure button over a tab goes with it, out of a fight; one over a chip or menu row stays.)
+	if #sideTabs > 0 then Menu.HideCasterIf(function(r) return r.tabKind ~= nil end) end
 	for _, t in ipairs(sideTabs) do t:Hide() t.holder:Hide() end
 	if sideBox then sideBox:Hide() end
 end
@@ -918,7 +918,6 @@ end
 -- The side tabs placed down the left edge: the professions (and Camping), then "+N", then Alts,
 -- Cooldowns and Tracking, each its own tab (Menu.Parts).
 local function PaintSide(win, h, bz, outL, outT)
-	Menu.HideCaster()
 	local entries = Menu.Entries()
 	local parts = Menu.Parts()
 	local size, tabH = SideSize(bz)
@@ -974,6 +973,8 @@ local function PaintSide(win, h, bz, outL, outT)
 	else
 		sideBox:Hide()
 	end
+	-- (The secure button back over the tab under a resting mouse, with what it casts now: W11.)
+	Menu.Recast()
 	return k > 0 and size or 0
 end
 
@@ -1718,6 +1719,8 @@ function Lay.Shape(P)
 	-- (Tall enough for every side tab: your professions, Camping, Alts, Cooldowns and Tracking.)
 	local _, sideH = SideSize(bz)
 	local least = Lay.SideNeed(#Menu.Entries() + #Menu.Parts(), sideH, Lay.SIDE_GAP, outT)
+	-- (Kept for a drag of the bottom edge, which sets only the height until it ends: Lay.LiveHeight.)
+	Lay.least = least
 	local w, h = Lay.Size(P.Height(), least, Lay.Width(Lay.detailW))
 	-- (Kept for a drag of the bottom edge, which sets only the height until it ends: Lay.LiveHeight.)
 	Lay.least = least

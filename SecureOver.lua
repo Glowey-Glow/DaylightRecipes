@@ -171,9 +171,22 @@ local function Make()
 		if b and b.secureAfter and button == "LeftButton" then pcall(b.secureAfter) end
 	end)
 	over:RegisterEvent("PLAYER_REGEN_DISABLED")
-	over:SetScript("OnEvent", function(self)
+	-- (The fight over: back over the button the mouse still rests on, which gets no OnEnter of its
+	-- own, so its next press does the secure action again: a page's Open button. W11)
+	over:RegisterEvent("PLAYER_REGEN_ENABLED")
+	over:SetScript("OnEvent", function(self, event)
+		if event == "PLAYER_REGEN_ENABLED" then
+			local b = self.afterFight
+			self.afterFight = nil
+			if b and type(b.padSecure) == "function" and b:IsVisible() and b:IsMouseOver() then
+				local ok, a = pcall(b.padSecure)
+				if ok and a then SecureOver.Place(b, a) end
+			end
+			return
+		end
 		local b = self.button
 		self.button = nil
+		self.afterFight = b
 		Clear(self)
 		self:Hide()
 		if b then Covered(b, false) end

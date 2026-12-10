@@ -274,6 +274,13 @@ local function HideCaster()
 	Hover(r, false)
 end
 Menu.HideCaster = HideCaster
+-- Away only when it is over one of these (is(row) true): the title bar's chips or the side tabs
+-- going away leave it over the other's (the Blizzard Layout hides the chip bar at every drawing,
+-- which put it away from over the side tab under a resting mouse: W11).
+function Menu.HideCasterIf(is)
+	local r = caster and caster.row
+	if r and is(r) then HideCaster() end
+end
 
 local function Caster()
 	if caster or InCombatLockdown() then return caster end
@@ -306,11 +313,21 @@ local function Caster()
 		-- (Linked once the game has it open: it opens a moment after the press.)
 		if link then ns.Window.LinkOnceOpen(p.line) end
 	end)
-	-- (A fight starts: put away while that is still allowed, so the row's own click is what's left.)
+	-- (A fight starts: put away while that is still allowed, so the row's own click is what's left.
+	-- It ends: back over the row the mouse still rests on, which gets no OnEnter of its own, so its
+	-- next press casts again. W11)
 	caster:RegisterEvent("PLAYER_REGEN_DISABLED")
-	caster:SetScript("OnEvent", function(self)
+	caster:RegisterEvent("PLAYER_REGEN_ENABLED")
+	caster:SetScript("OnEvent", function(self, event)
+		if event == "PLAYER_REGEN_ENABLED" then
+			local r = self.afterFight
+			self.afterFight = nil
+			if r and r.cast and r:IsVisible() and r:IsMouseOver() then PlaceCaster(r) end
+			return
+		end
 		local r = self.row
 		self.row = nil
+		self.afterFight = r
 		self:Hide()
 		Hover(r, false)
 	end)
@@ -367,6 +384,31 @@ PlaceCaster = function(r)
 	b:SetAttribute("spell", r.cast)
 	b.row = r
 	b:Show()
+end
+
+-- The window drawn again (its side tabs, chips or menu rows filled anew, maybe elsewhere) under a
+-- resting mouse: the secure button goes back over the row it covered, at its place now and with
+-- what it casts now, in the same frame; put away when that row is gone, no longer under the mouse,
+-- or casts nothing now. (Put away until the mouse moved again, a press there landed on the row's
+-- own click: for Cooking or First Aid that showed their "Cast it from your spellbook" page in
+-- place of their recipes. W11, 2026-12-09)
+function Menu.Recast()
+	if InCombatLockdown() or not caster then return end
+	local r = caster.row
+	if r and r.cast and r:IsVisible() and r:IsMouseOver() then
+		PlaceCaster(r)
+	else
+		HideCaster()
+	end
+end
+
+-- A plain click reached a row, chip or side tab that a spell opens (the secure button was not over
+-- it then): it goes over it now, so the next press casts. True when it did. Out of a fight only.
+function Menu.CastUnder(r)
+	if InCombatLockdown() or type(r) ~= "table" or not r.cast or not r.IsVisible then return false end
+	if not (r:IsVisible() and r:IsMouseOver()) then return false end
+	PlaceCaster(r)
+	return caster ~= nil and caster:IsShown() and caster.row == r
 end
 
 -- A controller's A on a profession's row: the same spell, through Daylight UI's secure key (the
@@ -937,12 +979,13 @@ local function ReadEntries()
 			sub = p.max > 0 and ("%d / %d"):format(p.skill, p.max) or "",
 			value = p.max > 0 and p.skill / p.max or nil, picked = picked,
 			cast = window and not openNow and p.spell or nil,
-			onClick = function()
+			-- (owner: the row, chip or side tab pressed, for OpenProfession's secure button. W11)
+			onClick = function(owner)
 				Menu.Close()
 				if p.crafts and IsModifiedClick("CHATLINK") then
 					ns.Window.LinkProfession(p.line, p.game)
 				elseif window then
-					ns.Window.OpenProfession(p.line, p.game)
+					ns.Window.OpenProfession(p.line, p.game, owner)
 				else
 					ns.Window.ShowGather(p.game)
 				end
@@ -1099,9 +1142,8 @@ Paint = function()
 	if not (menu and menu:IsShown() and W.win) then return end
 	Menu.Fresh()
 	local win = W.win
-	-- (The rows are drawn anew, maybe elsewhere: the secure button comes back with the next row
-	-- the mouse is on.)
-	HideCaster()
+	-- (The rows are drawn anew, maybe elsewhere: the secure button goes back over the one under the
+	-- mouse at the end, Menu.Recast.)
 	menu:SetScale(win:GetScale())
 	-- (Under the header; in the Blizzard Layout under its rank bar, over the recipe list: its Top.)
 	local top = W.Lay and W.Lay.Active() and W.Lay.Top() or State.HEADER
@@ -1145,6 +1187,7 @@ Paint = function()
 	local H = ns.Host
 	if H and H.Grip then H.Grip(thumb, list, gripCtl, -2) end
 	if menuPad and not stickMoving then menuPad.Sync() end
+	Menu.Recast()
 end
 Menu.Paint = function() Paint() end
 

@@ -272,7 +272,8 @@ end
 
 function Chips.Hide()
 	if not bar then return end
-	Menu.HideCaster()
+	-- (Only from over a chip: the side tabs' stays. W11)
+	Menu.HideCasterIf(function(r) return r.GetParent and r:GetParent() == bar end)
 	bar:Hide()
 end
 
@@ -286,9 +287,8 @@ end
 -- The bar drawn in `room` (the width between its left edge and the window's buttons).
 function Chips.Paint(room)
 	if not bar then return end
-	-- (The chips are filled anew, maybe at other places: the secure button comes back with the
-	-- next chip the mouse is on.)
-	Menu.HideCaster()
+	-- (The chips are filled anew, maybe at other places: the secure button goes back over the one
+	-- under the mouse at the end, Menu.Recast. W11)
 	bar:Show()
 	local entries = Menu.Entries()
 	local widths, open = {}, nil
@@ -344,6 +344,7 @@ function Chips.Paint(room)
 	end
 	bar:SetWidth(math.max(1, x - GAP))
 	Chips.left = left
+	Menu.Recast()
 end
 
 -- The chips on show now, left to right ("+N" and "more" included), for the tour and the tests.

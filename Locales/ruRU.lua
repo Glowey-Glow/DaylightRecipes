@@ -1131,7 +1131,7 @@ L["World map: a pin on each recorded herb and ore spot."] = "Карта мира
 L["Recorded Spot"] = "Записанное место"
 
 -- 2026-12-08 Glowey's Recipes 5.2.0: secondary professions by spell, fallbacks, spec recipe list, route extras
-L["%s opens once the fight ends."] = "%s откроется после боя."
+L["%s opens with a click once the fight ends."] = "%s откроется по щелчку после боя."
 L["Open %s first, then link it."] = "Сначала откройте %s, затем дайте ссылку."
 L["Recipe List"] = "Список рецептов"
 L["Known Recipes Still Giving Skill"] = "Известные рецепты, ещё дающие навык"

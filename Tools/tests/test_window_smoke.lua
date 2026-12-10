@@ -2420,6 +2420,42 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	fa.scripts.OnEnter(fa)
 	cast.scripts.OnLeave(cast)
 	ok(not cast:IsShown(), "the mouse leaves: away")
+	-- W11 (owner report 2026-12-09: Cooking and First Aid showed their "Cast it from your spellbook"
+	-- page in place of their recipes). The mouse resting on First Aid's chip:
+	rawset(fa, "IsMouseOver", function() return true end)
+	fa.scripts.OnEnter(fa)
+	ok(cast:IsShown() and cast.row == fa, "W11: the secure button over First Aid's chip")
+	-- (The window drawn again: the chips filled anew, the chip bar hidden and shown. It stays over it.)
+	Window.Render()
+	Flush()
+	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11: drawn again under the resting mouse: still over it, still First Aid")
+	-- A plain press that reached the chip (no secure button over it then): no fallback page out of
+	-- a fight; the secure button goes over it, so the next press casts.
+	Menu.HideCaster()
+	local gatherBefore = W.gather
+	fa:Click()
+	Flush()
+	eq(W.gather, gatherBefore, "W11: a plain press on First Aid's chip out of a fight: not its fallback page")
+	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11: the secure button is over it now, for the next press")
+	-- In a fight: its page (the game can't open it then); the fight over, the secure button is back
+	-- over the chip under the resting mouse.
+	-- (The game tells of the fight a moment before the lockdown.)
+	cast.scripts.OnEvent(cast, "PLAYER_REGEN_DISABLED")
+	FIGHT = true
+	fa = ChipOf("First Aid")
+	fa:Click()
+	Flush()
+	eq(W.gather, 129, "W11: in a fight: First Aid's page")
+	FIGHT = false
+	fa = ChipOf("First Aid")
+	rawset(fa, "IsMouseOver", function() return true end)
+	cast.scripts.OnEvent(cast, "PLAYER_REGEN_ENABLED")
+	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11: the fight over: the secure button back over it")
+	rawset(fa, "IsMouseOver", nil)
+	Menu.HideCaster()
+	W.alt, W.gather = nil, nil
+	Window.Render()
+	Flush()
 	local herb = ChipOf("Herbalism")
 	herb.scripts.OnEnter(herb)
 	ok(not cast:IsShown(), "a gathering profession's chip has none")

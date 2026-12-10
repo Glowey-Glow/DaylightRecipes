@@ -52,6 +52,7 @@ read_globals = {
 	"IsModifiedClick",
 	"ChatEdit_InsertLink",
 	"InCombatLockdown",
+	"GetMouseFoci",
 	"HideUIPanel",
 	"SetUIPanelAttribute",
 	"UIPanelWindows",

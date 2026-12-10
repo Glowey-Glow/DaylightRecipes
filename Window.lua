@@ -1750,12 +1750,32 @@ function Window.OpensByLine(line, game)
 	return p == nil or p.primary == true
 end
 
+-- The secure button that casts a profession's spell, put over the control under the mouse now (the
+-- one a plain click just reached): a side tab, chip or menu row (Menu.CastUnder), or a page's button
+-- or row standing in for one (SecureOver, its padSecure). True when one is placed. (GetMouseFoci:
+-- InputDocumentation, Forever.)
+local function CastUnderMouse(from)
+	if type(from) == "table" and from.cast and Menu.CastUnder and Menu.CastUnder(from) then return true end
+	local foci = type(GetMouseFoci) == "function" and GetMouseFoci() or nil
+	if type(foci) ~= "table" then return false end
+	for _, f in ipairs(foci) do
+		if type(f) == "table" then
+			if f.cast and Menu.CastUnder and Menu.CastUnder(f) then return true end
+			if type(f.padSecure) == "function" and ns.SecureOver and f.IsVisible and f:IsVisible() then
+				local ok, a = pcall(f.padSecure)
+				if ok and type(a) == "table" and ns.SecureOver.Place(f, a) then return true end
+			end
+		end
+	end
+	return false
+end
+
 -- Opens one of your professions from a plain click: what's left when no secure button took the
 -- click (in a fight, a cooldown tile, a menu's pick). line: the data's skill line; game: the
 -- game's own for it. A primary one by its line; a secondary one never by line (it opened another
 -- trade skill): its page shows, with its Open button (a secure one out of a fight), and in a fight
 -- a line says it opens after it.
-function Window.OpenProfession(line, game)
+function Window.OpenProfession(line, game, from)
 	if not line then return end
 	game = game or line
 	if S.mode == "win" and S.line == line and not Linked() then
@@ -1765,13 +1785,22 @@ function Window.OpenProfession(line, game)
 		end
 		return
 	end
-	W.alt, W.gather = nil, nil
 	if not Window.OpensByLine(line, game) then
 		local p = Window.Prof(line, game)
-		if InCombatLockdown() then ns.Print(L["%s opens once the fight ends."]:format(p.name)) end
+		-- (Out of a fight the press was meant for the secure button that casts its spell, which was
+		-- not over the control then: it goes over it now, so the next press opens the recipes, and the
+		-- page stays as it is. Its "cast it from the spellbook" page was shown here, in place of its
+		-- recipes: W11, the owner's Cooking and First Aid, 2026-12-09.)
+		if not InCombatLockdown() and CastUnderMouse(from) then return end
+		W.alt, W.gather = nil, nil
+		-- (In a fight the game opens it from no click of ours: its page, with its Open button, which
+		-- opens it with a press once the fight ends: SecureOver and the menu's caster come back
+		-- under the mouse then.)
+		if InCombatLockdown() then ns.Print(L["%s opens with a click once the fight ends."]:format(p.name)) end
 		Window.ShowGather(p.game)
 		return
 	end
+	W.alt, W.gather = nil, nil
 	local ok, opened = pcall(C_TradeSkillUI.OpenTradeSkill, game)
 	if not ok or opened == false then
 		-- (Its page says how to open it instead, with its skill and rank.)
