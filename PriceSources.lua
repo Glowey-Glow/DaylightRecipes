@@ -10,7 +10,11 @@
 --   ns.Sources.Choice()       -> "own" | "mogul" | a reader's id   what prices are in use
 --   ns.Sources.External()     -> reader or nil    the picked addon, when it is one of the seven
 --                                                  and loaded
---   ns.Sources.Get(itemID)    -> copper, age (seconds, or nil when that addon keeps none) or nil
+--   ns.Sources.Get(itemID, low) -> copper, age (seconds, or nil when that addon keeps none) or nil;
+--                                  low: its lowest buyout (the reader's lowKind), nil when it has none
+--   ns.Sources.HasLow()       -> bool   the picked addon has a lowest buyout (Price Basis: Lowest
+--                                       Posting; the history files only lowest buyouts: Prices.lua)
+--   ns.Sources.Quantity(itemID) -> how many were up, when the picked addon says (AHDB, ForeverForge)
 --   ns.Sources.ScanHandedOff()-> bool   the picked addon scans the Auction House itself, so our
 --                                       own full scan isn't offered (Prices.CanScan)
 --   ns.Sources.Busy(key, on)  tells AHDB that one of our scans is using the Auction House
@@ -87,12 +91,17 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- The readers. kinds: the price kinds the player can pick (Core.lua's options), the first is the
 -- default. scans: the addon reads the Auction House itself (our own full scan stands down for it).
+-- lowKind: the kind that is the lowest buyout of a scan ("native": its only price is one), read for
+-- Price Basis' Lowest Posting and the only kind filed into the price history (a market value or a
+-- median filed as a day's low would make the median of lows mean something else); nil: it has no
+-- lowest buyout (Auctioneer's market value, Oribos Exchange's medians). get's third answer: how many
+-- were up, when the addon says.
 -- ---------------------------------------------------------------------------------------------
 
 local oeTable = {}
 
 local READERS = {
-	{ id = "auctionator", folder = "Auctionator", name = "Auctionator", scans = true,
+	{ id = "auctionator", folder = "Auctionator", name = "Auctionator", scans = true, lowKind = "native",
 	  desc = L["Lowest buyout from Auctionator's last scan of the item."],
 	  ready = function()
 		local A = _G.Auctionator
@@ -112,7 +121,7 @@ local READERS = {
 		return copper, age
 	  end },
 
-	{ id = "tsm", folder = "TradeSkillMaster", name = "TradeSkillMaster", scans = false,
+	{ id = "tsm", folder = "TradeSkillMaster", name = "TradeSkillMaster", scans = false, lowKind = "DBMinBuyout",
 	  desc = L["TSM's prices come from the TSM desktop app; without it they're empty and Glowey's Recipes uses its own."],
 	  kinds = { { "DBMarket", L["Market Value"] }, { "DBMinBuyout", L["Lowest Buyout"] },
 		{ "DBRecent", L["Recent Value"] }, { "DBRegionMarketAvg", L["Region Market Average"] } },
@@ -128,7 +137,7 @@ local READERS = {
 		return copper, nil
 	  end },
 
-	{ id = "auctionmaster", folder = "AuctionMaster", name = "AuctionMaster", scans = true,
+	{ id = "auctionmaster", folder = "AuctionMaster", name = "AuctionMaster", scans = true, lowKind = "lowest",
 	  desc = L["AuctionMaster's market price from many scans, or its latest scan's lowest buyout."],
 	  kinds = { { "market", L["Market Value"] }, { "lowest", L["Lowest Buyout"] } },
 	  ready = function()
@@ -150,7 +159,7 @@ local READERS = {
 		return copper, age
 	  end },
 
-	{ id = "ahdb", folder = "AuctionDB", name = "AHDB", scans = true,
+	{ id = "ahdb", folder = "AuctionDB", name = "AHDB", scans = true, lowKind = "lowest",
 	  desc = L["AHDB's own scan prices, for your faction's Auction House."],
 	  kinds = { { "median", L["Last Scan Median"] }, { "lowest", L["Lowest Buyout"] },
 		{ "typical", L["30-Day Typical Price"] } },
@@ -165,13 +174,15 @@ local READERS = {
 		local ok, p = pcall(A.LastPrice, A, itemID, house)
 		if not ok or type(p) ~= "table" then return nil end
 		local age = type(p[1]) == "number" and math.max(0, Now() - p[1]) or nil
+		-- (p[4]: how many were up at that scan, History.lua:319-324; read only when it's a count.)
+		local qty = type(p[4]) == "number" and p[4] > 0 and p[4] or nil
 		if kind == "typical" and Fn(A, "Typical") then
 			local got, _, median = pcall(A.Typical, A, itemID, house)
-			if got and Copper(median) then return median, age end
+			if got and Copper(median) then return median, age, qty end
 		end
 		local copper = kind == "lowest" and Copper(p[2]) or Copper(p[3]) or Copper(p[2])
 		if not copper then return nil end
-		return copper, age
+		return copper, age, qty
 	  end },
 
 	{ id = "auctioneer", folder = "Auc-Advanced", name = "Auctioneer", scans = true,
@@ -185,7 +196,7 @@ local READERS = {
 		return ok and Copper(copper) or nil, nil
 	  end },
 
-	{ id = "ffauction", folder = "ForeverForge_Auction", name = "ForeverForge AH", scans = true,
+	{ id = "ffauction", folder = "ForeverForge_Auction", name = "ForeverForge AH", scans = true, lowKind = "low",
 	  desc = L["ForeverForge Auction's going rate (average of the cheapest listings), lowest buyout or usual price."],
 	  kinds = { { "rate", L["Going Rate"] }, { "low", L["Lowest Buyout"] }, { "usual", L["Usual Price"] } },
 	  ready = function()
@@ -200,13 +211,14 @@ local READERS = {
 		local ok, e = pcall(M.Get, M, key)
 		if not ok or type(e) ~= "table" then return nil end
 		local age = type(e.t) == "number" and math.max(0, time() - e.t) or nil
+		local qty = type(e.qty) == "number" and e.qty > 0 and e.qty or nil
 		if kind == "usual" and Fn(M, "Usual") then
 			local got, usual = pcall(M.Usual, M, key, 2)
-			if got and Copper(usual) then return usual, age end
+			if got and Copper(usual) then return usual, age, qty end
 		end
 		local copper = kind == "low" and Copper(e.low) or Copper(e.rate) or Copper(e.low)
 		if not copper then return nil end
-		return copper, age
+		return copper, age, qty
 	  end },
 
 	{ id = "oribos", folder = "OribosExchange", name = "Oribos Exchange", scans = false,
@@ -323,12 +335,26 @@ function S.External()
 	return byId[S.Choice()]
 end
 
-function S.Get(itemID)
+function S.Get(itemID, low)
 	local r = S.External()
 	if not r or type(itemID) ~= "number" then return nil end
-	local ok, copper, age = pcall(r.get, itemID, S.Kind(r))
+	if low and not r.lowKind then return nil end
+	local ok, copper, age = pcall(r.get, itemID, low and r.lowKind or S.Kind(r))
 	if not ok or not Copper(copper) then return nil end
 	return copper, type(age) == "number" and age or nil
+end
+
+function S.HasLow()
+	local r = S.External()
+	return r ~= nil and r.lowKind ~= nil
+end
+
+function S.Quantity(itemID)
+	local r = S.External()
+	if not r or type(itemID) ~= "number" then return nil end
+	local ok, copper, _, qty = pcall(r.get, itemID, S.Kind(r))
+	if not ok or not Copper(copper) then return nil end
+	return type(qty) == "number" and qty > 0 and qty or nil
 end
 
 function S.ScanHandedOff()

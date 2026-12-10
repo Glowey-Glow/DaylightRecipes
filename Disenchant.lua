@@ -141,8 +141,10 @@ function DE.Bag()
 						local e = { bag = bag, slot = slot, itemID = id, link = info.hyperlink, name = name,
 							icon = info.iconFileID or icon, quality = quality, de = de, deValue = floor(de.value + 0.5),
 							vendor = type(sell) == "number" and sell > 0 and sell or nil, bound = info.isBound == true }
+						-- (Sold at Price Basis, as the disenchant value's materials are: Calc.SaleUnit, so
+						-- "best" weighs like with like.)
 						if not e.bound then
-							local ah = Calc.AH(id)
+							local ah = Calc.SaleUnit(id)
 							if ah then e.ah = floor(ah * (1 - Calc.Cut()) + 0.5) end
 						end
 						local other = max(e.vendor or 0, e.ah or 0)
@@ -313,6 +315,12 @@ function DE.Page(d, ctx)
 	if picked.sell then
 		d:Line(picked.best == "Vendor" and L["Sell Instead: worth more at a vendor."]
 			or L["Sell Instead: worth more on the Auction House."], "small", "WARN")
+		-- (On the Auction House's word: too few Price Days behind it, said plainly (owner decision D2).)
+		if picked.best == "Auction House" and Calc.DataNote then
+			local info = Calc.PriceInfo and Calc.PriceInfo(picked.itemID)
+			local note = Calc.DataNote(info and info.days or 0, info and info.need)
+			if note then d:Line(note, "small", "WARN") end
+		end
 	end
 	if InCombatLockdown() then d:Line(L["You can't disenchant in a fight."], "small", "WARN") end
 	d:Heading(Plural(#list, "%d Item", "%d Items"):format(#list))

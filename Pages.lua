@@ -261,10 +261,12 @@ function Pages.Worth(d, spell, handed)
 		-- Per craft, this way: only a profit that clears the profit floors is called one (Calc.Verdict:
 		-- "Profit per Craft"); under them "Under Profit Floors" with no amount; a loss as a loss, its
 		-- amount positive. (No tiny profit drawn anywhere: PLAN-FINAL decision 8.)
+		-- (A verdict with too few Price Days behind it says so plainly instead: "Price Days: 1 of 14"
+		-- or "No Price History", so Under Profit Floors never reads as a bad market: owner decision D2.)
 		local v = Calc.Verdict and Calc.Verdict(spell, route.label)
 		if v then
 			d:Row({ left = v.word, leftInk = v.ink, right = v.amount and Calc.Money(v.amount) or nil, rightInk = v.ink,
-				indent = 8, sub = v.estimate and L["Estimate"] or nil, subInk = "WARN" })
+				indent = 8, sub = v.note or (v.estimate and L["Estimate"]) or nil, subInk = "WARN" })
 		end
 	end
 	local de = worth.de
@@ -619,6 +621,7 @@ local function MaterialParts(itemID, need, have, madeBefore)
 		if madeBefore then
 			parts[#parts + 1] = L["made in the step before"]
 		else
+			-- (The price now on purpose, not Price Basis: whether it can be bought at all now.)
 			local sold = Calc.Vendor(itemID) or Calc.AH(itemID)
 			parts[#parts + 1] = sold and L["buy %d"]:format(short) or L["need %d more"]:format(short)
 			-- (Bought at an Auction House price seen over a day ago: said, with how long ago. Calc.Stale.)

@@ -220,6 +220,47 @@ T.case("Calc uses the picked addon's price, and per item falls back to what it u
 	T.eq(Calc.AH(2592), 33, "our own")
 end)
 
+T.case("Lowest Posting reads each addon's lowest buyout; one with none falls back to ours (P2, P8)", function()
+	local want = { auctionator = 110, tsm = 100, auctionmaster = 90, ahdb = 95, ffauction = 88 }
+	for id, copper in pairs(want) do
+		Pick(id)
+		T.eq((S.Get(2589, true)), copper, id .. ": its lowest buyout")
+		T.ok(S.HasLow(), id .. " has one")
+	end
+	Pick("tsm")
+	S.Get(2589, true)
+	T.eq(calls.tsm, "DBMinBuyout|i:2589", "TSM is asked for DBMinBuyout")
+	for _, id in ipairs({ "auctioneer", "oribos" }) do
+		Pick(id)
+		T.eq(S.Get(2589, true), nil, id .. ": no lowest buyout")
+		T.eq(S.HasLow(), false, id .. " says so")
+	end
+	local Calc = RealCalc()
+	NS.Prices.Get = function(id) if id == 2589 then return 44 end end
+	Pick("oribos", "market")
+	GAME.settings.priceBasis = "lowest"
+	Calc.Forget()
+	T.eq(Calc.AH(2589), 44, "Oribos Exchange with Lowest Posting: our own (or Daylight UI's) price")
+	GAME.settings.priceBasis = nil
+	Calc.Forget()
+	T.eq(Calc.AH(2589), 150, "Median: its market price as before")
+	NS.Prices.Get = nil
+end)
+
+T.case("P3: AHDB and ForeverForge say how many were up", function()
+	Pick("ahdb")
+	T.eq(S.Quantity(2589), 40, "AHDB: LastPrice's fourth value")
+	Pick("ffauction")
+	T.eq(S.Quantity(2589), 50, "ForeverForge: Market:Get's qty")
+	Pick("auctionator")
+	T.eq(S.Quantity(2589), nil, "Auctionator: not said")
+	Pick("ahdb")
+	local last = AuctionDB.LastPrice
+	AuctionDB.LastPrice = function() return { NOW, 95, 105, "forty" } end
+	T.eq(S.Quantity(2589), nil, "not a count: nil")
+	AuctionDB.LastPrice = last
+end)
+
 T.case("our own full scan stands down for an addon that scans, not for one that ships its data", function()
 	for _, id in ipairs({ "auctionator", "auctionmaster", "ahdb", "auctioneer", "ffauction" }) do
 		Pick(id)

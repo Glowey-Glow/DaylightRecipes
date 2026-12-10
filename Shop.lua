@@ -323,6 +323,7 @@ end
 -- Auction House's list and is listed at a vendor only when that vendor sells it. What is a
 -- vendor's but not sold by this one stays in `shown`: Offer puts it under "Not Sold Here".
 function Shop.Sift(list, place, shelf)
+	-- (The price now on purpose, not Price Basis: a buy-now decision at today's listings.)
 	local shown, hidden, look = {}, {}, {}
 	for _, r in ipairs(list) do
 		local best, src = Calc.Unit(r.itemID)
@@ -2339,6 +2340,7 @@ function Shop.Auction()
 		if n == 1 then return L["%s, for 1"]:format(place) end
 		return L["%s, for all %d"]:format(place, n)
 	end
+	-- (The price now on purpose, not Price Basis: the strip buys at today's listings.)
 	local function Priced(r)
 		local ah = Calc.AH(r.itemID)
 		local vend = Calc.Vendor(r.itemID)

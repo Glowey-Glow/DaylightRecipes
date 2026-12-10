@@ -16,8 +16,10 @@
 -- (DaylightRecipesDB.books.history, Store.HistoryBook): filed from what's read here, from the
 -- picked addon's or DaylightMogul's prices once the Auction House closes (Sightings), and once
 -- from Glowey's Recipes: Profit's own old history (FoldProfit); Daylight UI's daily lows are merged
--- in when read, never copied. Calc.Usual is the median of its last week. Every time here is the
--- server's (GetServerTime), as Daylight UI's.
+-- in when read, never copied. Calc.Usual is the median of its 14 days. Only lowest buyouts go in
+-- (a price addon's lowKind, DaylightMogul's minbuyout), so it is a history of daily lows. Old days
+-- are dropped once a login (Prices.Prune). Every time here is the server's (GetServerTime), as
+-- Daylight UI's.
 local _, ns = ...
 if not ns.ok then return end
 local L = ns.L
@@ -111,6 +113,8 @@ local function Wanted()
 	end
 	return wanted
 end
+-- (Read only: Calc's Price Basis count goes over it.)
+Prices.Wanted = Wanted
 
 local File                -- (below) a day's low into the history
 
@@ -426,32 +430,43 @@ function Prices.FoldProfit()
 	return true
 end
 
--- The picked addon's and DaylightMogul's prices into the history (our own and Daylight UI's are
--- there already), once a visit to the Auction House ends: every wanted item, a few hundred a
--- frame. An addon that gives a price's age files it under the day it was seen (up to three days
--- old: older, it's not known what day's low it was); one that keeps no age (TSM, Auctioneer,
--- DaylightMogul) under today, and only when its price changed since the last one filed from it
--- (an unchanged number is no new sighting).
+-- The picked addon's and DaylightMogul's lowest buyouts into the history (our own and Daylight UI's
+-- are there already), once a visit to the Auction House ends: every wanted item, a few hundred a
+-- frame. Only lowest buyouts (the reader's lowKind; DaylightMogul's minbuyout): an addon with none
+-- (Auctioneer, Oribos Exchange) files nothing, so the history stays one of daily lows. An addon
+-- that gives a price's age files it under the day it was seen (up to three days old: older, it's
+-- not known what day's low it was). One that keeps no age (TSM, DaylightMogul) files under today:
+-- one that reads the Auction House itself (scans, and DaylightMogul) once each visit day, even at
+-- the same copper (a market that holds still is still a day with a price); TSM, fed by its desktop
+-- app, only when the number changed (an unchanged number may be days old).
 local SIGHT_PER_FRAME = 200
 local sight = { list = nil, head = 1 }
 local sightWorker = CreateFrame("Frame")
 sightWorker:Hide()
 
 local function Sight(itemID, book, last)
-	local C = ns.Calc
-	if not (C and type(C.AHSource) == "function") then return end
-	local copper, age, src = C.AHSource(itemID)
-	if not copper or src == "own" or src == "dui" then return end
+	local copper, age, src, daily
+	local S = ns.Sources
+	local X = S and S.External and S.External()
+	if X then
+		copper, age = S.Get(itemID, true)
+		src, daily = X.id, X.scans == true
+	elseif Prices.Mogul() then
+		local C = ns.Calc
+		copper = C and type(C.MogulPrice) == "function" and C.MogulPrice(itemID, "minbuyout") or nil
+		src, daily = "mogul", true
+	end
+	if type(copper) ~= "number" or copper <= 0 then return end
 	if age then
 		if age > 3 * DAY then return end
 		FileInto(book, itemID, copper, nil, src, math.floor((Now() - age) / DAY))
 		return
 	end
-	local key = tostring(src)
+	local key, today = tostring(src), Today()
 	local was = last[itemID]
-	if type(was) == "table" and was[1] == key and was[2] == copper then return end
-	last[itemID] = { key, copper }
-	FileInto(book, itemID, copper, nil, src, Today())
+	if type(was) == "table" and was[1] == key and was[2] == copper and (not daily or was[3] == today) then return end
+	last[itemID] = { key, copper, today }
+	FileInto(book, itemID, copper, nil, src, today)
 end
 
 -- (Shown only while the job runs: hidden once its list is done, or when it has none.)
@@ -483,6 +498,62 @@ function Prices.Sightings()
 	if #list == 0 then return false end
 	sight.list, sight.head = list, 1
 	sightWorker:Show()
+	return true
+end
+
+-- Old days out, once a login (Prices.Prune): FileInto drops an item's old days only when it files
+-- that item again, so an item never seen again kept them. Every item's days at or before two
+-- weeks ago go, an item left with none goes, and the sighted shelf's entries from before then go.
+-- PRUNE_PER_FRAME items a frame, then it stops (no ticker; its OnUpdate set only while it runs).
+local PRUNE_PER_FRAME = 300
+local prune = { keys = nil, head = 1 }
+local pruneWorker = CreateFrame("Frame")
+pruneWorker:Hide()
+local function PruneStep(self)
+	local keys = prune.keys
+	if not keys then
+		self:SetScript("OnUpdate", nil)
+		return self:Hide()
+	end
+	local book, last = HistoryBook(), HistoryBook(nil, "sighted")
+	local oldest = Today() - KEEP_DAYS
+	local stop = math.min(#keys, prune.head + PRUNE_PER_FRAME - 1)
+	for i = prune.head, stop do
+		local id = keys[i]
+		local h = book[id]
+		if type(h) == "table" then
+			while type(h[1]) == "number" and h[1] <= oldest do
+				for _ = 1, 4 do table.remove(h, 1) end
+			end
+			if #h == 0 then book[id] = nil end
+		elseif h ~= nil then
+			book[id] = nil
+		end
+		local was = last[id]
+		if was ~= nil and not (type(was) == "table" and type(was[3]) == "number" and was[3] > oldest) then last[id] = nil end
+	end
+	prune.head = stop + 1
+	if prune.head > #keys then
+		prune.keys = nil
+		self:SetScript("OnUpdate", nil)
+		self:Hide()
+	end
+end
+
+-- Starts the sweep (one under way starts over). True when there is anything to go over.
+function Prices.Prune()
+	local seen, keys = {}, {}
+	for id in pairs(HistoryBook()) do
+		seen[id] = true
+		keys[#keys + 1] = id
+	end
+	for id in pairs(HistoryBook(nil, "sighted")) do
+		if not seen[id] then keys[#keys + 1] = id end
+	end
+	if #keys == 0 then return false end
+	prune.keys, prune.head = keys, 1
+	pruneWorker:SetScript("OnUpdate", PruneStep)
+	pruneWorker:Show()
 	return true
 end
 
@@ -1068,8 +1139,9 @@ f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(self, event, arg)
 	if event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
-		-- (Profit's old history, once; every addon's saved data is in by now.)
+		-- (Profit's old history, once; every addon's saved data is in by now. Then the old days out.)
 		pcall(Prices.FoldProfit)
+		pcall(Prices.Prune)
 		if not Prices.Mogul() then HearDaylight() end
 		-- (DaylightMogul owns the house: nothing of ours reads it, but its prices still go into the
 		-- history once a visit ends.)

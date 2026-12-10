@@ -1,8 +1,9 @@
 -- One price history (Prices.lua, PLAN-FINAL §4.3 and C#5): each item's lowest price of each day,
 -- 14 days, on the server's clock; the same day keeps the lower low; Daylight UI's daily lows
 -- merged when read; Glowey's Recipes: Profit's old history folded in once (both its layouts);
--- the picked addon's and DaylightMogul's prices filed when the Auction House closes. And the one
--- usual price (Calc.Usual): the median of the last 7 days' lows, none with fewer than 3 days.
+-- the picked addon's and DaylightMogul's lowest buyouts filed when the Auction House closes (a
+-- house reader's once each visit day, P7); old days pruned once a login (P10). And the one usual
+-- price (Calc.Usual): the median of the last 14 days' lows, none with fewer than 3 days (D2).
 -- On the real Calc.lua, Store.lua and Prices.lua (mocks_prices.lua).
 -- luacheck: globals DaylightRecipesProfitDB DaylightMogul DaylightUI
 -- luacheck: globals GAME
@@ -60,7 +61,7 @@ T.case("14 days kept; Daylight UI's lows merged when read, the lower of a day wi
 	DaylightUI = nil
 end)
 
-T.case("the usual price: the median of the last 7 days' lows, 3 days needed", function()
+T.case("the usual price: the median of the last 14 days' lows, 3 days needed", function()
 	local w = PW.World({ recipes = RECIPES })
 	w.Days(2589, { 100, 140 })
 	local usual, n = w.Calc.Usual(2589)
@@ -68,15 +69,24 @@ T.case("the usual price: the median of the last 7 days' lows, 3 days needed", fu
 	T.eq(n, 2, "and how many days there are")
 	w.Days(2592, { 300, 100, 200 })
 	T.eq((w.Calc.Usual(2592)), 200, "three days: their median")
-	for _, d in ipairs({ { -9, 1 }, { -8, 1 }, { -7, 1 }, { -3, 100 }, { -2, 120 }, { -1, 110 }, { 0, 130 } }) do
+	for _, d in ipairs({ { -14, 1 }, { -12, 90 }, { -8, 95 }, { -3, 100 }, { -2, 120 }, { -1, 110 }, { 0, 130 } }) do
 		w.Day(2996, d[2], today() + d[1])
 	end
-	T.eq((w.Calc.Usual(2996)), 115, "the last 7 days only (7 to 9 days ago don't count): the middle two's mean")
-	T.eq((w.Calc.Usual(2996, 5)), nil, "5 days asked of a week holding 4: none")
-	T.eq((w.Calc.Usual(2996, 3)), 115, "3 asked: there")
+	T.eq((w.Calc.Usual(2996)), 105, "the last 14 days only (14 days ago doesn't count): the middle two's mean")
+	T.eq((w.Calc.Usual(2996, 7)), nil, "7 days asked of 14 holding 6: none")
+	T.eq((w.Calc.Usual(2996, 6)), 105, "6 asked: there")
 	local info = w.Calc.PriceInfo(2592)
 	T.eq(info.days, 3, "what's known says the days")
 	T.eq(info.usual, 200, "and the usual price")
+end)
+
+T.case("P1: scans a week apart still make a usual price (the owner's cadence)", function()
+	local w = PW.World({ recipes = RECIPES })
+	for _, d in ipairs({ { -12, 120 }, { -8, 100 }, { -1, 110 } }) do w.Day(2589, d[2], today() + d[1]) end
+	local usual, n = w.Calc.Usual(2589, 3)
+	T.eq(n, 3, "3 days in the last 14 (a 7-day window held 1)")
+	T.eq(usual, 110, "their median")
+	T.eq(w.Calc.PriceInfo(2589).days, 3, "Price Days counts the 14")
 end)
 
 T.case("Profit's old history is folded in once: its first layout and its second", function()
@@ -117,12 +127,17 @@ T.case("DaylightMogul's prices: filed when the Auction House closes, a changed p
 	w.Calc.Forget()
 	T.eq(days(w.Prices.History(2589)), "-2=100,-1=120,0=110", "three visit days")
 	T.eq((w.Calc.Usual(2589)), 110, "a usual price from them")
-	-- The same price again on a later visit: no new day.
+	-- The same price again on a later visit day: a day with a price all the same (P7).
 	GAME.clock = GAME.clock + DAY
 	w.Calc.Forget()
 	w.Fire("AUCTION_HOUSE_CLOSED")
 	w.Updates()
-	T.eq(#w.Prices.History(2589), 3, "unchanged: not filed")
+	T.eq(#w.Prices.History(2589), 4, "unchanged on a new day: filed")
+	-- A second visit the same day: nothing new.
+	w.Calc.Forget()
+	w.Fire("AUCTION_HOUSE_CLOSED")
+	w.Updates()
+	T.eq(#w.Prices.History(2589), 4, "the same day again: not filed twice")
 	DaylightMogul = nil
 end)
 
@@ -158,6 +173,81 @@ T.case("an addon that gives an age: filed under the day it was seen, up to three
 	w.Updates()
 	T.eq(days(w.Prices.History(2589)), "-2=77", "two days old: under that day")
 	T.eq(#w.Prices.History(2592), 0, "five days old: not filed")
+end)
+
+T.case("P8: only lowest buyouts are filed; an addon with none files nothing", function()
+	local w = PW.World({ recipes = RECIPES })
+	local asked = {}
+	local reader = { id = "tsm", name = "TradeSkillMaster", lowKind = "DBMinBuyout" }
+	w.ns.Sources = {
+		Get = function(id, low)
+			asked[#asked + 1] = tostring(low)
+			if id ~= 2589 then return nil end
+			if low then return reader.lowKind and 90 or nil end
+			return 150
+		end,
+		External = function() return reader end,
+		Busy = function() end, ScanHandedOff = function() return false end,
+	}
+	w.Fire("AUCTION_HOUSE_SHOW")
+	w.Fire("AUCTION_HOUSE_CLOSED")
+	w.Updates()
+	T.eq(days(w.Prices.History(2589)), "0=90", "TSM: its lowest buyout, not its market value")
+	T.eq(asked[1], "true", "asked for the lowest kind")
+	-- Oribos Exchange (medians only): nothing goes in.
+	reader = { id = "oribos", name = "Oribos Exchange" }
+	w.Fire("AUCTION_HOUSE_CLOSED")
+	w.Updates()
+	T.eq(#w.Prices.History(2592), 0, "no lowest kind: nothing filed")
+	T.eq(days(w.Prices.History(2589)), "0=90", "and nothing changed")
+end)
+
+T.case("P7: an addon that scans files an unchanged lowest buyout each visit day; DaylightMogul's minbuyout", function()
+	local w = PW.World({ recipes = RECIPES })
+	w.ns.Sources = {
+		Get = function(id, low) if id == 2589 and low then return 80, nil end end,
+		External = function() return { id = "ahdb", name = "AHDB", scans = true, lowKind = "lowest" } end,
+		Busy = function() end, ScanHandedOff = function() return true end,
+	}
+	for _ = 1, 3 do
+		w.Calc.Forget()
+		w.Fire("AUCTION_HOUSE_CLOSED")
+		w.Updates()
+		GAME.clock = GAME.clock + DAY
+	end
+	GAME.clock = GAME.clock - DAY
+	T.eq(#w.Prices.History(2589), 3, "three visit days, the same copper: three days")
+	T.eq((w.Calc.Usual(2589)), 80, "a usual price from them")
+	w.ns.Sources = nil
+	local kinds = {}
+	DaylightMogul = { API = { Price = function(id, kind) kinds[#kinds + 1] = kind if id == 2592 then return 55 end end } }
+	local w2 = PW.World({ recipes = RECIPES })
+	w2.Fire("AUCTION_HOUSE_CLOSED")
+	w2.Updates()
+	T.eq(days(w2.Prices.History(2592)), "0=55", "DaylightMogul's filed")
+	local mins = 0
+	for _, k in ipairs(kinds) do if k == "minbuyout" then mins = mins + 1 end end
+	T.ok(mins > 0 and mins == #kinds, "asked only for its minbuyout (" .. table.concat(kinds, ",") .. ")")
+	DaylightMogul = nil
+end)
+
+T.case("P10: old days of an item never filed again are pruned once a login", function()
+	local w = PW.World({ recipes = RECIPES })
+	local h = w.Store.HistoryBook()
+	h[2589] = { today() - 20, 50, 0, "own", today() - 15, 60, 0, "own", today() - 2, 70, 0, "own" }
+	h[2592] = { today() - 30, 50, 0, "own" }
+	local shelf = w.Store.HistoryBook(nil, "sighted")
+	shelf[2589] = { "tsm", 70, today() - 1 }
+	shelf[2592] = { "tsm", 50 }
+	shelf[2996] = { "tsm", 50, today() - 20 }
+	T.eq(w.Prices.Prune(), true, "a sweep to do")
+	w.Updates()
+	T.eq(#h[2589], 4, "2589 keeps its one recent day")
+	T.eq(h[2589][1], today() - 2, "the recent one")
+	T.eq(h[2592], nil, "an item left with no days goes")
+	T.ok(shelf[2589] ~= nil, "a recent sighting stays")
+	T.eq(shelf[2592], nil, "one with no day (the old shape) goes")
+	T.eq(shelf[2996], nil, "an old one goes")
 end)
 
 return T.done()

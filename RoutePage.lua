@@ -119,6 +119,7 @@ local function Range(st) return ("%d-%d"):format(st.from, st.to) end
 -- The age of the oldest Auction House price among `ids`, seconds (nil: none has an age), leaving
 -- out the ids in `skip` (named already: no price, or over three days old, never in an amount).
 -- With every id left out, false: no price in the amounts comes from the Auction House.
+-- (The age of the price now on purpose: whatever the basis, how fresh the market reading is.)
 local function OldestAge(ids, skip)
 	local Calc, oldest, any = ns.Calc, nil, false
 	for _, id in ipairs(ids or {}) do

@@ -475,6 +475,7 @@ function Bootstrap(ns)
 			if unit then return unit, "Vendor Bob" end
 		end,
 		AH = function(itemID) return ns.Prices and ns.Prices.Get(itemID) or nil end,
+		SaleUnit = function(itemID) return ns.Prices and ns.Prices.Get(itemID) or nil end,
 		HasAH = function() return ns.Prices ~= nil and ns.Prices.Has() end,
 	}
 	GAME.calc = calc

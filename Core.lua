@@ -49,6 +49,10 @@ local DEFAULTS = {
 	-- The Auction House's cut on a sale (Calc.Cut): "faction" 5%, "neutral" 15% (the game can't
 	-- tell an addon which house is open, so the player says which they sell at).
 	ahCut = "faction",
+	-- Price Basis (Calc.Basis): what every Auction House cost and sale is worked out at, "median"
+	-- (of 14 days' daily lows), "lowest" (posting now) or "average" (of 7 days' lows) (the owner's
+	-- item 3, decisions D1-D3, 2026-12-09).
+	priceBasis = "median",
 	talents = true,
 	-- (gatherSelf, altMats, deskillStep and guideGlow, the Leveling Guide's settings before it was
 	-- removed, may still be in a saved profile: nothing reads them.)
@@ -601,6 +605,13 @@ local CRAFTS, CRAFT_ORDER = Choices(floorChoices.profitCraft or {}, Coins)
 local PLANS, PLAN_ORDER = Choices(floorChoices.profitPlan or {}, Coins)
 local DAYS, DAY_ORDER = Choices(floorChoices.profitDays or {}, tostring)
 
+-- Price Basis' choices (Calc.BasisLabel: each fits the closed dropdown).
+local BASES = {
+	median = L["Median"],
+	lowest = L["Lowest Posting"],
+	average = L["7-Day Average"],
+}
+
 local PLACES = {
 	snap = L["Snap"],
 	float = L["Floating"],
@@ -661,6 +672,8 @@ local pages = {
 			  desc = L["Which DaylightMogul price to use."], disabled = NoAH },
 			{ type = "dropdown", key = "ahCut", label = L["Auction House Cut"], values = CUTS, order = { "faction", "neutral" },
 			  desc = L["Faction houses take 5%, neutral 15%; the game can't tell which."], disabled = NoAH },
+			{ type = "dropdown", key = "priceBasis", label = L["Price Basis"], values = BASES, order = { "median", "lowest", "average" },
+			  desc = L["Costs and sales: median or average daily low, or lowest now."], disabled = NoAH },
 			{ type = "toggle", key = "talents", label = L["Count Profession Talents"],
 			  desc = L["Overtime raises skill-up chance and Bartering lowers vendor prices, by the ranks bought."] },
 		} },
@@ -752,7 +765,7 @@ local pages = {
 			{ type = "dropdown", key = "profitPlan", label = L["Least per Plan"], values = PLANS, order = PLAN_ORDER,
 			  desc = L["Least profit for a whole Profit plan."] },
 			{ type = "dropdown", key = "profitDays", label = L["Price Days"], values = DAYS, order = DAY_ORDER,
-			  desc = L["Days with a price, in the last week, before a sale price counts."] },
+			  desc = L["Days with a price, in the last 2 weeks, before a sale price counts."] },
 		} },
 	  } },
 }
@@ -906,6 +919,13 @@ me.On("SettingChanged", function(scope, path)
 		or path == "duiCraftChecked" then return end
 	if ns.Calc then ns.Calc.Forget() end
 	if PaneShown() then ns.Changed() end
+	-- Price Basis picked (here or on Profit's tab, both write it through Set): how many items it
+	-- covers is counted a slice a frame, and when some are short one chat line says which stands in.
+	if path == "priceBasis" and ns.Calc and ns.Calc.BasisCoverage then
+		ns.Calc.BasisCoverage(function(result)
+			for _, line in ipairs(ns.Calc.CoverageLines(result)) do ns.Print(line) end
+		end)
+	end
 end)
 
 me.On("StyleChanged", function()

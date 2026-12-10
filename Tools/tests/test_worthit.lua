@@ -167,7 +167,7 @@ T.case("the API hands out the same", function()
 	T.eq(ok, true, "API.WorthIt")
 	T.eq(w.API.Verdict(500).amount, 9000, "API.Verdict")
 	T.eq(w.API.Floors().craft, 2500, "API.Floors")
-	T.eq(w.API.minor, 1, "API minor 1")
+	T.eq(w.API.minor, 2, "API minor 2 (5.3.0: Price Basis)")
 	local worth = w.API.Worth(500)
 	worth.routes[1].profit = 1
 	T.eq(w.Calc.Worth(500).routes[1].profit, 9000, "API.Worth is a copy")
@@ -175,14 +175,14 @@ end)
 
 -- Review fixes (BUILD-STATUS Review): the disenchant value is a sale like the Auction House's, an
 -- incomplete one is no route, an empty fresh search is no exact price, and "Exact" lasts 15 minutes.
-T.case("review: each dust sold at the lower of now and usual, less the 5% cut", function()
+T.case("review: each dust sold at Price Basis (the median), less the 5% cut", function()
 	local w = World({ cost = 100 })
 	w.ns.DisenchantItems = { [PRODUCT] = { 1 } }
 	w.ns.DisenchantProfiles = { [1] = { { DUST, 1, 1, 1 } } }
 	w.Days(DUST, { 100, 100, 100 })
 	w.Own(DUST, 200, 60)   -- now 200, usual 100
 	local de = w.Calc.Disenchant(PRODUCT)
-	T.eq(de.mats[1].sale, 95, "min(200, 100) x 0.95")
+	T.eq(de.mats[1].sale, 95, "the median 100 x 0.95 (not the 200 now)")
 	T.eq(de.value, 95, "the value")
 	local route
 	for _, r in ipairs(w.Calc.Worth(500).routes) do if r.label == "Disenchant" then route = r end end

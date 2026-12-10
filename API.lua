@@ -4,7 +4,8 @@
 -- Glowey's Recipes is All Rights Reserved, but addons of your own may call this API (LICENSE.md).
 -- Recipes() and the other data calls hand out Glowey's Recipes: Data's tables (GPL-3.0-only).
 --   major                     1 (a change that breaks a call raises it)
---   minor                     1 (5.1.0: the calls marked "minor 1" below; nil before: check it)
+--   minor                     2 (5.3.0: the calls marked "minor 2" below; 1 since 5.1.0, nil before:
+--                             check it)
 --   Price(itemID)             the Auction House price in use (the picked addon's, DaylightMogul's,
 --                             Daylight UI's or our own), copper or nil
 --   PriceAge(itemID)          how long ago that price was seen, seconds, or nil (not known)
@@ -61,9 +62,10 @@
 -- Minor 1 (5.1.0): one price pipeline, one cost, one profit and its floors (Calc.lua):
 --   Grade(age, hasSteps)      "exact" | "fresh" | "stale" | "old" | "none" (Calc.Grade's one table)
 --   PriceInfo(itemID)         { price, age, grade, days, usual, listed, source } or nil (a copy);
---                             also as Confidence(itemID)
---   Usual(itemID, days)       the median of the last 7 days' daily lows, nil with fewer than
---                             `days` days (3 when not said), and how many days there are
+--                             also as Confidence(itemID). Minor 2 adds basis, basisHow,
+--                             basisShort, need; days counts the last 14
+--   Usual(itemID, days)       the median of the last 14 days' daily lows (7 before minor 2), nil
+--                             with fewer than `days` days (3 when not said), and how many days
 --   History(itemID)           { { day, low, qty, src }, ... } oldest first, the last 14 days
 --   PlanCost(itemID, n)       n bought for a plan: copper or nil (no price, or one over three days
 --                             old), exact, grade, "vendor" | "auction"
@@ -74,8 +76,9 @@
 --   Worth(spell)              what one craft is worth each way (Calc.Worth: a copy of its numbers,
 --                             routes = { { label, text, value, cost, profit, margin, exact, grade } })
 --   WorthIt(spell, label)     ok, fails { "price" | "age" | "days" | "listed" | "margin" | "craft" },
---                             { profit, margin, confidence = "sure" | "likely", exact }
---   Verdict(spell, label)     the words a page shows for it: { word, amount, ink, estimate } or nil
+--                             { profit, margin, confidence = "sure" | "likely", exact, days, need }
+--   Verdict(spell, label)     the words a page shows for it: { word, amount, ink, estimate, note }
+--                             or nil (note: minor 2, DataNote's words)
 --   Floors()                  { margin, craft, plan, days } (Recipes' Profit Floors settings)
 --   SetFloor(key, value)      sets one, from a player's click only ("margin" or "profitMargin",
 --                             one of its choices: FloorChoices()); true when saved
@@ -83,16 +86,30 @@
 --   CheckPrices(ids, onDone)  reads the price steps of the items at the Auction House (Check
 --                             Prices); onDone() once it ends. false when it can't start
 --   CanCheckPrices()          whether that can start now (the Auction House open, ours in use)
---   Deposit(itemID, qty)      the deposit of one 24-hour listing, copper, or nil (not told)
+--   Deposit(itemID, qty)      the deposit of one listing for the player's own duration (24 hours
+--                             unless the game's sell frame was set otherwise), copper, or nil
 --   AHCut()                   the Auction House's cut: 0.05, or 0.15 with the Auction House Cut
 --                             setting on Neutral (newer than 5.1.0: the setting)
 --   RouteMarks()              whether Mark the Route Step is on (Glowey's Gear reads it once, to
 --                             carry the old shared switch over to its own arrow setting). Newer
 --                             than 5.1.0: check it's there first.
+-- Minor 2 (5.3.0): Price Basis (Calc.lua), one for all of Glowey's Recipes and its plugins:
+--   Basis(itemID)             with an item: copper at the basis, how ("median" | "lowest" |
+--                             "average"), short (the other one stood in); without: the basis key
+--   SetBasis(key)             sets it, from a player's click only; true when saved
+--   BasisChoices()            { { key, label, word }, ... } (label fits a picker; word, a tooltip's)
+--   BasisWord(key)            the tooltip's word for a basis ("Median (14 Days)")
+--   BasisCoverage(fn)         counts the open profession's items the basis covers, a slice a frame;
+--                             fn(result) when done: { basis, total, short, none, noLow, need }
+--   Coverage()                that result while it still holds, or nil
+--   CoverageLines(result)     its words, { line, ... } (empty when all is covered)
+--   DataNote(days, need)      "No Price History" | "Price Days: 2 of 14" | nil: what a verdict says
+--                             when too few days back it
+--   Duration()                the auction duration the deposit is for: index (1-3), its words
 local _, ns = ...
 if not ns.ok then return end
 
-local API = { major = 1, minor = 1 }
+local API = { major = 1, minor = 2 }
 
 local function Calc() return ns.Calc end
 
@@ -101,7 +118,7 @@ function API.PriceAge(itemID) return Calc().AHAge(itemID) end
 function API.DaylightLows(itemID)
 	return ns.Prices and ns.Prices.DaylightLows and ns.Prices.DaylightLows(itemID) or nil
 end
-function API.Listed(itemID) return ns.Prices and ns.Prices.Quantity and ns.Prices.Quantity(itemID) or nil end
+function API.Listed(itemID) return Calc().Listed(itemID) end
 function API.Stale(itemID) return (Calc().Stale(itemID)) end
 function API.FromAddon(itemID)
 	local S = ns.Sources
@@ -253,6 +270,26 @@ function API.CheckPrices(ids, onDone)
 end
 function API.Deposit(itemID, qty) return Calc().Deposit(itemID, qty) end
 function API.AHCut() return Calc().Cut() end
+
+-- (Minor 2.)
+function API.Basis(itemID)
+	if itemID == nil then return Calc().BasisKey() end
+	return Calc().Basis(itemID)
+end
+function API.SetBasis(key) return Calc().SetBasis(key) end
+function API.BasisChoices()
+	local out = {}
+	for _, key in ipairs(Calc().BASES) do
+		out[#out + 1] = { key = key, label = Calc().BasisLabel(key), word = Calc().BasisWord(key) }
+	end
+	return out
+end
+function API.BasisWord(key) return Calc().BasisWord(key) end
+function API.BasisCoverage(fn) return Calc().BasisCoverage(fn) end
+function API.Coverage() return Copy(Calc().Coverage()) end
+function API.CoverageLines(result) return Calc().CoverageLines(result) end
+function API.DataNote(days, need) return Calc().DataNote(days, need) end
+function API.Duration() return Calc().Duration() end
 function API.RouteMarks() return ns.Get("marks") ~= false end
 
 function API.Money(copper) return Calc().Money(copper) end

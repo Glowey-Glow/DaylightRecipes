@@ -558,6 +558,7 @@ ns.Calc = {
 	HasAH = function() return true end,
 	Vendor = function() return nil end,
 	AH = function() return 100 end,
+	SaleUnit = function() return 100 end,
 	Stale = function() return false end,
 	Unit = function() return 100, "ah" end,
 }

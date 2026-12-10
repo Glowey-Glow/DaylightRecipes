@@ -19,11 +19,12 @@ local LOCALES = { "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }
 local ONE = "%d recipe under the floors."
 local MANY = "%d recipes under the floors."
 local LABELS = { "(Makes %s)", "Materials per Craft", "Sale After the %d%% Cut", "Profit per Craft",
-	"Usual Price (Week's Median)", "Listed at Last Scan",
+	"Usual Price (14-Day Median)", "Listed at Last Scan", "Price Basis", "Median (14 Days)", "Lowest Posting",
+	"7-Day Average", "Median", "Deposit If Unsold (%s)", "Price Days: %d of %d", "No Price History",
 	"Nothing these recipes make can be sold on the Auction House.", "Show Recipes", "Known and Learnable", "Spend",
 	"%d%% of Gold", "Up to %s of %s.", "Profit per craft", "Market: %s", "%s return on gold.", "On cooldown: %s left.",
-	"First, %s.", "Also: %s", "Price history: %d day of %d", "Price history: %d days of %d",
-	"Sales aren't known: the plan makes up to a tenth of what's listed.", "Not in the plan: %s.",
+	"First, %s.", "Also: %s", "%s short on %d of %d items: %s used.",
+	"Sales aren't known: a plan makes a tenth of what's listed, else 1.", "Not in the plan: %s.",
 	"sales not known", "Change Floors", "Profit If All Sell", "Estimate", "Exact Costs", "over the budget", "Click: Recipe", "Plan Queued",
 	"Plan already queued: see the %s tab.", "Another player's recipes: Profit covers only this character's.",
 	"%d more needs a material price.", "%d more need a material price." }
@@ -40,7 +41,12 @@ local OLD = { "%d recipes are priced: none sells for more than its materials cos
 	"Profit in All", "Profit in all", "stale price", "No known recipe profits right now.",
 	-- (Review: Price Days is 3, 5 or 7, and nothing under the floors shows an amount.)
 	"Price history: %d day of 3", "Price history: %d days of 3", "Best Plan",
-	"Best recipe under the floors, profit per craft" }
+	"Best recipe under the floors, profit per craft",
+	-- (5.3.0: Price Basis and 14 days replaced these.)
+	"Usual Price (Week's Median)", "%d of 7", "Price history: %d day of %d", "Price history: %d days of %d",
+	"Sale priced at the lower of now and usual.", "Estimate: costs at the higher of now and usual. Check Prices for exact.",
+	"Sure: exact costs, a price under a day old, 5 of 7 days.",
+	"Sales aren't known: the plan makes up to a tenth of what's listed." }
 
 -- Our words in one language, as the game loads them (Locales.lua, then that language's file).
 local function Words(loc)

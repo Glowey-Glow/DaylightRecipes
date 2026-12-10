@@ -37,6 +37,14 @@ local cut, marks = groupOf.ahCut, groupOf.marks
 check("Auction House Cut: on the Recipes page, in Prices", cut and cut.page == "recipes" and cut.group == "Prices",
 	cut and (cut.page .. " / " .. cut.group))
 check("its two choices", cut and cut.item.values.faction == "5% (Faction)" and cut.item.values.neutral == "15% (Neutral)")
+-- 2026-12-09 (R3, owner decisions D1/D17): Price Basis, in Prices, three choices, Median by default.
+local basis = groupOf.priceBasis
+check("Price Basis: on the Recipes page, in Prices", basis and basis.page == "recipes" and basis.group == "Prices"
+	and basis.item.type == "dropdown", basis and (basis.page .. " / " .. basis.group))
+check("its three choices", basis and basis.item.values.median == "Median" and basis.item.values.lowest == "Lowest Posting"
+	and basis.item.values.average == "7-Day Average")
+check("Median by default", mod.defaults.priceBasis == "median" and ns.Calc.BasisKey() == "median")
+check("its description fits one line", basis and #basis.item.desc <= 70, basis and #basis.item.desc)
 check("Mark the Route Step: on the Recipes page, in Help Around the Game",
 	marks and marks.page == "recipes" and marks.group == "Help Around the Game" and marks.item.label == "Mark the Route Step")
 
@@ -137,7 +145,7 @@ local ok, err = pcall(P.Show, "DaylightRecipes.recipes")
 Advance(1)
 check("the Recipes page opens", ok and P.IsShown() == true, tostring(err) .. " " .. tostring(P.Current()))
 local pf = P.PageFrame and P.PageFrame()
-for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds", "specNotes", "zoneVendors", "followLoop", "winPlace",
+for _, key in ipairs({ "ahCut", "priceBasis", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds", "specNotes", "zoneVendors", "followLoop", "winPlace",
 	"mapDraw", "mapGrind", "mapVendors", "mapButton" }) do
 	local card, row
 	if pf and pf.Find then card, row = pf.Find(key) end
@@ -145,7 +153,7 @@ for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "
 		and (not row.IsVisible or row:IsVisible() == true), tostring(row))
 	-- (The words on it, as drawn.)
 	local label = row and row.item and row.item.label
-	local want = ({ ahCut = "Auction House Cut", marks = "Mark the Route Step", bagMarks = "Mark Materials in Bags",
+	local want = ({ ahCut = "Auction House Cut", priceBasis = "Price Basis", marks = "Mark the Route Step", bagMarks = "Mark Materials in Bags",
 		mapLoop = "Gathering Loop", recordFinds = "Record Gathering Spots",
 		mapFinds = "Recorded Spots", specNotes = "Specialization Notes", zoneVendors = "Pattern Vendor Alerts",
 		followLoop = "Loop on Minimap", winPlace = "Window Placement", mapDraw = "Draw on Maps",
@@ -174,6 +182,13 @@ check("and Profit is told 15% (API.AHCut)", _G.DaylightRecipes.API.AHCut() == 0.
 D:Set("DaylightRecipes", "ahCut", "faction")
 Advance(0.5)
 check("back on Faction: 5%", ns.Calc.Cut() == 0.05)
+D:Set("DaylightRecipes", "priceBasis", "lowest")
+Advance(0.5)
+check("picked Lowest Posting: Recipes reads it", ns.Calc.BasisKey() == "lowest"
+	and _G.DaylightRecipes.API.Basis() == "lowest", tostring(ns.Get("priceBasis")))
+D:Set("DaylightRecipes", "priceBasis", "median")
+Advance(0.5)
+check("back on Median", ns.Calc.BasisKey() == "median")
 D:Set("DaylightRecipes", "marks", false)
 Advance(0.5)
 check("Mark the Route Step off: API.RouteMarks says so (Gear carries it once)", _G.DaylightRecipes.API.RouteMarks() == false)
