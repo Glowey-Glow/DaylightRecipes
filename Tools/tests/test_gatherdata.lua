@@ -247,4 +247,38 @@ T.case("5.2.0 each spawn in the zone it stands in: Lushwater Oasis's herbs in th
 	T.ok(inBarrens > 0, "Serpentbloom in the Barrens")
 end)
 
+-- 2026-12-09 (M2): the neighbors' spawns Professionally Lost's file pressed onto a map's edge are gone
+-- (proflost.py edge_filter): Durotar's Mageroyal at x 0.2 (the Barrens' 45.3, 36.6), both Deadwind
+-- Pass points at x 99.6; and in no zone more than a handful of edge points are left (real spawns on
+-- the zone's own ground).
+T.case("M2: herb and ore points piled on a map edge are dropped", function()
+	local DIG = {}
+	for v = 0, 91 do
+		local b = v + 33
+		if b >= 34 then b = b + 1 end
+		if b >= 92 then b = b + 1 end
+		DIG[b] = v
+	end
+	local E = 0.005
+	local function edgeCount(zone, side)
+		local n = 0
+		for _, row in pairs(ns.GatherZones[zone] and ns.GatherZones[zone].nodes or {}) do
+			local s = row[2]
+			for i = 1, #s - 4, 5 do
+				local a, b, c, d = s:byte(i, i + 3)
+				local x, y = (DIG[a] * 92 + DIG[b]) / 8463, (DIG[c] * 92 + DIG[d]) / 8463
+				if (side == "w" and x < E) or (side == "e" and x > 1 - E) or (side == nil and (x < E or x > 1 - E or y < E or y > 1 - E)) then
+					n = n + 1
+				end
+			end
+		end
+		return n
+	end
+	T.eq(edgeCount(1411, "w"), 0, "Durotar: nothing on its west edge (the Barrens' Mageroyal)")
+	T.eq(edgeCount(1430, "e"), 0, "Deadwind Pass: nothing on its east edge")
+	local total = 0
+	for zone, z in pairs(ns.GatherZones) do if not z.inst then total = total + edgeCount(zone) end end
+	T.ok(total <= 40, ("edge points left in all zones: %d (61-91 before)"):format(total))
+end)
+
 return T.done()

@@ -399,7 +399,60 @@ def assign_zones(zones, mobs, nodes):
 	shared = sum(1 for gl in groups.values() for g in gl if len(g['in']) > 1)
 	say('  spawns several zones listed: %d; points taken out of the other zones: %d of creatures, %d of nodes'
 		% (shared, counts['mobs'], counts['nodes']))
+	edge_filter(zones, nodes, rects, shapes)
 	return counts
+
+
+# Herb and ore points piled on a zone map's edge (2026-12-09, M2/M3): Professionally Lost's file has
+# spawns of the zone next door pressed onto the map's border (Durotar's Mageroyal at x 0.2 is the
+# Barrens' 45.3, 36.6; both Deadwind Pass points at x 99.6), and only a spawn several zones list is
+# sorted by assign_zones. Such a point's true place is lost, and the neighbor lists the real spawn, so
+# it is dropped: a herb or ore point within EDGE of the map's border that is off the zone's own ground
+# (zones with a known shape), or, for a zone with no shape (Silithus, Mount Hyjal, Zephras Isle, the
+# cities), that stands inside another gathered zone's world rectangle on the same continent.
+EDGE = 0.005
+ORE_HERB = (182, 186)
+
+
+def edge_filter(zones, nodes, rects, shapes):
+	gathered = [zid for zid in zones if 'inst' not in zones[zid] and zones[zid].get('nodes') and zid in rects]
+	dropped = {}
+	for zid in sorted(gathered):
+		z = zones[zid]
+		m, x0, y0, x1, y1 = rects[zid]
+		for entry in list(z['nodes']):
+			rec = nodes.get(entry)
+			line = rec[3] if rec else None
+			if line not in ORE_HERB:
+				continue
+			kept = []
+			for c in clusters(z['nodes'][entry]):
+				mx, my, _ = decode(c)
+				edge = mx < EDGE or mx > 1 - EDGE or my < EDGE or my > 1 - EDGE
+				off = False
+				if edge:
+					if zid in shapes:
+						off = not on_ground(shapes[zid], mx, my)
+					else:
+						wy, wx = y1 - mx * (y1 - y0), x1 - my * (x1 - x0)
+						for other in gathered:
+							if other == zid:
+								continue
+							om, ox0, oy0, ox1, oy1 = rects[other]
+							if om == m and ox0 <= wx <= ox1 and oy0 <= wy <= oy1:
+								off = True
+								break
+				if off:
+					dropped[zid] = dropped.get(zid, 0) + 1
+				else:
+					kept.append(c)
+			if kept:
+				z['nodes'][entry] = ''.join(kept)
+			else:
+				del z['nodes'][entry]
+	say('  herb and ore points piled on a map edge, dropped: %d in %d zones (%s)' % (sum(dropped.values()), len(dropped),
+		', '.join('%d: %d' % (k, v) for k, v in sorted(dropped.items()))))
+	return dropped
 
 # --------------------------------------------------------------------------------------------
 # Writing Lua

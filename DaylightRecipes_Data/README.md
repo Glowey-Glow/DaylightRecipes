@@ -174,6 +174,14 @@ ground rose from 81% to 100% in Mulgore and from 72% to 98% in the Barrens.) The
 rectangle a zone, so a spawn only one zone lists stays where it is: about 2% of creature spawns are still
 more than 8 levels outside their zone's range (21% before).
 
+**Points pressed onto a map's edge** (2026-12-09). Professionally Lost's file also has neighbors' herb and ore
+spawns pressed onto a zone map's border (Durotar's Mageroyal at x 0.2 is the Barrens' 45.3, 36.6; both Deadwind
+Pass points sat at x 99.6). Their true place is lost and the neighbor lists the real spawn, so
+`Tools/proflost.py` (`edge_filter`) drops a herb or ore point within 0.005 of the map's edge that is off the
+zone's own ground, or, for a zone with no known ground (Silithus, Mount Hyjal, Zephras Isle, the cities),
+that stands inside another gathered zone's map rectangle: 52 points in 20 zones in this import. Recipes'
+loop (GatherLoop.lua) also leaves out data points that near the edge; the player's own spots stay.
+
 Re-imported from Professionally Lost 1.11.1 (data build 1.60.1.71309, 2026-12-07). Its "t<zone>" rows
 (open-water catches ItemTree's players recorded) are left out like the "i<entry>" ones: those zones keep the
 classic CMaNGOS catch the previous import had (21 zones). Professionally Lost's `Data/Guides` are never read
