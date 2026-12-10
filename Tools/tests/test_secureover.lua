@@ -137,7 +137,8 @@ T.case("PreClick: only while the mouse is on the shown button, with its action n
 	slot = nil
 	s.scripts.PreClick(s, "LeftButton")
 	T.eq(s.attrs.type1, nil, "the slot holds something else now: nothing")
-	T.eq(SO.Over(b), false, "and away")
+	s.scripts.PostClick(s, "LeftButton")
+	T.eq(SO.Over(b), false, "and away once the click is done")
 	slot = 3
 	b.scripts.OnEnter(b)
 	Mouse(nil)
@@ -150,6 +151,42 @@ T.case("PreClick: only while the mouse is on the shown button, with its action n
 	s.scripts.PreClick(s, "LeftButton")
 	T.eq(s.attrs.type1, nil, "the button not shown: nothing cast")
 	win:Show()
+end)
+
+-- W7 (audit 2026-12-09): the swap button's secure action (Swap.lua's FlipAttrs) can answer nil
+-- between the mouse coming on and the click. The secure button took the click, so the button's own
+-- OnClick must run in the same click; with an action, only the secure one and its follow-up run.
+T.case("no secure action at the click: the covered button's own click runs, once", function()
+	local clicks, afters = 0, 0
+	local give = true
+	d:Begin()
+	d:Buttons({ { text = "Swap", onClick = function() clicks = clicks + 1 end,
+		secure = function() return give and { type = "spell", spell = 2259 } or nil end,
+		after = function() afters = afters + 1 end } })
+	d:Finish()
+	local b = d.pools.button.list[1]
+	Hoverable(b)
+	b.left, b.bottom, b.w, b.h = 120, 500, 120, 24
+	Mouse(b)
+	b.scripts.OnEnter(b)
+	local s = Over()
+	T.eq(SO.Over(b), true, "placed over the button")
+	give = false
+	s.scripts.PreClick(s, "LeftButton")
+	T.eq(s.attrs.type1, nil, "no secure action carried")
+	s.scripts.PostClick(s, "LeftButton")
+	T.eq(clicks, 1, "the button's own click ran once")
+	T.eq(afters, 0, "no secure follow-up")
+	T.eq(SO.Over(b), false, "and the secure button is away")
+	-- (With an action: the secure one, its follow-up, never the plain click too.)
+	give = true
+	b.scripts.OnEnter(b)
+	s.scripts.PreClick(s, "LeftButton")
+	T.eq(s.attrs.type1, "spell", "with an action: the cast")
+	s.scripts.PostClick(s, "LeftButton")
+	T.eq(clicks, 1, "the plain click did not run")
+	T.eq(afters, 1, "the follow-up ran")
+	SO.Hide()
 end)
 
 T.case("only over what the page shows of the button", function()

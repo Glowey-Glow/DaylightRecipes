@@ -130,14 +130,23 @@ local function Make()
 	over:SetScript("PreClick", function(self, button)
 		if InCombatLockdown() then return end
 		local b = self.button
-		local a
+		local a, under
+		self.fallThrough = nil
 		if button == "LeftButton" and b and b.IsVisible and b:IsVisible() and b.IsMouseOver and b:IsMouseOver()
 			and type(b.padSecure) == "function" then
+			under = true
 			local ok, v = pcall(b.padSecure)
 			a = ok and type(v) == "table" and Left(v) or nil
 		end
 		Clear(self)
 		if not a then
+			-- (The button under it has no secure action now (the swap button's FlipAttrs answering
+			-- nil since the mouse came on): the click was taken here, so the button's own click runs
+			-- after it, in the same click (PostClick). W7)
+			if under then
+				self.fallThrough = b
+				return
+			end
 			SecureOver.Hide()
 			return
 		end
@@ -147,6 +156,17 @@ local function Make()
 	-- (After the game's own click handler, which cast the spell or used the item: the page's own
 	-- follow-up, such as drawing it again once the bag changes.)
 	over:HookScript("PostClick", function(self, button)
+		local fall = self.fallThrough
+		if fall then
+			self.fallThrough = nil
+			local fn = fall.GetScript and fall:GetScript("OnClick")
+			if type(fn) == "function" then
+				local ok, err = pcall(fn, fall, button)
+				if not ok then geterrorhandler()(err) end
+			end
+			SecureOver.Hide()
+			return
+		end
 		local b = self.button
 		if b and b.secureAfter and button == "LeftButton" then pcall(b.secureAfter) end
 	end)
