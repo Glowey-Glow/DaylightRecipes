@@ -240,14 +240,63 @@ T.case("P10: old days of an item never filed again are pruned once a login", fun
 	shelf[2589] = { "tsm", 70, today() - 1 }
 	shelf[2592] = { "tsm", 50 }
 	shelf[2996] = { "tsm", 50, today() - 20 }
+	shelf[2997] = "junk"
 	T.eq(w.Prices.Prune(), true, "a sweep to do")
 	w.Updates()
 	T.eq(#h[2589], 4, "2589 keeps its one recent day")
 	T.eq(h[2589][1], today() - 2, "the recent one")
 	T.eq(h[2592], nil, "an item left with no days goes")
 	T.ok(shelf[2589] ~= nil, "a recent sighting stays")
-	T.eq(shelf[2592], nil, "one with no day (the old shape) goes")
-	T.eq(shelf[2996], nil, "an old one goes")
+	-- (The shelf is what stops TSM's unchanged number being filed as a new day: never pruned by age.)
+	T.ok(shelf[2592] ~= nil, "one with no day (5.2.0's shape) stays")
+	T.ok(shelf[2996] ~= nil, "an old one stays")
+	T.eq(shelf[2997], nil, "an entry that isn't one goes")
+end)
+
+-- The sighted shelf and TSM (R3 fix round 1, ADV-1): an addon that keeps no age files a number
+-- only when it changed. A prune must not drop the shelf's entry, or the same number comes back as
+-- a Price Day that never happened.
+local function TSMOver(w, item, copper)
+	w.ns.Sources = {
+		External = function() return { id = "tsm", name = "TradeSkillMaster", scans = false, lowKind = "DBMinBuyout" } end,
+		Get = function(id) if id == item then return copper end end,
+		HasLow = function() return true end,
+		Quantity = function() return nil end,
+		ScanHandedOff = function() return false end,
+	}
+end
+
+T.case("ADV-1: an unchanged TSM price after the update (5.2.0's shelf entry) is not a new Price Day", function()
+	local MAT, PRODUCT = 2589, 2575
+	local R = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 2 }, { PRODUCT, 1 } } }
+	local w1 = PW.World({ recipes = R, known = { [500] = true } })
+	w1.Day(PRODUCT, 500, today() - 5)
+	w1.ns.Store.HistoryBook(nil, "sighted")[PRODUCT] = { "tsm", 500 }
+	local db = DaylightRecipesDB
+	local w2 = PW.World({ db = db, recipes = R, known = { [500] = true } })
+	w2.Updates()
+	T.eq(#w2.Prices.History(PRODUCT), 1, "one day before the visit")
+	TSMOver(w2, PRODUCT, 500)
+	w2.Prices.Sightings()
+	w2.Updates()
+	T.eq(#w2.Prices.History(PRODUCT), 1, "TSM's unchanged 500 is not a second Price Day")
+	TSMOver(w2, PRODUCT, 480)
+	w2.Prices.Sightings()
+	w2.Updates()
+	T.eq(#w2.Prices.History(PRODUCT), 2, "a changed number is a new day")
+end)
+
+T.case("ADV-1b: a TSM number unchanged for over 14 days is not filed again as today", function()
+	local MAT, PRODUCT = 2589, 2575
+	local R = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 2 }, { PRODUCT, 1 } } }
+	local w = PW.World({ recipes = R, known = { [500] = true } })
+	w.ns.Store.HistoryBook(nil, "sighted")[PRODUCT] = { "tsm", 500, today() - 15 }
+	w.Prices.Prune()
+	w.Updates()
+	TSMOver(w, PRODUCT, 500)
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(#w.Prices.History(PRODUCT), 0, "no day for a number unchanged since it was filed")
 end)
 
 return T.done()

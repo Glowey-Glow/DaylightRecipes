@@ -309,6 +309,55 @@ T.case("Sell Instead, Disenchant Anyway, and the ignore list", function()
 	GetProfessions, GetProfessionInfo = nil, nil
 end)
 
+-- R3-D2-4 / D2-DE: each row's verdict (Disenchant / Auction House / Vendor) weighs Auction House
+-- numbers: the item's own sale and what it disenchants into. Too few Price Days behind them: the row
+-- says so plainly (owner decision D2), as the picked item's Sell Instead does.
+T.case("D2: a row's verdict with too few Price Days behind it says so", function()
+	Reset()
+	G.bags = { 2300, 900001 }
+	G.info = { [2300] = { q = 2, lvl = 12, sell = 50 }, [900001] = { q = 2, lvl = 10, sell = 20 } }
+	for _, p in pairs(ns.DisenchantProfiles) do for _, m in ipairs(p) do AH[m[1]] = 100 end end
+	AH[2300] = 100000
+	S.line = 197
+	local function Draw()
+		DE.Forget()
+		Calc.Forget()
+		local d = NewDoc()
+		d.state = { dePick = "0:1", deItem = 2300 }
+		DE.Page(d, { redraw = function() end })
+		local rows = {}
+		for _, r in ipairs(d.rows) do rows[r.left] = r end
+		return rows, d
+	end
+	-- No history at all.
+	local rows, d = Draw()
+	T.ok(rows.Item900001 and rows.Item900001.sub:find("No Price History", 1, true) ~= nil,
+		"Disenchant verdict, materials with no history: said on its line (" .. tostring(rows.Item900001 and rows.Item900001.sub) .. ")")
+	T.ok(rows.Item2300 and rows.Item2300.sub:find("No Price History", 1, true) ~= nil, "Auction House verdict: said too")
+	T.ok(Has(d.lines, "No Price History"), "the picked item's Sell Instead says it")
+	-- Three days for everything (Price Days 3): no note.
+	local today = math.floor((_G.GetServerTime and _G.GetServerTime() or time()) / 86400)
+	ns.Prices.History = function(id)
+		if not AH[id] then return nil end
+		return { { day = today - 2, low = AH[id] }, { day = today - 1, low = AH[id] }, { day = today, low = AH[id] } }
+	end
+	rows, d = Draw()
+	T.ok(rows.Item900001 and not rows.Item900001.sub:find("Price", 1, true), "3 of 3 days: no note (" .. tostring(rows.Item900001 and rows.Item900001.sub) .. ")")
+	T.ok(not Has(d.lines, "No Price History") and not Has(d.lines, "Price Days"), "nor under Sell Instead")
+	-- Only the item's own sale short (1 day): the Auction House verdict says 1 of 14.
+	local full = ns.Prices.History
+	ns.Prices.History = function(id)
+		if id == 2300 then return { { day = today, low = AH[id] } } end
+		return full(id)
+	end
+	rows = Draw()
+	T.ok(rows.Item2300.sub:find("Price Days: 1 of 14", 1, true) ~= nil, "its own days: " .. rows.Item2300.sub)
+	T.ok(not rows.Item900001.sub:find("Price", 1, true), "the other row: no note")
+	ns.Prices.History = nil
+	AH = {}
+	ns.Prices.Get = function(id) return AH[id] end
+end)
+
 T.case("5.2.0: gear made for Enchanting's dust leads, never Sell Instead", function()
 	Reset()
 	G.bags = { 2300, 900001 }

@@ -23,8 +23,9 @@
 --   * What an item gives: ForeverRecipes' disenchant tables in Glowey's Recipes: Data (GPL-3.0), read
 --     through Calc.Disenchant: the item's own row, else the rule for its class, quality and item level.
 --     Classic yields, not yet checked on Forever (the page says so).
---   * Its value: the Auction House prices Recipes uses (Calc.AH: the player's price addon, or
---     Recipes' own scan), the item's vendor price from the game.
+--   * Its value: the Auction House prices Recipes uses, at Price Basis (Calc.SaleUnit: the player's
+--     price addon, or Recipes' own scan, at Median / Lowest Posting / 7-Day Average), the item's
+--     vendor price from the game. A verdict with too few Price Days behind it says so (Calc.DataNote).
 local _, ns = ...
 if not ns.ok then return end
 
@@ -40,7 +41,7 @@ DE.LINE = 333           -- Enchanting
 DE.YELLOW, DE.GRAY = 20, 60   -- its skill-up range (the client's SkillLineAbility, above)
 DE.ICON = "Interface\\Icons\\INV_Enchant_Disenchant"
 
-local floor, max = math.floor, math.max
+local floor, max, min = math.floor, math.max, math.min
 
 -- (C_SpellBook.IsSpellKnown, SpellBookDocumentation.lua: the client's own call. IsPlayerSpell is
 -- only a Lua wrapper of it in Blizzard_DeprecatedSpellBook, loaded with the CVar
@@ -152,6 +153,15 @@ function DE.Bag()
 						if e.deValue > 0 and e.deValue >= other then e.best = "Disenchant"
 						elseif e.ah and e.ah >= (e.vendor or 0) then e.best = "Auction House"
 						elseif e.vendor then e.best = "Vendor" end
+						-- (Too few Price Days behind an Auction House number this verdict weighs, the
+						-- item's own sale or the materials it gives: said plainly, owner decision D2.)
+						local days
+						if e.ah then
+							local pi = Calc.PriceInfo and Calc.PriceInfo(id)
+							days = pi and pi.days or 0
+						end
+						if e.deValue > 0 and type(de.days) == "number" then days = days and min(days, de.days) or de.days end
+						e.note = days and Calc.DataNote and Calc.DataNote(days) or nil
 						-- (Sell Instead only on a full disenchant value: a guess with no price for some
 						-- of what it gives says nothing either way.)
 						e.sell = e.de.complete and e.best ~= nil and e.best ~= "Disenchant" or nil
@@ -315,17 +325,14 @@ function DE.Page(d, ctx)
 	if picked.sell then
 		d:Line(picked.best == "Vendor" and L["Sell Instead: worth more at a vendor."]
 			or L["Sell Instead: worth more on the Auction House."], "small", "WARN")
-		-- (On the Auction House's word: too few Price Days behind it, said plainly (owner decision D2).)
-		if picked.best == "Auction House" and Calc.DataNote then
-			local info = Calc.PriceInfo and Calc.PriceInfo(picked.itemID)
-			local note = Calc.DataNote(info and info.days or 0, info and info.need)
-			if note then d:Line(note, "small", "WARN") end
-		end
+		-- (Too few Price Days behind it, said plainly (owner decision D2).)
+		if picked.note then d:Line(picked.note, "small", "WARN") end
 	end
 	if InCombatLockdown() then d:Line(L["You can't disenchant in a fight."], "small", "WARN") end
 	d:Heading(Plural(#list, "%d Item", "%d Items"):format(#list))
 	for _, e in ipairs(list) do
 		local sub = ValueText(e)
+		if e.note then sub = ns.Doc.Hex(ns.Doc.Color("WARN")) .. e.note .. "|r · " .. sub end
 		if e.dust then sub = ns.Doc.Hex(ns.Doc.Color("ACCENT")) .. L["Made for Enchanting"] .. "|r · " .. sub end
 		d:Row({ icon = e.icon, left = e.name, leftInk = "VALUE",
 			right = e.dust and L["Disenchant"] or (e.best and BEST_WORD[e.best] or ""),

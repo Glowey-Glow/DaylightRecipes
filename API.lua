@@ -86,8 +86,9 @@
 --   CheckPrices(ids, onDone)  reads the price steps of the items at the Auction House (Check
 --                             Prices); onDone() once it ends. false when it can't start
 --   CanCheckPrices()          whether that can start now (the Auction House open, ours in use)
---   Deposit(itemID, qty)      the deposit of one listing for the player's own duration (24 hours
---                             unless the game's sell frame was set otherwise), copper, or nil
+--   Deposit(itemID, qty)      the deposit of one listing for the duration the game's sell frame
+--                             opens on (its CVar, the game's default until changed: Duration()),
+--                             copper, or nil
 --   AHCut()                   the Auction House's cut: 0.05, or 0.15 with the Auction House Cut
 --                             setting on Neutral (newer than 5.1.0: the setting)
 --   RouteMarks()              whether Mark the Route Step is on (Glowey's Gear reads it once, to

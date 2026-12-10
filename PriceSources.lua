@@ -14,7 +14,8 @@
 --                                  low: its lowest buyout (the reader's lowKind), nil when it has none
 --   ns.Sources.HasLow()       -> bool   the picked addon has a lowest buyout (Price Basis: Lowest
 --                                       Posting; the history files only lowest buyouts: Prices.lua)
---   ns.Sources.Quantity(itemID) -> how many were up, when the picked addon says (AHDB, ForeverForge)
+--   ns.Sources.Quantity(itemID) -> how many were up, when the picked addon says (AHDB, ForeverForge,
+--                                  AuctionMaster 11.9.3)
 --   ns.Sources.ScanHandedOff()-> bool   the picked addon scans the Auction House itself, so our
 --                                       own full scan isn't offered (Prices.CanScan)
 --   ns.Sources.Busy(key, on)  tells AHDB that one of our scans is using the Auction House
@@ -42,6 +43,17 @@
 --   AuctionMaster 11.8.4 src/api/API.lua:24-46 AuctionMaster.API.GetLowestPrice / GetMarketPrice
 --                        (item) -> copper or nil, GetDataAge(item) -> seconds or nil; :60-73
 --                        AddDataChangeListener(fn), told once a scan or search, next frame.
+--                        Re-read in 11.9.3 (CurseForge file 10142192, 2026-12-09): the same, plus
+--                        GetAvailableQuantity(item) -> the latest scan's count (:47-54).
+-- Re-read 2026-12-09 from CurseForge downloads (R3 P9): Auctionator 359 (file 10115300):
+-- GetAuctionPriceByItemID is Database:GetPrice's .m, "Last seen minimum price" (Source/Database/
+-- Mixin.lua:15-26, ProcessScan's min of each item); its ModernAH folder loads on Forever (toc
+-- [AllowLoadGameType cata, mists, mainline]; Forever's own Blizzard tocs use "[AllowLoadGameType
+-- mainline] [ExcludeLoadGameType camelot]", so mainline takes in Forever's camelot). AHDB v2.8.4
+-- (file 10091729): History.lua:318-325 LastPrice -> { ts, min, median, qty }, qty the scan's total
+-- quantity (Scan.lua:231-252), a day's average quantity in its daily rollup (History.lua:5-6).
+-- ForeverForge Auction 2.16.3 (file 10183754): Market.lua:384-401 KeyFor / Get unchanged; e.low
+-- the scan's lowest unit price, e.qty its total quantity, e.t time() (Market.lua:72, 1164).
 --   AHDB 2.8.3           folder AuctionDB, global AuctionDB (AuctionDB.lua:16); no public API:
 --                        History.lua:319-324 ADB:LastPrice(itemID, house) -> { ts (server time),
 --                        min, median, qty } of the last scan that saw it, else of its last day;
@@ -156,7 +168,15 @@ local READERS = {
 			local got, secs = pcall(getAge, itemID)
 			if got and type(secs) == "number" then age = secs end
 		end
-		return copper, age
+		-- (How many its latest scan saw: GetAvailableQuantity, 11.9.3 src/api/API.lua:47-54, the
+		-- count ItemStore.Get keeps; older versions have none.)
+		local qty
+		local getQty = Fn(api, "GetAvailableQuantity")
+		if getQty then
+			local got, n = pcall(getQty, itemID)
+			if got and type(n) == "number" and n > 0 then qty = n end
+		end
+		return copper, age, qty
 	  end },
 
 	{ id = "ahdb", folder = "AuctionDB", name = "AHDB", scans = true, lowKind = "lowest",
@@ -180,7 +200,10 @@ local READERS = {
 			local got, _, median = pcall(A.Typical, A, itemID, house)
 			if got and Copper(median) then return median, age, qty end
 		end
-		local copper = kind == "lowest" and Copper(p[2]) or Copper(p[3]) or Copper(p[2])
+		-- (Its lowest buyout is only ever its min: never the median in its place, or the history
+		-- would file a median as a day's low.)
+		local copper
+		if kind == "lowest" then copper = Copper(p[2]) else copper = Copper(p[3]) or Copper(p[2]) end
 		if not copper then return nil end
 		return copper, age, qty
 	  end },
@@ -216,7 +239,9 @@ local READERS = {
 			local got, usual = pcall(M.Usual, M, key, 2)
 			if got and Copper(usual) then return usual, age, qty end
 		end
-		local copper = kind == "low" and Copper(e.low) or Copper(e.rate) or Copper(e.low)
+		-- (Its lowest buyout is only ever its low: never the going rate in its place.)
+		local copper
+		if kind == "low" then copper = Copper(e.low) else copper = Copper(e.rate) or Copper(e.low) end
 		if not copper then return nil end
 		return copper, age, qty
 	  end },

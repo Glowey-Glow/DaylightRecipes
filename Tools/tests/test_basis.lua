@@ -177,6 +177,54 @@ T.case("the count of items a basis covers, a slice a frame, then it stops", func
 	T.eq(frames, 0, "nothing left running")
 end)
 
+-- R3-COV-1: a vendor-sold material (thread, flux, vials) and a product that binds when made never
+-- have an Auction House price, and no scan can give them one: they aren't counted, so "Scan the
+-- Auction House." is said only of what a scan can price.
+T.case("R3-COV-1: the coverage count leaves out vendor-sold and bind-on-pickup items", function()
+	local THREAD, BOP, PLAIN, BOPMAT = 2320, 7000, 7001, 7002
+	local R = {
+		[500] = { 197, { 1, 10, 20, 30 }, { MAT, 2, THREAD, 1 }, { PRODUCT, 1 } },
+		[501] = { 197, { 1, 10, 20, 30 }, { THREAD, 1, BOPMAT, 1 }, { BOP, 1 } },
+		[502] = { 197, { 1, 10, 20, 30 }, { THREAD, 1 }, { PLAIN, 1 } },
+	}
+	local w = PW.World({ recipes = R, known = { [500] = true, [501] = true, [502] = true },
+		items = { [PRODUCT] = { sell = 0 }, [BOP] = { bind = 1 }, [BOPMAT] = { bind = 1 } },
+		vendors = { [THREAD] = 10 } })
+	w.Day(PRODUCT, 100, today() - 2, 40)
+	w.Day(PRODUCT, 200, today() - 1, 40)
+	w.Day(PRODUCT, 300, today(), 40)
+	w.Day(MAT, 10, today() - 2, 40)
+	w.Day(MAT, 20, today() - 1, 40)
+	w.Day(MAT, 30, today(), 40)
+	w.Calc.Forget()
+	w.ns.state.line = 197
+	local got
+	w.Calc.BasisCoverage(function(r) got = r end)
+	w.Updates()
+	T.ok(got ~= nil, "counted")
+	T.eq(got.total, 3, "the product, its material and the plain product (not the thread, the bound product or bound material)")
+	T.eq(got.none, 1, "only the plain product a scan can price has none")
+	T.eq(got.short, 0, "nothing short")
+	w.ns.Plural = w.ns.Plural or function(n, one, many) return n == 1 and one or many end
+	local lines = w.Calc.CoverageLines(got)
+	T.eq(lines[1], "1 item has no price. Scan the Auction House.", "said of the one a scan can price")
+	T.eq(#lines, 1, "one line")
+end)
+
+-- ADV-5: Use Auction House Prices off: no Auction House number at any basis leaks out of the API.
+T.case("ADV-5: Auction House prices off: no basis price from the API", function()
+	local w = World()
+	w.settings.useAH = false
+	w.Calc.Forget()
+	T.eq(w.Calc.PriceInfo(PRODUCT), nil, "PriceInfo: nil")
+	T.eq(w.Calc.SaleUnit(PRODUCT), nil, "SaleUnit: nil")
+	T.eq((w.Calc.Basis(PRODUCT)), nil, "Calc.Basis: nil")
+	T.eq((w.API.Basis(PRODUCT)), nil, "API.Basis: nil")
+	w.settings.useAH = true
+	w.Calc.Forget()
+	T.eq((w.API.Basis(PRODUCT)), 200, "on again: the median")
+end)
+
 T.case("P4: the deposit asks for the player's own duration, 24 hours when not set", function()
 	local w = World()
 	local asked

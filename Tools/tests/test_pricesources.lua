@@ -252,6 +252,11 @@ T.case("P3: AHDB and ForeverForge say how many were up", function()
 	T.eq(S.Quantity(2589), 40, "AHDB: LastPrice's fourth value")
 	Pick("ffauction")
 	T.eq(S.Quantity(2589), 50, "ForeverForge: Market:Get's qty")
+	Pick("auctionmaster")
+	T.eq(S.Quantity(2589), nil, "AuctionMaster before 11.9.3: not said")
+	AuctionMaster.API.GetAvailableQuantity = function(item) return item == 2589 and 30 or nil end
+	T.eq(S.Quantity(2589), 30, "AuctionMaster 11.9.3: GetAvailableQuantity")
+	AuctionMaster.API.GetAvailableQuantity = nil
 	Pick("auctionator")
 	T.eq(S.Quantity(2589), nil, "Auctionator: not said")
 	Pick("ahdb")
@@ -351,6 +356,71 @@ T.case("at login: waits for the Professionally Lost window (Retire.lua), then as
 	f.later:GetScript("OnClick")(f.later)
 	T.ok(not DaylightRecipesDB.priceAsk.OribosExchange, "Ask Me Later records nothing: asked again next login")
 	NS.Retire = was
+end)
+
+-- R3 fix round 1 (ADV-7, ADV-8, R3-BASIS-2): a Median or 7-Day Average short of its days stands
+-- in the lowest posting and calls it Lowest Posting, so the number is each addon's lowest buyout
+-- whatever kind the player picked for "the price now"; an addon with none (Auctioneer) gives no
+-- number under that word: our own and Daylight UI's lowest stand in, or nothing.
+T.case("ADV-7: Median short with TSM on DBMarket: the Lowest Posting stand-in is DBMinBuyout", function()
+	local Calc = RealCalc()
+	Pick("tsm", "DBMarket")
+	GAME.settings.priceBasis = nil
+	Calc.Forget()
+	local copper, how, short = Calc.Basis(2589)
+	T.eq(how, "lowest", "the stand-in is the lowest posting")
+	T.eq(short, true, "and says it stood in")
+	T.eq(copper, 100, "TSM's DBMinBuyout 100, not its DBMarket 120")
+	T.eq((Calc.AHSource(2589)), 120, "the price now stays the player's pick (DBMarket)")
+	Pick("ahdb", "median")
+	Calc.Forget()
+	T.eq((Calc.Basis(2589)), 95, "AHDB on Last Scan Median: its lowest 95, not the median 105")
+	Pick("ffauction", "rate")
+	Calc.Forget()
+	T.eq((Calc.Basis(2589)), 88, "ForeverForge AH on Going Rate: its low 88, not the rate 99")
+	Pick("auctionmaster", "market")
+	Calc.Forget()
+	T.eq((Calc.Basis(2589)), 90, "AuctionMaster on Market Value: its lowest 90, not 125")
+	Pick("auto")
+end)
+
+T.case("ADV-8: Median short with Auctioneer: its market value is never called Lowest Posting", function()
+	local Calc = RealCalc()
+	Pick("auctioneer")
+	GAME.settings.priceBasis = nil
+	NS.Prices.Get = function() return nil end
+	Calc.Forget()
+	local copper, how = Calc.Basis(2589)
+	T.ok(not (how == "lowest" and copper == 140), "Auctioneer's 140 is not the Lowest Posting (got "
+		.. tostring(copper) .. ", " .. tostring(how) .. ")")
+	T.eq(copper, nil, "no lowest posting of ours either: no number")
+	NS.Prices.Get = function(id) if id == 2589 then return 44 end end
+	Calc.Forget()
+	copper, how = Calc.Basis(2589)
+	T.eq(copper, 44, "our own lowest posting stands in")
+	T.eq(how, "lowest", "called Lowest Posting, rightly")
+	T.eq((Calc.AHSource(2589)), 140, "the price now stays Auctioneer's market value")
+	NS.Prices.Get = nil
+	Pick("auto")
+end)
+
+-- R3-P8-3: a reader's lowest-buyout kind answers only its lowest buyout: nil when the addon has
+-- none for the item, never its median or going rate (the history would file those as a day's low).
+T.case("R3-P8-3: AHDB's and ForeverForge AH's lowest kinds are strict", function()
+	local wasLast, wasGet = AuctionDB.LastPrice, ForeverForgeAuction.Market.Get
+	function AuctionDB:LastPrice(id, house)
+		if house ~= "Alliance" or id ~= 2589 then return nil end
+		return { NOW - 3600, nil, 105, 40 }
+	end
+	function ForeverForgeAuction.Market:Get(key) if key == "2589" then return { rate = 99, qty = 50, t = NOW - 120 } end end
+	Pick("ahdb", "median")
+	T.eq((S.Get(2589)), 105, "AHDB's median as the price now")
+	T.eq((S.Get(2589, true)), nil, "no min: no lowest buyout (not the median)")
+	Pick("ffauction", "rate")
+	T.eq((S.Get(2589)), 99, "ForeverForge's going rate as the price now")
+	T.eq((S.Get(2589, true)), nil, "no low: no lowest buyout (not the rate)")
+	AuctionDB.LastPrice, ForeverForgeAuction.Market.Get = wasLast, wasGet
+	Pick("auto")
 end)
 
 return T.done()

@@ -503,7 +503,11 @@ end
 
 -- Old days out, once a login (Prices.Prune): FileInto drops an item's old days only when it files
 -- that item again, so an item never seen again kept them. Every item's days at or before two
--- weeks ago go, an item left with none goes, and the sighted shelf's entries from before then go.
+-- weeks ago go, and an item left with none goes. The sighted shelf keeps its entries whatever their
+-- age (one small entry an item, only items recipes use, make or disenchant into): each is what
+-- stops an unchanged number from an addon that keeps no age (TSM) being filed again as a new day,
+-- so dropping one, 5.2.0's { key, copper } included, would give that item a Price Day that never
+-- happened. Only an entry that isn't one goes.
 -- PRUNE_PER_FRAME items a frame, then it stops (no ticker; its OnUpdate set only while it runs).
 local PRUNE_PER_FRAME = 300
 local prune = { keys = nil, head = 1 }
@@ -530,7 +534,9 @@ local function PruneStep(self)
 			book[id] = nil
 		end
 		local was = last[id]
-		if was ~= nil and not (type(was) == "table" and type(was[3]) == "number" and was[3] > oldest) then last[id] = nil end
+		if was ~= nil and not (type(was) == "table" and type(was[1]) == "string" and type(was[2]) == "number") then
+			last[id] = nil
+		end
 	end
 	prune.head = stop + 1
 	if prune.head > #keys then

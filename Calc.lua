@@ -377,11 +377,13 @@ function Calc.Usable(grade) return grade == "exact" or grade == "fresh" or grade
 -- for is priced as it would be without it.
 -- With Price Basis on Lowest Posting the picked addon is read for its lowest buyout (its lowKind);
 -- one that has none (Auctioneer, Oribos Exchange) is passed over for Daylight UI's and our own,
--- and DaylightMogul is asked for its lowest buyout.
-local function Raw(itemID)
-	local v = Kept("raw:" .. itemID, function()
+-- and DaylightMogul is asked for its lowest buyout. wantLow: that lowest buyout whatever the basis
+-- (Calc.Basis' stand-in for a short Median or 7-Day Average is called Lowest Posting, so it is one:
+-- never the picked addon's market value or median).
+local function Raw(itemID, wantLow)
+	local low = wantLow == true or (Calc.BasisKey and Calc.BasisKey() == "lowest") or false
+	local v = Kept((low and "rawlow:" or "raw:") .. itemID, function()
 		if not ns.Get("useAH") then return nil end
-		local low = Calc.BasisKey and Calc.BasisKey() == "lowest"
 		if ns.Sources then
 			local copper, age = ns.Sources.Get(itemID, low)
 			if copper then
@@ -547,11 +549,12 @@ end
 -- and short (true: the basis picked lacked its days or a price, the other one stood in). nil
 -- with neither.
 function Calc.Basis(itemID)
-	if type(itemID) ~= "number" then return nil end
+	-- (Auction House prices off: no Auction House number at any basis, the history included.)
+	if type(itemID) ~= "number" or not ns.Get("useAH") then return nil end
 	local v = Kept("basis:" .. itemID, function()
 		local key, need = Calc.BasisKey(), NeedDays()
 		local function lowest()
-			local copper, age = Raw(itemID)
+			local copper, age = Raw(itemID, true)
 			if copper and age and age > Calc.GRADES.stale then copper = nil end
 			return copper
 		end
@@ -1242,6 +1245,8 @@ function Calc.Disenchant(itemID)
 	local profile = ns.DisenchantProfiles and ns.DisenchantProfiles[id]
 	if not profile then return nil, "unsupported" end
 	return Kept("de:" .. itemID, function()
+		-- (days: the fewest Price Days behind any material priced, nil with none priced: what
+		-- Calc.DataNote says of the value, owner decision D2.)
 		local out = { mats = {}, value = 0, complete = true }
 		for _, row in ipairs(profile) do
 			local each = row[2] * (row[3] + row[4]) / 2
@@ -1253,6 +1258,9 @@ function Calc.Disenchant(itemID)
 				m.sale = Calc.SaleUnit(row[1]) * (1 - Calc.Cut())
 				m.value = each * m.sale
 				out.value = out.value + m.value
+				local info = Calc.PriceInfo(row[1])
+				m.days = info and info.days or 0
+				out.days = out.days and min(out.days, m.days) or m.days
 			else
 				out.complete = false
 			end
@@ -1513,7 +1521,8 @@ function Calc.BasisWord(key)
 end
 
 -- The items a coverage count is over: the open profession's products and materials, else every
--- item recipes use or make that has any price.
+-- item recipes use or make that has any price. CoverStep leaves out what never needs an Auction
+-- House price (AuctionHouseOnly below).
 local function CoverageIDs()
 	local line = ns.state and ns.state.line
 	local seen, ids = {}, {}
@@ -1552,6 +1561,17 @@ local function CoverKey(line)
 	return Calc.BasisKey() .. ":" .. NeedDays() .. ":" .. tostring(line) .. ":" .. Calc.version
 end
 
+-- Whether an item's price is the Auction House's to give: not one a vendor sells (its cost is the
+-- vendor's, Calc.Vendor: thread, flux, vials, spices) and not one that binds when picked up or made
+-- (bind type 1: it never reaches the Auction House). A scan can never price either, so neither is
+-- counted as short or as having no price.
+local function AuctionHouseOnly(itemID)
+	if Calc.Vendor(itemID) then return false end
+	local _, _, _, _, _, bind = ItemInfo(itemID)
+	return bind ~= 1
+end
+Calc._AuctionHouseOnly = AuctionHouseOnly
+
 local function CoverStep(self)
 	local list, out = cover.list, cover.out
 	if not list then
@@ -1561,7 +1581,7 @@ local function CoverStep(self)
 	local stop = min(#list, cover.head + COVER_PER_FRAME - 1)
 	for i = cover.head, stop do
 		local id = list[i]
-		local priced = not cover.pricedOnly or Calc.PriceInfo(id) ~= nil
+		local priced = AuctionHouseOnly(id) and (not cover.pricedOnly or Calc.PriceInfo(id) ~= nil)
 		if priced then
 			out.total = out.total + 1
 			local copper, _, short = Calc.Basis(id)
@@ -1644,8 +1664,11 @@ end
 
 -- The auction duration the player posts for: the game's sell frame keeps its pick in the CVar
 -- auctionHouseDurationDropdown, 1-3 = AUCTION_DURATION_ONE/TWO/THREE (2, 8, 24 hours on this client:
--- Blizzard_AuctionHouseSellFrame.lua:166-189, forever source). Not set (a player who never changed
--- it): 3, the 24 hours. index, and the game's own words for it ("24 Hours"), or nil.
+-- Blizzard_AuctionHouseSellFrame.lua:166-189, forever source). A player who never changed it gets
+-- the CVar's default, whatever the game registered (Wow.exe holds it; the Lua source shows none),
+-- the same index the sell frame opens on: read, never assumed. Only when the game gives no usable
+-- index (no CVar call, nothing set and no default) is it 3, the 24 hours. index, and the game's own
+-- words for it ("24 Hours"), or nil.
 function Calc.Duration()
 	local get = type(_G.C_CVar) == "table" and _G.C_CVar.GetCVar or _G.GetCVar
 	local index

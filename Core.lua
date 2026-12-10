@@ -113,7 +113,7 @@ local DEFAULTS = {
 }
 -- Profit floors (Floors.lua, one list; Calc.WorthIt, Calc.Floors; Profit through DaylightRecipes.API):
 -- a profit line is drawn only above all of them. Margin as a share of the cost, copper per craft and
--- per plan, and the days of prices (in the last week) a sale price needs.
+-- per plan, and the days of prices (in the last 14 days, Calc.MEDIAN_DAYS) a sale price needs.
 for _, f in ipairs(ns.FLOORS or {}) do DEFAULTS[f.key] = f.default end
 ns.DEFAULTS = DEFAULTS
 for _, k in ipairs(ns.Sources and ns.Sources.KINDS or {}) do DEFAULTS[k.key] = k.default end
