@@ -6,8 +6,8 @@
 -- average goes), and a loop longer than MAX_YD is built round the densest disc of stops that fits
 -- (near the player when the player is on that map). Every crossing is undone last, and a loop that
 -- runs back alongside itself (an outer ring with a zig-zag inside) is made one ring round the patch
--- (its ring layout). Left out of the port: its walkable-ground grid (a forever ticker) and the minimap
--- drawing (a per-frame follow).
+-- (its ring layout). Left out of the port: the minimap drawing (a per-frame follow). Its walkable-ground
+-- grid came in 2026-12-09 without its ticker (GatherTerrain.lua): the drawn lines follow the ground.
 --
 -- Which spots: the zone's herb and ore nodes (the gathering data's points, Glowey's Recipes: Gathering
 -- Data, read through Gathering.lua; plus the player's own spots, GatherFinds.lua) that a gathering
@@ -487,7 +487,8 @@ function Loop.Solve(stops, w, h, maxLength, from)
 end
 
 -- Spawn points into stops: each point joins the richest stop within CLUSTER_YD (cells CLUSTER_YD
--- wide, so a point tests the 3 x 3 cells round its own). A stop sits at its points' weighted middle;
+-- wide, so a point tests the 3 x 3 cells round its own). A stop sits on its leader (its first, richest
+-- point: a real spawn);
 -- its value is theirs summed, its `difficulty` the best (lowest) of theirs.
 function Loop.Merge(points, w, h)
 	table.sort(points, function(a, b)
@@ -527,6 +528,9 @@ function Loop.Merge(points, w, h)
 			stops[#stops + 1] = s
 		end
 	end
+	-- (Each stop on its leader, the richest real spawn of its points, not their weighted middle, which
+	-- can sit between two herbs or on a ridge: 2026-12-09, owner item 2, M1.)
+	for _, s in ipairs(stops) do s.x, s.y = s.lx, s.ly end
 	return stops
 end
 

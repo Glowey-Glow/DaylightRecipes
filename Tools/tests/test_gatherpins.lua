@@ -9,7 +9,8 @@
 -- luacheck: globals ADDON_ROOT C_Map C_Spell C_Item GetProfessions GetProfessionInfo WorldMapFrame
 -- luacheck: globals MapCanvasDataProviderMixin CreateFromMixins InCombatLockdown GameTooltip IsInInstance
 -- luacheck: globals issecretvalue EVENTS
--- luacheck: read globals T Fire NewObj UIParent
+-- luacheck: read globals T Fire UIParent
+-- luacheck: globals NewObj
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))

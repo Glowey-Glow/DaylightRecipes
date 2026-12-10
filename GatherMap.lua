@@ -161,9 +161,17 @@ local function DrawLoop()
 	local s = Scale()
 	local r, g, b = LineColor()
 	local n = #loop
-	for i = 1, n do
-		local a, c = loop[i], loop[i % n + 1]
-		if n > 2 or i == 1 then
+	-- The walking line along the ground when it is worked out (GatherTerrain.lua, M1), else the straight
+	-- edges between stops, with the ground's line asked for in the background (drawn when ready).
+	local route = type(res.path) == "table" and #res.path >= 2 and res.path or nil
+	if not route and res.path == nil and not Combat() and ns.GatherTerrain and frame:IsVisible() then
+		ns.GatherTerrain.Want(zone, res, function() Map.Refresh() end)
+	end
+	local seq = route or loop
+	local m = #seq
+	for i = 1, m do
+		local a, c = seq[i], seq[i % m + 1]
+		if m > 2 or i == 1 then
 			local line = lines[drawn.lines + 1]
 			if not line then
 				line = frame:CreateLine(nil, "ARTWORK")
@@ -251,8 +259,8 @@ local function PinEnter(pin)
 	if pin.members then
 		-- (A merged pin, D11: each node there with its count; the first line is the best's name.)
 		for _, m in ipairs(pin.members) do
-			local c = m.color or { 1, 1, 1 }
-			tip:AddLine(("%s (%d)"):format(tostring(m.name), m.n), c[1], c[2], c[3])
+			local mc = m.color or { 1, 1, 1 }
+			tip:AddLine(("%s (%d)"):format(tostring(m.name), m.n), mc[1], mc[2], mc[3])
 		end
 		tip:AddLine(ns.L["Recorded Spots"], 0.6, 0.6, 0.6)
 		tip:Show()
@@ -609,9 +617,15 @@ function Map.Install()
 		base.OnAdded(self, map)
 		Build(map)
 	end
-	p.RemoveAllData = function() Clear() end
+	p.RemoveAllData = function()
+		if ns.GatherTerrain then ns.GatherTerrain.Cancel() end
+		Clear()
+	end
 	p.RefreshAllData = function() Map.Draw() end
-	p.OnMapChanged = function() Map.Draw() end
+	p.OnMapChanged = function()
+		if ns.GatherTerrain then ns.GatherTerrain.Cancel() end
+		Map.Draw()
+	end
 	p.OnCanvasSizeChanged = function() Map.Draw() end
 	p.OnCanvasScaleChanged = function() ScaleChanged() end
 	provider = p

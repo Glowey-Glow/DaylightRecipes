@@ -66,6 +66,7 @@ GatherTips.lua
 GatherFinds.lua
 BagMarks.lua
 GatherLoop.lua
+GatherTerrain.lua
 GatherMap.lua
 GatherFollow.lua
 Learn.lua

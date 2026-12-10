@@ -19,7 +19,8 @@ Exceptions, under their own licenses:
 - Portions from Professionally Lost by PinnoWasHere (All Rights Reserved): Glowey's Recipes
   includes code, art and facts of Professionally Lost, used and changed with its author's
   permission (given 2026-12-04): among them the route planner, specializations, the bag marks,
-  the gathering loop and finds (BagMarks.lua, GatherLoop.lua, GatherMap.lua, GatherFinds.lua)
+  the gathering loop, its ground grid and finds (BagMarks.lua, GatherLoop.lua, GatherTerrain.lua,
+  GatherMap.lua, GatherFinds.lua)
   and the gathering pages' level and skill bands (GatherLanes.lua). They stay
   PinnoWasHere's; that permission is not passed on to anyone else, and they are not under the GPL.
   Professionally Lost's guide files (Data/Guides) are not included. Data from its GPL-3.0 data
