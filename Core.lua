@@ -616,7 +616,7 @@ local pages = {
 			{ type = "slider", key = "winHeight", label = L["Window Height"], min = 400, max = 720, step = 20,
 			  desc = L["Dragging the window's bottom edge sets it too."], disabled = WindowOff },
 			{ type = "dropdown", key = "winPlace", label = L["Window Placement"], values = PLACES, order = { "snap", "float" },
-			  desc = L["Snap: moves beside game windows. Floating: stays where dragged."], disabled = WindowOff },
+			  desc = L["Snap: docks beside the Auction House. Floating: stays where dragged."], disabled = WindowOff },
 			{ type = "button", label = L["Window Position"], text = L["Reset"], alsoKeys = { "winReset" },
 			  desc = L["Back to its default spot and height."], disabled = WindowOff,
 			  func = function() if ns.Window then ns.Window.ResetPlace() end end },

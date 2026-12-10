@@ -178,6 +178,12 @@ local function Make()
 		if event == "PLAYER_REGEN_ENABLED" then
 			local b = self.afterFight
 			self.afterFight = nil
+			-- (Or the one the mouse came onto in the fight, when it could not be placed.)
+			if not b then
+				local foci = type(GetMouseFoci) == "function" and GetMouseFoci() or nil
+				local f = type(foci) == "table" and foci[1] or nil
+				if type(f) == "table" and type(f.padSecure) == "function" then b = f end
+			end
 			if b and type(b.padSecure) == "function" and b:IsVisible() and b:IsMouseOver() then
 				local ok, a = pcall(b.padSecure)
 				if ok and a then SecureOver.Place(b, a) end
@@ -197,6 +203,8 @@ end
 -- The secure button over the plain button `b` with `attrs` (a secure action's attributes: { type =
 -- "spell", spell = 13262, ["target-bag"] = 0, ["target-slot"] = 3 }), or put away when attrs is nil.
 -- Out of a fight only; true when it is placed.
+local STRATA_UP = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG",
+	DIALOG = "FULLSCREEN", FULLSCREEN = "FULLSCREEN_DIALOG", FULLSCREEN_DIALOG = "TOOLTIP" }
 function SecureOver.Place(b, attrs)
 	if InCombatLockdown() then return false end
 	if type(attrs) ~= "table" or not (b and b:IsVisible()) then
@@ -222,9 +230,13 @@ function SecureOver.Place(b, attrs)
 	s:ClearAllPoints()
 	s:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
 	s:SetSize((right - left) * scale, (top - bottom) * scale)
-	-- (Over the button in its own layer, as the menu's caster is over its row.)
-	s:SetFrameStrata(b:GetFrameStrata())
-	s:SetFrameLevel(b:GetFrameLevel() + 5)
+	-- (Over the button in its own layer, as the menu's caster is over its row; a stratum up when
+	-- five levels over it can't be had: levels stop at 10000, where a Toplevel window raised over
+	-- one at 10000 ends with all its buttons. W11, WindowMenu.lua PlaceCaster.)
+	local strata, level = b:GetFrameStrata(), b:GetFrameLevel() + 5
+	if level > 10000 then strata, level = STRATA_UP[strata] or strata, 10000 end
+	s:SetFrameStrata(strata)
+	s:SetFrameLevel(level)
 	local a = Left(attrs)
 	for k, v in pairs(a) do s:SetAttribute(k, v) end
 	s.action, s.button = a, b

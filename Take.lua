@@ -334,7 +334,8 @@ events:SetScript("OnEvent", function(_, event, name)
 		fightStart = false
 		-- (Its watch, if the window first came in the fight.)
 		if Game() then HookWatch() end
-		if open and ours and Hold() and ns.Window then ns.Window.SessionStarted() end
+		-- (again: the same session, a page shown in the fight stays. Window.lua)
+		if open and ours and Hold() and ns.Window then ns.Window.SessionStarted(true) end
 		-- (Held through the fight with no profession open now: the game's again, as between sessions.)
 		if not open and holding then Release(false, ns.Get("window") == "game") end
 		-- (Logged in or reloaded in a fight: the game's window loaded now, before the next one.)

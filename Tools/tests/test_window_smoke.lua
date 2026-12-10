@@ -84,7 +84,7 @@ local PROTECTED = { SetPoint = true, ClearAllPoints = true, SetSize = true, SetW
 -- first, then added here. (The tooltip's methods are the ones 2.5.2 already used. The Blizzard
 -- Layout's: CreateMaskTexture and SetClampRectInsets, SimpleFrameAPIDocumentation.lua:113, 1193;
 -- AddMaskTexture, SimpleTextureAPIDocumentation.lua:10. GetObjectType, the secure stand-in's page
--- rect: SimpleFrameScriptObjectAPIDocumentation.lua.)
+-- rect: SimpleFrameScriptObjectAPIDocumentation.lua; GetName, the W11 cast notes, the same file:107.)
 local VERIFIED = {}
 for name in ([[
 ClearAllPoints Click CreateTexture EnableMouse EnableMouseWheel GetBottom GetEffectiveScale
@@ -98,7 +98,7 @@ SetPoint SetScale SetScript SetScrollChild SetShown SetSize SetTexCoord SetText 
 SetTexture SetToplevel SetUserPlaced SetValue SetVertexColor SetVerticalScroll SetWidth SetWordWrap Show
 StartMoving StopMovingOrSizing UnregisterEvent
 CreateMaskTexture AddMaskTexture SetClampRectInsets
-GetObjectType
+GetObjectType GetName
 ]]):gmatch("%S+") do VERIFIED[name] = true end
 local IMPL = {}
 local MT = {}
@@ -2429,14 +2429,76 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	Window.Render()
 	Flush()
 	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11: drawn again under the resting mouse: still over it, still First Aid")
-	-- A plain press that reached the chip (no secure button over it then): no fallback page out of
-	-- a fight; the secure button goes over it, so the next press casts.
+	-- A plain press that reached the chip (no secure button over it then): never nothing (round 1
+	-- left it dead): its page with its Open button shows, the secure button goes over the chip for
+	-- the next press, and the press is noted in the saved variables (Menu.CastNote).
 	Menu.HideCaster()
-	local gatherBefore = W.gather
+	DaylightRecipesDB.castNotes, DaylightRecipesDB.castTally = nil, nil
 	fa:Click()
 	Flush()
-	eq(W.gather, gatherBefore, "W11: a plain press on First Aid's chip out of a fight: not its fallback page")
+	eq(W.gather, 129, "W11: a plain press on First Aid's chip out of a fight: its page shows (not a dead press)")
 	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11: the secure button is over it now, for the next press")
+	local notes = DaylightRecipesDB.castNotes
+	ok(type(notes) == "table" and notes[#notes].kind == "plain" and notes[#notes].shown == false,
+		"W11: the plain press is noted: the secure button was not shown")
+	eq(cast.strata, fa:GetFrameStrata(), "W11: not over it then: placed in the chip's own stratum")
+	-- The secure button over the chip, and a press still reached the chip: it lost the hit test.
+	-- Noted, and it goes a stratum up over that control. (A moment after it came: one placed while
+	-- the press was held lost nothing, checked below.)
+	NOW = NOW + 1
+	fa:Click()
+	Flush()
+	notes = DaylightRecipesDB.castNotes
+	ok(notes[#notes].kind == "plain" and notes[#notes].shown == true and notes[#notes].overIt == true,
+		"W11: a press past the secure button over it is noted as such")
+	ok(cast:IsShown() and cast.row == fa and cast.strata ~= fa:GetFrameStrata(), "W11: it lost once: a stratum up over the chip")
+	ok(notes[#notes].age ~= nil and notes[#notes].age >= 1000, "W11: the note says how long it had been over it")
+	-- At the top level (10000) one over can't be had: a stratum up as well.
+	Menu.HideCaster()
+	local function Control(level)
+		local c = CreateFrame("Button", nil, UIParent)
+		c:SetSize(30, 30)
+		c:SetPoint("CENTER")
+		c:Show()
+		c.cast, c.wash = 5061, c:CreateTexture()
+		rawset(c, "IsMouseOver", function() return true end)
+		if level then c:SetFrameLevel(level) end
+		return c
+	end
+	local capped = Control(10000)
+	Menu.PlaceCaster(capped)
+	ok(cast:IsShown() and cast.row == capped and cast.strata ~= capped:GetFrameStrata(),
+		"W11: over a control at level 10000: a stratum up (one level over it can't be had)")
+	Menu.HideCaster()
+	-- Placed over a control that still has the mouse a moment later (GetMouseFoci): noted as lost,
+	-- and placed once more a stratum up. Once per control: no watcher.
+	local plain = Control()
+	local realFoci = rawget(_G, "GetMouseFoci")
+	GetMouseFoci = function() return { plain } end
+	rawset(cast, "IsMouseOver", function() return true end)
+	DaylightRecipesDB.castNotes = nil
+	Menu.PlaceCaster(plain)
+	eq(cast.strata, plain:GetFrameStrata(), "W11: placed in the control's own stratum first")
+	Flush()
+	notes = DaylightRecipesDB.castNotes
+	ok(type(notes) == "table" and notes[1].kind == "lost" and notes[1].topIsIt == true, "W11: the control kept the mouse: noted as lost")
+	ok(cast:IsShown() and cast.row == plain and cast.strata ~= plain:GetFrameStrata(), "W11: and placed a stratum up over it")
+	eq(#notes, 2, "W11: checked once more after that, and no more (bounded)")
+	GetMouseFoci = function() return { cast } end
+	Menu.PlaceCaster(plain)
+	Flush()
+	eq(#DaylightRecipesDB.castNotes, 2, "W11: the secure button has the mouse: nothing noted")
+	GetMouseFoci = realFoci
+	rawset(cast, "IsMouseOver", nil)
+	ok(type(DaylightRecipesDB.castTally) == "table" and (DaylightRecipesDB.castTally.place or 0) > 0, "W11: placings are counted")
+	Menu.HideCaster()
+	capped:Hide() plain:Hide()
+	W.alt, W.gather = nil, nil
+	Window.Render()
+	Flush()
+	fa = ChipOf("First Aid")
+	rawset(fa, "IsMouseOver", function() return true end)
+	fa.scripts.OnEnter(fa)
 	-- In a fight: its page (the game can't open it then); the fight over, the secure button is back
 	-- over the chip under the resting mouse.
 	-- (The game tells of the fight a moment before the lockdown.)
@@ -3533,6 +3595,44 @@ end, function()
 	C_SpellBook, Enum = nil, nil
 	ns.LINES[185], ns.LINES[129] = nil, nil
 	FIGHT = false
+	Flush()
+end)
+
+-- Fix round 1 (2026-12-09 verifiers). (1) A cooldown tile's press on a profession the game refuses
+-- to open: its page shows and stays while OpenRecipe waits (a line slipped into its wait loop
+-- dropped any page 0.1 s later). (2) A page shown in a fight stays when the fight ends: the same
+-- session taken back (Take.lua, SessionStarted(true)) left it for the recipes. A new session
+-- still opens on the recipes.
+Case("W11 round 2: pages stay while OpenRecipe waits and when a fight ends", function()
+	local asked = {}
+	C_TradeSkillUI.OpenTradeSkill = function(line) asked[#asked + 1] = line return false end
+	ns.Take.OursNow = function() return false end
+	-- (No trade skill open: Tailoring is asked for, and the game refuses.)
+	local wasMode = S.mode
+	S.mode = nil
+	local other
+	for _, pr in ipairs(W.MyProfessions()) do
+		if pr.crafts and pr.primary then other = pr break end
+	end
+	ok(other, "a primary profession with recipes")
+	Window.OpenRecipe(other.line, 12345)
+	eq(W.gather, other.game, "refused: its page shows at once")
+	Flush()
+	eq(W.gather, other.game, "and is still the page after OpenRecipe's waiting (not dropped)")
+	-- A page shown in a fight; the fight over, the same session is taken back.
+	S.mode = "win"
+	Window.ShowGather(other.game)
+	Window.SessionStarted(true)
+	Flush()
+	eq(W.gather, other.game, "the fight over: the page shown in it stays")
+	Window.SessionStarted()
+	Flush()
+	eq(W.gather, nil, "a new session: its recipes")
+	S.mode = wasMode
+end, function()
+	C_TradeSkillUI.OpenTradeSkill = realOpen
+	ns.Take.OursNow = function() return TAKE.ours end
+	W.alt, W.gather = nil, nil
 	Flush()
 end)
 

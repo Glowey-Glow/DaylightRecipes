@@ -189,6 +189,26 @@ T.case("no secure action at the click: the covered button's own click runs, once
 	SO.Hide()
 end)
 
+-- W11 (fix round 1): frame levels stop at 10000; a Toplevel window raised over a frame at 10000
+-- has every button at 10000, and the secure button can't be five over it: a stratum up instead.
+T.case("a button at level 10000: the secure button a stratum up over it", function()
+	local b = Draw()
+	Mouse(b)
+	b.scripts.OnEnter(b)
+	local s = Over()
+	T.eq(s:GetFrameStrata(), b:GetFrameStrata(), "an ordinary level: the button's own stratum")
+	T.eq(s:GetFrameLevel(), b:GetFrameLevel() + 5, "five over it")
+	SO.Hide()
+	local was = b:GetFrameLevel()
+	b:SetFrameLevel(9998)
+	b.scripts.OnEnter(b)
+	T.eq(SO.Over(b), true, "placed")
+	T.eq(s:GetFrameStrata() ~= b:GetFrameStrata(), true, "at 9998: a stratum up (it can't be at 10003)")
+	T.eq(s:GetFrameLevel() <= 10000, true, "and never past 10000")
+	SO.Hide()
+	b:SetFrameLevel(was)
+end)
+
 T.case("only over what the page shows of the button", function()
 	local b = Draw()
 	Mouse(b)

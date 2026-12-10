@@ -259,6 +259,55 @@ end)
 local caster
 local PlaceCaster
 
+-- What the secure button met, kept in the saved variables (DaylightRecipesDB.castNotes: the last 8,
+-- and a tally), so the next look at them tells why a press on Cooking or First Aid reached the
+-- control under it in place of the secure button (W11, 2026-12-09: the owner's screenshots, cause
+-- not found offline). kind: "lost" (over the control, yet the control has the mouse), "plain" (a
+-- plain press reached the control). Out of a fight; nothing here runs on a timer of its own.
+local STRATA_UP = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG",
+	DIALOG = "FULLSCREEN", FULLSCREEN = "FULLSCREEN_DIALOG", FULLSCREEN_DIALOG = "TOOLTIP" }
+local MAX_LEVEL = 10000   -- (Frame:SetFrameLevel takes 0-10000: warcraft.wiki.gg API Frame SetFrameLevel)
+local lifted = setmetatable({}, { __mode = "k" })   -- control -> true: the secure button lost to it once
+
+local function Box(f)
+	if type(f) ~= "table" or type(f.GetRect) ~= "function" then return nil end
+	local ok, l, b, w, h = pcall(f.GetRect, f)
+	local okS, s = pcall(f.GetEffectiveScale, f)
+	if not (ok and okS and type(l) == "number" and type(s) == "number") then return nil end
+	return ("%d,%d %dx%d @%.2f"):format(l * s, b * s, w * s, h * s, s)
+end
+
+local function FrameWord(f)
+	if type(f) ~= "table" then return tostring(f) end
+	local ok, name = pcall(f.GetName, f)
+	if ok and type(name) == "string" then return name end
+	local okT, kind = pcall(f.GetObjectType, f)
+	local okP, p = pcall(f.GetParent, f)
+	local pn = okP and type(p) == "table" and p.GetName and p:GetName() or nil
+	return (okT and kind or "?") .. " in " .. tostring(pn or "?")
+end
+
+function Menu.CastNote(kind, r, top)
+	local db = rawget(_G, "DaylightRecipesDB")
+	if type(db) ~= "table" or type(r) ~= "table" then return end
+	local tally = type(db.castTally) == "table" and db.castTally or {}
+	db.castTally = tally
+	tally[kind] = (tally[kind] or 0) + 1
+	if kind == "place" or kind == "click" then return end
+	local notes = type(db.castNotes) == "table" and db.castNotes or {}
+	db.castNotes = notes
+	local c = caster
+	local okT, at = pcall(time)
+	notes[#notes + 1] = { kind = kind, at = okT and at or nil, cast = r.cast,
+		shown = c ~= nil and c:IsShown() or false, overIt = c ~= nil and c.row == r or false,
+		mouseOnIt = c ~= nil and c:IsShown() and c:IsMouseOver() or false,
+		strata = c and c:GetFrameStrata(), level = c and c:GetFrameLevel(),
+		age = c and c.placedAt and math.floor((GetTime() - c.placedAt) * 1000) or nil,
+		itsStrata = r:GetFrameStrata(), itsLevel = r:GetFrameLevel(),
+		box = c and Box(c), itsBox = Box(r), top = top and FrameWord(top) or nil, topIsIt = top == r }
+	while #notes > 8 do table.remove(notes, 1) end
+end
+
 -- The look of what it covers, with the mouse on the secure button (which has taken the mouse from
 -- it): a row's wash; a chip's own hover (r.hover: its light and its tooltip).
 local function Hover(r, on)
@@ -302,6 +351,7 @@ local function Caster()
 		local r = self.clicked
 		self.clicked = nil
 		if not r then return end
+		if button == "LeftButton" then Menu.CastNote("click", r) end
 		if button == "RightButton" then
 			if r.onRight then r.onRight(r) end
 			return
@@ -322,6 +372,12 @@ local function Caster()
 		if event == "PLAYER_REGEN_ENABLED" then
 			local r = self.afterFight
 			self.afterFight = nil
+			-- (Or the one the mouse came onto in the fight, when it could not be placed.)
+			if not r then
+				local foci = type(GetMouseFoci) == "function" and GetMouseFoci() or nil
+				local f = type(foci) == "table" and foci[1] or nil
+				if type(f) == "table" and f.cast and f.prof then r = f end
+			end
 			if r and r.cast and r:IsVisible() and r:IsMouseOver() then PlaceCaster(r) end
 			return
 		end
@@ -378,12 +434,56 @@ PlaceCaster = function(r)
 	b:SetSize((right - left) * scale, (top - bottom) * scale)
 	-- (Over the row or chip, in its own layer: a row's is the menu's, under Daylight UI's
 	-- dropdown as the rows are; a chip's is the window's.)
-	b:SetFrameStrata(r:GetFrameStrata())
-	b:SetFrameLevel(r:GetFrameLevel() + 1)
+	-- (One level over it can't be had at the top level, 10000, and one that lost to it once: a
+	-- stratum up, where nothing of the window's own layer can be over it.)
+	local strata, level = r:GetFrameStrata(), r:GetFrameLevel() + 1
+	if level > MAX_LEVEL or lifted[r] then strata, level = STRATA_UP[strata] or strata, math.min(level, MAX_LEVEL) end
+	b:SetFrameStrata(strata)
+	b:SetFrameLevel(level)
 	b:SetAttribute("type1", "spell")
 	b:SetAttribute("spell", r.cast)
+	-- (Since when it has been over this one: a press begun before it came is not one it lost.)
+	if not (b:IsShown() and b.row == r) then b.placedAt = GetTime() end
 	b.row = r
 	b:Show()
+	Menu.CastNote("place", r)
+	Menu.CheckCaster()
+end
+
+-- Whether the secure button really has the mouse, a moment after it is placed: when the control
+-- under it still has it (a press would reach the control's own click), that is noted and the
+-- button goes a stratum up over it, once per control. One check per placing, two at most per
+-- control: a bounded burst, no watcher.
+local checking = false
+-- The control under the secure button, when that control (not the button) has the mouse now.
+local function LostTo()
+	local b = caster
+	local r = b and b.row
+	if not (r and b:IsShown() and b:IsMouseOver()) or InCombatLockdown() then return nil end
+	local foci = type(GetMouseFoci) == "function" and GetMouseFoci() or nil
+	local top = type(foci) == "table" and foci[1] or nil
+	-- (Another frame over both is no business of ours: only the control itself.)
+	return top == r and r or nil
+end
+function Menu.CheckCaster()
+	if checking or not caster then return end
+	checking = true
+	C_Timer.After(0.05, function()
+		local r = LostTo()
+		if not r then
+			checking = false
+			return
+		end
+		-- (Still so a moment later, not a frame of the window being drawn again: lost.)
+		C_Timer.After(0.1, function()
+			checking = false
+			if LostTo() ~= r then return end
+			Menu.CastNote("lost", r, r)
+			if lifted[r] then return end
+			lifted[r] = true
+			PlaceCaster(r)
+		end)
+	end)
 end
 
 -- The window drawn again (its side tabs, chips or menu rows filled anew, maybe elsewhere) under a
@@ -403,10 +503,15 @@ function Menu.Recast()
 end
 
 -- A plain click reached a row, chip or side tab that a spell opens (the secure button was not over
--- it then): it goes over it now, so the next press casts. True when it did. Out of a fight only.
+-- it then, or lost the mouse to it): noted (Menu.CastNote), and it goes over it now, a stratum up
+-- if it was there already, so the next press casts. True when it did. Out of a fight only.
 function Menu.CastUnder(r)
 	if InCombatLockdown() or type(r) ~= "table" or not r.cast or not r.IsVisible then return false end
 	if not (r:IsVisible() and r:IsMouseOver()) then return false end
+	Menu.CastNote("plain", r, r)
+	-- (It was over this one before the press began, and the press still reached the control: it
+	-- goes a stratum up. One that came during the press (the mouse button held) lost nothing.)
+	if caster and caster:IsShown() and caster.row == r and GetTime() - (caster.placedAt or 0) > 0.3 then lifted[r] = true end
 	PlaceCaster(r)
 	return caster ~= nil and caster:IsShown() and caster.row == r
 end

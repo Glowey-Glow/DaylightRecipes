@@ -1650,7 +1650,10 @@ Window.Last = Last
 
 -- A trade skill opened that belongs in our window (Take.lua). The window opens by itself, in the
 -- state it was left: compact, expanded or rolled up, on the tab last open.
-function Window.SessionStarted()
+-- again: the same session taken back after a fight (Take.lua): a page shown in the fight (a
+-- profession's, with its Open button, an alt's) stays. (It was dropped for the recipes: W11.)
+function Window.SessionStarted(again)
+	local keep = again == true and S.mode == "win" and Other()
 	local first = not win
 	if first then
 		local saved = DB().tab
@@ -1658,12 +1661,12 @@ function Window.SessionStarted()
 		Build()
 	end
 	closing = closing + 1
-	W.alt, W.gather = nil, nil
+	if not keep then W.alt, W.gather = nil, nil end
 	S.mode = "win"
 	if ns.Where then ns.Where.ForgetKnown() end
 	ns.ReadProfession()
 	-- (The one /recipes opens next time, away from a crafting station.)
-	if S.line and not Linked() then
+	if S.line and not Linked() and not keep then
 		local last = Last()
 		if last then last.line, last.gather = S.line, nil end
 	end
@@ -1788,10 +1791,10 @@ function Window.OpenProfession(line, game, from)
 	if not Window.OpensByLine(line, game) then
 		local p = Window.Prof(line, game)
 		-- (Out of a fight the press was meant for the secure button that casts its spell, which was
-		-- not over the control then: it goes over it now, so the next press opens the recipes, and the
-		-- page stays as it is. Its "cast it from the spellbook" page was shown here, in place of its
-		-- recipes: W11, the owner's Cooking and First Aid, 2026-12-09.)
-		if not InCombatLockdown() and CastUnderMouse(from) then return end
+		-- not over the control then: it goes over it now, so the next press opens the recipes. The
+		-- press itself still shows its page, with its Open button, never nothing: W11, the owner's
+		-- Cooking and First Aid, 2026-12-09.)
+		if not InCombatLockdown() then CastUnderMouse(from) end
 		W.alt, W.gather = nil, nil
 		-- (In a fight the game opens it from no click of ours: its page, with its Open button, which
 		-- opens it with a press once the fight ends: SecureOver and the menu's caster come back
@@ -1830,7 +1833,6 @@ function Window.OpenRecipe(line, spell)
 	-- (Picked once the game says it's open: it opens a moment after the press.)
 	local tries = 0
 	local function wait()
-	W.alt, W.gather = nil, nil
 		tries = tries + 1
 		if S.mode == "win" and S.line == line and not Linked() then
 			Pick()

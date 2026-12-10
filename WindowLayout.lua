@@ -1722,8 +1722,6 @@ function Lay.Shape(P)
 	-- (Kept for a drag of the bottom edge, which sets only the height until it ends: Lay.LiveHeight.)
 	Lay.least = least
 	local w, h = Lay.Size(P.Height(), least, Lay.Width(Lay.detailW))
-	-- (Kept for a drag of the bottom edge, which sets only the height until it ends: Lay.LiveHeight.)
-	Lay.least = least
 	P.Size("layout", foot > 0 and foot or ns.WinState.FOOT, w, h)
 	col:ClearAllPoints()
 	col:SetPoint("TOPLEFT", win, "TOPLEFT", 0, -top)
