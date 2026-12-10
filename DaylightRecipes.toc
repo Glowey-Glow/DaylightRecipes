@@ -81,6 +81,7 @@ Craft.lua
 EnchantRow.lua
 Pane.lua
 WindowState.lua
+Shelves.lua
 WindowList.lua
 WindowMenu.lua
 WindowChips.lua

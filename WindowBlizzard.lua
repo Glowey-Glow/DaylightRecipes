@@ -352,7 +352,8 @@ function Blz.Row(r, e)
 	if cat then
 		h.Atlas(a.fold, e.fold and "common-button-list-plus" or "common-button-list-minus", true)
 		r.name:ClearAllPoints()
-		r.name:SetPoint("LEFT", r, "LEFT", 8, 0)
+		-- (A category under a group header (Shelves.lua) steps in.)
+		r.name:SetPoint("LEFT", r, "LEFT", 8 + (e.depth or 0) * 10, 0)
 		r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
 		r.right:SetPoint("RIGHT", r, "RIGHT", -30, 0)
 	else

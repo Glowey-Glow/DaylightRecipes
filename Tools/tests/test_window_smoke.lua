@@ -646,6 +646,7 @@ Load("Craft.lua")
 Load("EnchantRow.lua")
 Load("Pane.lua")
 Load("WindowState.lua")
+Load("Shelves.lua")
 Load("WindowList.lua")
 Load("WindowMenu.lua")
 Load("WindowChips.lua")
@@ -1457,6 +1458,108 @@ end, function()
 	Resize(200)
 end)
 eq(#RECIPES, 4, "the profession's own four recipes again")
+
+-- ---- R4: the game's category order, Favorites first, the star and the right-click menu ------------
+-- (The list's rows on show, top to bottom.)
+local function ShownEntries()
+	local rows = {}
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and o.parent == W.list and o:IsShown() and rawget(o, "entry") and rawget(o, "index") then
+			rows[#rows + 1] = o
+		end
+	end
+	table.sort(rows, function(x, y) return x.index < y.index end)
+	return rows
+end
+Case("R4: categories in the game's order, Favorites first, the star, the menu, Y on the page", function()
+	-- The game's order: category 3 first, then 2, then 1 (GetCategoryInfo's uiOrder).
+	C_TradeSkillUI.GetCategoryInfo = function(id) return { name = "Category " .. id, uiOrder = 10 - id } end
+	ns.Shelves.Forget()
+	local FAVS = {}
+	local realInfo = C_TradeSkillUI.GetRecipeInfo
+	C_TradeSkillUI.GetRecipeInfo = function(id)
+		local info = realInfo(id)
+		if info then info.favorite = FAVS[id] == true end
+		return info
+	end
+	C_TradeSkillUI.SetRecipeFavorite = function(id, on)
+		FAVS[id] = on and true or nil
+		Fire("TRADE_SKILL_FAVORITES_CHANGED", id, on)
+	end
+	S.mode = "win"
+	Window.SetTab("recipes")
+	Window.Dirty()
+	Flush()
+	Resize(400)
+	local rows = ShownEntries()
+	eq(rows[1].entry.cat, "3", "the game's first category on top (uiOrder), not the first one seen")
+	eq(rows[1].name.textValue, "Category 3", "its own name")
+	-- A right-click on a recipe of your own profession: Set Favorite, the game's word.
+	local hit = ListRow(8762)
+	MENU = nil
+	hit.scripts.OnClick(hit, "RightButton")
+	ok(MENU and MENU.values.fav == "Set Favorite", "a right-click opens Set Favorite")
+	MENU.onPick("fav")
+	Flush()
+	eq(FAVS[8762], true, "picked: the game's own favorite is set")
+	rows = ShownEntries()
+	eq(rows[1].entry.cat, "fav", "the Favorites header at the very top")
+	eq(rows[1].name.textValue, "Favorites", "named Favorites")
+	eq(rows[2].entry.spell, 8762, "the favorite under it")
+	ok(rows[2].star:IsShown() and rawget(rows[2].star, "alpha") == 1, "with its star")
+	local inCategory = 0
+	for _, r in ipairs(rows) do if r.entry.spell == 8762 then inCategory = inCategory + 1 end end
+	eq(inCategory, 2, "and still in its own category")
+	-- The star clicked: no longer one.
+	local star = rows[2].star
+	star.IsMouseOver = function() return true end
+	rows[2].scripts.OnClick(rows[2], "LeftButton")
+	star.IsMouseOver = nil
+	Flush()
+	eq(FAVS[8762], nil, "a click on the star takes it off")
+	eq(ShownEntries()[1].entry.cat, "3", "no favorite: no Favorites header")
+	-- Someone's linked recipes: no star, no menu; a right-click picks the recipe.
+	S.linked = true
+	Window.Dirty()
+	Flush()
+	MENU = nil
+	hit = ListRow(8762)
+	hit.scripts.OnClick(hit, "RightButton")
+	ok(MENU == nil, "linked recipes: no menu")
+	eq(S.recipe, 8762, "the right-click picked it")
+	S.linked = false
+	-- The recipe's page: its name row takes a right-click, and a controller's Y, for the same menu.
+	local holder = NewObj("Frame", nil, UIParent)
+	holder.w = 300
+	local d = ns.Doc.New(holder, { pad = 14, width = 300 })
+	S.recipe = 8762
+	d:Begin()
+	ns.WinList.DetailPage(d)
+	d:Finish()
+	local nameRow
+	for _, o in ipairs(ALL) do
+		if rawget(o, "left") and o.parent == d.child and o:IsShown() and o.left.textValue == "Silk Headband" then nameRow = o end
+	end
+	ok(nameRow and type(nameRow.padMore(nameRow)) == "function", "the name row: a controller's Y opens the menu")
+	MENU = nil
+	nameRow.padMore(nameRow)()
+	ok(MENU and MENU.values.fav == "Set Favorite", "the same Set Favorite")
+end, function()
+	C_TradeSkillUI.GetCategoryInfo = function(id) return { name = "Category " .. id } end
+	C_TradeSkillUI.GetRecipeInfo = function(id)
+		local r = byID[id]
+		if not r then return nil end
+		return { name = r.name, learned = true, categoryID = r.cat, relativeDifficulty = r.rd, icon = 1, numSkillUps = 1,
+			isEnchantingRecipe = r.enchant == true }
+	end
+	C_TradeSkillUI.SetRecipeFavorite = nil
+	S.linked = false
+	MENU = nil
+	ns.Shelves.Forget()
+	Window.Dirty()
+	Flush()
+	Resize(200)
+end)
 
 -- ---- L15: a name too long even a size down takes the count's room ----------------------------------
 Case("L15: a name too long even a size down takes the count's room", function()

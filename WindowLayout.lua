@@ -1294,11 +1294,13 @@ function Lay.Row(r, e)
 		a.ups:Hide()
 		return
 	end
-	-- The arrow (Init: SkillUps at -9, its icon on its right; the name 4 after it).
+	-- The arrow (Init: SkillUps at -9, its icon on its right; the name 4 after it). Under a group
+	-- header (Shelves.lua) both step in.
+	local indent = (e.depth or 0) * 10
 	local atlas = Lay.Arrow(e.step, e.can)
 	a.arrow:ClearAllPoints()
 	if atlas and pcall(a.arrow.SetAtlas, a.arrow, atlas, true) then
-		a.arrow:SetPoint("RIGHT", r, "LEFT", 20, e.step == 1 and 1 or 0)
+		a.arrow:SetPoint("RIGHT", r, "LEFT", 20 + indent, e.step == 1 and 1 or 0)
 		a.arrow:Show()
 	else
 		a.arrow:Hide()
@@ -1322,12 +1324,20 @@ function Lay.Row(r, e)
 		r.up:SetPoint("RIGHT", r, "RIGHT", -10, 0)
 		edge, gap, point = r.up, -4, "LEFT"
 	end
+	-- (A favorite's star, WindowList.lua's: the arrow has its gutter here, so it goes after the
+	-- name, at the right end before the gear arrow; its room kept, shown or not, so the one the
+	-- mouse brings up lies on no name.)
+	if r.star and W.Own() and ns.Shelves then
+		r.star:ClearAllPoints()
+		r.star:SetPoint("RIGHT", edge, point, gap, 0)
+		edge, gap, point = r.star, -4, "LEFT"
+	end
 	r.right:Hide()
 	local text = e.name .. ((e.count or 0) > 0 and (" [" .. e.count .. "]") or "")
 	local vr, vg, vb = Color("VALUE")
 	local function Fit(fs)
 		fs:ClearAllPoints()
-		fs:SetPoint("LEFT", r, "LEFT", 24, 0)
+		fs:SetPoint("LEFT", r, "LEFT", 24 + indent, 0)
 		fs:SetPoint("RIGHT", edge, point, gap, 0)
 		fs:SetText(text)
 		fs:SetTextColor(vr, vg, vb)

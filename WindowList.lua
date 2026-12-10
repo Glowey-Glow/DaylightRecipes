@@ -31,6 +31,7 @@ ns.WinList = List
 
 local ROW = State.ROW
 local PAD = State.PAD
+local IND = 10           -- a header's or recipe's step in under a group (Shelves.lua's depth)
 
 -- The window's saved state (DaylightRecipesDB.win), made fit for this layout (WindowState.lua).
 function W.DB()
@@ -116,18 +117,7 @@ local entries = {}       -- what the list shows: { cat = id, name } or { spell, 
 local listDirty = true
 local offset = 0         -- the first entry shown
 local filterText = ""
-local catNames = {}
 local listFrame, listRows, listThumb
-
-local function CategoryName(id)
-	if not id then return L["Other"] end
-	local name = catNames[id]
-	if name then return name end
-	local info = TS("GetCategoryInfo", id)
-	name = type(info) == "table" and info.name or L["Other"]
-	catNames[id] = name
-	return name
-end
 
 local function AllRecipeIDs()
 	local ids = TS("GetAllRecipeIDs")
@@ -139,15 +129,19 @@ end
 local seek
 local ApplySeek          -- (below ClampOffset: scrolls to the recipe List.Reset was given)
 
--- The list worked out again: the open profession's learned recipes, searched and filtered, under
--- their categories (in the game's order), folded ones without their recipes.
+-- The list worked out again: the open profession's learned recipes, searched and filtered, on
+-- their shelves (Shelves.lua: Favorites, then the categories in the game's order, armor by type
+-- and slot, weapons together), folded ones without their recipes.
 local function BuildList()
 	listDirty = false
 	wipe(entries)
 	if not S.mode or S.mode ~= "win" then return end
 	local db = DB()
 	local canOnly, upOnly = db.canMake == true, db.skillUps == true
-	local byCat, order = {}, {}
+	local Sh = ns.Shelves
+	-- (Favorites: your own profession only, as the game's list has them.)
+	local own = W.Own()
+	local rows = {}
 	local first
 	local anyLearned, pickedKnown = false, false
 	for _, id in ipairs(AllRecipeIDs()) do
@@ -161,31 +155,24 @@ local function BuildList()
 			if keep and canOnly and count <= 0 then keep = false end
 			if keep and upOnly and (rd >= 3 or info.canSkillUp == false) then keep = false end
 			if keep then
-				local cat = info.categoryID or 0
-				local list = byCat[cat]
-				if not list then
-					list = {}
-					byCat[cat] = list
-					order[#order + 1] = cat
-				end
 				-- (can: it can still give a point, as the game says; the Blizzard Layout's arrow.)
-				list[#list + 1] = { spell = id, name = info.name, step = rd + 1, count = count,
-					ups = info.numSkillUps, can = info.canSkillUp ~= false }
-				first = first or id
+				rows[#rows + 1] = { spell = id, name = info.name, step = rd + 1, count = count,
+					ups = info.numSkillUps, can = info.canSkillUp ~= false, catID = info.categoryID or 0,
+					trivial = tonumber(info.maxTrivialLevel), ilvl = tonumber(info.itemLevel),
+					fav = own and Sh and Sh.IsFavorite(id, info) or false }
 			end
 		end
 	end
-	local folded = db.folded
-	for _, cat in ipairs(order) do
-		local list = byCat[cat]
-		local key = tostring(cat)
-		-- (A search shows every match, folded or not.)
-		local fold = folded[key] and filterText == ""
-		entries[#entries + 1] = { cat = key, name = CategoryName(cat ~= 0 and cat or nil), fold = fold, n = #list }
-		if not fold then
-			for _, e in ipairs(list) do entries[#entries + 1] = e end
+	if Sh then
+		-- (A search shows every match, folded or not, and no Favorites: each match once.)
+		for _, e in ipairs(Sh.Arrange(rows, { folded = db.folded, searching = filterText ~= "", favorites = own })) do
+			entries[#entries + 1] = e
+			if e.spell then first = first or e.spell end
 		end
+	else
+		for _, e in ipairs(rows) do entries[#entries + 1] = e end
 	end
+	first = first or (rows[1] and rows[1].spell)
 	-- The recipe brought back from the last time (Core.lua's ns.LastRecipe), checked once the
 	-- profession's recipes are in: one no longer known (unlearned, another rank) is let go.
 	if S.recipeRestored and anyLearned then
@@ -308,8 +295,17 @@ local function MakeListRow()
 	r.up:SetSize(12, 12)
 	if not pcall(r.up.SetAtlas, r.up, "bags-greenarrow") then r.up:SetColorTexture(0.3, 0.9, 0.3, 1) end
 	r.up:Hide()
+	-- A favorite's star in the gutter before the name (the game's own art: its auction house's and
+	-- profession list's favorite, Blizzard_AuctionHouseSharedTemplates.lua:786, forever). Faint
+	-- under the mouse on one that isn't: a click on it makes it one. A texture, not a button: a
+	-- controller's cursor gets no stop on every row (Y on the recipe's page, or the row's menu).
+	r.star = r:CreateTexture(nil, "OVERLAY")
+	r.star:SetSize(12, 12)
+	r.star:Hide()
 	r:SetScript("OnEnter", function(self)
 		self.wash:Show()
+		self.hot = true
+		List.PaintStar(self)
 		Pad.Into(self, listPad)
 		local e = self.entry
 		if e and e.spell then
@@ -323,9 +319,11 @@ local function MakeListRow()
 	end)
 	r:SetScript("OnLeave", function(self)
 		self.wash:Hide()
+		self.hot = nil
+		List.PaintStar(self)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)
-	r:SetScript("OnClick", function(self)
+	r:SetScript("OnClick", function(self, button)
 		local e = self.entry
 		if not e then return end
 		if e.cat then
@@ -338,6 +336,19 @@ local function MakeListRow()
 			local link = TS("GetRecipeLink", e.spell)
 			if link then ns.InsertLink(link) end
 			return
+		end
+		-- (Your own profession: a right-click opens Set Favorite / Remove Favorite, as the game's list;
+		-- a click on the star sets or removes it. Elsewhere both just pick the recipe.)
+		local Sh = ns.Shelves
+		if Sh and W.Own() then
+			if button == "RightButton" then
+				Sh.Menu(self, e.spell)
+				return
+			end
+			if self.star:IsShown() and self.star:IsMouseOver() then
+				Sh.Toggle(e.spell)
+				return
+			end
 		end
 		ns.Window.Select(e.spell)
 	end)
@@ -367,6 +378,27 @@ local function StepSpell()
 	return st and st.spell or nil
 end
 List.StepSpell = StepSpell
+
+-- A recipe row's star: shown on a favorite (your own profession), faint under the mouse on one
+-- that isn't (a click makes it one), else hidden.
+function List.PaintStar(r)
+	local star = r.star
+	if not star then return end
+	local e = r.entry
+	if not (e and e.spell and not e.cat and W.Own() and ns.Shelves) then
+		star:Hide()
+		return
+	end
+	local on = e.fav == true
+	if not on and not r.hot then
+		star:Hide()
+		return
+	end
+	local atlas = on and "auctionhouse-icon-favorite" or "auctionhouse-icon-favorite-off"
+	if not pcall(star.SetAtlas, star, atlas) then star:SetColorTexture(1, 0.82, 0, 1) end
+	star:SetAlpha(on and 1 or 0.6)
+	star:Show()
+end
 
 local gearWatched = false
 PaintList = function()
@@ -413,14 +445,18 @@ PaintList = function()
 			r.name:ClearAllPoints()
 			r.nameSmall:Hide()
 			r.name:Show()
+			local indent = (e.depth or 0) * IND
 			if e.cat then
+				r.sign:ClearAllPoints()
+				r.sign:SetPoint("LEFT", r, "LEFT", 8 + indent, 0)
 				r.sign:SetText(e.fold and "+" or "-")
 				r.sign:SetTextColor(Color("LABEL"))
 				r.sign:Show()
 				r.name:SetPoint("LEFT", r.sign, "RIGHT", 2, 0)
 				r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
 				r.name:SetText(e.name)
-				r.name:SetTextColor(Color("LABEL"))
+				-- (A group's header, over the categories it holds, in the brighter ink.)
+				r.name:SetTextColor(Color(e.group and "VALUE" or "LABEL"))
 				r.right:SetText(e.fold and tostring(e.n) or "")
 				r.right:SetTextColor(Color("OFF"))
 				r.right:Show()
@@ -428,6 +464,7 @@ PaintList = function()
 				r.ground:Show()
 				r.mark:Hide()
 				r.up:Hide()
+				r.star:Hide()
 			else
 				r.sign:Hide()
 				local right = e.count > 0 and ("[" .. e.count .. "]") or ""
@@ -445,7 +482,7 @@ PaintList = function()
 				else
 					r.up:Hide()
 				end
-				r.name:SetPoint("LEFT", r, "LEFT", 22, 0)
+				r.name:SetPoint("LEFT", r, "LEFT", 22 + indent, 0)
 				r.name:SetPoint("RIGHT", edge, "LEFT", gap, 0)
 				r.name:SetText(e.name)
 				r.name:SetTextColor(dr, dg, db)
@@ -453,7 +490,7 @@ PaintList = function()
 				if r.name:IsTruncated() then
 					r.name:Hide()
 					r.nameSmall:ClearAllPoints()
-					r.nameSmall:SetPoint("LEFT", r, "LEFT", 22, 0)
+					r.nameSmall:SetPoint("LEFT", r, "LEFT", 22 + indent, 0)
 					r.nameSmall:SetPoint("RIGHT", edge, "LEFT", gap, 0)
 					r.nameSmall:SetText(e.name)
 					r.nameSmall:SetTextColor(dr, dg, db)
@@ -463,7 +500,7 @@ PaintList = function()
 					if r.nameSmall:IsTruncated() then
 						r.right:Hide()
 						r.nameSmall:ClearAllPoints()
-						r.nameSmall:SetPoint("LEFT", r, "LEFT", 22, 0)
+						r.nameSmall:SetPoint("LEFT", r, "LEFT", 22 + indent, 0)
 						if up then
 							r.up:ClearAllPoints()
 							r.up:SetPoint("RIGHT", r, "RIGHT", -10, 0)
@@ -490,6 +527,9 @@ PaintList = function()
 				else
 					r.mark:Hide()
 				end
+				r.star:ClearAllPoints()
+				r.star:SetPoint("LEFT", r, "LEFT", 8 + indent, 0)
+				List.PaintStar(r)
 			end
 			r:Show()
 		end
@@ -659,9 +699,16 @@ function List.DetailPage(d)
 	local itemID = type(out) == "table" and out.itemID or nil
 	local name = type(info) == "table" and info.name or Doc.RecipeName(spell)
 	local icon = (type(out) == "table" and out.icon) or (type(info) == "table" and info.icon) or nil
+	-- (Your own profession: a right-click on the name, or a controller's Y on it, opens Set Favorite /
+	-- Remove Favorite, the list's menu.)
+	local Sh = W.Own() and ns.Shelves or nil
 	d:Row({ icon = icon, left = name, leftInk = "VALUE",
 		tip = itemID and Doc.ItemTip(itemID) or Doc.SpellTip(spell),
-		link = (type(out) == "table" and out.hyperlink) or TS("GetRecipeLink", spell) })
+		link = (type(out) == "table" and out.hyperlink) or TS("GetRecipeLink", spell),
+		rightClick = Sh and true or nil,
+		onClick = Sh and function(button, row)
+			if button == "RightButton" then Sh.Menu(row, spell) end
+		end or nil })
 	local schematic = TS("GetRecipeSchematic", spell, false)
 	if type(schematic) == "table" and schematic.quantityMax and schematic.quantityMax > 1 then
 		local lo, hi = schematic.quantityMin or 1, schematic.quantityMax

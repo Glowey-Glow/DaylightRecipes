@@ -1491,22 +1491,43 @@ function Menu.AltPage(d)
 	local skill = p.skill or 0
 	local all = {}
 	local filter = Menu.altFilter
+	local Sh = ns.Shelves
 	for spell in pairs(known) do
 		local name = ns.SpellName(spell) or Doc.RecipeName(spell)
 		if filter == "" or ns.Fold(name):find(filter, 1, true) then
-			all[#all + 1] = { spell = spell, name = name }
+			local t = Calc.Thresholds(spell)
+			all[#all + 1] = { spell = spell, name = name, catID = Sh and Sh.CategoryOf(spell) or nil,
+				trivial = t and t[4] or 0 }
 		end
 	end
 	table.sort(all, function(a, b) return ns.NameLess(a.name, b.name) end)
 	d:Line(Plural(#all, "%d recipe known", "%d recipes known"):format(#all), "small", "LABEL")
 	d:Line(L["As of their last visit"], "tiny", "OFF")
 	d:Gap(2)
-	for _, e in ipairs(all) do
-		local t = Calc.Thresholds(e.spell)
-		local step = 4
-		if t then for i = 1, 3 do if skill < t[i + 1] then step = i break end end end
-		local row = d:Row({ left = e.name, tip = Doc.SpellTip(e.spell) })
-		row.left:SetTextColor(DiffColor(step))
+	-- On the recipe list's shelves (Shelves.lua: the game's category order, armor by type and slot),
+	-- headers that don't fold; as one list by name when the data addon has no categories, or the
+	-- game names none of them (its profession isn't the one open).
+	local shown = all
+	if Sh then
+		local out = Sh.Arrange(all, {})
+		local headed = false
+		for _, e in ipairs(out) do if e.cat and e.cat ~= "0" then headed = true break end end
+		if headed and not Sh.Unnamed(out) then shown = out end
+	end
+	for _, e in ipairs(shown) do
+		if e.cat then
+			if e.depth == 0 then
+				d:Heading(e.name)
+			else
+				d:Line(e.name, "small", "LABEL", Sh.INDENT)
+			end
+		else
+			local t = Calc.Thresholds(e.spell)
+			local step = 4
+			if t then for i = 1, 3 do if skill < t[i + 1] then step = i break end end end
+			local row = d:Row({ left = e.name, tip = Doc.SpellTip(e.spell), indent = (e.depth or 0) * (Sh and Sh.INDENT or 0) })
+			row.left:SetTextColor(DiffColor(step))
+		end
 	end
 end
 
