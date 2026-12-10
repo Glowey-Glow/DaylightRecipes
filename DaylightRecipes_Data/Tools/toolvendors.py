@@ -25,7 +25,7 @@ import foreverdb as F  # noqa: E402  (arg, credited, CREDIT)
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, 'Data', 'ToolVendors.lua')
-CLIENT_BUILD = '1.60.1.71309'
+CLIENT_BUILD = '1.60.1.71346'
 
 
 def rows(folder, name):

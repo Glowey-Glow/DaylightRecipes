@@ -20,7 +20,7 @@ import os, re, sys, glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP_QUESTIE = '--questie' in sys.argv
-DB2 = sys.argv[sys.argv.index('--db2') + 1] if '--db2' in sys.argv else 'E:/daylight/gamedata/1.60.1.71309/DBFilesClient'
+DB2 = sys.argv[sys.argv.index('--db2') + 1] if '--db2' in sys.argv else 'E:/daylight/gamedata/1.60.1.71346/dbfilesclient'
 ADDONS = next((a for a in sys.argv[1:] if not a.startswith('--') and a != DB2), r'D:\World of Warcraft\_forever_\Interface\AddOns')
 CODEX = os.path.join(ADDONS, 'Polestar_Codex')
 OUT = os.path.join(ROOT, 'Data', 'Polestar.lua')

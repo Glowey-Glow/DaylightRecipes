@@ -62,7 +62,7 @@ import csv, json, os, re, sys, collections, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'Data', 'Client.lua')
-BUILD = '1.60.1.71309'
+BUILD = '1.60.1.71346'
 TABLES = ('SkillLineAbility', 'SpellName', 'SpellReagents', 'SpellEffect', 'ItemSparse', 'ItemEffect', 'ItemXItemEffect',
 	'SpellCooldowns', 'SpellCategories', 'SpellCategory', 'SpellTotems', 'TotemCategory',
 	'SpellCastingRequirements', 'SpellFocusObject')
