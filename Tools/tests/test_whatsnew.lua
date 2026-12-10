@@ -103,7 +103,7 @@ T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start
 	-- (Fix round 1, R5-WHATSNEW-ACCENT: the choice names in the accent too, as the dropdowns name them.)
 	T.ok(text:find("Window Placement|r: |c%x+Snap|r beside the Auction House, or |c%x+Floating|r where dragged."), "5.3.0: Window Placement, Snap and Floating accented")
 	T.ok(text:find("Recipes Window|r: a drag ends when the button is let go anywhere.", 1, true), "5.3.0: drags end")
-	T.ok(text:find("Cooking|r and |c%x+First Aid|r open their recipes from the side tab and the menu."), "5.3.0: Cooking and First Aid, side tab and menu")
+	T.ok(text:find("Cooking|r and |c%x+First Aid|r open their recipes from the side tab, the title bar and the menu."), "5.3.0: Cooking and First Aid, side tab, title bar and menu")
 	T.ok(text:find("Favorites|r at the top of the recipe list; categories in the game's order.", 1, true), "5.3.0: Favorites and categories")
 	T.ok(text:find("Price Basis|r: |c%x+Median|r, |c%x+Lowest Posting|r or |c%x+7%-Day Average|r, for every cost and sale."), "5.3.0: Price Basis and its choices accented")
 	local part53 = text:sub(text:find("5.3.0", 1, true), text:find("5.2.0", 1, true) - 1)

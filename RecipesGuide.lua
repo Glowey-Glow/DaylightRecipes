@@ -289,7 +289,7 @@ local NEWS = {
 	{ version = "5.3.0", tour = TOUR_5_3_0, lines = {
 		function() return L["%s: %s beside the Auction House, or %s where dragged."]:format(Pop(L["Window Placement"]), Pop(L["Snap"]), Pop(L["Floating"])) end,
 		function() return L["%s: a drag ends when the button is let go anywhere."]:format(Pop(L["Recipes Window"])) end,
-		function() return L["%s and %s open their recipes from the side tab and the menu."]:format(Pop(L["Cooking"]), Pop(L["First Aid"])) end,
+		function() return L["%s and %s open their recipes from the side tab, the title bar and the menu."]:format(Pop(L["Cooking"]), Pop(L["First Aid"])) end,
 		function() return L["%s at the top of the recipe list; categories in the game's order."]:format(Pop(L["Favorites"])) end,
 		function() return L["%s: %s, %s or %s, for every cost and sale."]:format(Pop(L["Price Basis"]), Pop(L["Median"]), Pop(L["Lowest Posting"]), Pop(L["7-Day Average"])) end,
 		function() return L["%s: every tool and rod a step needs, bought or made before it."]:format(Pop(L["Route"])) end,
