@@ -1,5 +1,19 @@
 # Glowey's Recipes
 
+## 5.3.0
+
+- Prices: Price Basis (Recipes options > Prices, and a picker on the Profit tab): Median (of the daily lowest prices over 14 days, the default), Lowest Posting (the lowest buyout now) or 7-Day Average. The Route, recipe pages, Disenchant and Profit cost and sell at it; the shopping strip still buys at today's listings. Costs and profits change on update: a material was the dearer of now and usual, a sale the lower; now both are the basis.
+- Prices: picking a basis counts the items it covers; when some are short, one chat line says how many and what stands in (Lowest Posting for a median or average without enough days; the median when a price addon has no lowest posting). Items with no price at all say Scan the Auction House.
+- Prices: the price history keeps 14 days (was 7) and only lowest buyouts: TSM's DBMinBuyout, Auctionator's price, AuctionMaster's and AHDB's lowest, ForeverForge AH's low and DaylightMogul's lowest. Auctioneer and OribosExchange give no lowest, so they no longer fill it. An unchanged price on a new scan day counts as a day; ages from a price addon file under the day it was seen.
+- Prices: days older than 14 are cleared once per login, a slice a frame.
+- Profit floors: Price Days choices are 2, 3, 5 and 7 days with a price in the last 14 (default 3). A price is Sure on 5 of 14.
+- Profit floors: a verdict short on Price Days says so under it ("Price Days: 1 of 14", or No Price History) on the recipe page, the Disenchant page's Sell Instead and the Profit tab, so Under Profit Floors never reads as a bad market.
+- Profit: a recipe short only on Price Days is listed as an Estimate and planned for 1 craft. With no listing count, a plan makes 1.
+- Profit: costs on the Auction House's listings that don't cover the count are Stale, not fresh.
+- Profit: AHDB's and ForeverForge AH's listing counts are read when Glowey's Recipes has none.
+- Deposit If Unsold: for the duration last picked at the Auction House (2, 8 or 24 hours), not always 8 hours.
+- Profit: needs Glowey's Recipes 5.3.0 (API minor 2).
+
 ## 5.2.0
 
 - Professions key: opens the profession last open again, by casting its spell as the game's own tabs do. With First Aid or Cooking last, it opened Fishing (the game opens only the two main professions that way). /recipes with First Aid or Cooking last opens the window, with the professions a click away.
@@ -76,10 +90,10 @@
 
 - Profit: Glowey's Recipes: Profit now comes in the Glowey's Recipes download, as its own addon (DaylightRecipesProfit). It adds a Profit tab to the profession window; turn it off in the AddOns list to hide the tab.
 - Profit: every price, cost and profit is Glowey's Recipes' own (one price pipeline). The sale is the lower of the price now and the usual price, less the Auction House cut; each material is the cheaper of buying and making it. Profit no longer keeps a price history of its own.
-- Profit floors: a recipe shows only when it makes at least 20% and 25s per craft, from a price seen on 3 of the last 7 days and at most 3 days old. The rest are one line ("12 recipes under the floors.") with a Change Floors link. A plan must make 2g, else "No plan clears the floors." with the best plan and recipe found.
+- Profit floors: a recipe shows only when it makes at least 20% and 25s per craft, from a price seen on 3 of the last 7 days and at most 3 days old. The rest are one line ("12 recipes under the floors.") with a Change Floors link. A plan must make 2g, else "No plan clears the floors." and which floor the best plan missed, with no amount.
 - Profit floors on the page: Least Return, Least per Craft, Least per Plan and Price Days pickers under Spend (the same settings as Recipes options > Profit Floors).
-- Plan: says Estimate (with how old its prices are) until Check Prices at the Auction House reads the listings, then is worked out again; a pick that no longer clears the floors drops. Best profit per craft first; a suspect price (over 6x its materials) last; no usual price means no crafts; a recipe on cooldown waits until it's ready. Queue the Plan queues it once.
-- Tooltip: Price Days (5 of 7), Deposit If Unsold when the game says it, Sure or Estimate, and why a recipe isn't in the plan. Sales are no longer guessed.
+- Plan: says Estimate (with how old its prices are) until Check Prices at the Auction House reads the listings, then is worked out again; a pick that no longer clears the floors drops. Best profit per craft first; a suspect price (over 6x its materials) last; no usual price means at most 1 craft (from 5.3.0; before it, none); a recipe on cooldown waits until it's ready. Queue the Plan queues it once.
+- Tooltip: Price Days (5 of 7), Deposit If Unsold when the game says it, Sure or Estimate, and why a recipe isn't in the plan. Sales aren't known: a plan makes a tenth of what's listed (at most 10).
 - Known and Learnable: a recipe to learn says how many crafts pay the learning back.
 - Auction House cut: the sale follows Recipes options > Prices > Auction House Cut (5% Faction, 15% Neutral).
 
