@@ -78,16 +78,20 @@ function Sh.IsFavorite(spell, info)
 end
 
 -- Sets it (the list is drawn again on the game's TRADE_SKILL_FAVORITES_CHANGED, and at once here).
+-- False when it couldn't be set (the game's call refused, or no set to keep it in): a list row's
+-- hold for it lets go (WindowList.lua's List.Release), as no change is coming.
 function Sh.SetFavorite(spell, on)
-	if not spell then return end
+	if not spell then return false end
+	local ok = true
 	if GameFavorites() then
-		pcall(C_TradeSkillUI.SetRecipeFavorite, spell, on and true or false)
+		ok = pcall(C_TradeSkillUI.SetRecipeFavorite, spell, on and true or false)
 	else
 		local set = OwnSet()
-		if not set then return end
-		set[spell] = on and true or nil
+		if set then set[spell] = on and true or nil else ok = false end
 	end
+	if not ok and ns.WinList and ns.WinList.Release then ns.WinList.Release(spell) end
 	Sh.Changed()
+	return ok
 end
 
 function Sh.Toggle(spell)
@@ -104,7 +108,9 @@ function Sh.Menu(owner, spell)
 	API.Menu(owner, { "fav" }, { fav = on and L["Remove Favorite"] or L["Set Favorite"] }, nil, function()
 		-- (A list row: it keeps showing this recipe as the Favorites shelf comes or goes above it.)
 		local List = ns.WinList
-		if rawget(owner, "listRow") and List and List.Hold then List.Hold(owner, spell) end
+		-- (Held for the change the menu offered, `not on` as it read when the menu opened: nothing is
+		-- held when the favorite already reads so, set meanwhile from another window.)
+		if rawget(owner, "listRow") and List and List.Hold then List.Hold(owner, spell, not on) end
 		Sh.SetFavorite(spell, not on)
 	end, 160, { atCursor = true })
 end
@@ -127,11 +133,16 @@ function Sh.Changed()
 	end
 end
 
--- The game says a favorite changed (from its window, Daylight UI's, or ours): the list again.
--- (TradeSkillUIDocumentation.lua:1359, forever. pcall: an event the client doesn't know raises.)
+-- The game says a favorite changed (from its window, Daylight UI's, or ours): the list again, and a
+-- list row's hold for that recipe is answered (WindowList.lua's List.Heard).
+-- (TradeSkillUIDocumentation.lua:1359, forever: payload isFavorite, recipeSpellID. pcall: an event
+-- the client doesn't know raises.)
 local events = CreateFrame("Frame")
 pcall(events.RegisterEvent, events, "TRADE_SKILL_FAVORITES_CHANGED")
-events:SetScript("OnEvent", function() Sh.Changed() end)
+events:SetScript("OnEvent", function(_, _, _, spell)
+	if ns.WinList and ns.WinList.Heard then ns.WinList.Heard(spell) end
+	Sh.Changed()
+end)
 
 -- ---------------------------------------------------------------------------------------------
 -- Where a recipe goes

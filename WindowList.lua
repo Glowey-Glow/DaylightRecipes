@@ -128,9 +128,12 @@ end
 -- seek: a recipe to scroll to once the list is built (the one last picked in this profession).
 local seek
 local ApplySeek          -- (below ClampOffset: scrolls to the recipe List.Reset was given)
--- A row that keeps its recipe as the list is made again (List.Hold): { row, spell, copy, want }.
--- One-shot: let go once the favorite change it was set for is in the list (Anchor), and on every
--- other path (the row left, the list scrolled or reset, a header folded or unfolded).
+-- A row that keeps its recipe as the list is made again (List.Hold): { row, spell, copy, want,
+-- heard }. One-shot: let go once the favorite change it was set for is in the list (Anchor), once
+-- the game has answered and the favorite isn't as asked (List.Heard: refused, or set elsewhere
+-- meanwhile), when the set fails (List.Release), and on every other path (the row left, the list
+-- scrolled or reset, a header folded or unfolded). Never set for a change that can't come (the
+-- favorite already reads as asked).
 local hold
 -- The row the cursor goes to once the list is drawn (Anchor): { row, at }, used once by PaintList.
 local settle
@@ -236,6 +239,12 @@ Anchor = function()
 	-- (Done: the game's favorite reads as it was set. Until then, the list is still the old one.)
 	local Sh = ns.Shelves
 	local done = h.want == nil or not Sh or Sh.IsFavorite(h.spell) == h.want
+	-- (The game answered and the favorite isn't as asked: the list won't change for it. Let go
+	-- unapplied, so no later list scrolls back to it: R4-HOLD-never-released.)
+	if not done and h.heard then
+		hold = nil
+		return
+	end
 	-- Taken off from its copy in Favorites: the copy goes and the rows under it move up one; the
 	-- view stays where it is. (Scrolling to the recipe in its category would take the Favorites
 	-- shelf off screen: R3-HOLD-COPY-JUMP.)
@@ -640,15 +649,38 @@ end
 List.Paint = function() PaintList() end
 
 -- Keeps recipe `spell` on row `r` through the next lists (Anchor): a favorite about to be set or
--- taken off from it.
-function List.Hold(r, spell)
-	if type(r) ~= "table" or not spell then return end
+-- taken off from it. want: what it is about to be set to (the menu's choice, read when the menu
+-- opened); not said: the other of what it reads now. Nothing held when it reads that already (set
+-- elsewhere while the menu was open): no change is coming. True when held.
+function List.Hold(r, spell, want)
+	if type(r) ~= "table" or not spell then return false end
 	local e = rawget(r, "entry")
 	local Sh = ns.Shelves
 	-- (want: what the favorite will read once set; the hold lets go when the list shows it.)
-	local want
-	if Sh then want = not Sh.IsFavorite(spell) end
+	if Sh then
+		local now = Sh.IsFavorite(spell) == true
+		if want == nil then want = not now end
+		want = want == true
+		if now == want then
+			hold = nil
+			return false
+		end
+	else
+		want = nil
+	end
 	hold = { row = r, spell = spell, copy = type(e) == "table" and e.copy == true, want = want }
+	return true
+end
+
+-- The game says recipe `spell`'s favorite changed (TRADE_SKILL_FAVORITES_CHANGED: Shelves.lua): a
+-- hold for it is answered (Anchor lets it go if the favorite still isn't as asked).
+function List.Heard(spell)
+	if hold and spell ~= nil and hold.spell == spell then hold.heard = true end
+end
+
+-- The set for recipe `spell` failed (Shelves.SetFavorite): its hold lets go, no change is coming.
+function List.Release(spell)
+	if hold and (spell == nil or hold.spell == spell) then hold = nil end
 end
 
 -- The controller's hints for `frame` asked again once the list is next drawn (Sh.Changed): a hint
