@@ -53,9 +53,9 @@ local function Warnings(r)
 	-- (Thin: only Price Days short, 1 craft at most; its days said plainly.)
 	if r.thin then
 		local s = r.signal
-		out[#out + 1] = { key = "thin", text = R.DataNote(s and s.days or 0, s and s.need) or L["Estimate"], warn = true }
+		out[#out + 1] = { key = "thin", text = R.DataNote(s and s.days or 0, s and s.need, s and s.window) or L["Estimate"], warn = true }
 	end
-	if r.suspect then out[#out + 1] = { key = "suspect", text = L["check price: over 6x materials"], warn = true } end
+	if r.suspect then out[#out + 1] = { key = "suspect", text = L["over 6x materials: check price"], warn = true } end
 	if r.confidence ~= "sure" then out[#out + 1] = { key = "estimate", text = L["Estimate"] } end
 	return out
 end
@@ -125,7 +125,7 @@ local function RowTip(r, why, planned)
 			tip:AddDoubleLine(L["Usual Price (14-Day Median)"], Money(s.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
 		end
 		if s and s.days then
-			tip:AddDoubleLine(L["Price Days"], L["%d of %d"]:format(s.days, 14), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+			tip:AddDoubleLine(L["Price Days"], L["%d of %d"]:format(s.days, s.window or 14), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
 		end
 		local listed = R.Listed(r.itemID)
 		if type(listed) == "number" and listed > 0 then
@@ -169,8 +169,14 @@ local function RowTip(r, why, planned)
 			tip:AddLine((r.matTrend < 0 and L["Materials %s under usual price: good time to buy."]
 				or L["Materials %s over usual price."]):format(Pop(Pct(r.matTrend))), Color(r.matTrend < 0 and "GOOD" or "WARN"))
 		end
+		-- (The basis the sale was really priced at: the one that stood in when Price Basis lacked its
+		-- days, said as such, never the setting's name over another number.)
 		local lr, lg, lb = Color("OFF")
-		tip:AddLine(L["Sale priced at the %s."]:format(basis), lr, lg, lb, true)
+		if s and s.basisHow and s.basisShort then
+			tip:AddLine(L["Sale priced at the %s, in place of the %s."]:format(R.BasisWord(s.basisHow), basis), lr, lg, lb, true)
+		else
+			tip:AddLine(L["Sale priced at the %s."]:format(s and s.basisHow and R.BasisWord(s.basisHow) or basis), lr, lg, lb, true)
+		end
 		if planned then
 			tip:AddLine(L["Click: Recipe"], Color("LABEL"))
 		elseif r.known then

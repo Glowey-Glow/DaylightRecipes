@@ -1101,7 +1101,7 @@ T.case("a row's line: Profit per craft and the one note that matters most", func
 	local r = with({ known = false, learnHow = "trainer", learn = 15000, learnAt = 275, confidence = "likely" })
 	T.eq(W(r)[1].text, "learn it first", "learn it first, before all")
 	T.eq(W(with({ learnHow = "auction", known = false }))[1].text, "buy the recipe first", "buy the recipe first")
-	T.eq(W(with({ suspect = true, confidence = "likely" }))[1].text, "check price: over 6x materials", "a suspect price before an estimate")
+	T.eq(W(with({ suspect = true, confidence = "likely" }))[1].text, "over 6x materials: check price", "a suspect price before an estimate")
 	-- (One craft pays it back: singular.)
 	T.eq(W(with({ known = false, learnHow = "trainer", learn = 100, payback = 1 }))[1].text,
 		"learn it first, pays back in 1 craft", "1 craft, not 1 crafts")

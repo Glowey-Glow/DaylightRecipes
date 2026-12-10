@@ -34,7 +34,7 @@ function Market.Signal(itemID)
 		signals[itemID] = false
 		return nil
 	end
-	local out = { days = info.days or 0, need = info.need, now = info.price, usual = info.usual, basis = info.basis,
+	local out = { days = info.days or 0, window = info.window, need = info.need, now = info.price, usual = info.usual, basis = info.basis,
 		basisHow = info.basisHow, basisShort = info.basisShort, listed = info.listed, grade = info.grade, age = info.age }
 	if out.now and out.usual and out.usual > 0 then out.trend = (out.now - out.usual) / out.usual end
 	signals[itemID] = out
