@@ -323,4 +323,18 @@ T.case("7-Day Average, no day in the last 7: 'Price Days: 0 of 7', not 'No Price
 	T.eq(w.Calc.DataNote(0), "No Price History", "Median: none in 14 days is no history")
 end)
 
+-- Round 7 (LOC-frFR-gender): French basis names differ in gender ("Prix minimum" is masculine,
+-- "Médiane" and "Moyenne" feminine), so "No price at the %s." takes no article right before the
+-- name ("Aucun prix à la Prix minimum." was wrong).
+T.case("frFR: 'No price at the %s.' puts no gendered article before the basis name", function()
+	local fh = assert(io.open(ADDON_ROOT .. "/Locales/frFR.lua", "rb"))
+	local src = fh:read("*a")
+	fh:close()
+	local v = src:match('\nL%["No price at the %%s%."%] = "([^"\n]*)"')
+	T.ok(v ~= nil, "frFR has the line")
+	for _, art in ipairs({ "la", "le", "l'", "au", "du", "des", "aux" }) do
+		T.ok(not (v or ""):find("%f[%a]" .. art .. " %%s"), "no '" .. art .. " %s' in " .. tostring(v))
+	end
+end)
+
 return T.done()
