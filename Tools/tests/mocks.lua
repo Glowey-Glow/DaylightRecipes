@@ -307,6 +307,9 @@ function IMPL.SetFrameStrata(self, s)
 	for _, kid in ipairs(rawget(self, "kids") or {}) do kid:SetFrameStrata(s) end
 end
 function IMPL.EnableMouseWheel(self, on) rawset(self, "enabledWheel", on and true or false) end
+-- (Whether a frame takes clicks: the tour's layer, W8.)
+function IMPL.EnableMouse(self, on) rawset(self, "mouseOn", on and true or false) end
+function IMPL.IsMouseEnabled(self) return rawget(self, "mouseOn") == true end
 function IMPL.GetVerticalScrollRange() return 0 end
 function IMPL.GetVerticalScroll() return 0 end
 function IMPL.GetChildren(self) return unpack(rawget(self, "kids") or {}) end

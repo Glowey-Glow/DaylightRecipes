@@ -402,4 +402,32 @@ T.run(1)
 T.ok(not card.key:IsShown(), "an empty key: no band either")
 Guide.Close()
 
+-- W8 (audit 2026-12-09): the tour's full-screen layer blocks clicks only while a card is drawn. From
+-- Next until the next card shows (up to 0.3 s plus four looks 0.2 s apart) it takes none, nor once
+-- the tour is over; a look that errors ends the tour instead of leaving the dim up.
+local layer = card:GetParent()
+Guide.AddTour("w8", { steps = {
+	{ title = "One", text = "Click-blocking card." },
+	{ title = "Two", text = "Opens something first.", enter = function() end },
+	{ title = "Three", text = "Its card fails to draw." },
+} })
+T.ok(Guide.Run("w8"), "a tour with a click-blocking first card runs")
+T.run(1)
+T.eq(layer:IsMouseEnabled(), true, "its card drawn: the layer blocks clicks behind it")
+Guide.Next()
+T.eq(layer:IsMouseEnabled(), false, "between steps (no card drawn yet): no click-block")
+T.run(1)
+T.eq(layer:IsMouseEnabled(), true, "the next card drawn: blocking again")
+-- (The third card's drawing fails: its title can't be set.)
+rawset(card.title, "SetText", function() error("drawing the card failed") end)
+local errsBefore = #ERRORS
+Guide.Next()
+T.run(2)
+rawset(card.title, "SetText", nil)
+T.eq(Guide.Running(), false, "a step whose card errors ends the tour")
+T.eq(layer:IsShown(), false, "and the dim is gone")
+T.eq(layer:IsMouseEnabled(), false, "taking no click")
+T.ok(#ERRORS > errsBefore, "the error is reported")
+ERRORS = {}
+
 return T.done()

@@ -573,7 +573,10 @@ local function BuildLayer()
 		bar:SetFrameStrata("FULLSCREEN_DIALOG")
 		bar:SetFrameLevel(card:GetFrameLevel() + 5)
 	end
-	layer:HookScript("OnHide", function()
+	layer:HookScript("OnHide", function(self)
+		-- (A hidden layer keeps no click-block for the next time it shows. W8, as GloweyLib Guide
+		-- MINOR 6.)
+		if not self:IsShown() then self:EnableMouse(false) end
 		local P = Kit()
 		local bar = P and P.hints
 		if type(bar) == "table" and bar.SetFrameStrata then pcall(bar.SetFrameStrata, bar, "DIALOG") end
@@ -817,7 +820,6 @@ local function Show()
 		local ok, yes = pcall(through)
 		through = ok and yes
 	end
-	layer:EnableMouse(not through)
 	S.box = false
 	S.shown = S.i
 	Guide.Paint()
@@ -829,6 +831,8 @@ local function Show()
 		local keep = type(at) == "table" and at.IsVisible and at:IsVisible() and at.GetParent and at:GetParent() == card
 		Pad.Settle(not keep and card.next or nil)
 	end
+	-- (Last, once the card is drawn: a step that fails before here never blocks clicks. W8)
+	layer:EnableMouse(not through)
 end
 
 local function Leave(nextStep)
@@ -848,11 +852,22 @@ local Arrive
 -- The step's card after delay s: four one-shot looks, 0.2 s apart (what open() opened may take a
 -- moment); the first that finds its target shows it, the last leaves the step out.
 local LOOKS = 4
+-- (A look that errors ends the tour, so the dim and its click-block never stay behind. W8)
+local function ArriveSafe(step, dir, last, token)
+	local ok, err = pcall(Arrive, step, dir, last, token)
+	if not ok then
+		pcall(Finish, nil)
+		geterrorhandler()(err)
+	end
+end
+-- (No click-block while no card is drawn: the last step's through=false stays off until the next
+-- card sets its own. W8)
 local function Await(step, dir, delay)
 	local token = {}
 	S.arrival = token
+	layer:EnableMouse(false)
 	for k = 1, LOOKS do
-		C_Timer.After(delay + 0.2 * (k - 1), function() Arrive(step, dir, k == LOOKS, token) end)
+		C_Timer.After(delay + 0.2 * (k - 1), function() ArriveSafe(step, dir, k == LOOKS, token) end)
 	end
 end
 
