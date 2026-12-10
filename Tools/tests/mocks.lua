@@ -665,6 +665,49 @@ function T.run(seconds)
 	end
 	GAME.now = stop
 end
+-- Timing bounds that hold on a busy machine. os.clock is wall time on Windows, so other work on the
+-- computer reads as a slow run: test_gatherloop's "slowest zone under 0.1 s" failed 19 of 24 runs
+-- with 48 suites at once on 16 cores (2026-12-10), and test_gatherterrain's slice and stretch bounds
+-- 7 of 24. T.Clock(): seconds of CPU this thread has run (run.py's THREAD_CLOCK, Windows'
+-- QueryThreadCycleTime), else os.clock. A time over its bound (T.Timed(bound, measure), measure()
+-- returning seconds; first: a time already taken, else measure() once) is measured again, up to 4 more times, the fastest kept, and the bound
+-- stretched by how slow a fixed piece of Lua runs now against this machine at rest (CAL_REST, never
+-- below 1x): a real slowdown is slow every time and against the calibration, a pause is neither.
+-- Returns the fastest time and the bound it was held to.
+function T.Clock()
+	local f = rawget(_G, "THREAD_CLOCK")
+	if f then return f() end
+	return os.clock()
+end
+-- (The piece allocates nothing, so a test's big heap and its collector don't slow it: 0.049-0.052 s
+-- with or without 3 million tables live.)
+local CAL_REST = 0.050   -- seconds, best of 3, measured idle on the owner's machine (2026-12-10)
+local function Calibrate()
+	local best = math.huge
+	local t = {}
+	for i = 1, 1000 do t[i] = i end
+	for _ = 1, 3 do
+		local c, s = T.Clock(), 0
+		for i = 1, 1500000 do
+			local k = i % 1000 + 1
+			t[k] = t[k] * 0.5 + i
+			s = s + math.sqrt(t[k])
+		end
+		best = math.min(best, T.Clock() - c)
+	end
+	return math.max(1, best / CAL_REST)
+end
+function T.Timed(bound, measure, first)
+	local best = first or measure()
+	if best < bound then return best, bound end
+	local limit = bound * Calibrate()
+	for _ = 1, 4 do
+		if best < limit then break end
+		best = math.min(best, measure())
+		limit = math.max(limit, bound * Calibrate())
+	end
+	return best, limit
+end
 local function dump(v, seen, out, key)
 	if type(v) ~= "table" then
 		out[#out + 1] = key .. "=" .. type(v) .. ":" .. (type(v) == "function" and "fn" or tostring(v))

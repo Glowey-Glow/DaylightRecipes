@@ -31,6 +31,40 @@ FILES = ["Libs/GloweyLib/Locale.lua", "Locales/Locales.lua", "Libs/GloweyLib/Tex
          "Calc.lua", "Prices.lua", "Shop.lua"]
 
 
+def _thread_clock():
+    """Seconds of CPU this thread has run, for the tests' timing bounds (mocks.lua T.Clock), or None.
+    os.clock is wall time on Windows, so a busy machine (other suites, the game) read as a slow job:
+    test_gatherloop's and test_gatherterrain's bounds were flaky (2026-12-10). QueryThreadCycleTime
+    counts only while this thread runs; its rate is taken once against perf_counter, the fastest of 5
+    short busy waits (a wait that was paused counts fewer cycles, so the fastest is the true rate)."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        import time
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentThread.restype = ctypes.c_void_p
+        cyc = ctypes.c_uint64()
+
+        def cycles():
+            k32.QueryThreadCycleTime(ctypes.c_void_p(k32.GetCurrentThread()), ctypes.byref(cyc))
+            return cyc.value
+        rate = 0.0
+        for _ in range(5):
+            c0, t0 = cycles(), time.perf_counter()
+            while time.perf_counter() - t0 < 0.01:
+                pass
+            rate = max(rate, (cycles() - c0) / (time.perf_counter() - t0))
+        if rate <= 0:
+            return None
+        return lambda: cycles() / rate
+    except Exception:  # no such call: the tests fall back to os.clock
+        return None
+
+
+THREAD_CLOCK = _thread_clock()
+
+
 def read(path):
     with open(path, encoding="utf-8") as fh:
         return fh.read()
@@ -56,6 +90,8 @@ def run(test_path):
     rt.execute("NS = {} Bootstrap(NS)")
     # For a test that loads a file of the plugin itself (test_window_state.lua: WindowState.lua).
     rt.globals()["ADDON_ROOT"] = ROOT.replace(os.sep, "/")
+    if THREAD_CLOCK:
+        rt.globals()["THREAD_CLOCK"] = THREAD_CLOCK
     call = rt.eval("function(f, addon) return f(addon, NS) end")
     for rel in toc_order():
         call(load(read(os.path.join(ROOT, rel)), "@" + rel), ADDON)
