@@ -381,8 +381,8 @@ T.case("the purge waits for the price readers; the median no longer reads the ma
 	T.eq(DaylightRecipesDB.lowsOnly, nil, "no readers known (PriceSources.lua not loaded): not done, nothing lost")
 	LoadSources(w)
 	T.eq(w.Prices.PurgeMarket(), true, "done once they are")
-	local days = w.Prices.History(2592)
-	T.eq(#days, 0, "Auctioneer's market value no longer a Price Day")
+	local hist = w.Prices.History(2592)
+	T.eq(#hist, 0, "Auctioneer's market value no longer a Price Day")
 end)
 
 return T.done()
