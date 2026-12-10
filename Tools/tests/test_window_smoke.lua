@@ -98,7 +98,7 @@ SetPoint SetScale SetScript SetScrollChild SetShown SetSize SetTexCoord SetText 
 SetTexture SetToplevel SetUserPlaced SetValue SetVertexColor SetVerticalScroll SetWidth SetWordWrap Show
 StartMoving StopMovingOrSizing UnregisterEvent
 CreateMaskTexture AddMaskTexture SetClampRectInsets
-GetObjectType GetName
+GetObjectType GetName SetMouseClickEnabled IsMouseClickEnabled
 ]]):gmatch("%S+") do VERIFIED[name] = true end
 local IMPL = {}
 local MT = {}
@@ -264,6 +264,9 @@ function IMPL.SetAttribute(self, k, v) self.attrs[k] = v end
 function IMPL.GetAttribute(self, k) return self.attrs[k] end
 function IMPL.SetEnabled(self, on) rawset(self, "enabled", on and true or false) end
 function IMPL.IsEnabled(self) return self.enabled end
+-- (Clicks on or off, motion kept: SimpleScriptRegionAPIDocumentation.lua SetMouseClickEnabled. W11)
+function IMPL.SetMouseClickEnabled(self, on) rawset(self, "clickOff", on == false or nil) end
+function IMPL.IsMouseClickEnabled(self) return not rawget(self, "clickOff") end
 function IMPL.Click(self)
 	if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end
 end
@@ -611,7 +614,9 @@ end }
 ns.Guide = { Offer = function() end }
 ns.Shop = { Refresh = function() end, Confirm = function(_, _, _, yes) ns.Shop.asked = yes end }
 ns.Prices = { Mogul = function() return true end }
-C_AddOns = { IsAddOnLoaded = function(name) return rawget(_G, "ProfLost") ~= nil and name == "ProfessionallyLost" end }
+C_AddOns = { IsAddOnLoaded = function(name) return rawget(_G, "ProfLost") ~= nil and name == "ProfessionallyLost" end,
+	-- (The source folder's .toc: the packager's token, so the W11 cast notes are kept.)
+	GetAddOnMetadata = function(name, field) if name == "DaylightRecipes" and field == "Version" then return "@project-version@" end end }
 DaylightUI = { Set = function(_, _, path, value) SETTINGS[path] = value end }
 
 -- ---- the plugin's own files, in the .toc's order -----------------------------------------------
@@ -1213,11 +1218,33 @@ do
 	grip.scripts.OnMouseDown(grip, "LeftButton")
 	cursorY = 880
 	Tick()
-	Fire("GLOBAL_MOUSE_UP", "RightButton")
-	ok(grip.grab ~= nil, "a right button's release: still dragging")
 	Fire("GLOBAL_MOUSE_UP", "LeftButton")
 	eq(grip.grab, nil, "the left button's release anywhere ends it")
 	eq(SETTINGS.winHeight, 580, "and saves the height")
+	-- A lost release can leave the left button reading as held until the next left press (the
+	-- verifiers' model B): any other button pressed or let go ends the drag too. The press that
+	-- began it (its GLOBAL_MOUSE_DOWN in the same frame) does not.
+	Window.SetHeight(560)
+	cursorY = 900
+	grip.scripts.OnMouseDown(grip, "LeftButton")
+	Fire("GLOBAL_MOUSE_DOWN", "LeftButton")
+	ok(grip.grab ~= nil, "W1: the press that began it (same frame) does not end it")
+	ok(EVENTS.GLOBAL_MOUSE_DOWN and EVENTS.GLOBAL_MOUSE_DOWN[grip], "W1: while dragging it hears any press")
+	NOW = NOW + 0.5
+	cursorY = 880
+	Tick()
+	Fire("GLOBAL_MOUSE_DOWN", "RightButton")
+	eq(grip.grab, nil, "W1: a right-click elsewhere ends it (left still reading held)")
+	eq(EVENTS.GLOBAL_MOUSE_DOWN[grip], nil, "W1: and it no longer hears presses")
+	cursorY = 700
+	Tick()
+	eq(win.h, 580, "W1: the edge no longer follows the cursor")
+	Window.SetHeight(560)
+	cursorY = 900
+	grip.scripts.OnMouseDown(grip, "LeftButton")
+	NOW = NOW + 0.5
+	Fire("GLOBAL_MOUSE_UP", "RightButton")
+	eq(grip.grab, nil, "W1: a right button's release ends it too")
 	-- W5: while dragging only the height changes; one full layout at the end.
 	Window.SetHeight(560)
 	local skins, realSkin = 0, ns.SkinWindow
@@ -1250,6 +1277,12 @@ do
 	win.scripts.OnDragStart(win)
 	Fire("GLOBAL_MOUSE_UP", "LeftButton")
 	ok(not win.dragging, "so does the left button's release anywhere")
+	win.scripts.OnDragStart(win)
+	Fire("GLOBAL_MOUSE_DOWN", "LeftButton")
+	ok(win.dragging, "W1b: a press in the frame the drag began does not end it")
+	NOW = NOW + 0.5
+	Fire("GLOBAL_MOUSE_DOWN", "RightButton")
+	ok(not win.dragging, "W1b: a right-click elsewhere ends the header drag (left still reading held)")
 	Window.SetHeight(560)
 	Window.ResetPlace()
 end
@@ -2403,8 +2436,11 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	local tipped = 0
 	local realOwner = GameTooltip.SetOwner
 	GameTooltip.SetOwner = function(_, owner) if owner == cook then tipped = tipped + 1 end end
+	-- (The chip's OnLeave comes as the secure button takes the mouse: the mouse is on that one.)
+	rawset(cast, "IsMouseOver", function() return true end)
 	cook.scripts.OnLeave(cook)
 	cast.scripts.OnEnter(cast)
+	rawset(cast, "IsMouseOver", nil)
 	GameTooltip.SetOwner = realOwner
 	eq(tipped, 1, "with the mouse on the secure button the chip's tooltip is up")
 	eq(cast:GetFrameStrata(), win:GetFrameStrata(), "in the window's layer")
@@ -2441,19 +2477,18 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	local notes = DaylightRecipesDB.castNotes
 	ok(type(notes) == "table" and notes[#notes].kind == "plain" and notes[#notes].shown == false,
 		"W11: the plain press is noted: the secure button was not shown")
-	eq(cast.strata, fa:GetFrameStrata(), "W11: not over it then: placed in the chip's own stratum")
-	-- The secure button over the chip, and a press still reached the chip: it lost the hit test.
-	-- Noted, and it goes a stratum up over that control. (A moment after it came: one placed while
-	-- the press was held lost nothing, checked below.)
+	eq(cast.strata, fa:GetFrameStrata(), "W11: placed in the chip's own stratum")
+	eq(Menu.Shielded(), fa, "W11: the chip under it takes no clicks while covered")
+	eq(fa:IsMouseClickEnabled(), false, "W11: (its clicks off: SetMouseClickEnabled(false))")
+	-- (Round 2 put it a stratum up after a press past it, which put it over windows opened later on
+	-- that spot: the verifiers' probe. Now its own stratum, always; the chip's clicks off give it the
+	-- press whichever of the two is on top.)
 	NOW = NOW + 1
-	fa:Click()
-	Flush()
-	notes = DaylightRecipesDB.castNotes
-	ok(notes[#notes].kind == "plain" and notes[#notes].shown == true and notes[#notes].overIt == true,
-		"W11: a press past the secure button over it is noted as such")
-	ok(cast:IsShown() and cast.row == fa and cast.strata ~= fa:GetFrameStrata(), "W11: it lost once: a stratum up over the chip")
-	ok(notes[#notes].age ~= nil and notes[#notes].age >= 1000, "W11: the note says how long it had been over it")
-	-- At the top level (10000) one over can't be had: a stratum up as well.
+	Menu.HideCaster()
+	eq(fa:IsMouseClickEnabled(), true, "W11: away: the chip takes its clicks again")
+	fa.scripts.OnEnter(fa)
+	eq(cast.strata, fa:GetFrameStrata(), "W11: placed again: still the chip's own stratum (no lift)")
+	-- At the top level (10000): level with it, its own stratum, the control's clicks off.
 	Menu.HideCaster()
 	local function Control(level)
 		local c = CreateFrame("Button", nil, UIParent)
@@ -2467,30 +2502,32 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	end
 	local capped = Control(10000)
 	Menu.PlaceCaster(capped)
-	ok(cast:IsShown() and cast.row == capped and cast.strata ~= capped:GetFrameStrata(),
-		"W11: over a control at level 10000: a stratum up (one level over it can't be had)")
-	Menu.HideCaster()
-	-- Placed over a control that still has the mouse a moment later (GetMouseFoci): noted as lost,
-	-- and placed once more a stratum up. Once per control: no watcher.
+	ok(cast:IsShown() and cast.row == capped and cast.strata == capped:GetFrameStrata() and cast.level == 10000,
+		"W11: over a control at level 10000: its own stratum, level 10000 (never past it, never a stratum up)")
+	eq(capped:IsMouseClickEnabled(), false, "W11: and that control takes no clicks while covered")
+	-- Moved to another control: the first takes its clicks again.
 	local plain = Control()
-	local realFoci = rawget(_G, "GetMouseFoci")
-	GetMouseFoci = function() return { plain } end
+	Menu.PlaceCaster(plain)
+	ok(capped:IsMouseClickEnabled() == true and plain:IsMouseClickEnabled() == false, "W11: moved on: the first control's clicks back, the new one's off")
+	-- The mouse leaves the control and is not on the secure button either (one put level under it
+	-- never had the mouse): away, so it never stays behind over that spot.
+	rawset(cast, "IsMouseOver", function() return false end)
+	Menu.LeftControl(plain)
+	ok(not cast:IsShown() and plain:IsMouseClickEnabled() == true, "W11: the mouse left both: away, the control's clicks back")
+	Menu.PlaceCaster(plain)
 	rawset(cast, "IsMouseOver", function() return true end)
-	DaylightRecipesDB.castNotes = nil
-	Menu.PlaceCaster(plain)
-	eq(cast.strata, plain:GetFrameStrata(), "W11: placed in the control's own stratum first")
-	Flush()
-	notes = DaylightRecipesDB.castNotes
-	ok(type(notes) == "table" and notes[1].kind == "lost" and notes[1].topIsIt == true, "W11: the control kept the mouse: noted as lost")
-	ok(cast:IsShown() and cast.row == plain and cast.strata ~= plain:GetFrameStrata(), "W11: and placed a stratum up over it")
-	eq(#notes, 2, "W11: checked once more after that, and no more (bounded)")
-	GetMouseFoci = function() return { cast } end
-	Menu.PlaceCaster(plain)
-	Flush()
-	eq(#DaylightRecipesDB.castNotes, 2, "W11: the secure button has the mouse: nothing noted")
-	GetMouseFoci = realFoci
+	Menu.LeftControl(plain)
+	ok(cast:IsShown() and cast.row == plain, "W11: the control's OnLeave as the secure button takes the mouse: it stays")
 	rawset(cast, "IsMouseOver", nil)
-	ok(type(DaylightRecipesDB.castTally) == "table" and (DaylightRecipesDB.castTally.place or 0) > 0, "W11: placings are counted")
+	-- A fight starts: away, and the control's own (plain) click is what's left, so its clicks are on.
+	cast.scripts.OnEvent(cast, "PLAYER_REGEN_DISABLED")
+	ok(not cast:IsShown() and plain:IsMouseClickEnabled() == true, "W11: a fight starts: away, the control's clicks back")
+	cast.scripts.OnEvent(cast, "PLAYER_REGEN_ENABLED")
+	Menu.HideCaster()
+	-- The notes are a build from the source folder's only; a release writes nothing.
+	eq(Menu.DevBuild("@project-version@"), true, "W11: the source folder's .toc version: notes kept")
+	eq(Menu.DevBuild("5.3.0"), false, "W11: a release's version: no notes")
+	eq(DaylightRecipesDB.castTally, nil, "W11: no tally of placings any more (a write per hover)")
 	Menu.HideCaster()
 	capped:Hide() plain:Hide()
 	W.alt, W.gather = nil, nil
@@ -3625,6 +3662,17 @@ Case("W11 round 2: pages stay while OpenRecipe waits and when a fight ends", fun
 	Window.SessionStarted(true)
 	Flush()
 	eq(W.gather, other.game, "the fight over: the page shown in it stays")
+	-- Another trade skill opened in the fight (the game frame not held then): its recipes, not the
+	-- page from before the fight.
+	Window.ShowGather(other.game)
+	local realRead = ns.ReadProfession
+	local lineBefore = S.line
+	ns.ReadProfession = function() realRead() S.line = (lineBefore or 0) + 1000 end
+	Window.SessionStarted(true)
+	Flush()
+	ns.ReadProfession = realRead
+	eq(W.gather, nil, "the fight over, another profession open now: its recipes, the old page dropped")
+	S.line = lineBefore
 	Window.SessionStarted()
 	Flush()
 	eq(W.gather, nil, "a new session: its recipes")

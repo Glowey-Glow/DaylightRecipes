@@ -189,26 +189,46 @@ T.case("no secure action at the click: the covered button's own click runs, once
 	SO.Hide()
 end)
 
--- W11 (fix round 1): frame levels stop at 10000; a Toplevel window raised over a frame at 10000
--- has every button at 10000, and the secure button can't be five over it: a stratum up instead.
-T.case("a button at level 10000: the secure button a stratum up over it", function()
+-- W11 (fix round 3): frame levels stop at 10000, and a Toplevel window raised there has every
+-- button at 10000, the secure button level with it. The covered button takes no clicks while
+-- covered (SetMouseClickEnabled(false), the game's PlayerFrame.xml:196 way), so the press is the
+-- secure button's whichever is on top; never a stratum up (that covered windows opened later there).
+T.case("the covered button takes no clicks; at level 10000 the secure button stays in its stratum", function()
 	local b = Draw()
 	Mouse(b)
 	b.scripts.OnEnter(b)
 	local s = Over()
 	T.eq(s:GetFrameStrata(), b:GetFrameStrata(), "an ordinary level: the button's own stratum")
 	T.eq(s:GetFrameLevel(), b:GetFrameLevel() + 5, "five over it")
+	T.eq(b:IsMouseClickEnabled(), false, "the button under it takes no clicks while covered")
 	SO.Hide()
+	T.eq(b:IsMouseClickEnabled(), true, "away: its clicks are back")
 	local was = b:GetFrameLevel()
 	b:SetFrameLevel(9998)
 	b.scripts.OnEnter(b)
 	T.eq(SO.Over(b), true, "placed")
-	T.eq(s:GetFrameStrata() ~= b:GetFrameStrata(), true, "at 9998: a stratum up (it can't be at 10003)")
-	T.eq(s:GetFrameLevel() <= 10000, true, "and never past 10000")
+	T.eq(s:GetFrameStrata(), b:GetFrameStrata(), "at 9998: still its own stratum (no lift over other windows)")
+	T.eq(s:GetFrameLevel(), 10000, "level 10000, never past it")
+	T.eq(b:IsMouseClickEnabled(), false, "and the button's clicks off, so the press is the secure one's")
+	-- A fight starts: away, and the button's own click is what's left.
+	fight = true
+	s.scripts.OnEvent(s, "PLAYER_REGEN_DISABLED")
+	T.eq(b:IsMouseClickEnabled(), true, "a fight starts: the button takes its clicks again")
+	fight = false
+	s.scripts.OnEvent(s, "PLAYER_REGEN_ENABLED")
 	SO.Hide()
+	-- The mouse leaves the button and is not on the secure button either (one level under it never
+	-- had the mouse): away, never left behind over the spot.
+	b.scripts.OnEnter(b)
+	T.eq(SO.Over(b), true, "placed again")
+	Mouse(nil)
+	rawset(s, "IsMouseOver", function() return false end)
+	b.scripts.OnLeave(b)
+	T.eq(SO.Over(b), false, "the mouse left both: away")
+	T.eq(b:IsMouseClickEnabled(), true, "and the button's clicks are back")
+	rawset(s, "IsMouseOver", nil)
 	b:SetFrameLevel(was)
 end)
-
 T.case("only over what the page shows of the button", function()
 	local b = Draw()
 	Mouse(b)

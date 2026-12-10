@@ -128,6 +128,7 @@ local function Chip(i)
 		Menu.PlaceCaster(self)
 	end)
 	c:SetScript("OnLeave", function(self)
+		Menu.LeftControl(self)
 		Lit(self, self.lit, false)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)

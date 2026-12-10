@@ -310,6 +310,9 @@ function IMPL.EnableMouseWheel(self, on) rawset(self, "enabledWheel", on and tru
 -- (Whether a frame takes clicks: the tour's layer, W8.)
 function IMPL.EnableMouse(self, on) rawset(self, "mouseOn", on and true or false) end
 function IMPL.IsMouseEnabled(self) return rawget(self, "mouseOn") == true end
+-- (Clicks off with motion kept: SetMouseClickEnabled, the secure stand-ins' covered buttons. W11)
+function IMPL.SetMouseClickEnabled(self, on) rawset(self, "clickOff", on == false or nil) end
+function IMPL.IsMouseClickEnabled(self) return not rawget(self, "clickOff") end
 function IMPL.GetVerticalScrollRange() return 0 end
 function IMPL.GetVerticalScroll() return 0 end
 function IMPL.GetChildren(self) return unpack(rawget(self, "kids") or {}) end

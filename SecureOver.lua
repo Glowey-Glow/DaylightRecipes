@@ -32,6 +32,23 @@ ns.SecureOver = SecureOver
 
 local over
 
+-- While the secure button is over a plain button `b`, b takes no clicks (its OnEnter, OnLeave and tooltip stay): a press there is
+-- the secure button's whichever of the two the game puts on top, level with it at the top level
+-- 10000 too (WindowMenu.lua's Shield, the game's own way: PlayerFrame.xml:196). W11
+local shielded, shieldWas
+local function Shield(b)
+	if shielded == b then return end
+	if shielded then pcall(shielded.SetMouseClickEnabled, shielded, shieldWas ~= false) end
+	shielded, shieldWas = nil, nil
+	if type(b) == "table" and type(b.SetMouseClickEnabled) == "function" then
+		local okW, was = pcall(b.IsMouseClickEnabled, b)
+		if pcall(b.SetMouseClickEnabled, b, false) then
+			shielded, shieldWas = b, (not okW) or was ~= false
+		end
+	end
+end
+SecureOver.Shielded = function() return shielded end
+
 -- A secure action's attributes as the left button's own: { type = "spell", spell = 13262 } ->
 -- { type1 = "spell", spell1 = 13262 } (SecureButton_GetModifiedAttribute reads "name" .. button
 -- number before "name": SecureTemplates.lua). So a right click finds no action at all.
@@ -97,6 +114,7 @@ function SecureOver.Hide()
 	over.button = nil
 	Clear(over)
 	if over:IsShown() then over:Hide() end
+	Shield(nil)
 	if b then Covered(b, false) end
 end
 
@@ -124,6 +142,8 @@ local function Make()
 	over:Hide()
 	over:SetScript("OnEnter", function(self) Covered(self.button, true) end)
 	over:SetScript("OnLeave", function() SecureOver.Hide() end)
+	-- (However it goes away, the button under it takes its own clicks again.)
+	over:SetScript("OnHide", function() Shield(nil) end)
 	-- (Before the game's own click handler: the action again, from the button it covers, while the
 	-- mouse is on that button and it shows; else none, and away. Never in a fight: it isn't shown in
 	-- one, and attributes can't change there.)
@@ -195,6 +215,7 @@ local function Make()
 		self.afterFight = b
 		Clear(self)
 		self:Hide()
+		Shield(nil)
 		if b then Covered(b, false) end
 	end)
 	return over
@@ -203,8 +224,6 @@ end
 -- The secure button over the plain button `b` with `attrs` (a secure action's attributes: { type =
 -- "spell", spell = 13262, ["target-bag"] = 0, ["target-slot"] = 3 }), or put away when attrs is nil.
 -- Out of a fight only; true when it is placed.
-local STRATA_UP = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG",
-	DIALOG = "FULLSCREEN", FULLSCREEN = "FULLSCREEN_DIALOG", FULLSCREEN_DIALOG = "TOOLTIP" }
 function SecureOver.Place(b, attrs)
 	if InCombatLockdown() then return false end
 	if type(attrs) ~= "table" or not (b and b:IsVisible()) then
@@ -230,20 +249,17 @@ function SecureOver.Place(b, attrs)
 	s:ClearAllPoints()
 	s:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
 	s:SetSize((right - left) * scale, (top - bottom) * scale)
-	-- (Over the button in its own layer, as the menu's caster is over its row; a stratum up when
-	-- five levels over it can't be had: levels stop at 10000, where a Toplevel window raised over
-	-- one at 10000 ends with all its buttons. W11, WindowMenu.lua PlaceCaster.)
-	local strata, level = b:GetFrameStrata(), b:GetFrameLevel() + 5
-	if level > 10000 then strata, level = STRATA_UP[strata] or strata, 10000 end
-	s:SetFrameStrata(strata)
-	s:SetFrameLevel(level)
+	-- (Over the button in its own layer, as the menu's caster is over its row: five levels over it,
+	-- or level with it at the top level, 10000, where Shield gives it the press.)
+	s:SetFrameStrata(b:GetFrameStrata())
+	s:SetFrameLevel(math.min(b:GetFrameLevel() + 5, 10000))
 	local a = Left(attrs)
 	for k, v in pairs(a) do s:SetAttribute(k, v) end
 	s.action, s.button = a, b
 	s:Show()
+	Shield(b)
 	return true
 end
-
 -- Whether the secure button is out over `b` now (for the tests, and a page drawn again under it).
 function SecureOver.Over(b) return over ~= nil and over:IsShown() and over.button == b end
 
@@ -268,6 +284,11 @@ function SecureOver.Arm(b, attrs, after, tip)
 		end)
 		b:HookScript("OnHide", function(self)
 			if over and over.button == self then SecureOver.Hide() end
+		end)
+		-- (The mouse left it and is not on the secure button either: one the game put under it,
+		-- level with it, never had the mouse, and would stay behind over that spot.)
+		b:HookScript("OnLeave", function(self)
+			if over and over.button == self and over:IsShown() and not over:IsMouseOver() then SecureOver.Hide() end
 		end)
 	end
 	-- (Drawn again: a draw puts the secure button away (Doc.lua's D:Begin), so with the mouse resting

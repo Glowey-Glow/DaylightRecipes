@@ -819,6 +819,7 @@ local function SideTab(i)
 		if self.cast then Menu.PlaceCaster(self) end
 	end)
 	t:SetScript("OnLeave", function(self)
+		Menu.LeftControl(self)
 		SideLit(self, false)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)

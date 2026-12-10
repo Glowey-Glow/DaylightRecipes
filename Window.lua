@@ -856,6 +856,7 @@ local function BuildGrip()
 		grip.grab = nil
 		grip:SetScript("OnUpdate", nil)
 		grip:UnregisterEvent("GLOBAL_MOUSE_UP")
+		grip:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 		local h = liveHeight
 		liveHeight = nil
 		if not grip:IsMouseOver() then grip.Paint(false) end
@@ -872,9 +873,11 @@ local function BuildGrip()
 	grip:SetScript("OnLeave", function() if not grip.grab then grip.Paint(false) end end)
 	grip:SetScript("OnMouseDown", function(_, button)
 		if button ~= "LeftButton" then return end
-		grip.grab = { y = CursorY(), h = Height() }
-		-- (GLOBAL_MOUSE_UP: payload the button, Forever's SystemInfo events. Heard while dragging only.)
+		grip.grab = { y = CursorY(), h = Height(), at = GetTime() }
+		-- (GLOBAL_MOUSE_UP / GLOBAL_MOUSE_DOWN: payload the button, Forever's SystemInfo events. Heard
+		-- while dragging only.)
 		grip:RegisterEvent("GLOBAL_MOUSE_UP")
+		grip:RegisterEvent("GLOBAL_MOUSE_DOWN")
 		grip:SetScript("OnUpdate", function()
 			local g = grip.grab
 			if not g then return end
@@ -892,8 +895,13 @@ local function BuildGrip()
 		end)
 	end)
 	grip:SetScript("OnMouseUp", Stop)
-	grip:SetScript("OnEvent", function(_, event, button)
-		if event == "GLOBAL_MOUSE_UP" and button == "LeftButton" then Stop() end
+	-- (Any button let go ends it, and any pressed after the press that began it: a release the game
+	-- never passed on can leave the left button reading as held until the next left press, so a
+	-- right-click elsewhere ends it too.)
+	grip:SetScript("OnEvent", function(_, event)
+		local g = grip.grab
+		if not g then return end
+		if event == "GLOBAL_MOUSE_UP" or (event == "GLOBAL_MOUSE_DOWN" and GetTime() ~= g.at) then Stop() end
 	end)
 	grip:SetScript("OnHide", Stop)
 	-- (A controller sets the height with the Window Height setting: no stop here.)
@@ -917,18 +925,22 @@ local function Draggable()
 	local Stop
 	local function Watch(on)
 		if on then
+			watch.at = GetTime()
 			watch:RegisterEvent("GLOBAL_MOUSE_UP")
+			watch:RegisterEvent("GLOBAL_MOUSE_DOWN")
 			watch:SetScript("OnUpdate", function()
 				local down = _G.IsMouseButtonDown
 				if type(down) == "function" and not down("LeftButton") then Stop() end
 			end)
 		else
 			watch:UnregisterEvent("GLOBAL_MOUSE_UP")
+			watch:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 			watch:SetScript("OnUpdate", nil)
 		end
 	end
-	watch:SetScript("OnEvent", function(_, event, button)
-		if event == "GLOBAL_MOUSE_UP" and button == "LeftButton" then Stop() end
+	-- (Any button let go, or pressed after the drag began, ends it: as the grip's.)
+	watch:SetScript("OnEvent", function(_, event)
+		if event == "GLOBAL_MOUSE_UP" or (event == "GLOBAL_MOUSE_DOWN" and GetTime() ~= watch.at) then Stop() end
 	end)
 	Stop = function()
 		if not win.dragging then return end
@@ -1654,6 +1666,7 @@ Window.Last = Last
 -- profession's, with its Open button, an alt's) stays. (It was dropped for the recipes: W11.)
 function Window.SessionStarted(again)
 	local keep = again == true and S.mode == "win" and Other()
+	local before = S.line
 	local first = not win
 	if first then
 		local saved = DB().tab
@@ -1665,6 +1678,12 @@ function Window.SessionStarted(again)
 	S.mode = "win"
 	if ns.Where then ns.Where.ForgetKnown() end
 	ns.ReadProfession()
+	-- (Kept only when the trade skill is still the one from before the fight: another one opened
+	-- in it shows its recipes, not the page left from before.)
+	if keep and S.line ~= before then
+		keep = false
+		W.alt, W.gather = nil, nil
+	end
 	-- (The one /recipes opens next time, away from a crafting station.)
 	if S.line and not Linked() and not keep then
 		local last = Last()
