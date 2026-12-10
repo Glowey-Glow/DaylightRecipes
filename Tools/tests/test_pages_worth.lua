@@ -212,4 +212,28 @@ T.case("Auction House Cut: Neutral takes 15% off every sale value and says so; F
 	Calc.Forget()
 end)
 
+-- Round 7 (PRICE-WORDING-AUCTIONEER-lowest): the same under every basis. Under Lowest Posting
+-- Calc.AH reads only lowest buyouts, which Auctioneer has none of, so "known" asks for any price.
+for _, basis in ipairs({ "lowest", "average", "median" }) do
+	T.case("an Auctioneer-only item under " .. basis .. ": never 'No price is known'", function()
+		local w = World({ cost = 100 })
+		w.settings.priceBasis = basis
+		w.ns.Sources = {
+			External = function() return { id = "auctioneer", name = "Auctioneer", scans = true } end,
+			Get = function(id, low) if id == PRODUCT and not low then return 5000 end end,
+			HasLow = function() return false end,
+			Quantity = function() return nil end,
+			ScanHandedOff = function() return true end,
+		}
+		w.Calc.Forget()
+		local d = w.Worth()
+		T.ok(not d:Has("No price is known"), "not 'No price is known' while Auctioneer prices it")
+		T.ok(d:Has(("No price at the %s."):format(w.Calc.BasisWord(basis))), "names the basis with no number")
+		T.eq(VerdictAfter(d, "Auction House, After the 5% Cut"), nil, "no Auction House way (D3)")
+		w.ns.Sources.Get = function() return nil end
+		w.Calc.Forget()
+		T.ok(w.Worth():Has("No price is known for it."), "nothing priced: 'No price is known for it.'")
+	end)
+end
+
 return T.done()

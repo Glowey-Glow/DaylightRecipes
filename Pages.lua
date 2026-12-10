@@ -241,8 +241,9 @@ function Pages.Worth(d, spell, handed)
 	if worth.bound and not handed then d:Line(L["Binds when made: no Auction House."], "small", "OFF") end
 	if #worth.routes == 0 then
 		-- (A price known, but no number at Price Basis: only an addon with no lowest posting prices it,
-		-- Auctioneer's market value, and no history (D3). Said so, never "no price".)
-		local known = not worth.bound and Calc.AH and Calc.AH(worth.itemID) ~= nil
+		-- Auctioneer's market value, and no history (D3). Said so, never "no price". Known whatever
+		-- the basis: under Lowest Posting Calc.AH reads only lowest buyouts, which Auctioneer has none of.)
+		local known = not worth.bound and Calc.Known and Calc.Known(worth.itemID)
 		if known then
 			d:Line(L["No price at the %s."]:format(Calc.BasisWord(Calc.BasisKey())), "small", "OFF")
 		else

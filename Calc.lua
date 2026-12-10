@@ -379,9 +379,11 @@ function Calc.Usable(grade) return grade == "exact" or grade == "fresh" or grade
 -- one that has none (Auctioneer, Oribos Exchange) is passed over for Daylight UI's and our own,
 -- and DaylightMogul is asked for its lowest buyout. wantLow: that lowest buyout whatever the basis
 -- (Calc.Basis' stand-in for a short Median or 7-Day Average is called Lowest Posting, so it is one:
--- never the picked addon's market value or median).
+-- never the picked addon's market value or median); false: the price in use whatever the basis
+-- (Calc.Known).
 local function Raw(itemID, wantLow)
-	local low = wantLow == true or (Calc.BasisKey and Calc.BasisKey() == "lowest") or false
+	local low = wantLow
+	if low == nil then low = (Calc.BasisKey and Calc.BasisKey() == "lowest") or false end
 	local v = Kept((low and "rawlow:" or "raw:") .. itemID, function()
 		if not ns.Get("useAH") then return nil end
 		if ns.Sources then
@@ -424,6 +426,14 @@ function Calc.AH(itemID)
 	local copper, age = Raw(itemID)
 	if not copper or not Calc.Usable(RawGrade(age, copper)) then return nil end
 	return copper
+end
+
+-- Whether any Auction House price that may be shown is known for an item, whatever the basis: the
+-- picked addon's own kind (Auctioneer's market value under Lowest Posting too), else ours, Daylight
+-- UI's or DaylightMogul's. For "a price, but none at the basis" (Pages.Worth), never a cost or sale.
+function Calc.Known(itemID)
+	local copper, age = Raw(itemID, false)
+	return copper ~= nil and Calc.Usable(RawGrade(age, copper))
 end
 
 -- One of an item sold on the Auction House, at Price Basis (Calc.Basis, below), or nil while it has
