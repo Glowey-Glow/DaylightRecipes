@@ -271,7 +271,7 @@ local function ToolRows(d, st)
 		local name = item and (Doc.ItemName(item, d)) or "?"
 		if need.kind == "held" and item and Holds(item) == 0 then
 			local bank = Stored(item)
-			d:Row({ left = (bank > 0 and L["Take %s from Bank"] or L["Take %s from Mail"]):format(name), leftInk = "WARN" })
+			d:Row({ left = (bank > 0 and L["Take %s From Bank"] or L["Take %s From Mail"]):format(name), leftInk = "WARN" })
 		elseif need.kind == "make" then
 			d:Row({ left = L["Make %s First"]:format(name), leftInk = "WARN", sub = Doc.RecipeName(need.spell), subInk = "TEXT",
 				tip = Doc.SpellTip(need.spell) })

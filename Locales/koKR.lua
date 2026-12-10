@@ -1209,8 +1209,8 @@ L["Make %s First"] = "먼저 %s 제작"
 L["For %s"] = "%s 재료"
 L["Quest First: %s"] = "먼저 퀘스트: %s"
 L["In Quest Log"] = "퀘스트 목록에 있음"
-L["Take %s from Bank"] = "은행에서 %s 꺼내기"
-L["Take %s from Mail"] = "우편에서 %s 꺼내기"
+L["Take %s From Bank"] = "은행에서 %s 꺼내기"
+L["Take %s From Mail"] = "우편에서 %s 꺼내기"
 
 -- 2026-12-09 round 2: route patterns total, book and quest ranks without a level.
 L["Patterns to %d"] = "%d까지 도안"

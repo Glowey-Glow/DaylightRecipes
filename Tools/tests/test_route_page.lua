@@ -528,7 +528,7 @@ T.case("tools (owner rule 2026-12-09): made first, bought where, taken from the 
 	local buy = d:Find("Buy Item 5956")
 	T.ok(buy and buy.right == w.Money(18) and buy.sub == "Tepa, Thunder Bluff", "Buy the hammer: its price, where")
 	T.ok(d:Button("Go"), "a Go button to the vendor")
-	T.ok(d:Find("Take Item 6219 from Bank"), "a spanner in the bank: take it")
+	T.ok(d:Find("Take Item 6219 From Bank"), "a spanner in the bank: take it")
 	T.ok(not d:Has("Item 10498"), "the adjustor in the bags: no row")
 	Rules(d, "tools")
 end)

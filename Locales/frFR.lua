@@ -1209,8 +1209,8 @@ L["Make %s First"] = "Fabriquer d'abord : %s"
 L["For %s"] = "Pour %s"
 L["Quest First: %s"] = "D'abord la quête : %s"
 L["In Quest Log"] = "Dans le journal"
-L["Take %s from Bank"] = "Prendre à la banque : %s"
-L["Take %s from Mail"] = "Prendre au courrier : %s"
+L["Take %s From Bank"] = "Prendre à la banque : %s"
+L["Take %s From Mail"] = "Prendre au courrier : %s"
 
 -- 2026-12-09 round 2: route patterns total, book and quest ranks without a level.
 L["Patterns to %d"] = "Patrons jusqu'à %d"

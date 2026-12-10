@@ -1209,8 +1209,8 @@ L["Make %s First"] = "先制作%s"
 L["For %s"] = "用于%s"
 L["Quest First: %s"] = "先完成任务：%s"
 L["In Quest Log"] = "任务日志中"
-L["Take %s from Bank"] = "从银行取出%s"
-L["Take %s from Mail"] = "从邮箱取出%s"
+L["Take %s From Bank"] = "从银行取出%s"
+L["Take %s From Mail"] = "从邮箱取出%s"
 
 -- 2026-12-09 round 2: route patterns total, book and quest ranks without a level.
 L["Patterns to %d"] = "到%d的图样"
