@@ -222,10 +222,34 @@ local function InInstance()
 end
 
 -- The zone the player gathers in (the gathering data's, else the game's map) and the spot on it.
+-- (Without the gathering data, in a fight before it could load: the map the player is on, climbed
+-- from a cave's or a town's (a Micro or Dungeon map) to the zone it is in, by the game's map types
+-- (Enum.UIMapType, Zone 3; C_Map.GetMapInfo, MapDocumentation.lua), so the spot goes where the
+-- zone's loop reads it (M12). A map with no zone over it is kept as it is.)
+local ZONE_TYPE = (rawget(_G, "Enum") and Enum.UIMapType and Enum.UIMapType.Zone) or 3
+local function ZoneOver(map)
+	local C = rawget(_G, "C_Map")
+	if type(C) ~= "table" or type(C.GetMapInfo) ~= "function" then return map end
+	local at = map
+	for _ = 1, 6 do
+		local ok, info = pcall(C.GetMapInfo, at)
+		if not ok or type(info) ~= "table" then return map end
+		local kind = plain(info.mapType)
+		if type(kind) ~= "number" or kind <= ZONE_TYPE then return kind == ZONE_TYPE and at or map end
+		local up = plain(info.parentMapID)
+		if type(up) ~= "number" or up <= 0 then return map end
+		at = up
+	end
+	return map
+end
+
 local function Where()
 	local G = ns.Gathering
 	local zone = G and G.Has and G.Has() and G.Here and G.Here() or nil
-	if not zone and ns.Zone then zone = ns.Zone.Map() end
+	if not zone and ns.Zone then
+		zone = ns.Zone.Map()
+		if type(zone) == "number" then zone = ZoneOver(zone) end
+	end
 	local C = rawget(_G, "C_Map")
 	if type(zone) ~= "number" or type(C) ~= "table" or type(C.GetPlayerMapPosition) ~= "function" then return nil end
 	local ok, pos = pcall(C.GetPlayerMapPosition, zone, "player")

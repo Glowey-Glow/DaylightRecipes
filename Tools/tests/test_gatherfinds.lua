@@ -157,6 +157,33 @@ T.case("nothing saved: another spell, another cast, a failed cast, a secret, an 
 	T.eq(F.Count(), 0, "someone else's cast: nothing")
 end)
 
+-- M12, the rest (round 6): a gather before the gathering data could load (in a fight it waits:
+-- DataLink.lua's ns.NeedGather) in a cave or a town, whose own map GetBestMapForUnit gives: the spot
+-- is saved under the zone that map is in (the game's map types, Enum.UIMapType: Zone 3, Micro 5),
+-- where the zone's loop reads it, never under the cave's map.
+T.case("M12: gathered before the data loads, in a cave: saved under its zone, not the cave's map", function()
+	local ns, F = Fresh()
+	for k in pairs(WORLD) do ns[k] = nil end           -- (the gathering data not loaded yet)
+	ns.NeedGather = function() return false end        -- (in a fight: it waits)
+	local CAVE = 9001
+	C_Map.GetBestMapForUnit = function() return CAVE end
+	C_Map.GetMapInfo = function(m)
+		if m == CAVE then return { mapID = CAVE, mapType = 5, parentMapID = ZONE } end
+		if m == ZONE then return { mapID = ZONE, mapType = 3, parentMapID = 13 } end
+		return { mapID = m, mapType = 2, parentMapID = 0 }
+	end
+	T.eq(ns.Gathering.Has(), false, "the data isn't there")
+	Gather(2366, "Peacebloom", "Cast-1")
+	T.eq(F.Count(), 1, "the spot saved")
+	T.ok(db.finds and db.finds[ZONE] ~= nil, "under the zone (1429)")
+	T.ok(not (db.finds and db.finds[CAVE]), "not under the cave's own map")
+	-- Already a zone: kept as it is.
+	C_Map.GetBestMapForUnit = function() return 1436 end
+	C_Map.GetMapInfo = function(m) return { mapID = m, mapType = 3, parentMapID = 13 } end
+	Gather(2366, "Peacebloom", "Cast-2")
+	T.ok(db.finds[1436] ~= nil, "a zone map stays itself")
+end)
+
 T.case("the same node twice: one spot; a node the data lacks: kept by name", function()
 	local _, F = Fresh()
 	Gather(2366, "Peacebloom", "Cast-1")
