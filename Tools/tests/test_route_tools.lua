@@ -214,6 +214,21 @@ T.case("Enchanting: every Runed Rod's recipe learned and its materials bought be
 		"Arcanite Rod, Golden Pearl, 10 Illusion Dust, 4 Greater Eternal Essence, 4 Small and 2 Large Brilliant Shards")
 	-- The trainer fees in the training total.
 	T.ok(plan.total.training >= 1000 + 2500 + 4000, ("training %d counts the three rod recipes' fees"):format(plan.total.training))
+	-- (Round 2 fix PATTERN-NOT-IN-TOTAL: every pattern or formula the route buys, the rod's included,
+	-- in the route's Patterns total, each once.)
+	local want, seen = 0, {}
+	local function add(learn, spell)
+		if learn and learn.how ~= "trainer" and (learn.fee or 0) > 0 and not seen[spell] then
+			seen[spell] = true
+			want = want + learn.fee
+		end
+	end
+	for _, st in ipairs(plan.steps) do
+		add(st.learn, st.spell)
+		for _, n in ipairs(st.tools or {}) do add(n.learn, n.spell) end
+	end
+	T.ok(want >= 22000, "the route buys formulas, the Runed Arcanite Rod's among them")
+	T.eq(plan.total.patterns, want, "Patterns total: every formula bought, once")
 end)
 
 T.case("Engineering: the spanner's and adjustor's recipes trained, their bars bought, the hammer first", function()

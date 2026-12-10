@@ -1219,3 +1219,8 @@ L["Quest First: %s"] = "先完成任务：%s"
 L["In Quest Log"] = "任务日志中"
 L["Take %s from Bank"] = "从银行取出%s"
 L["Take %s from Mail"] = "从邮箱取出%s"
+
+-- 2026-12-09 round 2: route patterns total, book and quest ranks without a level.
+L["Patterns to %d"] = "到%d的图样"
+L["At %d: buy and read %s for %s."] = "%d时：购买并阅读%s以学习%s。"
+L["At %d: %s comes from a quest, \"%s\"."] = "%d时：%s来自任务“%s”。"

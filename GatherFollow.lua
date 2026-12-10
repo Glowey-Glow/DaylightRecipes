@@ -67,7 +67,7 @@ end
 
 -- The game's waypoint now: "none", "ours" or "other" (another addon's, e.g. Polestar's arrow or
 -- Daylight UI Quests' route, or one the player placed). After a /reload or relog our own pin is
--- known again by where it was saved, or by standing on a stop of the loop kept for its zone.
+-- known again by where it was saved (Store.Slot("followPin")).
 local function Owner()
 	local C = rawget(_G, "C_Map")
 	if not (C and C.GetUserWaypoint) then return mine and "ours" or "none" end
@@ -92,14 +92,8 @@ local function Owner()
 		mine = { zone = t.zone, x = t.x, y = t.y }
 		return "ours"
 	end
-	local Loop = ns.GatherLoop
-	local res = Loop and Loop.Kept and type(m) == "number" and Loop.Kept(m)
-	for _, s in ipairs(res and res.loop or {}) do
-		if Near(m, s.x, s.y, m, px, py) then
-			mine = { zone = m, x = s.x, y = s.y }
-			return "ours"
-		end
-	end
+	-- (Never by position alone: another addon's waypoint on the very node of a stop stays its own,
+	-- D10. A pin set by a gather is always saved: Store.Slot answers once the GUID does.)
 	return "other"
 end
 Follow.Owner = Owner

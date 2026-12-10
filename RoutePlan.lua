@@ -23,7 +23,7 @@
 --        supplements = { { spell, crafts, points, covers, learned, fee } } | nil (the first step only) } },
 --     fallbacks = { { spell, chance, can } } | nil (no step to do: learned recipes still giving points),
 --     ranks = { { rank, before, at, capped, levelShort, visit } }, visits = { RouteGuide.TrainStops' },
---     total = { cost, training, unpriced = n, old = n, exact, toSkill, toBuy },
+--     total = { cost, training, patterns, unpriced = n, old = n, exact, toSkill, toBuy },
 --     better = { saves = copper } | nil, stale (a newer solve is under way) }
 --   Money: copper from Calc.PlanCost only; an unpriced or old material adds nothing and is listed.
 --   Crafts: whole numbers; a step cut at a rank's cap keeps one count (RouteGuide.Cut).
@@ -819,7 +819,11 @@ local function Dress(ctx, plan)
 			if not ctx.learned[st.spell] then st.learn = LearnOf(r) end
 			local gate = {}
 			local rank = Guide.PastCap(guide, st.from, ctx.skill, ctx.cap)
-			if rank then gate.rank = { name = rank.name, fee = rank.fee, npcs = rank.npcs, kind = rank.kind, cap = rank.cap } end
+			-- (A quest rank keeps its quest: the card names it, Quest First: Triage.)
+			if rank then
+				gate.rank = { name = rank.name, fee = rank.fee, npcs = rank.npcs, kind = rank.kind, cap = rank.cap,
+					quest = rank.quest, questName = rank.questName, skill = rank.skill, level = rank.level, item = rank.item }
+			end
 			if r.level and ctx.level and ctx.level < r.level then gate.level = r.level end
 			-- (A specialization only when it isn't held: a learned spec recipe needs no warning.)
 			if r.spec and not (ns.RouteSpecs and ns.RouteSpecs.HoldsFor(r)) then gate.spec = r.spec end
@@ -850,6 +854,19 @@ local function Dress(ctx, plan)
 	end
 	for _, row in ipairs(plan.ranks) do
 		if row.rank.kind == "trainer" or row.rank.kind == "book" then total.training = total.training + (row.rank.fee or 0) end
+	end
+	-- (The patterns and formulas the route buys, a step's or a tool maker's, each once: Patterns to N.)
+	total.patterns = 0
+	local patterns = {}
+	local function Pattern(learn, spell)
+		if learn and learn.how ~= "trainer" and (learn.fee or 0) > 0 and spell and not patterns[spell] then
+			patterns[spell] = true
+			total.patterns = total.patterns + learn.fee
+		end
+	end
+	for _, st in ipairs(plan.steps) do
+		Pattern(st.learn, st.spell)
+		for _, need in ipairs(st.tools or {}) do Pattern(need.learn, need.spell) end
 	end
 	plan.total = total
 end

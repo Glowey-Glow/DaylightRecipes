@@ -132,9 +132,31 @@ local function FishingRank(d, r, now)
 	if who then WhoRow(d, who, place) end
 end
 
--- The next train stop of a gathering profession of yours (p: WindowMenu's MyProfessions entry):
--- trained at the cap from a trainer of it (Ranks.lua's nearest one where it names them: Mining);
--- Fishing's Expert is a book and its Artisan a quest (FISHING_RANKS).
+-- A rank learned from a book or a quest (Ranks.lua through Where.RankInfo: Cooking's and First
+-- Aid's Expert books, their Artisan quests), said as it is learned: from the skill it opens at, who
+-- sells the book or gives the quest. Now (WARN) once the skill reaches it.
+local function BookOrQuest(d, info, name, skill, cap)
+	local text
+	if info.how == "book" then
+		local book = Doc.ItemName(info.item, d)
+		text = info.level and L["At %d: buy and read %s for %s (level %d)."]:format(info.at, book, name, info.level)
+			or L["At %d: buy and read %s for %s."]:format(info.at, book, name)
+	else
+		local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(info.quest)
+		if type(title) ~= "string" or title == "" then title = info.questName or L["Quest %d"]:format(info.quest or 0) end
+		text = info.level and L["At %d: %s comes from a quest, \"%s\" (level %d)."]:format(info.at, name, title, info.level)
+			or L["At %d: %s comes from a quest, \"%s\"."]:format(info.at, name, title)
+	end
+	local now = skill >= (info.at or cap)
+	d:Line(text, now and "body" or "small", now and "WARN" or "TEXT")
+	if skill >= cap then d:Line(L["You're capped at %d until you do."]:format(cap), "small", "TEXT") end
+	if info.who then WhoRow(d, info.who.name, info.who.place) end
+end
+
+-- The next rank of a profession of yours (p: WindowMenu's MyProfessions entry) as Ranks.lua says it
+-- is learned: trained at the cap from a trainer of it (its nearest one where it names them: Mining),
+-- or a book or a quest (Cooking, First Aid: BookOrQuest); Fishing's Expert is a book and its Artisan
+-- a quest (FISHING_RANKS).
 function GP.TrainStop(d, p)
 	local skill, cap = p.skill or 0, p.max or 0
 	local book = p.game == FISH and GP.FISHING_RANKS[cap]
@@ -146,6 +168,10 @@ function GP.TrainStop(d, p)
 	if cap > 0 and cap < 300 then
 		local nextCap = cap + 75
 		local name = RankName(nextCap)
+		local rank = ns.Where and ns.Where.RankInfo and ns.Where.RankInfo(p.game, nextCap)
+		if rank and (rank.how == "book" or rank.how == "quest") and type(rank.at) == "number" then
+			return BookOrQuest(d, rank, name, skill, cap)
+		end
 		local level = GP.RankLevel(p.game, nextCap)
 		if skill >= cap then
 			d:Line(level and L["Train %s at a %s trainer (it asks level %d)."]:format(name, p.name, level)
@@ -156,8 +182,7 @@ function GP.TrainStop(d, p)
 				or L["At %d: train %s."]:format(cap, name), "small", "TEXT")
 		end
 		-- (Ranks.lua names who trains it: the nearest of them.)
-		local info = ns.Where and ns.Where.RankInfo and ns.Where.RankInfo(p.game, nextCap)
-		if info and info.who then WhoRow(d, info.who.name, info.who.place) end
+		if rank and rank.who then WhoRow(d, rank.who.name, rank.who.place) end
 	elseif cap >= 300 and skill >= cap then
 		d:Line(L["%s is at its top skill."]:format(p.name), "small", "GOOD")
 	end

@@ -617,9 +617,11 @@ end)
 -- Round 2 (M9): after a /reload (or a relog) the game still has the user waypoint the loop set, but
 -- GatherFollow.lua's `mine` starts false, so its own pin read as another addon's: Loop on Minimap
 -- stayed paused and said "another waypoint is set". Now the pin is known again from where it was
--- saved for the character (Store.Slot("followPin")), or by sitting on a stop of the kept loop.
+-- saved for the character (Store.Slot("followPin")). (Round 2 fix FOLLOW-ADOPT-ON-STOP: only by the
+-- saved spot. Store.Slot answers whenever the character's GUID does, so a pin set by a gather is
+-- always saved; a waypoint on a stop with nothing saved is another addon's, below.)
 T.case("M9: after a reload the loop's own pin is still its own; a foreign one still pauses", function()
-	for _, saved in ipairs({ true, false }) do
+	for _, saved in ipairs({ true }) do
 		profs = { { 182, 50 } }
 		local ns, Loop = Fresh()
 		local char = {}
@@ -661,6 +663,34 @@ T.case("M9: after a reload the loop's own pin is still its own; a foreign one st
 		-- (The reloaded files' event frames go with this case.)
 		EVENTS["UNIT_SPELLCAST_SUCCEEDED"], EVENTS["USER_WAYPOINT_UPDATED"], EVENTS["PLAYER_REGEN_ENABLED"] = nil, nil, nil
 	end
+end)
+
+-- Round 2 fix (FOLLOW-ADOPT-ON-STOP, D10): with no saved spot of ours, another addon's waypoint on
+-- the exact node of a stop of the kept loop is still another's: paused, one line, never moved.
+T.case("D10: another addon's waypoint on a stop, nothing saved: paused, not adopted", function()
+	profs = { { 182, 50 } }
+	local ns, Loop = Fresh()
+	local char = {}
+	ns.Store = { Slot = function(k) char[k] = type(char[k]) == "table" and char[k] or {} return char[k] end }
+	local F, W = Follow(ns)
+	settings.followLoop = true
+	local loop = Loop.For(100).loop
+	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return loop[2].x, loop[2].y end } end
+	-- (Polestar pinned the node of stop 3.)
+	W.way = { uiMapID = 100, position = { x = loop[3].x, y = loop[3].y } }
+	T.eq(F.Owner(), "other", "on a stop, nothing saved: another's")
+	local n = #W.pinned
+	T.eq(F.Step(false), nil, "no pin over it")
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 2366)
+	T.eq(#W.pinned, n, "never moved")
+	T.eq(W.way.position.x, loop[3].x, "its waypoint kept")
+	T.eq(#W.printed, 1, "paused, said once")
+	settings.followLoop = false
+	F.Changed()
+	T.ok(W.way ~= nil, "off: theirs not cleared")
+	rawset(_G, "C_SuperTrack", nil)
+	-- (This case's event frames go with it.)
+	EVENTS["UNIT_SPELLCAST_SUCCEEDED"], EVENTS["USER_WAYPOINT_UPDATED"], EVENTS["PLAYER_REGEN_ENABLED"] = nil, nil, nil
 end)
 
 T.case("M10: no solve inside the cast event; one re-solve after it; the pin doesn't jump", function()

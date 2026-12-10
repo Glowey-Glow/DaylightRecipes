@@ -550,12 +550,23 @@ T.case("tools round 2: the maker's learn row and its materials under Make First;
 	T.ok(learn and learn.right == w.Money(22000) and learn.sub == "Tepa, Thunder Bluff", "the formula: bought, its price, where")
 	T.ok(d:Button("Go"), "a Go button to the formula's vendor")
 	local rod = d:Find("Item 16206")
-	T.ok(rod and rod.right == "0/1" and rod.sub == "For Item 16207", "the Arcanite Rod: 0/1, for the Runed Arcanite Rod")
+	-- (No vendor sells it: the Auction House said, round 2 fix ROUTE-MAT-NO-SOURCE.)
+	T.ok(rod and rod.right == "0/1" and rod.sub == "For Item 16207 · Auction House", "the Arcanite Rod: 0/1, for the Runed Arcanite Rod, on the Auction House")
+	-- (Said once on the page: under Make First, not again under the step's materials.)
+	local n = 0
+	for _, e in ipairs(d.items) do if e.kind == "row" and e.left == "Item 16206" then n = n + 1 end end
+	T.eq(n, 1, "the Arcanite Rod listed once")
 	local copper = d:Find("Item 6217")
 	T.ok(copper and copper.right == "1/1" and copper.sub == "For Item 16207 · Tepa, Thunder Bluff", "a vendor material: where it is sold")
 	local later = d:Find("165-190  Spell 8762")
 	T.ok(later and later.sub and later.sub:find("Buy Item 5956", 1, true), "the step list: the later step says Buy the hammer")
 	Rules(d, "tools round 2")
+	-- (The route's patterns bought, round 2 fix PATTERN-NOT-IN-TOTAL: their own total row.)
+	plan.total.patterns = 22000
+	d = w.Draw()
+	local pat = d:Find("Patterns to " .. (plan.total.toSkill or plan.target or plan.skill))
+	T.ok(pat and pat.right == w.Money(22000), "Patterns to N: the formulas' prices")
+	Rules(d, "tools round 2 patterns")
 end)
 
 -- Round 2 (PL-QUEST-GATES): every quest gate is plain. A rank a quest teaches (First Aid's Triage)
@@ -906,6 +917,45 @@ T.case("every profession's real route: nothing said twice", function()
 			end
 		end
 	end
+end)
+
+-- Round 2 fix (PL-QUEST-GATES-CARD): the real engine, not a hand-made gate. Capped at 225 in First
+-- Aid or Cooking, the step card's cap gate names the quest that teaches Artisan (Ranks.lua: Triage
+-- 6624/6622, Clamlette Surprise 6610) with its state on the right; before, RoutePlan.Dress copied
+-- the rank without its quest, so the card read "Learn Artisan" and the list's quest row was hidden.
+T.case("capped at a quest rank: the real route's step card names the quest", function()
+	local RW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_route.lua")
+	local quests = { on = {} }
+	C_QuestLog = { IsQuestFlaggedCompleted = function() return false end,
+		IsOnQuest = function(id) return quests.on[id] == true end }
+	for _, case in ipairs({ { 129, "A", "Triage", 6624 }, { 129, "H", "Triage", 6622 }, { 185, "A", "Clamlette Surprise", 6610 } }) do
+		local line, side, name, id = case[1], case[2], case[3], case[4]
+		local w = RW.World{ line = line, side = side, skill = 225, max = 225, level = 60 }
+		w.PriceAll(10)
+		local ns = w.ns
+		PG.Doc(ns)
+		ns.Calc.PriceInfo = function() return nil end
+		ns.Tips = { LineName = function(l) return tostring(l) end }
+		PG.Load(ns, "RoutePage.lua")
+		local what = line .. " " .. side
+		local plan = w.Route.Solve(line)
+		T.ok(plan and plan.steps[1], what .. ": a route past 225")
+		local rank = plan and plan.steps[1] and plan.steps[1].gate and plan.steps[1].gate.rank
+		T.ok(rank and rank.quest == id and rank.questName == name, what .. ": the plan's cap gate carries quest " .. id)
+		local d = PG.NewDoc()
+		ns.RoutePage.Draw(d, { redraw = function() end }, line)
+		local cap = d:Find("Capped at 225")
+		T.ok(cap and cap.sub and cap.sub:find("Quest First: " .. name, 1, true), what .. ": the card says Quest First: " .. name
+			.. " (got " .. tostring(cap and cap.sub) .. ")")
+		quests.on[id] = true
+		d = PG.NewDoc()
+		ns.RoutePage.Draw(d, { redraw = function() end }, line)
+		cap = d:Find("Capped at 225")
+		T.ok(cap and cap.right == "In Quest Log", what .. ": taken, the card says In Quest Log")
+		quests.on[id] = nil
+		Rules(d, what .. " capped")
+	end
+	C_QuestLog = nil
 end)
 
 return T.done()

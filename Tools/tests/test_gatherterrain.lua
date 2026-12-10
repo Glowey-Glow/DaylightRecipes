@@ -157,7 +157,7 @@ T.case("Stonetalon Mountains' herbs: 24% over bare ground straight, under 5% alo
 	TIMING = ("(Stonetalon herb path %.3f s, bare %.1f%% -> %.1f%%)"):format(took, straight * 100, share * 100)
 end)
 
-T.case("every zone with herbs: no bare crossing over 200 yd, under 8% bare, along the ground", function()
+T.case("every zone with herbs: no bare crossing over 150 yd, under 8% bare, along the ground", function()
 	local ns = Fresh()
 	local bad = {}
 	for zone, z in pairs(ns.GatherZones) do
@@ -166,9 +166,8 @@ T.case("every zone with herbs: no bare crossing over 200 yd, under 8% bare, alon
 			if #pts >= 4 and res.loop and #res.loop >= 2 then
 				local line = ns.GatherTerrain.LoopPath(zone, res.loop)
 				local share, worst = Rough(ns, zone, line)
-				-- (PL's cost of rough ground, 8: Darkshore (1439, 6%, 141 yd) and Mount Hyjal (2482, 161 yd)
-				-- keep one crossing where nothing spawns between two shores; a higher cost bends other
-				-- zones' lines far round. The bound here is 200 yd and 8%.)
+				-- (Bare ground next to open ground costs 8 (PL's), two or more cells from it Terrain.FAR:
+				-- the longest crossing left is Barrens' (1438, 144 yd). The plan's bound: 150 yd and 8%.)
 				if worst > 150 or share > 0.08 then bad[#bad + 1] = ("%d: %.0f%%, %d yd"):format(zone, share * 100, worst) end
 			end
 		end

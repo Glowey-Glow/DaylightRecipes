@@ -1219,3 +1219,8 @@ L["Quest First: %s"] = "Erst Quest: %s"
 L["In Quest Log"] = "Im Questlog"
 L["Take %s from Bank"] = "%s aus der Bank holen"
 L["Take %s from Mail"] = "%s aus der Post holen"
+
+-- 2026-12-09 round 2: route patterns total, book and quest ranks without a level.
+L["Patterns to %d"] = "Muster bis %d"
+L["At %d: buy and read %s for %s."] = "Bei %d: Kauft und lest %s für %s."
+L["At %d: %s comes from a quest, \"%s\"."] = "Bei %d: %s gibt es durch eine Quest, „%s“."

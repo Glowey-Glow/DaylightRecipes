@@ -278,8 +278,9 @@ local function ToolRows(d, st)
 			for _, mat in ipairs(need.mats or {}) do
 				local m, n = mat[1], mat[2]
 				local mname, icon = Doc.ItemName(m, d)
+				-- (Where to buy it: the vendor that sells it, else the Auction House.)
 				local _, _, where = Npc(mat.npcs)
-				local sub = L["For %s"]:format(name) .. (where and (" · " .. where) or "")
+				local sub = L["For %s"]:format(name) .. " · " .. (where or L["Auction House"])
 				d:Row({ icon = icon, left = mname, right = ("%d/%d"):format(math.min(mat[3] or Holds(m), n), n), rightInk = "VALUE",
 					sub = sub, subInk = "OFF", indent = 8, tip = Doc.ItemTip(m) })
 			end
@@ -377,9 +378,15 @@ local function GateRows(d, st)
 		local rank = gate.rank
 		local name, place, where = Npc(rank.npcs)
 		local how = (RANK_WORDS[rank.kind] or L["Train %s"]):format(rank.name or "")
-		if rank.kind == "quest" and rank.quest then how = (QuestGate(rank.quest, rank.questName)) end
+		local right, rightInk = rank.fee and rank.fee > 0 and Money(rank.fee) or nil, nil
+		-- (A quest rank: the quest named, its state on the right: In Quest Log, Done.)
+		if rank.kind == "quest" and rank.quest then
+			local words, _, state, ink = QuestGate(rank.quest, rank.questName)
+			how = words
+			if state then right, rightInk = state, ink end
+		end
 		d:Row({ left = L["Capped at %d"]:format(rank.cap or st.from), leftInk = "WARN",
-			right = rank.fee and rank.fee > 0 and Money(rank.fee) or nil,
+			right = right, rightInk = rightInk,
 			sub = how .. (where and (" · " .. where) or ""), subInk = "WARN" })
 		local go = GoButton(name, place)
 		if go then d:Buttons({ go }, 4) end
@@ -869,6 +876,9 @@ local function Totals(d, plan, ctx, line, said)
 	end
 	if (total.training or 0) > 0 then
 		d:Row({ left = L["Training to %d"]:format(target), leftInk = "LABEL", right = Money(total.training) })
+	end
+	if (total.patterns or 0) > 0 then
+		d:Row({ left = L["Patterns to %d"]:format(target), leftInk = "LABEL", right = Money(total.patterns) })
 	end
 	local items = {}
 	for _, st in ipairs(plan.steps) do
