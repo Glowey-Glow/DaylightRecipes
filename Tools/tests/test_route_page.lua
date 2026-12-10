@@ -8,6 +8,7 @@
 --   "Estimate" with Check Prices (Auction House open) or the prices' age (shut); "Exact" only when
 --   exact; Cheaper Route Saves with Switch; the spec pick in two presses; no "you"/"your".
 -- luacheck: read globals T ADDON_ROOT LoadGloweyLib
+-- luacheck: globals C_QuestLog
 local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
 
 local DAY = 86400

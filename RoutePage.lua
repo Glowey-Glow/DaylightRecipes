@@ -341,9 +341,9 @@ RoutePage.QuestGate = QuestGate
 
 -- The quest of a specialization spell for this side, or nil.
 local function SpecQuest(spec)
-	local S = ns.RouteSpecs
-	local e = S and S.Info and S.Info(spec)
-	return e and S.Quest and S.Quest(e) or nil
+	local Sp = ns.RouteSpecs
+	local e = Sp and Sp.Info and Sp.Info(spec)
+	return e and Sp.Quest and Sp.Quest(e) or nil
 end
 
 -- What holds the step back: the rank cap, the level, a specialization (WARN). A rank or
