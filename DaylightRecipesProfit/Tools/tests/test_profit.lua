@@ -477,8 +477,29 @@ T.case("D2: 22s per craft at 19.8% is under the floors; no usual price is 1 craf
 		if row == thin then at = i elseif not row.suspect and not row.thin then lastPass = i end
 	end
 	T.ok(at > lastPass, "after the rows that pass (" .. at .. " > " .. lastPass .. ")")
-	local tp = Pick(Profit.Plan(found, nil), 300)
+	-- (A smaller recipe with its days: 10 cloth at 100 = 1000; sold at 5000 -> 4750: 3750 a craft.)
+	RECIPES[301] = { 197, nil, { 1000, 10 }, { 5001, 1 } }
+	KNOWN[301] = true
+	AHP[5001], QTY[5001] = 5000, 50
+	version = version + 1
+	found = Profit._Search(197, "known")
+	thin = Row(found, 300)
+	local thinPlan = Profit.Plan(found, nil)
+	local tp = Pick(thinPlan, 300)
 	T.eq(tp and tp.n, 1, "planned for 1 craft")
+	-- (R3-P5-5: the plan takes budget in the list's order: a thin row after every row with its days,
+	-- however big its profit.)
+	local tpAt, passAt = 0, 0
+	for i, p in ipairs(thinPlan.picks) do
+		if p.row == thin then tpAt = i elseif not p.row.thin then passAt = i end
+	end
+	T.ok(passAt > 0, "a row with its days is planned too")
+	T.ok(tpAt > passAt, "the thin row is planned after them (" .. tpAt .. " > " .. passAt .. ")")
+	T.ok(thin.profit > Row(found, 301).profit, "(its profit is bigger, so profit alone would put it first)")
+	RECIPES[301], KNOWN[301], AHP[5001], QTY[5001] = nil, nil, nil, nil
+	version = version + 1
+	found = Profit._Search(197, "known")
+	thin = Row(found, 300)
 	local _, f2 = R.WorthIt(300, "Auction House")
 	T.eq(f2[1], "days", "why: days")
 	local w = ns.Page._Warnings(thin)
@@ -1081,6 +1102,23 @@ T.case("a row's line: Profit per craft and the one note that matters most", func
 	T.eq(W(r)[1].text, "learn it first", "learn it first, before all")
 	T.eq(W(with({ learnHow = "auction", known = false }))[1].text, "buy the recipe first", "buy the recipe first")
 	T.eq(W(with({ suspect = true, confidence = "likely" }))[1].text, "check price: over 6x materials", "a suspect price before an estimate")
+	-- (One craft pays it back: singular.)
+	T.eq(W(with({ known = false, learnHow = "trainer", learn = 100, payback = 1 }))[1].text,
+		"learn it first, pays back in 1 craft", "1 craft, not 1 crafts")
+	-- D2 / ADV-10: a thin row's line always says its Price Days, before the learn note.
+	local LN = ns.Page._LineNote
+	local thinRow = with({ known = false, learnHow = "trainer", learn = 100, payback = 1, thin = true,
+		confidence = "likely", signal = { days = 2, need = 3 } })
+	local text, warn = LN(thinRow)
+	T.eq(text, "Price Days: 2 of 14 · learn it first, pays back in 1 craft", "days first, then learn")
+	T.ok(warn, "in the warning ink")
+	text, warn = LN(with({ thin = true, confidence = "likely", signal = { days = 0, need = 3 } }))
+	T.eq(text, "No Price History", "thin alone: its note, not Estimate")
+	T.ok(warn, "warned")
+	text, warn = LN(with({ confidence = "likely" }))
+	T.eq(text, "Estimate", "not thin: the first note as before")
+	T.ok(not warn, "quiet")
+	T.eq(LN(base), nil, "nothing: no note")
 	local tip, raw, colors = TipLines(r)
 	T.ok(tip:find("First, learn from a trainer (15000) at 275.", 1, true), "how to learn it: " .. tip)
 	T.ok(tip:find("Market: at usual price", 1, true), "the market in one line")

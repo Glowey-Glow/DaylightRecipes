@@ -45,7 +45,9 @@ local function Warnings(r)
 	local out = {}
 	if not r.known then
 		local text = r.learnHow == "auction" and L["buy the recipe first"] or L["learn it first"]
-		if r.payback then text = L["%s, pays back in %d crafts"]:format(text, r.payback) end
+		if r.payback then
+			text = Plural(r.payback, "%s, pays back in %d craft", "%s, pays back in %d crafts"):format(text, r.payback)
+		end
 		out[#out + 1] = { key = "learn", text = text, warn = true }
 	end
 	-- (Thin: only Price Days short, 1 craft at most; its days said plainly.)
@@ -57,6 +59,24 @@ local function Warnings(r)
 	if r.confidence ~= "sure" then out[#out + 1] = { key = "estimate", text = L["Estimate"] } end
 	return out
 end
+
+-- The note a row's line says: Price Days' when short (owner decision D2: the amount it sits next to
+-- must say when too few days back it, whatever else is first), then the first other warning. text,
+-- warn (said in the warning ink), or nil.
+local function LineNote(r)
+	local list = Warnings(r)
+	local thin, first
+	for _, w in ipairs(list) do
+		if w.key == "thin" then thin = thin or w else first = first or w end
+	end
+	if not thin then
+		if first then return first.text, first.warn end
+		return nil
+	end
+	if first and first.warn then return thin.text .. " · " .. first.text, true end
+	return thin.text, true
+end
+Page._LineNote = LineNote
 
 local function LearnText(r)
 	local cost = (r.learn or 0) > 0 and Money(r.learn) or L["free"]
@@ -326,9 +346,8 @@ local function PlanPart(d, ctx, found)
 		for _, m in ipairs(p.make) do made[#made + 1] = ("%s x %d"):format(RecipeName(m.spell), m.crafts) end
 		local sub = L["Profit if all sell"] .. " · " .. L["Cost in all %s"]:format(Money(p.cost))
 		if #made > 0 then sub = sub .. " · " .. L["first make %s"]:format(table.concat(made, ", ")) end
-		local warn = Warnings(r)[1]
-		local warned = warn and warn.warn
-		if warned then sub = sub .. " · " .. warn.text end
+		local note, warned = LineNote(r)
+		if warned then sub = sub .. " · " .. note end
 		d:Row({ icon = icon, left = ("%s x %d"):format(name, p.n), right = Money(p.profit), rightInk = "GOOD",
 			sub = sub, subInk = warned and "WARN" or "TEXT", tip = RowTip(r, nil, true),
 			onClick = ctx.pick and function() ctx.pick(r.spell) end or nil })
@@ -384,11 +403,11 @@ function Page.Draw(d, ctx)
 		local r = rows[i]
 		local name, icon = ItemName(r.itemID, d)
 		-- One line: the scale of the amount, then the one note that matters most (Warnings).
-		local warn = Warnings(r)[1]
-		local sub = warn and (L["Profit per craft"] .. " · " .. warn.text) or L["Profit per craft"]
+		local note, warned = LineNote(r)
+		local sub = note and (L["Profit per craft"] .. " · " .. note) or L["Profit per craft"]
 		local row = { icon = icon, left = name, dim = not r.known,
 			right = Money(r.profit), rightInk = r.suspect and "WARN" or "GOOD",
-			sub = sub, subInk = (warn and warn.warn) and "WARN" or "OFF", tip = RowTip(r, plan.why[r]) }
+			sub = sub, subInk = warned and "WARN" or "OFF", tip = RowTip(r, plan.why[r]) }
 		if r.known then
 			row.onClick = ctx.pick and function() ctx.pick(r.spell) end or nil
 			row.shift = { text = L["Queue 1"], run = function() R.Queue(r.spell, 1) end }

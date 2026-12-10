@@ -425,7 +425,10 @@ function Profit.Plan(found, budget)
 			end
 		end
 	end
+	-- (A thin row, short only on Price Days, takes budget after every row with its days behind it,
+	-- as the list ranks them.)
 	table.sort(order, function(a, b)
+		if (a.thin == true) ~= (b.thin == true) then return not a.thin end
 		if a.profit ~= b.profit then return a.profit > b.profit end
 		return a.spell < b.spell
 	end)
