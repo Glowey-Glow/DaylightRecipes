@@ -739,8 +739,16 @@ local function BuildPad()
 				if Menu.Shown() or Menu.PadCast(at) then return nil end
 				-- (A page's secure stand-in, SecureOver.lua: Disenchant. Its own words.)
 				-- (A row standing in for one has no words of its own on A: Daylight UI's "Select".)
-				if type(at) == "table" and type(at.padSecure) == "function" then return at.text and at.text:GetText() or nil end
+				if type(at) == "table" and type(at.padSecure) == "function" then
+					-- (In a fight its secure action isn't given (secure, below): no promise of it. W10)
+					if InCombatLockdown() then return nil end
+					return at.text and at.text:GetText() or nil
+				end
 				return L["Stop"]
+			end,
+			-- (A page's secure stand-in in a fight: A does nothing, so the entry is left out. W10)
+			when = function(at)
+				return not (type(at) == "table" and type(at.padSecure) == "function" and InCombatLockdown())
 			end,
 			secure = function(at)
 				-- (A profession's chip in the title bar, or its row in the menu.)
@@ -793,11 +801,12 @@ local function BuildPad()
 	Pad.Follow(win, CloseOne)
 	-- Host.Window after the controller: B keeps closing one level at a time (CloseOne), Escape
 	-- closes the window (Host.Close, a fade), and with Daylight UI it joins its window room: the
-	-- other windows slide aside for it (DaylightUI/Windows/Room.lua:1-6). It always floats free
-	-- (the docked pane is Pane.lua's own frame), so room answers true. Host follows no frame that
-	-- is followed already (__gloweyFollowed, set by Guide.lua's Pad.Follow).
+	-- other windows slide aside for it (DaylightUI/Windows/Room.lua:1-6), unless Window Placement is
+	-- Floating (the owner's decision D5, 2026-12-09: a floating window is moved by nothing but the
+	-- player). Host asks room again at each Host.Moved (Hw.Moved). Host follows no frame that is
+	-- followed already (__gloweyFollowed, set by Guide.lua's Pad.Follow).
 	local H = ns.Host
-	if H and H.Window then H.Window(win, { room = function() return true end }) end
+	if H and H.Window then H.Window(win, { room = function() return not Window.Floating() end }) end
 	win.listPad = listPad
 end
 
@@ -829,32 +838,63 @@ local function BuildGrip()
 		if type(s) ~= "number" or s <= 0 then s = 1 end
 		return (tonumber(y) or 0) / s
 	end
+	-- While the edge is dragged only the window's height changes (W5): its parts are anchored to its
+	-- edges (Render's compact layout, WindowLayout.lua's Shape) and the list fills its rows on its own
+	-- size change (WindowList.lua). One full layout when the drag ends (Stop), as Daylight UI's grip
+	-- stretches live and lays out at the end (DaylightUI/Windows/Frame.lua:595-597).
+	local function Live(h)
+		if not Window.Shown() then return end
+		local lay = W.Lay
+		if lay and lay.Active() and lay.LiveHeight then h = lay.LiveHeight(h) end
+		win:SetHeight(h)
+	end
+	-- The drag's end, however it comes: the release on the grip (OnMouseUp), anywhere else
+	-- (GLOBAL_MOUSE_UP), a release the game never told us of (the button is up: OnUpdate), the window
+	-- hiding. Cleared first, so nothing after can leave it running (W1).
 	local function Stop()
 		if not grip.grab then return end
 		grip.grab = nil
 		grip:SetScript("OnUpdate", nil)
+		grip:UnregisterEvent("GLOBAL_MOUSE_UP")
 		local h = liveHeight
 		liveHeight = nil
 		if not grip:IsMouseOver() then grip.Paint(false) end
-		if h then Window.SetHeight(h) end
+		if not h then return end
+		-- (Saved and laid out once; an error there is reported, and the room and the dock still hear.)
+		local ok, err = pcall(Window.SetHeight, h)
+		if not ok then geterrorhandler()(err) end
+		-- (Daylight UI's window room learns the new size, as after its own grip: Frame.lua:633. W6)
+		Hw.Moved()
+		-- (Beside the Auction House: one look now, none while it was dragged: the neighbor's live().)
+		if ns.Dock and ns.Dock.Look then pcall(ns.Dock.Look, "ah") end
 	end
 	grip:SetScript("OnEnter", function() grip.Paint(true) end)
 	grip:SetScript("OnLeave", function() if not grip.grab then grip.Paint(false) end end)
 	grip:SetScript("OnMouseDown", function(_, button)
 		if button ~= "LeftButton" then return end
 		grip.grab = { y = CursorY(), h = Height() }
+		-- (GLOBAL_MOUSE_UP: payload the button, Forever's SystemInfo events. Heard while dragging only.)
+		grip:RegisterEvent("GLOBAL_MOUSE_UP")
 		grip:SetScript("OnUpdate", function()
 			local g = grip.grab
 			if not g then return end
+			-- (A release the game never passed on, let go outside its window or over an Alt-Tab: the
+			-- button is up, so the drag is over. IsMouseButtonDown, InputDocumentation; GloweyLib
+			-- Host's own grip the same way, Host.lua GripDrag.)
+			local down = _G.IsMouseButtonDown
+			if type(down) == "function" and not down("LeftButton") then return Stop() end
 			local sh = UIParent:GetHeight()
 			local h = State.ClampHeight(g.h + (g.y - CursorY()), sh and sh > 0 and sh / Scale() or nil)
 			if h ~= liveHeight then
 				liveHeight = h
-				Window.Relayout()
+				Live(h)
 			end
 		end)
 	end)
 	grip:SetScript("OnMouseUp", Stop)
+	grip:SetScript("OnEvent", function(_, event, button)
+		if event == "GLOBAL_MOUSE_UP" and button == "LeftButton" then Stop() end
+	end)
 	grip:SetScript("OnHide", Stop)
 	-- (A controller sets the height with the Window Height setting: no stop here.)
 	Pad.Skip(grip)
@@ -870,9 +910,30 @@ local function Draggable()
 		if type(top) ~= "number" or type(y) ~= "number" or not s or s <= 0 then return false end
 		return y / s >= top - HEADER
 	end
-	local function Stop()
+	-- (W1b) While the header drag lasts, a frame of its own hears the button come up: a release the
+	-- game never passed on would leave the window following the cursor (StartMoving runs until
+	-- StopMovingOrSizing). Cleared when the drag ends: nothing runs otherwise.
+	local watch = CreateFrame("Frame", nil, win)
+	local Stop
+	local function Watch(on)
+		if on then
+			watch:RegisterEvent("GLOBAL_MOUSE_UP")
+			watch:SetScript("OnUpdate", function()
+				local down = _G.IsMouseButtonDown
+				if type(down) == "function" and not down("LeftButton") then Stop() end
+			end)
+		else
+			watch:UnregisterEvent("GLOBAL_MOUSE_UP")
+			watch:SetScript("OnUpdate", nil)
+		end
+	end
+	watch:SetScript("OnEvent", function(_, event, button)
+		if event == "GLOBAL_MOUSE_UP" and button == "LeftButton" then Stop() end
+	end)
+	Stop = function()
 		if not win.dragging then return end
 		win.dragging = nil
+		Watch(false)
 		win:StopMovingOrSizing()
 		win:SetUserPlaced(false)   -- (the place is kept in our saved variables, not the game's layout cache)
 		SavePlace()
@@ -888,6 +949,7 @@ local function Draggable()
 		if not OnHeader() then return end
 		self.dragging = true
 		self:StartMoving()
+		Watch(true)
 	end)
 	win:SetScript("OnDragStop", Stop)
 	win:HookScript("OnHide", Stop)
@@ -992,12 +1054,19 @@ local function Build()
 				Place()
 				Hw.Moved()
 			end,
+			-- (Window Placement: Floating keeps it out of the dock: Dock MINOR 3's want(), only false
+			-- counts. An older Dock reads neither field and snaps as before.)
+			want = function() return not Window.Floating() end,
+			-- (Its bottom edge dragged: no look per pixel; the grip's Stop looks once. W5)
+			live = function() return win.grip ~= nil and win.grip.grab ~= nil end,
 		}, ns.me)
 	end
 	-- Esc closes it like any window (and ends the trade skill with it): Host.Window (BuildPad); the
 	-- game's own list only without Host (the offline tests).
 	if not (ns.Host and ns.Host.Window) and type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DaylightRecipesWindow") end
 	win:HookScript("OnHide", function()
+		-- (Raised for a tour that is over (TourRaise, TourDone not reached): back to its own layer. W8)
+		if not Window.tourRaised and win:GetFrameStrata() ~= "MEDIUM" then win:SetFrameStrata("MEDIUM") end
 		-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
 		if ns.SecureOver then ns.SecureOver.Hide() end
 		Menu.Close()
@@ -1300,12 +1369,41 @@ function Window.SetHeight(h)
 	Window.Relayout()
 end
 
--- A right-click on the header: the default place and height again.
-function Window.ResetPlace()
+-- Window Placement (Core.lua's winPlace): "snap" (the default) stands it beside the Auction House
+-- while that is open (GloweyLib's Dock); "float" leaves it where the player put it, out of Daylight
+-- UI's window room too (the owner's decisions D5, D6: the shop strips and the Docked Pane stay
+-- docked either way).
+function Window.Floating() return ns.Get("winPlace") == "float" end
+
+-- Standing beside the Auction House now, put there by the dock (not dragged since): its spot now is
+-- not its home (Dock MINOR 3's NeighborSnapped; an older Dock: never).
+local function Snapped()
+	local D = ns.Dock
+	if not (win and D and type(D.NeighborSnapped) == "function") then return false end
+	local ok, yes = pcall(D.NeighborSnapped, "ah", win)
+	return ok and yes == true
+end
+Window.Snapped = Snapped
+
+-- Window Placement changed: applied at once, the Auction House open or not (a snapped window goes
+-- home with Floating; Snap docks it again), and the room asked again.
+function Window.PlacementChanged()
 	if not win then return end
-	Hw.SaveSpot(nil)
-	Place()
+	local D = ns.Dock
+	if D and D.Run then pcall(D.Run, "ah", true) end
 	Hw.Moved()
+end
+
+-- A right-click on the header, or Window Position's Reset: the default place and height again. With
+-- the window not made yet, only the saved spot and height go (its first opening uses the default).
+-- Snapped beside the Auction House, it stays there and goes to the default spot when that closes
+-- (the dock's restore). W3
+function Window.ResetPlace()
+	Hw.SaveSpot(nil)
+	if win and not Snapped() then
+		Place()
+		Hw.Moved()
+	end
 	Window.SetHeight(State.H)
 end
 
@@ -1703,6 +1801,7 @@ function Window.OpenRecipe(line, spell)
 	-- (Picked once the game says it's open: it opens a moment after the press.)
 	local tries = 0
 	local function wait()
+	W.alt, W.gather = nil, nil
 		tries = tries + 1
 		if S.mode == "win" and S.line == line and not Linked() then
 			Pick()
@@ -1818,7 +1917,13 @@ function Window.Rescale()
 	local left, top = win:GetLeft(), win:GetTop()
 	Hw.ApplyScale()
 	local new = win:GetScale()
-	if left and top and Hw.GetSpot() then
+	if left and top and Snapped() then
+		-- (Snapped beside the Auction House: the same spot at the new scale, not saved (it is not its
+		-- home: W3), and the dock places it again at the new size.)
+		win:ClearAllPoints()
+		win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / new, top * old / new)
+		if ns.Dock and ns.Dock.Look then pcall(ns.Dock.Look, "ah") end
+	elseif left and top and Hw.GetSpot() then
 		-- (The same spot on the screen at the new scale.)
 		win:ClearAllPoints()
 		win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / new, top * old / new)

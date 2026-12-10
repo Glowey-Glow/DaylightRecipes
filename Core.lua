@@ -33,6 +33,9 @@ local DEFAULTS = {
 	window = "recipes",
 	winScale = 1,
 	winHeight = 560,
+	-- Window Placement: "snap" beside the Auction House while it is open, or "float" where dragged
+	-- (Window.lua's Floating; the owner's item 4, 2026-12-09).
+	winPlace = "snap",
 	detailsDefault = false,
 	-- The window laid out like the game's own profession window (WindowLayout.lua).
 	blizzardLayout = false,
@@ -588,6 +591,11 @@ local CRAFTS, CRAFT_ORDER = Choices(floorChoices.profitCraft or {}, Coins)
 local PLANS, PLAN_ORDER = Choices(floorChoices.profitPlan or {}, Coins)
 local DAYS, DAY_ORDER = Choices(floorChoices.profitDays or {}, tostring)
 
+local PLACES = {
+	snap = L["Snap"],
+	float = L["Floating"],
+}
+
 local WINDOWS = {
 	recipes = L["Recipes Window"],
 	game = L["Default Window"],
@@ -607,6 +615,11 @@ local pages = {
 			  desc = L["Scales Glowey's Recipes' window."], disabled = WindowOff },
 			{ type = "slider", key = "winHeight", label = L["Window Height"], min = 400, max = 720, step = 20,
 			  desc = L["Dragging the window's bottom edge sets it too."], disabled = WindowOff },
+			{ type = "dropdown", key = "winPlace", label = L["Window Placement"], values = PLACES, order = { "snap", "float" },
+			  desc = L["Snap: moves beside game windows. Floating: stays where dragged."], disabled = WindowOff },
+			{ type = "button", label = L["Window Position"], text = L["Reset"], alsoKeys = { "winReset" },
+			  desc = L["Back to its default spot and height."], disabled = WindowOff,
+			  func = function() if ns.Window then ns.Window.ResetPlace() end end },
 			{ type = "toggle", key = "blizzardLayout", label = L["Blizzard Layout"],
 			  desc = L["Laid out like the game's window, profession tabs on the left."], disabled = WindowOff },
 			{ type = "toggle", key = "detailsDefault", label = L["Open Details by Default"],
@@ -851,6 +864,10 @@ me.On("SettingChanged", function(scope, path)
 	end
 	if path == "winScale" then
 		if ns.Window then ns.Window.Rescale() end
+		return
+	end
+	if path == "winPlace" then
+		if ns.Window then ns.Window.PlacementChanged() end
 		return
 	end
 	if path == "duiOpacity" or path == "opacity" then

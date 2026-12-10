@@ -298,6 +298,10 @@ function IMPL.GetChildren() return end
 local EVENTS = {}
 function IMPL.RegisterEvent(self, e) EVENTS[e] = EVENTS[e] or {} EVENTS[e][self] = true end
 function IMPL.RegisterUnitEvent(self, e) EVENTS[e] = EVENTS[e] or {} EVENTS[e][self] = true end
+function IMPL.UnregisterEvent(self, e) if EVENTS[e] then EVENTS[e][self] = nil end end
+-- (The mouse's left button held: IsMouseButtonDown, InputDocumentation. A test lets it go.)
+local MOUSE_DOWN = true
+function IsMouseButtonDown() return MOUSE_DOWN end
 local function Fire(event, ...)
 	local list = {}
 	for frame in pairs(EVENTS[event] or {}) do list[#list + 1] = frame end
@@ -507,6 +511,19 @@ ns.Host = {
 			if hint then t.Line(hint, "pop", true) end
 		end, anchor)
 	end,
+}
+-- (Host.Moved: Daylight UI's window room told of a new size or spot, W6. Counted.)
+local MOVED = 0
+ns.Host.Moved = function() MOVED = MOVED + 1 end
+-- GloweyLib's Dock, as much as the window gives it and asks of it (W2, W3, W5): the neighbor's
+-- spec kept, its runs and looks counted, and whether it stands snapped beside the AH set by a test.
+local DOCK = { runs = 0, looks = 0, snapped = false }
+ns.Dock = {
+	Neighbor = function(_, spec) DOCK.spec = spec return spec end,
+	Run = function() DOCK.runs = DOCK.runs + 1 end,
+	Look = function() DOCK.looks = DOCK.looks + 1 end,
+	NeighborSnapped = function() return DOCK.snapped end,
+	NeighborDragged = function() DOCK.snapped = false end,
 }
 local padSkipped = {}
 ns.Pad = {
@@ -1165,6 +1182,133 @@ grip.scripts.OnMouseUp(grip, "LeftButton")
 eq(SETTINGS.winHeight, 580, "the height is saved on release")
 eq(win.h, 580, "and kept")
 Window.SetHeight(560)
+do
+	-- W1 (owner item 1, audit 2026-12-09): a release the game never passes on (let go outside its
+	-- window, Alt-Tab) must not leave the edge following the cursor. The button is up: the drag ends.
+	local moved0, looks0 = MOVED, DOCK.looks
+	cursorY = 900
+	grip.scripts.OnMouseDown(grip, "LeftButton")
+	ok(EVENTS.GLOBAL_MOUSE_UP and EVENTS.GLOBAL_MOUSE_UP[grip], "while dragging it hears the mouse come up anywhere")
+	ok(DOCK.spec and DOCK.spec.live and DOCK.spec.live() == true, "the dock is told it is being resized: no look per pixel (W5)")
+	cursorY = 860
+	Tick()
+	eq(win.h, 600, "dragged 40 down: 40 taller")
+	MOUSE_DOWN = false
+	cursorY = 700
+	Tick()
+	eq(grip.grab, nil, "the button is up with no OnMouseUp: the drag is over")
+	eq(grip.scripts.OnUpdate, nil, "nothing left running")
+	eq(SETTINGS.winHeight, 600, "the height it had is saved")
+	cursorY = 500
+	Tick()
+	eq(win.h, 600, "the edge no longer follows the cursor")
+	eq(EVENTS.GLOBAL_MOUSE_UP[grip], nil, "it no longer hears the mouse")
+	eq(MOVED - moved0, 1, "Daylight UI's window room told of the new size once (W6)")
+	eq(DOCK.looks - looks0, 1, "and the dock looks once, at the end (W5)")
+	ok(DOCK.spec.live() == false, "no longer resizing")
+	-- The release seen anywhere (GLOBAL_MOUSE_UP), the left button only.
+	MOUSE_DOWN = true
+	Window.SetHeight(560)
+	cursorY = 900
+	grip.scripts.OnMouseDown(grip, "LeftButton")
+	cursorY = 880
+	Tick()
+	Fire("GLOBAL_MOUSE_UP", "RightButton")
+	ok(grip.grab ~= nil, "a right button's release: still dragging")
+	Fire("GLOBAL_MOUSE_UP", "LeftButton")
+	eq(grip.grab, nil, "the left button's release anywhere ends it")
+	eq(SETTINGS.winHeight, 580, "and saves the height")
+	-- W5: while dragging only the height changes; one full layout at the end.
+	Window.SetHeight(560)
+	local skins, realSkin = 0, ns.SkinWindow
+	ns.SkinWindow = function(...) skins = skins + 1 return realSkin(...) end
+	local shapes, realShape = 0, W.Lay.Shape
+	W.Lay.Shape = function(...) shapes = shapes + 1 return realShape(...) end
+	cursorY = 900
+	grip.scripts.OnMouseDown(grip, "LeftButton")
+	for i = 1, 10 do
+		cursorY = 900 - i * 7
+		Tick()
+	end
+	eq(win.h, 630, "10 steps: the window follows, 70 taller")
+	eq(skins, 0, "no re-dress of the shell while dragging")
+	eq(shapes, 0, "no full layout while dragging")
+	grip.scripts.OnMouseUp(grip, "LeftButton")
+	ok(shapes >= 1, "a full layout once it ends")
+	ok(skins >= 1, "and the shell dressed for its new size")
+	eq(SETTINGS.winHeight, 630, "saved")
+	ns.SkinWindow, W.Lay.Shape = realSkin, realShape
+	-- The header drag the same way (W1b): StartMoving runs until StopMovingOrSizing.
+	win.left, win.bottom = 16, 404
+	cursorY = win.bottom + win.h - 10
+	win.scripts.OnDragStart(win)
+	ok(win.dragging, "a header drag")
+	MOUSE_DOWN = false
+	Tick()
+	ok(not win.dragging, "a lost release ends the header drag too")
+	MOUSE_DOWN = true
+	win.scripts.OnDragStart(win)
+	Fire("GLOBAL_MOUSE_UP", "LeftButton")
+	ok(not win.dragging, "so does the left button's release anywhere")
+	Window.SetHeight(560)
+	Window.ResetPlace()
+end
+do
+	-- W2 (owner item 4): Window Placement. Snap (the default) stands it beside the Auction House
+	-- (the dock's want() true); Floating keeps it out (false), applied at once (the dock runs again,
+	-- the room is asked again).
+	eq(DOCK.spec.want(), true, "Snap by default: the dock may stand it beside the Auction House")
+	SETTINGS.winPlace = "float"
+	eq(DOCK.spec.want(), false, "Floating: the dock leaves it be")
+	eq(Window.Floating(), true, "and the window knows it floats")
+	local runs, moved = DOCK.runs, MOVED
+	Window.PlacementChanged()
+	eq(DOCK.runs - runs, 1, "a change of placement: the dock solves again at once")
+	eq(MOVED - moved, 1, "and Daylight UI's window room is asked again")
+	SETTINGS.winPlace = nil
+	-- W3: snapped beside the Auction House, a rescale (Window Size, the UI scale) keeps the saved spot
+	-- (home), and with none saved doesn't jump home while the Auction House is open.
+	local db = DaylightRecipesDB.win
+	db.spot = { 114, 900 }
+	win:ClearAllPoints()
+	win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 820, 860)
+	win.left, win.bottom = 820, 860 - win.h
+	DOCK.snapped = true
+	local looks = DOCK.looks
+	Window.Rescale()
+	ok(db.spot and db.spot[1] == 114 and db.spot[2] == 900, "snapped: a rescale keeps the saved spot")
+	eq(DOCK.looks - looks, 1, "and the dock places it again")
+	db.spot = nil
+	Window.Rescale()
+	eq(db.spot, nil, "snapped with no saved spot: none saved")
+	local at = win.points[1]
+	ok(at and at[3] == "BOTTOMLEFT", "and it isn't sent to the default spot meanwhile")
+	-- Reset while snapped: the spot and height go; it stays beside the Auction House until it closes.
+	db.spot = { 114, 900 }
+	SETTINGS.winHeight = 640
+	Window.ResetPlace()
+	eq(db.spot, nil, "Reset while snapped: the saved spot is cleared")
+	at = win.points[1]
+	ok(at and at[3] == "BOTTOMLEFT", "and it stays beside the Auction House")
+	eq(SETTINGS.winHeight, 560, "the default height")
+	DOCK.snapped = false
+	Window.ResetPlace()
+	at = win.points[1]
+	ok(at and at[2] == UIParent and at[3] == "TOPLEFT" and at[4] == 16 and at[5] == -116, "not snapped: Reset puts it at the default spot")
+	-- W10: a page's secure stand-in (Disenchant) in a fight: A's hint promises nothing, and the entry
+	-- is left out (no secure action is given in a fight).
+	local keyA = win.padKeys[1]
+	local stand = { padSecure = function() return { type = "spell", spell = 13262 } end,
+		text = { GetText = function() return "Disenchant" end } }
+	eq(keyA.label(stand), "Disenchant", "out of a fight: A says the button's own word")
+	ok(keyA.when == nil or keyA.when(stand) ~= false, "and acts")
+	FIGHT = true
+	eq(keyA.label(stand), nil, "in a fight: no promise on A")
+	eq(keyA.when and keyA.when(stand), false, "and A's entry is left out")
+	eq(keyA.secure(stand), nil, "no secure action given")
+	ok(keyA.when(nil) ~= false, "a stop that is no stand-in keeps A")
+	FIGHT = false
+end
 -- Dragged by its header (the mouse is at the header's height here), its place remembered.
 win.left, win.bottom = 16, 404
 cursorY = win.bottom + win.h - 10

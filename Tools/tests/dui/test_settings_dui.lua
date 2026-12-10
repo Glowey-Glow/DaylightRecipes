@@ -68,11 +68,47 @@ end
 check("GatherMate2 Spots: an Import button, hidden without GatherMate2", gm2 and gm2.type == "button"
 	and gm2.text == "Import" and gm2.hidden() == true)
 
+-- 2026-12-09 (owner item 4, W2): Window Placement (Snap, the default; Floating) and Window
+-- Position's Reset, in Profession Window right after Window Height, grayed only without the Recipes
+-- Window.
+local wp = groupOf.winPlace
+local profRows, after = {}, nil
+for _, p in ipairs(mod.options.pages) do
+	for _, g in ipairs(p.groups) do
+		if p.id == "recipes" and g.label == "Profession Window" then
+			for i, item in ipairs(g.items) do
+				profRows[#profRows + 1] = item.key or item.label
+				if item.key == "winHeight" then after = g.items[i + 1] and (g.items[i + 1].key or g.items[i + 1].label) end
+			end
+		end
+	end
+end
+local resetRow
+for _, p in ipairs(mod.options.pages) do
+	for _, g in ipairs(p.groups) do
+		for _, item in ipairs(g.items) do if item.label == "Window Position" then resetRow = item end end
+	end
+end
+check("Window Placement: on the Recipes page, in Profession Window, after Window Height",
+	wp and wp.page == "recipes" and wp.group == "Profession Window" and wp.item.label == "Window Placement"
+	and wp.item.type == "dropdown" and after == "winPlace", table.concat(profRows, ","))
+check("its choices: Snap and Floating, in that order", wp and wp.item.values.snap == "Snap" and wp.item.values.float == "Floating"
+	and wp.item.order[1] == "snap" and wp.item.order[2] == "float")
+check("Snap by default", mod.defaults.winPlace == "snap" and ns.Get("winPlace") == "snap" and ns.Window.Floating() == false)
+local getW = function(k) if k == "window" then return "recipes" end return ns.Get(k) end
+local getG = function(k) if k == "window" then return "game" end return ns.Get(k) end
+check("not grayed with the Recipes Window, grayed with another", wp and wp.item.disabled(getW) == false and wp.item.disabled(getG) == true)
+check("its description fits one line (70)", wp and #wp.item.desc <= 70, wp and #wp.item.desc)
+check("Window Position: a Reset button right after it", resetRow and resetRow.type == "button" and resetRow.text == "Reset"
+	and (function() for i, k in ipairs(profRows) do if k == "winPlace" then return profRows[i + 1] == "Window Position" end end end)()
+	and type(resetRow.func) == "function" and resetRow.disabled(getW) == false
+	and resetRow.disabled(getG) == true and resetRow.hidden == nil)
+
 local ok, err = pcall(P.Show, "DaylightRecipes.recipes")
 Advance(1)
 check("the Recipes page opens", ok and P.IsShown() == true, tostring(err) .. " " .. tostring(P.Current()))
 local pf = P.PageFrame and P.PageFrame()
-for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds", "specNotes", "zoneVendors", "followLoop" }) do
+for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "mapFinds", "specNotes", "zoneVendors", "followLoop", "winPlace" }) do
 	local card, row
 	if pf and pf.Find then card, row = pf.Find(key) end
 	check(key .. ": a row Daylight UI built, shown", type(row) == "table" and card:IsVisible() == true
@@ -82,9 +118,21 @@ for _, key in ipairs({ "ahCut", "marks", "bagMarks", "mapLoop", "recordFinds", "
 	local want = ({ ahCut = "Auction House Cut", marks = "Mark the Route Step", bagMarks = "Mark Materials in Bags",
 		mapLoop = "Gathering Loop on Map", recordFinds = "Record Gathering Spots",
 		mapFinds = "Recorded Spots on Map", specNotes = "Specialization Notes", zoneVendors = "Route Pattern Vendors",
-		followLoop = "Loop on Minimap" })[key]
+		followLoop = "Loop on Minimap", winPlace = "Window Placement" })[key]
 	check(key .. ": labeled " .. tostring(label), label == want)
 end
+do
+	local card, row
+	if pf and pf.Find then card, row = pf.Find("winReset") end
+	check("Window Position: a row Daylight UI built, shown (found by its alsoKeys)", type(row) == "table" and card and card:IsVisible() == true
+		and (not row.IsVisible or row:IsVisible() == true), tostring(row))
+end
+D:Set("DaylightRecipes", "winPlace", "float")
+Advance(0.5)
+check("picked Floating: Recipes reads it", ns.Get("winPlace") == "float" and ns.Window.Floating() == true)
+D:Set("DaylightRecipes", "winPlace", "snap")
+Advance(0.5)
+check("back on Snap", ns.Window.Floating() == false)
 check("Auction House Cut reads Faction (5%) by default", ns.Get("ahCut") == "faction" and ns.Calc.Cut() == 0.05,
 	tostring(ns.Get("ahCut")))
 D:Set("DaylightRecipes", "ahCut", "neutral")

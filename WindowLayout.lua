@@ -111,6 +111,13 @@ function Lay.Size(h, least, w)
 	return w or Lay.W, max(Lay.MIN_H, tonumber(least) or 0, floor((tonumber(h) or Lay.H) + 0.5))
 end
 
+-- The window's height for a height h while its bottom edge is dragged (Window.lua's grip): the same
+-- rule as Lay.Size, with the side tabs' need from the last full layout.
+function Lay.LiveHeight(h)
+	local _, out = Lay.Size(h, Lay.least)
+	return out
+end
+
 function Lay.ListTop(bz) return bz and Lay.TOP_BZ or Lay.TOP end
 
 -- The side tabs that show: n professions (picked: the index of the one on show, or nil), extra:
@@ -1712,6 +1719,8 @@ function Lay.Shape(P)
 	local _, sideH = SideSize(bz)
 	local least = Lay.SideNeed(#Menu.Entries() + #Menu.Parts(), sideH, Lay.SIDE_GAP, outT)
 	local w, h = Lay.Size(P.Height(), least, Lay.Width(Lay.detailW))
+	-- (Kept for a drag of the bottom edge, which sets only the height until it ends: Lay.LiveHeight.)
+	Lay.least = least
 	P.Size("layout", foot > 0 and foot or ns.WinState.FOOT, w, h)
 	col:ClearAllPoints()
 	col:SetPoint("TOPLEFT", win, "TOPLEFT", 0, -top)
