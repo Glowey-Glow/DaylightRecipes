@@ -65,10 +65,16 @@ end)
 T.case("D2: a verdict with too few Price Days says so plainly under it", function()
 	-- A big profit on one day of prices: Under Profit Floors on Price Days alone.
 	local w = World({ cost = 100, price = 20000, days = 1, listed = 20 })
-	local v = VerdictAfter(w.Worth(), "Auction House, After the 5% Cut")
+	local d = w.Worth()
+	local v = VerdictAfter(d, "Auction House, After the 5% Cut")
 	T.eq(v and v.left, "Under Profit Floors", "under the floors")
-	T.eq(v and v.sub, "Price Days: 1 of 14", "with the days that back it, never read as a bad market")
-	T.eq(v and v.subInk, "WARN", "in the warning ink")
+	-- (Said once, on the amount's row right above the verdict (fix round 2: the amount is marked
+	-- with or without a verdict, and a card says nothing twice).)
+	local amount
+	for _, e in ipairs(d.items) do if e.kind == "row" and e.left == "Auction House, After the 5% Cut" then amount = e end end
+	T.eq(amount and amount.sub, "Price Days: 1 of 14", "with the days that back it, never read as a bad market")
+	T.eq(amount and amount.subInk, "WARN", "in the warning ink")
+	T.eq(v and v.sub, nil, "not said again under it")
 	local w3 = World({ cost = 100, price = 20000, days = 3, listed = 20 })
 	local v3 = VerdictAfter(w3.Worth(), "Auction House, After the 5% Cut")
 	T.eq(v3 and v3.left, "Profit per Craft", "3 days: profit")

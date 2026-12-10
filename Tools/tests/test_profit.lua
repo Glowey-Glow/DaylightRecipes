@@ -92,7 +92,7 @@ local function world()
 		SpellTip = function() return function() end end, Pct = function(v) return tostring(v) end,
 		RecipeName = function(id) return "Recipe" .. id end }, { __index = function() return Any end })
 	ns.Calc = setmetatable({ Money = function(c) return math.floor(c + 0.5) .. "c" end, HasAH = function() return true end,
-		SkillUps = function() return 1 end, Verdict = function() return nil end,
+		SkillUps = function() return 1 end, Verdict = function() return nil end, DataNote = function() return nil end,
 		CutPercent = function() return 5 end }, { __index = function() return Any end })
 	setmetatable(ns, { __index = function() return Any end })
 	assert(loadstring(read("Pages.lua"), "@Pages.lua"))("DaylightRecipes", ns)

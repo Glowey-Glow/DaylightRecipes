@@ -427,12 +427,13 @@ function Calc.AH(itemID)
 end
 
 -- One of an item sold on the Auction House, at Price Basis (Calc.Basis, below), or nil while it has
--- no price that may be shown (Calc.AH): the number Worth and Disenchant sell at, so a page that
--- weighs selling against disenchanting compares like with like.
+-- no price that may be shown (Calc.AH) or none at the basis: the number Worth and Disenchant sell
+-- at, so a page that weighs selling against disenchanting compares like with like. Pure (owner
+-- decision D3): with no number at the basis (no history and no lowest posting: Auctioneer's or
+-- TSM's market value alone) there is no sale, never the price now under the basis' name.
 function Calc.SaleUnit(itemID)
-	local now = Calc.AH(itemID)
-	if not now then return nil end
-	return (Calc.Basis(itemID)) or now
+	if not Calc.AH(itemID) then return nil end
+	return (Calc.Basis(itemID))
 end
 
 -- How long ago an item's Auction House price was seen, in seconds, or nil (no price, Auction House
@@ -576,6 +577,14 @@ function Calc.Basis(itemID)
 	return v[1], v[2], v[3]
 end
 
+-- The days Price Days counts over for a basis (the current one when not said): 7 for the 7-Day
+-- Average, whose number rests on the last 7 days only; 14 for the Median and Lowest Posting (whose
+-- stand-in is the median). So a note and a floor judge the days the number really rests on.
+function Calc.BasisWindow(key)
+	if (key or Calc.BasisKey()) == "average" then return Calc.AVERAGE_DAYS end
+	return Calc.MEDIAN_DAYS
+end
+
 -- How many of an item were up when its price was read, or nil (not known): ours or Daylight UI's
 -- (Prices.Quantity), else the picked addon's when its reader gives one (AHDB: PriceSources.lua).
 function Calc.Listed(itemID)
@@ -588,7 +597,9 @@ end
 --   price   the price in use now (the cheapest step's while the steps are fresh)
 --   age     seconds since it was seen (nil: its source keeps no age)
 --   grade   Calc.Grade's word for it ("exact" only with fresh steps)
---   days    days with a low in the last 14 (Price Days' window)
+--   days    days with a low in the basis' window (Calc.BasisWindow: the last 14, the last 7 under
+--           the 7-Day Average): what Price Days' floor and every note judge
+--   window  that window (14 or 7); days14: days with a low in the last 14 (the "sure" rule)
 --   usual   Calc.Usual (the 14-day median, Price Days' days needed), or nil
 --   basis   the price at Price Basis (Calc.Basis), or nil; basisHow the one used ("median" |
 --           "lowest" | "average"), basisShort true when the one picked stood aside for it
@@ -598,10 +609,16 @@ end
 function Calc.PriceInfo(itemID)
 	if type(itemID) ~= "number" or not ns.Get("useAH") then return nil end
 	local need = NeedDays()
-	local usual, days = Calc.Usual(itemID, need)
+	local usual, days14 = Calc.Usual(itemID, need)
+	local window, days = Calc.BasisWindow(), days14
+	if window ~= Calc.MEDIAN_DAYS then
+		local _, n = Calc.Average(itemID, need)
+		days = n
+	end
 	local basis, basisHow, basisShort = Calc.Basis(itemID)
 	local function info(t)
 		t.days, t.usual, t.basis, t.basisHow, t.basisShort, t.need = days, usual, basis, basisHow, basisShort, need
+		t.window, t.days14 = window, days14
 		return t
 	end
 	local steps = Calc.Steps(itemID)
@@ -947,8 +964,10 @@ local function BuyEstimate(itemID, n, steer)
 	local grade = info and info.price and info.grade or "none"
 	local unit
 	if info and info.price and (Calc.Usable(grade) or steer) then
-		unit = info.basis or info.price
-		if vendor and unit < vendor and info.listed and info.listed < THIN then unit = nil end
+		-- (At the basis only, D3: no number at it, no Auction House cost. The route's solver, which
+		-- never shows an amount, may still steer by the price now.)
+		unit = info.basis or (steer and info.price) or nil
+		if unit and vendor and unit < vendor and info.listed and info.listed < THIN then unit = nil end
 	end
 	if unit and (not vendor or unit < vendor) then
 		return floor(unit * n + 0.5), false, grade, "auction"
@@ -1250,12 +1269,13 @@ function Calc.Disenchant(itemID)
 		local out = { mats = {}, value = 0, complete = true }
 		for _, row in ipairs(profile) do
 			local each = row[2] * (row[3] + row[4]) / 2
-			local price = Calc.AH(row[1])
+			-- (Each one sold as an Auction House product is: at Price Basis, less the house's cut,
+			-- Calc.Cut. No number at the basis: no price here, D3.)
+			local unit = Calc.SaleUnit(row[1])
+			local price = unit and Calc.AH(row[1]) or nil
 			local m = { itemID = row[1], chance = row[2], lo = row[3], hi = row[4], each = each, price = price }
 			if price then
-				-- (Each one sold as an Auction House product is: at Price Basis, less the house's cut,
-				-- Calc.Cut.)
-				m.sale = Calc.SaleUnit(row[1]) * (1 - Calc.Cut())
+				m.sale = unit * (1 - Calc.Cut())
 				m.value = each * m.sale
 				out.value = out.value + m.value
 				local info = Calc.PriceInfo(row[1])
@@ -1330,8 +1350,9 @@ function Calc.Worth(spell)
 		end
 		if not out.bound then
 			local info = Calc.PriceInfo(itemID)
-			if info and info.price and Calc.Usable(info.grade) then
-				local each = info.basis or info.price
+			-- (At the basis only, D3: no number at it, no Auction House way.)
+			if info and info.price and info.basis and Calc.Usable(info.grade) then
+				local each = info.basis
 				out.ah = info.price * count
 				route("Auction House", L["Auction House"], floor(each * count * (1 - Calc.Cut()) + 0.5), info.grade, info)
 			end
@@ -1445,7 +1466,7 @@ function Calc.WorthIt(spell, label)
 		if not DaysOK(info, floors.days) then fail("days") end
 		if not (info and Calc.Usable(info.grade)) then fail("age") end
 		if info and type(info.listed) == "number" and info.listed < 1 then fail("listed") end
-		sure = sure and info ~= nil and (info.days or 0) >= 5 and info.age ~= nil and info.age <= DAY
+		sure = sure and info ~= nil and (info.days14 or info.days or 0) >= 5 and info.age ~= nil and info.age <= DAY
 	elseif label == "Disenchant" then
 		for _, m in ipairs(w.de and w.de.mats or {}) do
 			local info = Calc.PriceInfo(m.itemID)
@@ -1471,13 +1492,14 @@ end
 
 -- The plain note a price verdict, floor or sale line carries when too few days back it (owner
 -- decision D2): "No Price History" with none, "Price Days: 2 of 14" under Price Days' floor; nil
--- when enough do (or days isn't known: a vendor's price).
-function Calc.DataNote(days, need)
+-- when enough do (or days isn't known: a vendor's price). window: the days counted over (Calc.
+-- BasisWindow's, the current basis' when not said: PriceInfo's days count the same window).
+function Calc.DataNote(days, need, window)
 	if type(days) ~= "number" then return nil end
 	need = tonumber(need) or NeedDays()
 	if days >= need then return nil end
 	if days <= 0 then return L["No Price History"] end
-	return L["Price Days: %d of %d"]:format(days, Calc.MEDIAN_DAYS)
+	return L["Price Days: %d of %d"]:format(days, tonumber(window) or Calc.BasisWindow())
 end
 
 -- What a page says of one way a craft sells (the recipe page, the list's summary, the pane): nil
@@ -1520,8 +1542,9 @@ function Calc.BasisWord(key)
 	return L["Median (14 Days)"]
 end
 
--- The items a coverage count is over: the open profession's products and materials, else every
--- item recipes use or make that has any price. CoverStep leaves out what never needs an Auction
+-- The items a coverage count is over: the open profession's products and materials (an item with
+-- no price at all only until the house has been read, CoverStep), else every item recipes use or
+-- make that has any price. CoverStep leaves out what never needs an Auction
 -- House price (AuctionHouseOnly below).
 local function CoverageIDs()
 	local line = ns.state and ns.state.line
@@ -1565,9 +1588,13 @@ end
 -- vendor's, Calc.Vendor: thread, flux, vials, spices) and not one that binds when picked up or made
 -- (bind type 1: it never reaches the Auction House). A scan can never price either, so neither is
 -- counted as short or as having no price.
+-- nil: not known yet (the game hasn't loaded the item: its bind type isn't there), so not counted
+-- either way rather than told to scan for an item no scan may ever price (ItemInfo asks the game
+-- to load it).
 local function AuctionHouseOnly(itemID)
 	if Calc.Vendor(itemID) then return false end
-	local _, _, _, _, _, bind = ItemInfo(itemID)
+	local name, _, _, _, _, bind = ItemInfo(itemID)
+	if not name then return nil end
 	return bind ~= 1
 end
 Calc._AuctionHouseOnly = AuctionHouseOnly
@@ -1581,7 +1608,10 @@ local function CoverStep(self)
 	local stop = min(#list, cover.head + COVER_PER_FRAME - 1)
 	for i = cover.head, stop do
 		local id = list[i]
-		local priced = AuctionHouseOnly(id) and (not cover.pricedOnly or Calc.PriceInfo(id) ~= nil)
+		-- (Never priced at all: counted only until the house has been read (Prices.HouseRead). After
+		-- a full read an item with no price isn't posted: no scan clears it, so it isn't said.)
+		local priced = AuctionHouseOnly(id) == true
+			and ((not cover.pricedOnly and not cover.read) or Calc.PriceInfo(id) ~= nil)
 		if priced then
 			out.total = out.total + 1
 			local copper, _, short = Calc.Basis(id)
@@ -1623,7 +1653,9 @@ function Calc.BasisCoverage(done)
 		local X = ns.Sources.External()
 		if X and not ns.Sources.HasLow() then noLow = X.name end
 	end
+	local P = ns.Prices
 	cover.list, cover.head, cover.pricedOnly = ids, 1, pricedOnly
+	cover.read = P and type(P.HouseRead) == "function" and P.HouseRead() or false
 	cover.out = { basis = basis, total = 0, short = 0, none = 0, noLow = noLow, key = key, need = NeedDays() }
 	coverWorker:SetScript("OnUpdate", CoverStep)
 	coverWorker:Show()
@@ -1657,7 +1689,12 @@ function Calc.CoverageLines(r)
 			:format(r.none)
 	end
 	if r.noLow then
-		out[#out + 1] = L["%s has no lowest posting: Glowey's Recipes and Daylight UI prices used."]:format(r.noLow)
+		-- (Daylight UI named only while its prices are read: never when it isn't installed or its
+		-- Auction House part is off, ns.standalone included.)
+		local P = ns.Prices
+		local dui = P and type(P.Daylight) == "function" and P.Daylight() == true
+		out[#out + 1] = (dui and L["%s has no lowest posting: Glowey's Recipes and Daylight UI prices used."]
+			or L["%s has no lowest posting: Glowey's Recipes prices used."]):format(r.noLow)
 	end
 	return out
 end

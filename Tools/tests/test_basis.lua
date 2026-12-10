@@ -19,7 +19,7 @@ local function today() return math.floor(GAME.clock / DAY) end
 local function World(o)
 	o = o or {}
 	local w = PW.World({ recipes = RECIPES, known = { [500] = true }, settings = o.settings,
-		items = { [PRODUCT] = { sell = 0 } } })
+		items = { [PRODUCT] = { sell = 0 }, [MAT] = {} } })
 	w.Day(PRODUCT, 100, today() - 12, 40)
 	w.Day(PRODUCT, 200, today() - 5, 40)
 	w.Day(PRODUCT, 900, today(), 40)
@@ -188,7 +188,7 @@ T.case("R3-COV-1: the coverage count leaves out vendor-sold and bind-on-pickup i
 		[502] = { 197, { 1, 10, 20, 30 }, { THREAD, 1 }, { PLAIN, 1 } },
 	}
 	local w = PW.World({ recipes = R, known = { [500] = true, [501] = true, [502] = true },
-		items = { [PRODUCT] = { sell = 0 }, [BOP] = { bind = 1 }, [BOPMAT] = { bind = 1 } },
+		items = { [PRODUCT] = { sell = 0 }, [MAT] = {}, [PLAIN] = {}, [BOP] = { bind = 1 }, [BOPMAT] = { bind = 1 } },
 		vendors = { [THREAD] = 10 } })
 	w.Day(PRODUCT, 100, today() - 2, 40)
 	w.Day(PRODUCT, 200, today() - 1, 40)
@@ -209,6 +209,39 @@ T.case("R3-COV-1: the coverage count leaves out vendor-sold and bind-on-pickup i
 	local lines = w.Calc.CoverageLines(got)
 	T.eq(lines[1], "1 item has no price. Scan the Auction House.", "said of the one a scan can price")
 	T.eq(#lines, 1, "one line")
+	-- R3-COV-NONE: once the whole house has been read (a full scan of ours, or the picked addon's
+	-- prices after a visit), an item still never priced isn't posted: no scan clears it, not said.
+	w.ns.Store.PriceBook().scanned = GAME.clock - 3600
+	w.Calc.Forget()
+	got = nil
+	w.Calc.BasisCoverage(function(r) got = r end)
+	w.Updates()
+	T.eq(got.none, 0, "after a full read: the never-priced plain product isn't 'no price'")
+	T.eq(got.total, 2, "and not counted")
+	T.eq(#w.Calc.CoverageLines(got), 0, "nothing said")
+	w.ns.Store.PriceBook().scanned = GAME.clock - 15 * 86400
+	w.Calc.Forget()
+	w.Calc.BasisCoverage(function(r) got = r end)
+	w.Updates()
+	T.eq(got.none, 1, "a read over 14 days old: counted again")
+	w.ns.Store.PriceBook().scanned = nil
+	w.ns.Store.PriceBook().sighted = GAME.clock - 60
+	w.Calc.Forget()
+	w.Calc.BasisCoverage(function(r) got = r end)
+	w.Updates()
+	T.eq(got.none, 0, "the picked addon's prices read after a visit count as a read")
+end)
+
+-- TEXT-NOLOW: the line for an addon with no lowest posting names Daylight UI only while its prices
+-- are read (standalone: never).
+T.case("TEXT-NOLOW: no Daylight UI in the line without Daylight UI prices", function()
+	local w = World()
+	local r = { basis = "lowest", total = 1, short = 0, none = 0, noLow = "Auctioneer" }
+	w.ns.Gold = nil
+	local lines = w.Calc.CoverageLines(r)
+	T.eq(lines[1], "Auctioneer has no lowest posting: Glowey's Recipes prices used.", "standalone words")
+	w.ns.Prices.Daylight = function() return true end
+	T.eq(w.Calc.CoverageLines(r)[1], "Auctioneer has no lowest posting: Glowey's Recipes and Daylight UI prices used.", "with Daylight UI's prices")
 end)
 
 -- ADV-5: Use Auction House Prices off: no Auction House number at any basis leaks out of the API.
@@ -251,6 +284,24 @@ T.case("disenchanting sells at the basis too", function()
 	w.Day(DUST, 300, today() - 9)
 	w.Own(DUST, 500, 60, 5)
 	T.eq(w.Calc.SaleUnit(DUST), 300, "the median of 100, 300, 500")
+end)
+
+-- TEXT-LEN: every language's Price Basis choice fits a closed dropdown (the house rule: about 15
+-- characters, ~108 px; DUI options dropdowns don't size to their text).
+T.case("TEXT-LEN: Price Basis choices are at most 15 characters in all six languages", function()
+	local long = {}
+	for _, lang in ipairs({ "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }) do
+		local fh = assert(io.open(ADDON_ROOT .. "/Locales/" .. lang .. ".lua", "rb"))
+		local src = fh:read("*a")
+		fh:close()
+		for _, key in ipairs({ "Median", "Lowest Posting", "7-Day Average" }) do
+			local v = src:match('\nL%["' .. key:gsub("%-", "%%-") .. '"%] = "([^"\n]*)"')
+			T.ok(v ~= nil, lang .. " has " .. key)
+			local n = v and select(2, v:gsub("[^\128-\191]", "")) or 0
+			if n > 15 then long[#long + 1] = lang .. " " .. key .. " = " .. tostring(v) .. " (" .. n .. ")" end
+		end
+	end
+	T.eq(table.concat(long, "; "), "", "none over 15")
 end)
 
 return T.done()

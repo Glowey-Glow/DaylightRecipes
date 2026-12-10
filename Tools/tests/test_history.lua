@@ -127,12 +127,19 @@ T.case("DaylightMogul's prices: filed when the Auction House closes, a changed p
 	w.Calc.Forget()
 	T.eq(days(w.Prices.History(2589)), "-2=100,-1=120,0=110", "three visit days")
 	T.eq((w.Calc.Usual(2589)), 110, "a usual price from them")
-	-- The same price again on a later visit day: a day with a price all the same (P7).
+	-- The same price again on a later visit day: DaylightMogul keeps no age, so it isn't known to be
+	-- a new read of the house (R3-P7-MOGUL): no new day.
 	GAME.clock = GAME.clock + DAY
 	w.Calc.Forget()
 	w.Fire("AUCTION_HOUSE_CLOSED")
 	w.Updates()
-	T.eq(#w.Prices.History(2589), 4, "unchanged on a new day: filed")
+	T.eq(#w.Prices.History(2589), 3, "unchanged on a new day: not filed")
+	-- A changed one is.
+	price = 105
+	w.Calc.Forget()
+	w.Fire("AUCTION_HOUSE_CLOSED")
+	w.Updates()
+	T.eq(#w.Prices.History(2589), 4, "changed: filed")
 	-- A second visit the same day: nothing new.
 	w.Calc.Forget()
 	w.Fire("AUCTION_HOUSE_CLOSED")
@@ -202,22 +209,33 @@ T.case("P8: only lowest buyouts are filed; an addon with none files nothing", fu
 	T.eq(days(w.Prices.History(2589)), "0=90", "and nothing changed")
 end)
 
-T.case("P7: an addon that scans files an unchanged lowest buyout each visit day; DaylightMogul's minbuyout", function()
+T.case("P7: an addon that scans files an unchanged lowest buyout each day it read the house; DaylightMogul's minbuyout", function()
 	local w = PW.World({ recipes = RECIPES })
+	-- (AHDB gives each low's age, its scan's ts: PriceSources.lua. A scan each visit day.)
+	local scannedAt = GAME.clock
 	w.ns.Sources = {
-		Get = function(id, low) if id == 2589 and low then return 80, nil end end,
+		Get = function(id, low) if id == 2589 and low then return 80, GAME.clock - scannedAt end end,
 		External = function() return { id = "ahdb", name = "AHDB", scans = true, lowKind = "lowest" } end,
 		Busy = function() end, ScanHandedOff = function() return true end,
 	}
 	for _ = 1, 3 do
+		scannedAt = GAME.clock - 60
 		w.Calc.Forget()
 		w.Fire("AUCTION_HOUSE_CLOSED")
 		w.Updates()
 		GAME.clock = GAME.clock + DAY
 	end
 	GAME.clock = GAME.clock - DAY
-	T.eq(#w.Prices.History(2589), 3, "three visit days, the same copper: three days")
+	T.eq(#w.Prices.History(2589), 3, "three days it scanned, the same copper: three days")
 	T.eq((w.Calc.Usual(2589)), 80, "a usual price from them")
+	-- R3-P7-MOGUL: visits on which it didn't scan (the same age) add no day.
+	for _ = 1, 2 do
+		GAME.clock = GAME.clock + DAY
+		w.Calc.Forget()
+		w.Fire("AUCTION_HOUSE_CLOSED")
+		w.Updates()
+	end
+	T.eq(#w.Prices.History(2589), 3, "two visits without a scan: still three days")
 	w.ns.Sources = nil
 	local kinds = {}
 	DaylightMogul = { API = { Price = function(id, kind) kinds[#kinds + 1] = kind if id == 2592 then return 55 end end } }
@@ -228,6 +246,20 @@ T.case("P7: an addon that scans files an unchanged lowest buyout each visit day;
 	local mins = 0
 	for _, k in ipairs(kinds) do if k == "minbuyout" then mins = mins + 1 end end
 	T.ok(mins > 0 and mins == #kinds, "asked only for its minbuyout (" .. table.concat(kinds, ",") .. ")")
+	-- R3-P7-MOGUL: DaylightMogul keeps no age; its unchanged number on later visit days may be
+	-- from no new scan at all: no new Price Day. A changed number is one.
+	for _ = 1, 2 do
+		GAME.clock = GAME.clock + DAY
+		w2.Calc.Forget()
+		w2.Fire("AUCTION_HOUSE_CLOSED")
+		w2.Updates()
+	end
+	T.eq(#w2.Prices.History(2592), 1, "the same minbuyout on two more visit days: still 1 day")
+	DaylightMogul.API.Price = function(id) if id == 2592 then return 57 end end
+	w2.Calc.Forget()
+	w2.Fire("AUCTION_HOUSE_CLOSED")
+	w2.Updates()
+	T.eq(#w2.Prices.History(2592), 2, "a changed one: 2 days")
 	DaylightMogul = nil
 end)
 

@@ -63,7 +63,8 @@
 --   Grade(age, hasSteps)      "exact" | "fresh" | "stale" | "old" | "none" (Calc.Grade's one table)
 --   PriceInfo(itemID)         { price, age, grade, days, usual, listed, source } or nil (a copy);
 --                             also as Confidence(itemID). Minor 2 adds basis, basisHow,
---                             basisShort, need; days counts the last 14
+--                             basisShort, need, window, days14; days counts the basis' window
+--                             (window: 14, or 7 under the 7-Day Average), days14 the last 14
 --   Usual(itemID, days)       the median of the last 14 days' daily lows (7 before minor 2), nil
 --                             with fewer than `days` days (3 when not said), and how many days
 --   History(itemID)           { { day, low, qty, src }, ... } oldest first, the last 14 days
@@ -104,8 +105,8 @@
 --                             fn(result) when done: { basis, total, short, none, noLow, need }
 --   Coverage()                that result while it still holds, or nil
 --   CoverageLines(result)     its words, { line, ... } (empty when all is covered)
---   DataNote(days, need)      "No Price History" | "Price Days: 2 of 14" | nil: what a verdict says
---                             when too few days back it
+--   DataNote(days, need, window) "No Price History" | "Price Days: 2 of 14" | nil: what a verdict
+--                             says when too few days back it (window: PriceInfo's, the basis' when nil)
 --   Duration()                the auction duration the deposit is for: index (1-3), its words
 local _, ns = ...
 if not ns.ok then return end
@@ -289,7 +290,7 @@ function API.BasisWord(key) return Calc().BasisWord(key) end
 function API.BasisCoverage(fn) return Calc().BasisCoverage(fn) end
 function API.Coverage() return Copy(Calc().Coverage()) end
 function API.CoverageLines(result) return Calc().CoverageLines(result) end
-function API.DataNote(days, need) return Calc().DataNote(days, need) end
+function API.DataNote(days, need, window) return Calc().DataNote(days, need, window) end
 function API.Duration() return Calc().Duration() end
 function API.RouteMarks() return ns.Get("marks") ~= false end
 

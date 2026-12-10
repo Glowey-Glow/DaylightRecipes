@@ -553,6 +553,7 @@ ns.Calc = {
 	Worth = function(spell) return { itemID = spell + 1, count = 1, routes = { { label = "Auction House", text = "Auction House", value = 6100, profit = 1720 } } } end,
 	-- (Calc.Verdict: 1720c clears the floors here, so the recipe page and the summary call it profit.)
 	Verdict = function() return { word = "Profit per Craft", amount = 1720, ink = "GOOD" } end,
+	DataNote = function() return nil end,
 	Money = function(copper) return math.floor(copper) .. "c" end,
 	ItemInfo = function(itemID) return "Item " .. itemID, nil, 1, 9 end,
 	HasAH = function() return true end,

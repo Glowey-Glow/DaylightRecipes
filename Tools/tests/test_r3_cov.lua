@@ -1,0 +1,87 @@
+-- Fix round 2 (ADV-COV-UNCACHED), from the round 2 tester's adv_cov.lua: coverage count edge cases,
+-- API copies, Prune.
+-- luacheck: read globals T ADDON_ROOT GAME
+local PW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_prices.lua")
+local DAY = PW.DAY
+local function today() return math.floor(GAME.clock / DAY) end
+
+-- A bind-on-pickup product the client hasn't cached yet (GetItemInfo nil at first, as at login for
+-- an unlearned recipe's output). The chat line must not tell the player to scan for it.
+T.case("ADV-COV-UNCACHED: an uncached bind-on-pickup product isn't counted as 'no price'", function()
+	local BOP, MAT = 7000, 2589
+	local R = { [501] = { 197, { 1, 10, 20, 30 }, { MAT, 1 }, { BOP, 1 } } }
+	local w = PW.World({ recipes = R, known = { [501] = true }, items = {} })  -- nothing cached
+	w.Days(MAT, { 10, 20, 30 }, 40)
+	w.ns.state.line = 197
+	w.ns.Plural = function(n, one, many) return n == 1 and one or many end
+	local got
+	w.Calc.BasisCoverage(function(r) got = r end)
+	w.Updates()
+	local lines = w.Calc.CoverageLines(got)
+	-- (BOP is bind 1 in the client's data; here the client hasn't loaded it yet.)
+	T.eq(got.none, 0, "the BoP product isn't 'no price' (chat said: " .. table.concat(lines, " / ") .. ")")
+end)
+
+T.case("API.Coverage() with no count yet: nil, no error", function()
+	local w = PW.World({ recipes = {} })
+	local ok, v = pcall(w.API.Coverage)
+	T.ok(ok, "no error: " .. tostring(v))
+	T.eq(v, nil, "nil")
+end)
+
+T.case("AH prices off: BasisCoverage false, nothing starts, Coverage nil", function()
+	local w = PW.World({ recipes = {}, settings = { useAH = false } })
+	local called = false
+	T.eq(w.Calc.BasisCoverage(function() called = true end), false, "false")
+	local running = 0
+	for _, f in ipairs(w.frames) do if f:GetScript("OnUpdate") and f:IsShown() then running = running + 1 end end
+	T.eq(running, 0, "no job left running")
+	T.eq(called, false, "callback not called")
+	T.eq(w.Calc.DataNote(0, 3), "No Price History", "note words still there")
+end)
+
+-- A count running when the basis changes: the first caller is answered with the final count,
+-- and the job ends.
+T.case("basis switched mid-count: one job, ends, Coverage holds for the new basis", function()
+	local R, items = {}, {}
+	for i = 1, 600 do
+		R[1000 + i] = { 197, { 1, 10, 20, 30 }, { 20000 + i, 1 }, { 30000 + i, 1 } }
+		items[20000 + i], items[30000 + i] = {}, {}   -- (cached: an uncached item isn't counted)
+	end
+	local w = PW.World({ recipes = R, items = items })
+	w.ns.state.line = 197
+	w.ns.Plural = function(n, one, many) return n == 1 and one or many end
+	local a, b
+	w.Calc.BasisCoverage(function(r) a = r end)
+	-- one frame
+	for _, f in ipairs(w.frames) do local up = f:GetScript("OnUpdate") if up and f:IsShown() then up(f, 0.016) end end
+	w.Calc.SetBasis("lowest")
+	w.Calc.BasisCoverage(function(r) b = r end)
+	w.Updates()
+	T.ok(a ~= nil and b ~= nil, "both told")
+	T.eq(b.basis, "lowest", "the new basis")
+	T.eq(b.total, 1200, "every item once")
+	T.ok(w.Calc.Coverage() ~= nil, "holds")
+end)
+
+-- Prune: a history whose entries are junk shapes doesn't loop forever or error.
+T.case("Prune with junk history shapes: ends, keeps today's day", function()
+	local w = PW.World({ recipes = {} })
+	local h = w.ns.Store.HistoryBook()
+	h[1] = { today() - 30, 5, 0, "own", today(), 7, 0, "own" }
+	h[2] = "junk"
+	h[3] = { "x", 1, 2, 3 }
+	h[4] = {}
+	local sighted = w.ns.Store.HistoryBook(nil, "sighted")
+	sighted[5] = { "tsm", 100 }       -- 5.2.0 shape
+	sighted[6] = 12                   -- junk
+	T.ok(w.Prices.Prune(), "started")
+	w.Updates()
+	T.eq(#(h[1] or {}), 4, "the 30-day-old day dropped, today's kept")
+	T.eq(h[2], nil, "junk dropped")
+	T.eq(h[4], nil, "empty dropped")
+	T.ok(sighted[5] ~= nil, "5.2.0 sighted entry kept")
+	T.eq(sighted[6], nil, "junk sighted dropped")
+end)
+
+return T.done()

@@ -90,6 +90,16 @@ function Prices.Has()
 	return old ~= nil and next(old.items) ~= nil
 end
 
+-- Whether the whole Auction House was read in the last 14 days: our own full scan finished, or
+-- the picked addon's (or DaylightMogul's) prices read after a visit (Sightings). After one, an
+-- item that still has no price at all is taken as not posted (Calc's coverage count), not as
+-- waiting for a scan.
+function Prices.HouseRead()
+	local b = Book()
+	local at = math.max(type(b.scanned) == "number" and b.scanned or 0, type(b.sighted) == "number" and b.sighted or 0)
+	return at > 0 and Now() - at <= 14 * DAY
+end
+
 -- When the last full scan finished (on this computer's clock, time(), as the pages' "ago" reads
 -- it), or nil.
 function Prices.LastScan()
@@ -435,26 +445,27 @@ end
 -- frame. Only lowest buyouts (the reader's lowKind; DaylightMogul's minbuyout): an addon with none
 -- (Auctioneer, Oribos Exchange) files nothing, so the history stays one of daily lows. An addon
 -- that gives a price's age files it under the day it was seen (up to three days old: older, it's
--- not known what day's low it was). One that keeps no age (TSM, DaylightMogul) files under today:
--- one that reads the Auction House itself (scans, and DaylightMogul) once each visit day, even at
--- the same copper (a market that holds still is still a day with a price); TSM, fed by its desktop
--- app, only when the number changed (an unchanged number may be days old).
+-- not known what day's low it was): so a scanning addon's unchanged low still makes a Price Day on
+-- each day it read the house (Auctionator, AuctionMaster, AHDB and ForeverForge all give an age,
+-- PriceSources.lua). One that keeps no age (TSM, DaylightMogul, or a reader whose age is missing)
+-- files under today, and only when the number changed: this runs on every visit, whether or not
+-- that addon read the house on it, so an unchanged number may be days old and is no new day.
 local SIGHT_PER_FRAME = 200
 local sight = { list = nil, head = 1 }
 local sightWorker = CreateFrame("Frame")
 sightWorker:Hide()
 
 local function Sight(itemID, book, last)
-	local copper, age, src, daily
+	local copper, age, src
 	local S = ns.Sources
 	local X = S and S.External and S.External()
 	if X then
 		copper, age = S.Get(itemID, true)
-		src, daily = X.id, X.scans == true
+		src = X.id
 	elseif Prices.Mogul() then
 		local C = ns.Calc
 		copper = C and type(C.MogulPrice) == "function" and C.MogulPrice(itemID, "minbuyout") or nil
-		src, daily = "mogul", true
+		src = "mogul"
 	end
 	if type(copper) ~= "number" or copper <= 0 then return end
 	if age then
@@ -464,7 +475,7 @@ local function Sight(itemID, book, last)
 	end
 	local key, today = tostring(src), Today()
 	local was = last[itemID]
-	if type(was) == "table" and was[1] == key and was[2] == copper and (not daily or was[3] == today) then return end
+	if type(was) == "table" and was[1] == key and was[2] == copper then return end
 	last[itemID] = { key, copper, today }
 	FileInto(book, itemID, copper, nil, src, today)
 end
@@ -485,6 +496,9 @@ function SightStep()
 	if sight.head > #list then
 		sight.list = nil
 		sightWorker:Hide()
+		-- (When the picked addon's or DaylightMogul's prices were last read after a visit: what
+		-- Prices.HouseRead takes for a read of the whole house.)
+		Book().sighted = Now()
 	end
 end
 

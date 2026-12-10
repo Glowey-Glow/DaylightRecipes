@@ -244,11 +244,23 @@ function Pages.Worth(d, spell, handed)
 	end
 	for _, route in ipairs(routes) do
 		local sub, ink
+		-- (Too few Price Days behind a sale amount at Price Basis: said on the amount's own row, with
+		-- or without a verdict under it (owner decision D2: sell-at lines are marked; a verdict
+		-- needs every material priced, the amount doesn't). The Auction House's: the product's days;
+		-- disenchanting's: the fewest of what it gives, Calc.Disenchant's.)
+		local days
+		if route.label == "Auction House" then
+			days = route.info and (route.info.days or 0) or 0
+		elseif route.label == "Disenchant" then
+			days = worth.de and worth.de.days or 0
+		end
+		local note = Calc.DataNote(days)
+		if note then sub, ink = note, "WARN" end
 		-- (The Auction House's value from a price seen over a day ago: said. Calc.Stale.)
 		if route.label == "Auction House" then
 			local old, age = Calc.Stale(worth.itemID)
 			if old == true then
-				sub, ink = Pages.StaleText(age), "WARN"
+				sub, ink = sub and (sub .. " · " .. Pages.StaleText(age)) or Pages.StaleText(age), "WARN"
 			end
 		end
 		-- (The label is Calc's English word, text its name in your language. The Auction House's value
@@ -263,10 +275,12 @@ function Pages.Worth(d, spell, handed)
 		-- amount positive. (No tiny profit drawn anywhere: PLAN-FINAL decision 8.)
 		-- (A verdict with too few Price Days behind it says so plainly instead: "Price Days: 1 of 14"
 		-- or "No Price History", so Under Profit Floors never reads as a bad market: owner decision D2.)
+		-- (Its Price Days note is on the amount's row just above: not said twice.)
 		local v = Calc.Verdict and Calc.Verdict(spell, route.label)
 		if v then
+			local vnote = v.note ~= note and v.note or nil
 			d:Row({ left = v.word, leftInk = v.ink, right = v.amount and Calc.Money(v.amount) or nil, rightInk = v.ink,
-				indent = 8, sub = v.note or (v.estimate and L["Estimate"]) or nil, subInk = "WARN" })
+				indent = 8, sub = vnote or (v.estimate and L["Estimate"]) or nil, subInk = "WARN" })
 		end
 	end
 	local de = worth.de
@@ -275,10 +289,13 @@ function Pages.Worth(d, spell, handed)
 		for _, m in ipairs(de.mats) do
 			local mname, micon = ItemName(m.itemID, d)
 			local range = m.lo == m.hi and tostring(m.lo) or (m.lo .. "-" .. m.hi)
-			-- (One disenchant on average: the chance times the average count times the price.)
+			-- (One disenchant on average: the chance times the average count times the price. Too few
+			-- Price Days behind that price: said first on its line, D2.)
+			local sub = L["Per disenchant · %s at a time, %s of the time"]:format(range, Pct(m.chance))
+			local mnote = m.value and Calc.DataNote(m.days or 0) or nil
 			d:Row({ icon = micon, left = mname, right = m.value and L["about %s"]:format(Calc.Money(m.value)) or L["No price yet"],
-				rightInk = m.value and "VALUE" or "OFF",
-				sub = L["Per disenchant · %s at a time, %s of the time"]:format(range, Pct(m.chance)), tip = ItemTip(m.itemID) })
+				rightInk = m.value and "VALUE" or "OFF", sub = mnote and (mnote .. " · " .. sub) or sub,
+				subInk = mnote and "WARN" or nil, tip = ItemTip(m.itemID) })
 		end
 		d:Line(L["Classic yields: not yet checked on Forever."], "tiny", "OFF")
 	end
