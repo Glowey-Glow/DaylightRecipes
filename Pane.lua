@@ -311,6 +311,36 @@ local function Build()
 	doc = Doc.New(root, { pad = PAD, redraw = function() Pane.Render() end, idle = Folded })
 	doc.scroll:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", 0, 10)
 	ench = BuildEnchant()
+	-- A controller in the pane (W4, the owner's decision D8: route 1). The pane sits inside Daylight
+	-- UI's profession window, whose keys are its own (DaylightUI/Pad.lua entriesOf reads the focused
+	-- window's padKeys), so a page button that stands in for a secure action (Learn Pattern, the
+	-- route's Cooking and First Aid rows: SecureOver.lua's padSecure) did nothing on A. The pane takes
+	-- the D-pad as Daylight UI's own popups do (Host.PadPopup, GloweyLib Host MINOR 18: Daylight UI
+	-- 2.8.1's Pad.Popup, version-gated and pcall'd), with one key of its own: A on such a stop carries
+	-- its secure action. Every other stop keeps Daylight UI's own A. Out of a fight only (attributes
+	-- can't change in one: the entry is left out). Standalone, on an older Daylight UI or when
+	-- Pad.Popup fails, the pane stays mouse-only as before (failed: nothing more to undo).
+	local H = ns.Host
+	if H and type(H.PadPopup) == "function" then
+		local function Stand(at)
+			return type(at) == "table" and type(at.padSecure) == "function" and not InCombatLockdown()
+		end
+		local keys = {
+			{ key = "A",
+				label = function(at) return Stand(at) and at.text and at.text.GetText and at.text:GetText() or nil end,
+				when = Stand,
+				secure = function(at)
+					if not Stand(at) then return nil end
+					local ok, attrs = pcall(at.padSecure)
+					return ok and type(attrs) == "table" and attrs or nil
+				end,
+				after = function(at)
+					if type(at) == "table" and type(at.secureAfter) == "function" then pcall(at.secureAfter) end
+				end },
+		}
+		local ok, err = pcall(H.PadPopup, root, nil, { keys = keys, failed = function() end })
+		if not ok and geterrorhandler then geterrorhandler()(err) end
+	end
 end
 
 -- The pane in use: DaylightUI's docked one, or ours on Mogul's window.
