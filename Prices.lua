@@ -91,7 +91,8 @@ function Prices.Has()
 end
 
 -- Whether the whole Auction House was read in the last 14 days: our own full scan finished, or
--- the picked addon's (or DaylightMogul's) prices read after a visit (Sightings). After one, an
+-- the picked addon's (or DaylightMogul's) prices read after a visit filed at least one day for
+-- this house (Sightings). After one, an
 -- item that still has no price at all is taken as not posted (Calc's coverage count), not as
 -- waiting for a scan.
 function Prices.HouseRead()
@@ -440,6 +441,45 @@ function Prices.FoldProfit()
 	return true
 end
 
+-- 5.2.0 filed the picked addon's price of the kind picked into the history (TSM's Market Value by
+-- default, AuctionMaster's market, AHDB's last-scan median, ForeverForge's going rate, Auctioneer's
+-- and Oribos Exchange's market value, DaylightMogul's market). From 5.3.0 it holds lowest buyouts
+-- only, and the Median and the 7-Day Average read it. Once (DaylightRecipesDB.lowsOnly), at login:
+-- in every house's history, the days an addon filed whose kind was not its lowest buyout go (the
+-- kind picked now taken for the one picked then). Ours, Daylight UI's, Profit's and a lowest-buyout
+-- addon's days stay. Waits (false, nothing done) while the readers (PriceSources.lua) aren't known.
+-- True when it ran now. One pass over the saved days, once ever.
+function Prices.PurgeMarket()
+	local db = ns.Store.DB()
+	if db.lowsOnly then return false end
+	local S = ns.Sources
+	if not (S and type(S.READERS) == "table" and type(S.Kind) == "function") then return false end
+	local market = {}
+	for _, r in ipairs(S.READERS) do
+		local low = r.lowKind ~= nil and (r.kinds == nil or S.Kind(r) == r.lowKind)
+		if not low then market[r.id] = true end
+	end
+	if ns.Get("priceSource") ~= "minbuyout" then market.mogul = true end
+	local books = type(db.books) == "table" and db.books.history
+	for _, book in pairs(type(books) == "table" and books or {}) do
+		if type(book) == "table" then
+			for id, h in pairs(book) do
+				if type(h) == "table" then
+					for i = #h - 3, 1, -4 do
+						if market[h[i + 3]] then
+							for _ = 1, 4 do table.remove(h, i) end
+						end
+					end
+					if #h == 0 then book[id] = nil end
+				end
+			end
+		end
+	end
+	db.lowsOnly = Now()
+	if ns.Calc then ns.Calc.Forget() end
+	return true
+end
+
 -- The picked addon's and DaylightMogul's lowest buyouts into the history (our own and Daylight UI's
 -- are there already), once a visit to the Auction House ends: every wanted item, a few hundred a
 -- frame. Only lowest buyouts (the reader's lowKind; DaylightMogul's minbuyout): an addon with none
@@ -451,10 +491,12 @@ end
 -- files under today, and only when the number changed: this runs on every visit, whether or not
 -- that addon read the house on it, so an unchanged number may be days old and is no new day.
 local SIGHT_PER_FRAME = 200
-local sight = { list = nil, head = 1 }
+-- (filed: how many days this run filed; a run that filed none is no read of the house.)
+local sight = { list = nil, head = 1, filed = 0 }
 local sightWorker = CreateFrame("Frame")
 sightWorker:Hide()
 
+-- True when it filed a day.
 local function Sight(itemID, book, last)
 	local copper, age, src
 	local S = ns.Sources
@@ -467,17 +509,18 @@ local function Sight(itemID, book, last)
 		copper = C and type(C.MogulPrice) == "function" and C.MogulPrice(itemID, "minbuyout") or nil
 		src = "mogul"
 	end
-	if type(copper) ~= "number" or copper <= 0 then return end
+	if type(copper) ~= "number" or copper <= 0 then return false end
 	if age then
-		if age > 3 * DAY then return end
+		if age > 3 * DAY then return false end
 		FileInto(book, itemID, copper, nil, src, math.floor((Now() - age) / DAY))
-		return
+		return true
 	end
 	local key, today = tostring(src), Today()
 	local was = last[itemID]
-	if type(was) == "table" and was[1] == key and was[2] == copper then return end
+	if type(was) == "table" and was[1] == key and was[2] == copper then return false end
 	last[itemID] = { key, copper, today }
 	FileInto(book, itemID, copper, nil, src, today)
+	return true
 end
 
 -- (Shown only while the job runs: hidden once its list is done, or when it has none.)
@@ -491,14 +534,17 @@ function SightStep()
 	end
 	local book, last = HistoryBook(), HistoryBook(nil, "sighted")
 	local stop = math.min(#list, sight.head + SIGHT_PER_FRAME - 1)
-	for i = sight.head, stop do Sight(list[i], book, last) end
+	for i = sight.head, stop do
+		if Sight(list[i], book, last) then sight.filed = sight.filed + 1 end
+	end
 	sight.head = stop + 1
 	if sight.head > #list then
 		sight.list = nil
 		sightWorker:Hide()
-		-- (When the picked addon's or DaylightMogul's prices were last read after a visit: what
-		-- Prices.HouseRead takes for a read of the whole house.)
-		Book().sighted = Now()
+		-- (When the picked addon's or DaylightMogul's prices last filed a day for this house after a
+		-- visit: what Prices.HouseRead takes for a read of the whole house. A visit that filed none,
+		-- the addon knowing no price here or only old or unchanged ones, is no read: ADV3-COV-EMPTYREAD.)
+		if sight.filed > 0 then Book().sighted = Now() end
 	end
 end
 
@@ -510,7 +556,7 @@ function Prices.Sightings()
 	local list = {}
 	for itemID in pairs(Wanted()) do list[#list + 1] = itemID end
 	if #list == 0 then return false end
-	sight.list, sight.head = list, 1
+	sight.list, sight.head, sight.filed = list, 1, 0
 	sightWorker:Show()
 	return true
 end
@@ -1161,6 +1207,7 @@ f:SetScript("OnEvent", function(self, event, arg)
 		self:UnregisterEvent("PLAYER_LOGIN")
 		-- (Profit's old history, once; every addon's saved data is in by now. Then the old days out.)
 		pcall(Prices.FoldProfit)
+		pcall(Prices.PurgeMarket)
 		pcall(Prices.Prune)
 		if not Prices.Mogul() then HearDaylight() end
 		-- (DaylightMogul owns the house: nothing of ours reads it, but its prices still go into the

@@ -84,4 +84,51 @@ T.case("Prune with junk history shapes: ends, keeps today's day", function()
 	T.eq(sighted[6], nil, "junk sighted dropped")
 end)
 
+-- ADV3-COV-EMPTYREAD (round 6): a visit to the Auction House counts as a read of the house (what
+-- stops "Scan the Auction House" for 14 days, Prices.HouseRead) only when the picked addon's
+-- prices filed at least one day for this house. Before, any visit set it, even one that read none.
+local function ReaderOver(w, prices, age)
+	w.ns.Sources = {
+		External = function() return { id = "aux", name = "Reader", scans = true, lowKind = "low" } end,
+		Get = function(id) return prices[id], age end,
+		HasLow = function() return true end,
+		Quantity = function() return nil end,
+		ScanHandedOff = function() return false end,
+	}
+end
+
+T.case("ADV3-COV-EMPTYREAD: a visit that filed no price is no read of the house", function()
+	local MAT, PRODUCT = 2589, 2575
+	local R = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 2 }, { PRODUCT, 1 } } }
+	local w = PW.World({ recipes = R, known = { [500] = true } })
+	ReaderOver(w, {})                                  -- the picked addon knows no price here
+	T.eq(w.Prices.HouseRead(), false, "no read before the visit")
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.Prices.HouseRead(), false, "a visit that filed nothing: still not read (the scan line stays)")
+	ReaderOver(w, { [MAT] = 50 }, 5 * DAY)             -- only a price seen 5 days ago: not filed
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.Prices.HouseRead(), false, "a price too old to file: still not read")
+	ReaderOver(w, { [MAT] = 50 }, 3600)                -- read an hour ago: filed
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.Prices.HouseRead(), true, "a visit that filed a price: read")
+end)
+
+T.case("ADV3-COV-EMPTYREAD: an unchanged number with no age files nothing and is no read", function()
+	local MAT, PRODUCT = 2589, 2575
+	local R = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 2 }, { PRODUCT, 1 } } }
+	local w = PW.World({ recipes = R, known = { [500] = true } })
+	w.ns.Store.HistoryBook(nil, "sighted")[MAT] = { "aux", 50, today() - 6 }
+	ReaderOver(w, { [MAT] = 50 })
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.Prices.HouseRead(), false, "the same number as 6 days ago: nothing filed, not read")
+	ReaderOver(w, { [MAT] = 45 })
+	w.Prices.Sightings()
+	w.Updates()
+	T.eq(w.Prices.HouseRead(), true, "a changed number is filed: read")
+end)
+
 return T.done()
