@@ -2636,6 +2636,34 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	Window.Render()
 	Flush()
 	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11: drawn again under the resting mouse: still over it, still First Aid")
+	-- W11 menu path (fix round 1, 2026-12-10): the professions menu open, a press on the chip closes
+	-- it (its catcher's GLOBAL_MOUSE_DOWN, Menu.Close). The secure button under that press stays:
+	-- hiding it lost the press, and the next one showed First Aid's spellbook page.
+	W.nameButton:Click()
+	ok(Menu.Shown(), "W11 menu: the professions menu is open")
+	fa.scripts.OnEnter(fa)
+	ok(cast:IsShown() and cast.row == fa, "W11 menu: the secure button over First Aid's chip, menu open")
+	Menu.Close()
+	ok(not Menu.Shown(), "W11 menu: the press outside closed the menu")
+	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11 menu: the secure button is still over First Aid's chip, set to its spell")
+	-- (Over one of the menu's own rows it goes with them.)
+	W.nameButton:Click()
+	local menuRow
+	for _, o in ipairs(ALL) do
+		if rawget(o, "castClip") == W.menuList and o:IsVisible() and o.cast then menuRow = o end
+	end
+	ok(menuRow ~= nil, "W11 menu: a menu row that casts a spell")
+	if menuRow then
+		menuRow.left, menuRow.bottom, menuRow.w, menuRow.h = 300, 500, 206, 34
+		if rawget(menuRow, "more") then menuRow.more.left, menuRow.more.bottom, menuRow.more.w = 480, 507, 20 end
+		W.menuList.left, W.menuList.bottom, W.menuList.h = 300, 200, 400
+		Menu.PlaceCaster(menuRow)
+		ok(cast:IsShown() and cast.row == menuRow, "W11 menu: the secure button over that menu row")
+		Menu.Close()
+		ok(not cast:IsShown(), "W11 menu: the menu closes: the secure button over its row goes too")
+		W.menuList.left, W.menuList.bottom, W.menuList.h = nil, nil, 0
+	end
+	fa.scripts.OnEnter(fa)
 	-- A plain press that reached the chip (no secure button over it then): never nothing (round 1
 	-- left it dead): its page with its Open button shows, the secure button goes over the chip for
 	-- the next press, and the press is noted in the saved variables (Menu.CastNote).

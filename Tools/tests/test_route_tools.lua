@@ -229,6 +229,12 @@ T.case("Enchanting: every Runed Rod's recipe learned and its materials bought be
 	end
 	T.ok(want >= 22000, "the route buys formulas, the Runed Arcanite Rod's among them")
 	T.eq(plan.total.patterns, want, "Patterns total: every formula bought, once")
+	-- (Fix round 1, PATTERN-TOTAL-COUNTS-OWNED: a formula already held (bags, bank or mail: Store.Count's
+	-- mine) is learned, not bought, and is not in Patterns to N.)
+	local _, held = Solve(333, { [16243] = 1 })
+	local hl = Rows(held)[377]
+	T.ok(hl and hl.need.learn and hl.need.learn.item == 16243, "held formula: its learn row is still there (Learn Pattern)")
+	T.eq(held.total.patterns, want - 22000, "held formula: Patterns total leaves out the Runed Arcanite Rod's 22000")
 end)
 
 T.case("Engineering: the spanner's and adjustor's recipes trained, their bars bought, the hammer first", function()

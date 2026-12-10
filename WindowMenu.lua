@@ -1439,7 +1439,11 @@ function Menu.Close()
 	catcher:Hide()
 	StopCoolTicker()
 	GameTooltip:Hide()
-	HideCaster()
+	-- (The secure button goes only when it is over one of the menu's own rows, which close with it.
+	-- Over a side tab or a title bar chip it stays: a press there is what closed the menu
+	-- (GLOBAL_MOUSE_DOWN, above), and hiding the button under that press lost it, and the next press
+	-- reached the tab's own click: Cooking's or First Aid's "Cast it from your spellbook" page. W11)
+	Menu.HideCasterIf(function(r) return r.castClip == list end)
 	if W.Lay and W.Lay.Relight then W.Lay.Relight() end
 	local from = W.menuFrom
 	if not (from and from:IsVisible()) then from = W.nameButton end

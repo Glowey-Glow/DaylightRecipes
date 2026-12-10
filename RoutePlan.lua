@@ -855,11 +855,14 @@ local function Dress(ctx, plan)
 	for _, row in ipairs(plan.ranks) do
 		if row.rank.kind == "trainer" or row.rank.kind == "book" then total.training = total.training + (row.rank.fee or 0) end
 	end
-	-- (The patterns and formulas the route buys, a step's or a tool maker's, each once: Patterns to N.)
+	-- (The patterns and formulas the route buys, a step's or a tool maker's, each once: Patterns to N.
+	-- One already in the bags, the bank or the mail is learned, not bought: not counted. Its row says
+	-- Learn Pattern or Take It From Bank/Mail, RoutePage.lua's LearnRows.)
 	total.patterns = 0
 	local patterns = {}
 	local function Pattern(learn, spell)
-		if learn and learn.how ~= "trainer" and (learn.fee or 0) > 0 and spell and not patterns[spell] then
+		if learn and learn.how ~= "trainer" and (learn.fee or 0) > 0 and spell and not patterns[spell]
+			and not (learn.item and Have(learn.item) > 0) then
 			patterns[spell] = true
 			total.patterns = total.patterns + learn.fee
 		end
