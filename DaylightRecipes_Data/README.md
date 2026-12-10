@@ -26,6 +26,7 @@ is missing or turned off".
 | `Data/Client.lua` | the game client's tables (the local export of the installed client) and ForeverDB.app | `Tools/client.py` |
 | `Data/Fixes.lua` | forever.warcraftdb.com's trainer pages and wow-professions.com's Forever leveling guides (facts: learn skills and trainer fees); ForeverDB.net's trainer fees where Professionally Lost's agree; learn skills the game's own record backs | `Tools/fixes.py` |
 | `Data/ForeverDB.lua` | ForeverDB.net's addon data (GPL-3.0, section 7(b) credit), each row confirmed by a second record: NPC places (Polestar's Codex), material vendors seen selling in game (the client's prices), pattern prices (the client's BuyPrice) | `Tools/foreverdb.py` |
+| `Data/ToolVendors.lua` | The vendors of tools (Blacksmith Hammer, Flint and Tinder, Mining Pick, Skinning Knife): ForeverDB.net's addon data (GPL-3.0, section 7(b) credit), the NPC seen in Forever and placed by the data, at the client's own BuyPrice | `Tools/toolvendors.py` |
 | `Data/Polestar.lua` | Polestar's `Polestar_Codex` (GPL-3.0-only); recipe items checked against the client's ItemSparse | `Tools/polestar.py` |
 | `Data/Corrections.lua` | QuestieDB's baked Forever store (the Questie team's GPLv3 terms) | `Tools/questie.py` |
 | `Data/GatherItems.lua`, `DaylightRecipes_GatherData/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
@@ -35,7 +36,7 @@ is missing or turned off".
 | `Export.lua`, `DaylightRecipes_GatherData/Export.lua` | | hand the tables to Glowey's Recipes |
 
 The scripts run from this folder (`python Tools/client.py ...`, then `Tools/polestar.py`, then
-`Tools/questie.py`, then `Tools/fixes.py` and `Tools/foreverdb.py`; each header says what it needs; `Tools/proflost.py` stands alone). `Tools/` stays in the repository and is left out
+`Tools/questie.py`, then `Tools/fixes.py`, `Tools/foreverdb.py` and `Tools/toolvendors.py`; each header says what it needs; `Tools/proflost.py` stands alone). `Tools/` stays in the repository and is left out
 of the download. Never hand-edit a generated file: run its script again.
 
 ## The format Glowey's Recipes reads

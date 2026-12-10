@@ -40,7 +40,7 @@ ns.DATA_TABLES = {
 	"Npcs", "Quests", "QuestMeta",
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- From the game client (Data/Client.lua)
-	"ClientRanges",
+	"ClientRanges", "RecipeTools", "ToolItems",
 	-- Polestar's (Data/Polestar.lua)
 	"PolestarTeach", "PolestarRep", "PolestarSources", "PolestarNpcs", "PolestarNames", "FactionVendors",
 	"CampTrainers", "Camping", "CampReagents",

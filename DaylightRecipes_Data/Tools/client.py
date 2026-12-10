@@ -16,6 +16,11 @@ ForeverRecipes ships:
                     item's RequiredSkillRank (ItemSparse), where Data/Recipes.lua's orange differs
   ns.ClientCooldowns recipe -> seconds between crafts, from the client's SpellCooldowns /
                     SpellCategory, set as RecipeMeta's cooldown for every recipe that has one
+  ns.RecipeTools    recipe -> { tool... }: what the game asks to be carried to craft it (SpellTotems:
+                    RequiredTotemCategoryID, a tool kind; Totem, one item, written as its negative id)
+  ns.ToolItems      tool -> { item... }: the items that count for it (ItemSparse.TotemCategoryID of the
+                    same TotemCategoryType whose TotemCategoryMask holds the kind's whole mask: a
+                    Runed Arcanite Rod counts for a Runed Copper Rod; for an item tool, that item)
 
 Run from the DaylightRecipes_Data folder:
 
@@ -45,7 +50,7 @@ Where each field comes from:
       E:/daylight/gamedata/<build>/DBFilesClient (game-data skill: tools/gamedata/extract.py).
       Fallback: wago.tools (https://wago.tools/db2/<Table>/csv?build=<build>), which can be incomplete:
 SkillLineAbility, SpellName, SpellReagents, SpellEffect, ItemSparse, ItemEffect, ItemXItemEffect,
-SpellCooldowns, SpellCategories, SpellCategory.
+SpellCooldowns, SpellCategories, SpellCategory, SpellTotems, TotemCategory.
 --foreverdb: the saved pages https://www.foreverdb.app/en/forever/professions/<slug> as <slug>.html.
 --fetch downloads whatever of either is missing (BUILD below).
 """
@@ -55,7 +60,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'Data', 'Client.lua')
 BUILD = '1.60.1.71309'
 TABLES = ('SkillLineAbility', 'SpellName', 'SpellReagents', 'SpellEffect', 'ItemSparse', 'ItemEffect', 'ItemXItemEffect',
-	'SpellCooldowns', 'SpellCategories', 'SpellCategory')
+	'SpellCooldowns', 'SpellCategories', 'SpellCategory', 'SpellTotems', 'TotemCategory')
 # (Fetched with them for the other generators: Tools/npcfactions.py reads the faction tables,
 # Tools/foreverdb.py the Merchant's Favor costs.)
 OTHER_TABLES = ('FactionTemplate', 'Faction', 'ItemExtendedCost', 'CurrencyTypes')
@@ -358,6 +363,41 @@ def main():
 	for spell in sorted(cds):
 		w('[%d]=%d,' % (spell, cds[spell]))
 	w('}')
+	# Tools (SpellTotems, TotemCategory, ItemSparse.TotemCategoryID).
+	cats = {int(r['ID']): (int(r['TotemCategoryType']), int(r['TotemCategoryMask'])) for r in table(db2, 'TotemCategory')}
+	item_cat = {}
+	for r in table(db2, 'ItemSparse'):
+		if int(r['TotemCategoryID']) > 0:
+			item_cat[int(r['ID'])] = int(r['TotemCategoryID'])
+	ours = set(recipes) | set(added)
+	tools = {}
+	for r in table(db2, 'SpellTotems'):
+		sp = int(r['SpellID'])
+		if sp not in ours:
+			continue
+		need = [int(r['RequiredTotemCategoryID_%d' % i]) for i in range(2) if int(r['RequiredTotemCategoryID_%d' % i]) > 0]
+		need += [-int(r['Totem_%d' % i]) for i in range(2) if int(r['Totem_%d' % i]) > 0]
+		if need:
+			tools[sp] = sorted(set(tools.get(sp, []) + need))
+	tool_items = {}
+	for k in sorted({k for v in tools.values() for k in v}):
+		if k < 0:
+			tool_items[k] = [-k]
+			continue
+		kind, mask = cats[k]
+		tool_items[k] = sorted(i for i, c in item_cat.items() if c in cats and cats[c][0] == kind and cats[c][1] & mask == mask)
+	w('-- Recipe -> { tool... }: what the game asks to be carried to craft it (SpellTotems: a tool kind,')
+	w('-- RequiredTotemCategoryID; a negative number is one item, Totem).')
+	w('ns.RecipeTools = {')
+	for spell in sorted(tools):
+		w('[%d]={%s},' % (spell, ','.join(str(k) for k in tools[spell])))
+	w('}')
+	w('-- Tool -> { item... }: the items that count for it (ItemSparse.TotemCategoryID of the same')
+	w('-- TotemCategoryType holding the kind\'s whole TotemCategoryMask).')
+	w('ns.ToolItems = {')
+	for k in sorted(tool_items):
+		w('[%d]={%s},' % (k, ','.join(str(i) for i in tool_items[k])))
+	w('}')
 	w('ns.ClientRecipes = {')
 	L.extend(rows_out)
 	w('}')
@@ -429,6 +469,7 @@ def main():
 	r('Materials set right from the client: %d' % len(mats_fix))
 	r('Learn skill set to the recipe item\'s: %d' % len(learn_fix))
 	r('Cooldowns from the client: %d' % len(cds))
+	r('Recipes asking for a tool: %d (tools: %s)' % (len(tools), ', '.join('%d=%s' % (k, tool_items[k]) for k in sorted(tool_items))))
 	r('Client recipes on our lines that Data/Recipes.lua lacks: %d' % (len(added) + sum(len(v) for v in why.values())))
 	r('  added: %d' % len(added))
 	for k, v in sorted(kinds.items()):

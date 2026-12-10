@@ -39,6 +39,10 @@ local MISS_MAX = 1		   -- points a sized-again maker row may play from its end (
 -- True when `r` is green at skill `s`: from the yellow-grey midpoint to grey, where a
 -- craft rarely gives a point (Prof.DifficultyAt's green).
 local function isGreen(r, s) return s >= ns.RouteGuide.GreenFrom(r) end
+
+-- Whether recipe `r` can be crafted at skill `s`: known or learnable there, and its tools to be had
+-- by then (r.gate: RouteData.ToolGates).
+local function open(r, known, s) return (known or r.learn <= s) and (r.gate or 0) <= s end
 Solver.IsGreen = isGreen
 
 -- The skill where `r` turns green.
@@ -316,13 +320,14 @@ local function settle(guide, skill, cap, picks, learned, usable, held, opts, hol
 				if run.to > floor and run.id ~= m.id and usesOf(run.id, m.item) then
 					s0 = math.max(run.from, floor)
 					if not learned[m.id] then s0 = math.max(s0, M.learn) end
+					s0 = math.max(s0, M.gate or 0)
 					firstEnd = s0
 					break
 				end
 			end
 		end
 		local top = math.min(M.grey, cap)
-		local ok = s0 and s0 < top and usable(m.id) and (learned[m.id] or M.learn <= s0)
+		local ok = s0 and s0 < top and usable(m.id) and open(M, learned[m.id], s0)
 			and G.Chance(M, s0) > 0
 		if ok then
 			-- Held stock-only materials cap what can be made (Level-as-you-go).
@@ -435,7 +440,7 @@ local function settle(guide, skill, cap, picks, learned, usable, held, opts, hol
 		while low > a do
 			local s = low - 1
 			local free = not fixed[s] and not (holdId and s < holdEnd)
-				and (learned[after] or F.learn <= s) and G.Chance(F, s) > 0
+				and open(F, learned[after], s) and G.Chance(F, s) > 0
 				and not (isGreen(F, s) and not isGreen(M, s))
 			if not free then break end
 			low = s
@@ -697,7 +702,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 	-- false when its recipe isn't usable yet or the rare materials on hand fall short.
 	local function prepCost(item, s, count, bill)
 		local maker = guide.recipes[prep[item]]
-		if not maker or not (learned[prep[item]] or maker.learn <= s) then return false end
+		if not maker or not open(maker, learned[prep[item]], s) then return false end
 		local runs = count / (maker.yield or 1)
 		for _, pair in ipairs(maker.reagents) do
 			if rare(pair[1]) and (made[pair[1]] or 0) + 1e-9 < pair[2] * runs then return false end
@@ -781,7 +786,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		for _, tier in ipairs(holdP and NO_TIERS or TIERS) do
 			for _, id in ipairs(ids) do
 				local r = guide.recipes[id]
-				if (learned[id] or r.learn <= s) and inTier(tier, r, s) then
+				if open(r, learned[id], s) and inTier(tier, r, s) then
 					-- Guide.Chance, inline: this loop runs per skill point per recipe.
 					local grey = r.grey
 					local p = s >= grey and 0 or s < r.yellow and 1 or (grey - s) / (grey - r.yellow)
@@ -809,7 +814,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 					local r = guide.recipes[id]
 					local rank = r.src == "pattern" and not learned[id] and 3
 						or lastResort and lastResort(id, r) and 2 or 1
-					if rank == pass and (learned[id] or r.learn <= s) and inTier(tier, r, s) then
+					if rank == pass and open(r, learned[id], s) and inTier(tier, r, s) then
 						local p = G.Chance(r, s) * (r.ups or 1)
 						local c = p > 0 and affordable(tier, pointCost(r, p, s))
 						if c and (not bestCost or c < bestCost) then best, bestCost, bestP = id, c, p end
@@ -896,7 +901,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		local total = 0
 		for i, id in ipairs(list) do
 			local r, s = guide.recipes[id], from + i - 1
-			local p = id and (learned[id] or r.learn <= s) and G.Chance(r, s) * (r.ups or 1) or 0
+			local p = id and open(r, learned[id], s) and G.Chance(r, s) * (r.ups or 1) or 0
 			if p <= 0 then return math.huge end
 			total = total + cost[id] / p
 		end
@@ -992,7 +997,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		if fixed[at] and not allowed[id] then return false end
 		local own = guide.recipes[picks[from]]
 		for k = from, to - 1 do
-			if not (learned[id] or r.learn <= k) or G.Chance(r, k) <= 0 then return false end
+			if not open(r, learned[id], k) or G.Chance(r, k) <= 0 then return false end
 			if isGreen(r, k) and not isGreen(own, k) then return false end
 		end
 		return true

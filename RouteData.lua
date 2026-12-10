@@ -32,9 +32,8 @@ local floor, min = math.floor, math.min
 local EXCLUDE = { "^Transmute", "Mooncloth$", "Campfire", "Firework", "Winter Veil", "Gingerbread", "Egg Nog",
 	"Smokywood", "Snowball", "Holiday", "Hallow" }
 
--- (No rod per enchant here: the old guess by learn skill disagreed with the client's own SpellTotems
--- rows (RequiredTotemCategoryID 373-377, Runed Copper to Arcanite Rod, build 1.60.1.71309) for dozens
--- of enchants, left the Arcanite Rod out, and nothing read it.)
+-- (Tools come from the client's own SpellTotems rows through Data/Client.lua's ns.RecipeTools and
+-- ns.ToolItems (Tools/client.py): RD.ToolGates, RD.ToolNeeds below.)
 
 -- Kinds of gathering a material comes from (Gathering.lua's sources): node line -> kind.
 local NODE_KIND = { [182] = "herb", [186] = "ore" }
@@ -298,6 +297,7 @@ local function Build(line, side)
 			-- sets from the client where an item teaches it.)
 			r.learn = lowLearn or t[1] or 1
 			r.yellow, r.green, r.grey = t[2], t[3], t[4]
+			r.tools = ns.RecipeTools and ns.RecipeTools[spell] or nil
 			g.recipes[spell] = r
 		end
 	end
@@ -336,6 +336,40 @@ local function Build(line, side)
 			end
 			if best then
 				if Gear(item) then g.craftOnly[item] = true else g.prep[item] = best end
+			end
+		end
+	end
+	-- The tools its recipes ask for: the items that count, this line's recipes that make one (lowest
+	-- learn skill first), and the cheapest a vendor of your side always has.
+	g.tools = {}
+	for _, r in pairs(g.recipes) do
+		for _, key in ipairs(r.tools or {}) do
+			if not g.tools[key] then
+				local items = ns.ToolItems and ns.ToolItems[key] or (key < 0 and { -key }) or {}
+				local t = { items = items, makers = {} }
+				for _, item in ipairs(items) do
+					for _, spell in ipairs(by[item] or {}) do
+						local m = g.recipes[spell]
+						if m and (m.step or m.src == "auto") then t.makers[#t.makers + 1] = spell end
+					end
+					local unlimited, price = VendorOf(item, side)
+					if unlimited and price and (not t.price or price < t.price) then t.buy, t.price = item, price end
+				end
+				-- (Where to buy it: the vendors of your side that sell the cheapest.)
+				for _, v in ipairs(t.buy and ns.VendorSellers and ns.VendorSellers[t.buy] or {}) do
+					local f = type(v) == "table" and v.faction
+					if type(v) == "table" and type(v.npc) == "number" and (not f or f == side or f == "N") then
+						t.npcs = t.npcs or {}
+						t.npcs[#t.npcs + 1] = v.npc
+						Npc(v.npc)
+					end
+				end
+				table.sort(t.makers, function(a, b)
+					local la, lb = g.recipes[a].learn or 0, g.recipes[b].learn or 0
+					if la ~= lb then return la < lb end
+					return a < b
+				end)
+				g.tools[key] = t
 			end
 		end
 	end
@@ -494,6 +528,90 @@ end
 
 -- What gathering kind needs which skill line (a kind with none: anyone can).
 RD.KIND_LINE = { herb = 182, ore = 186, skin = SKIN, fish = FISH }
+
+-- ---------------------------------------------------------------------------------------------
+-- Tools (owner rule 2026-12-09: no step asks for a tool the route never gives)
+-- ---------------------------------------------------------------------------------------------
+
+-- An item `held` (item -> count) has that counts for tool `key`, or nil.
+local function HeldTool(guide, key, held)
+	local t = guide.tools and guide.tools[key]
+	for _, item in ipairs(t and t.items or {}) do
+		if held and (held[item] or 0) > 0 then return item end
+	end
+	return nil
+end
+RD.HeldTool = HeldTool
+
+-- Sets r.gate on every recipe: the lowest skill its tools can be had from (nil: from the start).
+-- A tool held or sold by a vendor of your side: from the start; made by this line: from its
+-- cheapest-to-reach maker's learn skill (with that maker's own tools); no way: math.huge.
+function RD.ToolGates(guide, learned, held)
+	learned = learned or {}
+	local at = {}   -- tool key -> skill it can be had from
+	local function ToolAt(key, depth)
+		if at[key] ~= nil then return at[key] end
+		local t = guide.tools[key]
+		local v = math.huge
+		if HeldTool(guide, key, held) or (t and t.buy) then
+			v = 0
+		elseif t and depth < 4 then
+			at[key] = math.huge   -- (a loop of makers is no way)
+			for _, spell in ipairs(t.makers) do
+				local m = guide.recipes[spell]
+				local from = learned[spell] and 0 or (m.learn or 0)
+				for _, k in ipairs(m.tools or {}) do from = math.max(from, ToolAt(k, depth + 1)) end
+				if from < v then v = from end
+			end
+		end
+		at[key] = v
+		return v
+	end
+	for _, r in pairs(guide.recipes) do
+		local gate = 0
+		for _, key in ipairs(r.tools or {}) do gate = math.max(gate, ToolAt(key, 0)) end
+		r.gate = gate > 0 and gate or nil
+	end
+	return at
+end
+
+-- What the route gives before each step: per step index, the tools its recipe asks for that no
+-- earlier step gave, each once: { kind = "held" (bags, bank or mail have one) | "made" (an earlier
+-- step makes it) | "make" (spell: its maker, usable at the step) | "buy" (item at a vendor, price) |
+-- "none" (no way), key, item, spell, price, npcs (its vendors) }.
+function RD.ToolNeeds(guide, steps, held, learned)
+	learned = learned or {}
+	local given, out = {}, {}
+	for i, st in ipairs(steps) do
+		local r = st.spell and guide.recipes[st.spell]
+		for _, key in ipairs(r and r.tools or {}) do
+			if not given[key] then
+				given[key] = true
+				local t = guide.tools[key] or { items = {}, makers = {} }
+				local need
+				local item = HeldTool(guide, key, held)
+				if item then need = { kind = "held", key = key, item = item } end
+				for j = 1, i - 1 do
+					local o = not need and steps[j].spell and guide.recipes[steps[j].spell]
+					for _, it in ipairs(o and t.items or {}) do
+						if o.makes == it then need = { kind = "made", key = key, item = it, spell = steps[j].spell } end
+					end
+				end
+				for _, spell in ipairs(not need and t.makers or {}) do
+					local m = guide.recipes[spell]
+					if not need and (learned[spell] or (m.learn or 0) <= st.from) and (m.gate or 0) <= st.from then
+						need = { kind = "make", key = key, item = m.makes, spell = spell }
+					end
+				end
+				if not need and t.buy then need = { kind = "buy", key = key, item = t.buy, price = t.price, npcs = t.npcs } end
+				need = need or { kind = "none", key = key, item = t.items[1] }
+				out[i] = out[i] or {}
+				out[i][#out[i] + 1] = need
+			end
+		end
+	end
+	return out
+end
 
 -- Recipes' thresholds sanity for a test: the lowest learn skill of a recipe in the guide.
 function RD.LowestLearn(guide)

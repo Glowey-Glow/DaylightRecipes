@@ -34,7 +34,7 @@ end
 -- Every file the route reads, in the toc's order.
 RW.FILES = { "Floors.lua", "Calc.lua", "Zone.lua", "Ranks.lua", "Where.lua", "Queue.lua", "RouteGuide.lua", "RouteSolver.lua",
 	"RouteData.lua", "RouteSourcing.lua", "RouteSpecs.lua", "RoutePlan.lua", "RouteExtras.lua" }
-RW.DATA = { "Recipes", "Sources", "Client", "Fixes", "Npcs", "Polestar", "Corrections", "VendorLimited", "Specs", "ForeverDB", "NpcFactions",
+RW.DATA = { "Recipes", "Sources", "Client", "Fixes", "Npcs", "Polestar", "Corrections", "VendorLimited", "Specs", "ForeverDB", "ToolVendors", "NpcFactions",
 	"Disenchant", "GatherItems" }
 
 function RW.World(o)

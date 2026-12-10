@@ -1212,3 +1212,7 @@ L["World map: the herb button that turns the loop on or off."] = "Mapa: el botó
 L["Pattern Vendor Alerts"] = "Avisos de vendedores"
 L["Chat line and merchant prompt for route patterns sold here."] = "Línea de chat y aviso del vendedor para patrones vendidos aquí."
 L["Loop on Minimap paused: another waypoint is set."] = "Ruta en el minimapa en pausa: hay otro punto de ruta."
+L["Buy %s"] = "Comprar %s"
+L["Make %s First"] = "Primero fabrica %s"
+L["Take %s from Bank"] = "Sacar del banco: %s"
+L["Take %s from Mail"] = "Sacar del correo: %s"

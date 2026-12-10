@@ -510,6 +510,28 @@ T.case("limited stock and its or rows", function()
 	Rules(d, "limited stock")
 end)
 
+T.case("tools (owner rule 2026-12-09): made first, bought where, taken from the bank; none in the bags", function()
+	local plan = PG.Plan()
+	plan.steps[1].tools = { { kind = "make", key = 373, item = 6218, spell = 7421 },
+		{ kind = "buy", key = 162, item = 5956, price = 18, npcs = { 3004 } },
+		{ kind = "held", key = 14, item = 6219 }, { kind = "held", key = 15, item = 10498 } }
+	local w = World({ [197] = plan }, { bags = { [10498] = 1 } })
+	w.ns.Store.Count = function(id)
+		if id == 10498 then return { bags = 1 } end
+		if id == 6219 then return { bags = 0, bank = 1 } end
+		return { bags = 0 }
+	end
+	local d = w.Draw()
+	local make = d:Find("Make Item 6218 First")
+	T.ok(make and make.sub == "Spell 7421", "Make Runed Copper Rod First, its recipe under it")
+	local buy = d:Find("Buy Item 5956")
+	T.ok(buy and buy.right == w.Money(18) and buy.sub == "Tepa, Thunder Bluff", "Buy the hammer: its price, where")
+	T.ok(d:Button("Go"), "a Go button to the vendor")
+	T.ok(d:Find("Take Item 6219 from Bank"), "a spanner in the bank: take it")
+	T.ok(not d:Has("Item 10498"), "the adjustor in the bags: no row")
+	Rules(d, "tools")
+end)
+
 T.case("Gather It Yourself: counts, and gold only for what is bought", function()
 	local w = World({ [197] = PG.Plan({ gather = true }) })
 	local d = w.Draw()

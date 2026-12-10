@@ -15,6 +15,8 @@
 --        perPoint, learn = { how, fee, words (a currency price), npcs, item, level,
 --          rep = { faction, standing } } | nil,
 --        gate = { rank = { name, fee, npcs, kind, cap }, level, spec } | nil,
+--        tools = { { kind = "held" | "made" | "make" | "buy" | "none", key, item, spell, price } } | nil
+--          (RouteData.ToolNeeds: the tools this step is the first to need),
 --        limited, ors = { spell... }, fallback = { spell, crafts, upto, learned } | nil, locked,
 --        side = { spell, crafts, upto, rare } | nil (Gather It Yourself: RouteExtras.Sides),
 --        supplements = { { spell, crafts, points, covers, learned, fee } } | nil (the first step only) } },
@@ -106,6 +108,9 @@ local function Held(guide)
 	end
 	for item in pairs(guide.prep) do Count(item) end
 	for item in pairs(guide.craftOnly) do Count(item) end
+	for _, t in pairs(guide.tools or {}) do
+		for _, item in ipairs(t.items) do Count(item) end
+	end
 	for item, info in pairs(guide.items) do
 		if info.stockOnly then Count(item) end
 	end
@@ -543,6 +548,8 @@ end
 -- the kept and candidate routes, and the steer costs.
 local function Solve(ctx, pause)
 	local guide = ns.RouteData.Refresh(ctx.guide)
+	-- (A recipe whose tool can't be had yet waits until it can: RouteData.ToolGates.)
+	ns.RouteData.ToolGates(guide, ctx.learned, ctx.held)
 	local overtime = ns.Calc and ns.Calc.Talents and ns.Calc.Talents() or 0
 	Guide.boost = 1 + (tonumber(overtime) or 0)
 	local RS = ns.RouteSourcing
@@ -652,6 +659,9 @@ local function Dress(ctx, plan)
 		local r = st.spell and guide.recipes[st.spell]
 		if r and r.makes and (guide.prep[r.makes] or guide.craftOnly[r.makes]) then made[r.makes] = true end
 	end
+	-- The tools each step's recipe asks for, given before the first step needing them (RouteData.ToolNeeds).
+	local tools = ns.RouteData.ToolNeeds(guide, plan.steps, ctx.held, ctx.learned)
+	for i, st in ipairs(plan.steps) do st.tools = tools[i] end
 	local supply, haveLeft = {}, {}
 	-- (Bought across the steps, in order: a later step buys up the ladder from where the earlier
 	-- ones stopped, so the same cheap listings are never counted twice. Profit's BuyCost alike.)

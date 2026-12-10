@@ -260,6 +260,30 @@ local function LearnRows(d, st)
 	if #buttons > 0 then d:Buttons(buttons, 4) end
 end
 
+-- The tools this step is the first to need (RouteData.ToolNeeds): made first, bought, or taken from
+-- the bank or the mailbox. One in the bags needs no row.
+local function ToolRows(d, st)
+	for _, need in ipairs(st.tools or {}) do
+		local item = need.item
+		local name = item and (Doc.ItemName(item, d)) or "?"
+		if need.kind == "held" and item and Holds(item) == 0 then
+			local bank = Stored(item)
+			d:Row({ left = (bank > 0 and L["Take %s from Bank"] or L["Take %s from Mail"]):format(name), leftInk = "WARN" })
+		elseif need.kind == "make" then
+			d:Row({ left = L["Make %s First"]:format(name), leftInk = "WARN", sub = Doc.RecipeName(need.spell), subInk = "TEXT",
+				tip = Doc.SpellTip(need.spell) })
+		elseif need.kind == "buy" then
+			local npc, place, where = Npc(need.npcs)
+			d:Row({ left = L["Buy %s"]:format(name), leftInk = "WARN", right = need.price and need.price > 0 and Money(need.price) or nil,
+				sub = where, subInk = "TEXT" })
+			local go = GoButton(npc, place)
+			if go then d:Buttons({ go }, 4) end
+		elseif need.kind == "none" then
+			d:Row({ left = L["Needs %s"]:format(name), leftInk = "WARN" })
+		end
+	end
+end
+
 -- What holds the step back: the rank cap, the level, a specialization (WARN).
 local function GateRows(d, st)
 	local gate = st.gate
@@ -567,6 +591,7 @@ local function DrawCard(d, plan, ctx, line, page)
 		d:Row({ left = L["Keep %d for Later"]:format(st.keep.count), leftInk = "WARN", sub = table.concat(names, ", "), subInk = "TEXT" })
 	end
 	if st.learn then LearnRows(d, st) end
+	if st.tools then ToolRows(d, st) end
 	if st.gate then GateRows(d, st) end
 	local gather = plan.mode == "gather"
 	d:Heading(L["Materials in All"])
