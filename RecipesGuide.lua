@@ -246,6 +246,15 @@ ns.WhatsNewTour51 = TOUR_5_1_0   -- (for the tests)
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	{ version = "5.3.0", lines = {
+		function() return L["%s: Snap beside the Auction House, or Floating where dragged."]:format(Pop(L["Window Placement"])) end,
+		L["Dragging the window ends when the button is let go anywhere."],
+		L["Cooking and First Aid open their recipes from the side tab."],
+		function() return L["%s at the top of the recipe list; categories in the game's order."]:format(Pop(L["Favorites"])) end,
+		function() return L["%s: Median, Lowest Posting or 7-Day Average, for every cost and sale."]:format(Pop(L["Price Basis"])) end,
+		function() return L["%s: every tool and rod a step needs, bought or made before it."]:format(Pop(L["Route"])) end,
+		function() return L["%s: one switch for everything on maps; loops follow the ground."]:format(Pop(L["Map"])) end,
+	} },
 	{ version = "5.2.0", lines = {
 		L["Cooking and First Aid open by their spell, never Fishing."],
 		function() return L["%s: known recipes still giving skill when no step is left, and a stand-in for a pattern not learned."]:format(Pop(L["Route"])) end,

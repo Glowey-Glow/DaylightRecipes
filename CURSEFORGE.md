@@ -6,15 +6,14 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.2.0
-- **Professionally Lost Retires:** its last features are in Glowey's Recipes; it no longer needs to be installed.
-- **Cooking and First Aid:** open by their spell from the Professions key, All Professions and the swap button (they opened Fishing).
-- **Route:** known recipes still giving skill when no step is left, side crafts from loot on hand, **While There** stops at a far trainer's town, restock times, patterns from bank or mail, and **Route Switches** on the page.
-- **Specializations:** how many recipes each unlocks, with a **Recipe List**; recipes needing one stay out of the route until it's learned.
-- **Plan for Enchanting:** works now; gear that disenchants into dust Enchanting needs leads the Disenchant page.
-- **Gathering:** **Farm Loop** for picked herbs and ores, **Loop on Minimap**, **Route Pattern Vendors** and up to three **Grind Spots** on the world map.
-- **Tooltips:** herbs, ores and beasts say where their color changes next and what they sell for.
-- **Vendors:** asks once a visit to buy the route's patterns; chat counts what a route or the queue still needs after buying.
+## New in 5.3.0
+- **Window Placement:** **Snap** beside the Auction House (the default) or **Floating** where dragged; **Reset** puts it back.
+- **Dragging:** the window's edge and title let go wherever the button is released.
+- **Cooking and First Aid:** open their recipes from the side tab, title bar and menu; the next rank names its book or quest.
+- **Favorites:** the game's own, at the top of the recipe list; categories in the game's order, armor by type and slot.
+- **Price Basis:** **Median** (14 days), **Lowest Posting** or **7-Day Average** for every cost and sale; amounts short on price days say so. Costs and profits change with this update.
+- **Route:** every tool and rod a step needs, bought or made before it; the station each step needs; quest ranks by name; **Patterns to N** total.
+- **Map:** **Draw on Maps** and a switch per layer, round pins, loops that follow the ground; **Loop on Minimap** never overwrites another addon's waypoint.
 
 ---
 
@@ -26,7 +25,7 @@ Open any profession and Glowey's Recipes' window takes the place of the game's (
 - **Blizzard Layout** (an option): the window laid out like the game's own profession window instead, your professions as tabs down its left side with Alts, Cooldowns and Tracking as pages, the recipe always on the right.
 - **Swap button** beside the X: switch to the game's profession window and back any time.
 - **Recipes:** search, "Can Make" and "Skill-ups" filters, folding categories and how many you can make. The picked recipe shows its skill-up chance, what its materials cost and what you hold of them (bags, bank, mail, alts), what it's worth, and Create, Max and Queue (Max fills in all you can make).
-- **Route:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks on the way. **Mark the Route Step** marks the recipe to craft now in the list. Costs say **Estimate** (prices up to 3 days old) or **Exact** (after **Check Prices**); older prices are never added. **Gather It Yourself** (off by default) shows counts to gather instead of their gold.
+- **Route:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks on the way. **Mark the Route Step** marks the recipe to craft now in the list. Costs say **Estimate** (prices up to 3 days old) or **Exact** (after **Check Prices**); older prices are never added. **Gather It Yourself** (off by default) shows counts to gather instead of their gold. Every tool a step needs, Enchanting's rods included, comes before that step, bought or made.
 - **Queue:** queue recipes from anywhere, then "Craft Next". Its page also has the Auction House prices line and Glowey's Recipes' own scan.
 - **Missing:** every recipe you don't know yet, where to get it (checked against QuestieDB), nearest first, with waypoints, including reputation recipes ("Nightclaw Druids: Friendly (Current Rep: Neutral)", in the game's reputation colors).
 - `/recipes` opens it on your last profession, even away from a crafting station.

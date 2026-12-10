@@ -111,7 +111,12 @@ D.Motion.On = function() return true end
 local function start()
 	-- (Daylight UI's setup window and a popup, up again after the window switch: out of the way.)
 	for _, nm in ipairs({ "DaylightUIInstaller", "StaticPopup1" }) do if _G[nm] then _G[nm]:Hide() end end
-	Guide.News(true)
+	-- (Help's What's New lists the newest three releases (Guide.lua NEWS_MAX); since 5.3.0 that no
+	-- longer reaches 5.0.0, whose tour has the options step. A player updating from before 5.0.0
+	-- gets every unread release's note and its tours: that path.)
+	DaylightRecipesDB.guide = DaylightRecipesDB.guide or {}
+	DaylightRecipesDB.guide.newsSeen = "3.2.0"
+	Guide.News(false)
 	Advance(0.5)
 	local okR = Guide.Run(Guide.NEWS_TOUR, false) == true
 	Advance(1.5)
