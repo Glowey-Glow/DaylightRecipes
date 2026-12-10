@@ -504,12 +504,15 @@ end
 -- files under today, and only when the number changed: this runs on every visit, whether or not
 -- that addon read the house on it, so an unchanged number may be days old and is no new day.
 local SIGHT_PER_FRAME = 200
--- (filed: how many days this run filed; a run that filed none is no read of the house.)
-local sight = { list = nil, head = 1, filed = 0 }
+-- (read: when the newest price this run filed was seen, on the server's clock; nil when it filed
+-- none, which is no read of the house.)
+local sight = { list = nil, head = 1, read = nil }
 local sightWorker = CreateFrame("Frame")
 sightWorker:Hide()
 
--- True when it filed a price (FileInto: a new day or a lower low; one already filed is no read).
+-- When the price it filed was seen (FileInto: a new day or a lower low; one already filed is no
+-- read): an aged price's own time (Now() - age), so a price up to three days old doesn't count as a
+-- read today (ADV3-COV-EMPTYREAD-aged-now); one with no age, now. Nil when it filed nothing.
 local function Sight(itemID, book, last)
 	local copper, age, src
 	local S = ns.Sources
@@ -522,16 +525,17 @@ local function Sight(itemID, book, last)
 		copper = C and type(C.MogulPrice) == "function" and C.MogulPrice(itemID, "minbuyout") or nil
 		src = "mogul"
 	end
-	if type(copper) ~= "number" or copper <= 0 then return false end
+	if type(copper) ~= "number" or copper <= 0 then return nil end
 	if age then
-		if age > 3 * DAY then return false end
-		return FileInto(book, itemID, copper, nil, src, math.floor((Now() - age) / DAY))
+		if age > 3 * DAY then return nil end
+		local seen = Now() - math.max(0, age)
+		return FileInto(book, itemID, copper, nil, src, math.floor(seen / DAY)) and seen or nil
 	end
 	local key, today = tostring(src), Today()
 	local was = last[itemID]
-	if type(was) == "table" and was[1] == key and was[2] == copper then return false end
+	if type(was) == "table" and was[1] == key and was[2] == copper then return nil end
 	last[itemID] = { key, copper, today }
-	return FileInto(book, itemID, copper, nil, src, today)
+	return FileInto(book, itemID, copper, nil, src, today) and Now() or nil
 end
 
 -- (Shown only while the job runs: hidden once its list is done, or when it has none.)
@@ -546,20 +550,23 @@ function SightStep()
 	local book, last = HistoryBook(), HistoryBook(nil, "sighted")
 	local stop = math.min(#list, sight.head + SIGHT_PER_FRAME - 1)
 	for i = sight.head, stop do
-		if Sight(list[i], book, last) then sight.filed = sight.filed + 1 end
+		local seen = Sight(list[i], book, last)
+		if seen and seen > (sight.read or 0) then sight.read = seen end
 	end
 	sight.head = stop + 1
 	if sight.head > #list then
 		sight.list = nil
 		sightWorker:Hide()
 		-- (When the picked addon's or DaylightMogul's prices last filed a price for this house after a
-		-- visit: what Prices.HouseRead takes for a read of the whole house. A visit that filed none,
-		-- the addon knowing no price here or only old, unchanged or already filed ones, is no read:
-		-- ADV3-COV-EMPTYREAD. An addon that scans with no lowest buyout to file (Auctioneer) gives
-		-- the time of its own last full scan of this house instead, kept here so it still counts
-		-- once that addon's scan data isn't loaded.)
-		local b, mark = Book(), sight.filed > 0 and Now() or ExternalRead()
-		if mark and mark > (type(b.sighted) == "number" and b.sighted or 0) then b.sighted = mark end
+		-- visit: what Prices.HouseRead takes for a read of the whole house. The time the newest
+		-- price it filed was seen, not the visit's (an aged price may be up to three days old). A
+		-- visit that filed none, the addon knowing no price here or only old, unchanged or already
+		-- filed ones, is no read: ADV3-COV-EMPTYREAD. An addon that scans with no lowest buyout to
+		-- file (Auctioneer) gives the time of its own last full scan of this house instead, kept here
+		-- so it still counts once that addon's scan data isn't loaded.)
+		local b, mark = Book(), math.max(sight.read or 0, ExternalRead() or 0)
+		sight.read = nil
+		if mark > 0 and mark > (type(b.sighted) == "number" and b.sighted or 0) then b.sighted = mark end
 	end
 end
 
@@ -571,7 +578,7 @@ function Prices.Sightings()
 	local list = {}
 	for itemID in pairs(Wanted()) do list[#list + 1] = itemID end
 	if #list == 0 then return false end
-	sight.list, sight.head, sight.filed = list, 1, 0
+	sight.list, sight.head, sight.read = list, 1, nil
 	sightWorker:Show()
 	return true
 end

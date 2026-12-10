@@ -143,6 +143,7 @@ T.case("ADV3-COV-EMPTYREAD-refile: an aged price already filed is no new read", 
 	w.Updates()
 	local first = w.ns.Store.PriceBook().sighted
 	T.ok(type(first) == "number", "the first visit filed a price: read")
+	T.eq(first, GAME.clock - 3600, "read when the price was seen (an hour ago)")
 	GAME.clock = GAME.clock + DAY
 	ReaderOver(w, { [MAT] = 50 }, 3600 + DAY)          -- not scanned again: the same price, a day older
 	w.Prices.Sightings()
@@ -151,7 +152,39 @@ T.case("ADV3-COV-EMPTYREAD-refile: an aged price already filed is no new read", 
 	ReaderOver(w, { [MAT] = 48 }, 600)                 -- scanned again today: a new day filed
 	w.Prices.Sightings()
 	w.Updates()
-	T.eq(w.ns.Store.PriceBook().sighted, GAME.clock, "a new day filed: read now")
+	T.eq(w.ns.Store.PriceBook().sighted, GAME.clock - 600, "a new day filed: read when it was seen")
+end)
+
+-- Round 8 (ADV3-COV-EMPTYREAD-aged-now, the round 7 tester's test_zadv_aged.lua): an aged reader's
+-- price never filed before (the first visit after the addon is picked, a material just wanted) is
+-- filed under the day it was seen; the house read is that time too, not the visit's, so the 14-day
+-- window isn't stretched by up to three days.
+T.case("ADV3-COV-EMPTYREAD-aged-now: an aged price marks the house read when it was seen", function()
+	local MAT, PRODUCT = 2589, 2575
+	local R = { [500] = { 197, { 1, 10, 20, 30 }, { MAT, 2 }, { PRODUCT, 1 } } }
+	local w = PW.World({ recipes = R, known = { [500] = true } })
+	local age = math.floor(2.9 * DAY)
+	ReaderOver(w, { [MAT] = 50 }, age)
+	w.Prices.Sightings()
+	w.Updates()
+	local s = w.ns.Store.PriceBook().sighted
+	T.eq(s, GAME.clock - age, "sighted is the reader's read (~2.9 days ago)")
+	GAME.clock = GAME.clock + 11 * DAY
+	T.eq(w.Prices.HouseRead(), true, "13.9 days after the read: read")
+	GAME.clock = GAME.clock + DAY
+	T.eq(w.Prices.HouseRead(), false, "14.9 days after the read: not read in the last 14 days")
+	-- (Two prices on one visit: the newest one's time.)
+	local w2 = PW.World({ recipes = R, known = { [500] = true } })
+	w2.ns.Sources = {
+		External = function() return { id = "aux", name = "Reader", scans = true, lowKind = "low" } end,
+		Get = function(id) if id == MAT then return 50, 2 * DAY end if id == PRODUCT then return 900, DAY end end,
+		HasLow = function() return true end,
+		Quantity = function() return nil end,
+		ScanHandedOff = function() return false end,
+	}
+	w2.Prices.Sightings()
+	w2.Updates()
+	T.eq(w2.ns.Store.PriceBook().sighted, GAME.clock - DAY, "the newest filed price's time (a day ago)")
 end)
 
 -- Round 7 (ADV3-COV-EMPTYREAD-auctioneer): Auctioneer scans the house itself (our scan stands down)
