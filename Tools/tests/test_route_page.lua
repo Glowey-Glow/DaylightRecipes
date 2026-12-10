@@ -557,6 +557,70 @@ T.case("tools round 2: the maker's learn row and its materials under Make First;
 	Rules(d, "tools round 2")
 end)
 
+-- Round 2 (PL-QUEST-GATES): every quest gate is plain. A rank a quest teaches (First Aid's Triage)
+-- and a specialization's quest say "Quest First: <name>" in WARN until turned in, "In Quest Log"
+-- once taken, "Done" once turned in (C_QuestLog.IsQuestFlaggedCompleted / IsOnQuest), and a quest
+-- taken or turned in draws the page again while a window shows.
+T.case("quest gates: Quest First until turned in, its state, a redraw on QUEST_TURNED_IN", function()
+	local quests = { done = {}, on = {} }
+	C_QuestLog = { IsQuestFlaggedCompleted = function(id) return quests.done[id] == true end,
+		IsOnQuest = function(id) return quests.on[id] == true end,
+		GetTitleForQuestID = function(id) return id == 6624 and "Triage" or nil end }
+	local plan = PG.Plan()
+	plan.line = 129
+	plan.ranks = { { rank = { name = "Artisan", kind = "quest", quest = 6624, questName = "Triage", npcs = { 3004 },
+		skill = 225, cap = 225, level = 35 }, before = 2, at = 225 } }
+	plan.steps[1].gate = { spec = 9788 }
+	local w = World({ [197] = plan })
+	w.ns.RouteSpecs = { Info = function(spell) return spell == 9788 and { spell = 9788, quests = { A = 5283 } } or nil end,
+		Quest = function(e) return e.quests.A end }
+	w.ns.Where.QuestName = function(id) return id == 6624 and "Triage" or ("Quest " .. id) end
+	local d = w.Draw()
+	local row = d:Find("Quest First: Triage")
+	T.ok(row and row.leftInk == "WARN" and row.right == nil, "the rank's quest: Quest First: Triage, in WARN, nothing done")
+	T.ok(row and row.sub:find("Learn Artisan", 1, true) and row.sub:find("Needs Skill 225", 1, true)
+		and row.sub:find("Tepa, Thunder Bluff", 1, true), "under it: Learn Artisan, the skill it needs, where")
+	local spec = d:Find("Needs Spell 9788")
+	T.ok(spec and spec.sub == "Quest First: Quest 5283", "the specialization gate: its quest")
+	-- The step card's cap at a quest rank: the quest named (the list then leaves the row to the card).
+	plan.steps[1].gate.rank = { name = "Artisan", kind = "quest", quest = 6624, questName = "Triage", npcs = { 3004 }, cap = 225 }
+	local cap = w.Draw():Find("Capped at 225")
+	T.ok(cap and cap.sub:find("Quest First: Triage", 1, true), "the step card's cap gate names the quest")
+	plan.steps[1].gate.rank = nil
+	quests.on[6624] = true
+	d = w.Draw()
+	row = d:Find("Quest First: Triage")
+	T.ok(row and row.right == "In Quest Log" and row.leftInk == "WARN", "taken: In Quest Log")
+	quests.done[6624], quests.on[6624] = true, nil
+	d = w.Draw()
+	row = d:Find("Quest First: Triage")
+	T.ok(row and row.right == "Done" and row.leftInk ~= "WARN", "turned in: Done, no longer a warning")
+	-- The events: a redraw only while a window shows.
+	local drawn = 0
+	w.ns.Changed = function() drawn = drawn + 1 end
+	w.ns.Shown = function() return false end
+	T.ok(not w.RP.QuestEvent() and drawn == 0, "no window: nothing drawn")
+	w.ns.Shown = function() return true end
+	T.ok(w.RP.QuestEvent() and drawn == 1, "a window shows: drawn again")
+	Rules(d, "quest gates")
+	C_QuestLog = nil
+end)
+
+T.case("quest gates: a specialization's quest under it on the specializations list", function()
+	local quests = { done = { [5283] = true } }
+	C_QuestLog = { IsQuestFlaggedCompleted = function(id) return quests.done[id] == true end, IsOnQuest = function() return false end }
+	local w = World({ [164] = PG.Plan() })
+	w.ns.state.line = 164
+	w.ns.Where.QuestName = function(id) return "Quest " .. id end
+	w.R.specs[164] = { { group = "main", state = "available", at = 200, level = 40, list = {
+		{ spell = 9788, unlocks = 2, quest = 5283, turnIns = {} }, { spell = 9787, unlocks = 0, quest = 5284, turnIns = {} } } } }
+	local d = w.Draw(164)
+	local a, b = d:Find("Quest First: Quest 5283"), d:Find("Quest First: Quest 5284")
+	T.ok(a and a.right == "Done", "Armorsmith's quest turned in: Done")
+	T.ok(b and b.leftInk == "WARN" and b.right == nil, "Weaponsmith's quest: Quest First, in WARN")
+	C_QuestLog = nil
+end)
+
 T.case("Gather It Yourself: counts, and gold only for what is bought", function()
 	local w = World({ [197] = PG.Plan({ gather = true }) })
 	local d = w.Draw()

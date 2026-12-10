@@ -456,6 +456,7 @@ local function QuestName(id)
 	local other = (ns.PolestarNames and ns.PolestarNames.quest[id]) or (ns.CorrectionNames and ns.CorrectionNames.quest[id])
 	return (q and q[1]) or (meta and meta.name) or other or L["Quest %d"]:format(id)
 end
+Where.QuestName = QuestName
 
 -- The places a recipe comes from, in groups:
 -- { { kind, title, lines = { { name, place, note, chance } }, more = n }, ... }

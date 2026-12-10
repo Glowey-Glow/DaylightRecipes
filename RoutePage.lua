@@ -295,20 +295,80 @@ local function ToolRows(d, st)
 	end
 end
 
--- What holds the step back: the rank cap, the level, a specialization (WARN).
+-- ---------------------------------------------------------------------------------------------
+-- Quest gates (Professionally Lost's quest steps, made plain): a rank learned by a quest (Cooking's
+-- Clamlette Surprise, First Aid's Triage, Fishing's Nat Pagle) and a specialization's quest say
+-- "Quest First: <name>" in WARN until it is turned in, with "In Quest Log" once taken and "Done"
+-- once turned in (C_QuestLog.IsQuestFlaggedCompleted / IsOnQuest, QuestLogDocumentation.lua on
+-- Forever). QUEST_ACCEPTED and QUEST_TURNED_IN draw the page again (below), nothing else.
+-- ---------------------------------------------------------------------------------------------
+
+-- A quest's state for this character: "done" (turned in), "active" (in the quest log) or nil.
+local function QuestState(id)
+	local Q = rawget(_G, "C_QuestLog")
+	if type(id) ~= "number" or type(Q) ~= "table" then return nil end
+	local secret = rawget(_G, "issecretvalue")
+	if type(Q.IsQuestFlaggedCompleted) == "function" then
+		local ok, done = pcall(Q.IsQuestFlaggedCompleted, id)
+		if ok and not (secret and secret(done)) and done == true then return "done" end
+	end
+	if type(Q.IsOnQuest) == "function" then
+		local ok, on = pcall(Q.IsOnQuest, id)
+		if ok and not (secret and secret(on)) and on == true then return "active" end
+	end
+	return nil
+end
+RoutePage.QuestState = QuestState
+
+-- A quest's name: the game's (or the data's), else `fallback` (Ranks.lua's English name).
+local function QuestTitle(id, fallback)
+	local W = ns.Where
+	local name = W and W.QuestName and type(id) == "number" and W.QuestName(id) or nil
+	if (not name or name == L["Quest %d"]:format(id or 0)) and fallback then name = fallback end
+	return name or (id and L["Quest %d"]:format(id)) or "?"
+end
+
+local QUEST_STATE_WORDS = { done = L["Done"], active = L["In Quest Log"] }
+local QUEST_STATE_INK = { done = "GOOD", active = "VALUE" }
+
+-- The words and ink of a quest gate: "Quest First: <name>" (WARN until turned in), its state.
+local function QuestGate(id, fallback)
+	local state = QuestState(id)
+	return L["Quest First: %s"]:format(QuestTitle(id, fallback)), state ~= "done" and "WARN" or "TEXT",
+		QUEST_STATE_WORDS[state], QUEST_STATE_INK[state]
+end
+RoutePage.QuestGate = QuestGate
+
+-- The quest of a specialization spell for this side, or nil.
+local function SpecQuest(spec)
+	local S = ns.RouteSpecs
+	local e = S and S.Info and S.Info(spec)
+	return e and S.Quest and S.Quest(e) or nil
+end
+
+-- What holds the step back: the rank cap, the level, a specialization (WARN). A rank or
+-- specialization learned by a quest says the quest first.
 local function GateRows(d, st)
 	local gate = st.gate
 	if gate.rank then
 		local rank = gate.rank
 		local name, place, where = Npc(rank.npcs)
+		local how = (RANK_WORDS[rank.kind] or L["Train %s"]):format(rank.name or "")
+		if rank.kind == "quest" and rank.quest then how = (QuestGate(rank.quest, rank.questName)) end
 		d:Row({ left = L["Capped at %d"]:format(rank.cap or st.from), leftInk = "WARN",
 			right = rank.fee and rank.fee > 0 and Money(rank.fee) or nil,
-			sub = (RANK_WORDS[rank.kind] or L["Train %s"]):format(rank.name or "") .. (where and (" · " .. where) or ""), subInk = "WARN" })
+			sub = how .. (where and (" · " .. where) or ""), subInk = "WARN" })
 		local go = GoButton(name, place)
 		if go then d:Buttons({ go }, 4) end
 	end
 	if gate.level then d:Row({ left = L["Needs Level %d"]:format(gate.level), leftInk = "WARN" }) end
-	if gate.spec then d:Row({ left = L["Needs %s"]:format(ns.SpellName(gate.spec) or tostring(gate.spec)), leftInk = "WARN" }) end
+	if gate.spec then
+		local q = SpecQuest(gate.spec)
+		local left, ink, right, rightInk
+		if q then left, ink, right, rightInk = QuestGate(q) end
+		d:Row({ left = L["Needs %s"]:format(ns.SpellName(gate.spec) or tostring(gate.spec)), leftInk = "WARN",
+			sub = left, subInk = ink, right = right, rightInk = rightInk })
+	end
 end
 
 -- The materials of a step in all: have/need on the right, the count a craft takes under it.
@@ -656,6 +716,22 @@ local function RankRow(d, row)
 	local rank = row.rank or {}
 	local word = RANK_WORDS[rank.kind] or L["Train %s"]
 	local sub
+	-- (A rank a quest teaches: the quest is the row, "Learn Artisan" under it.)
+	if rank.kind == "quest" and rank.quest then
+		local left, ink, right, rightInk = QuestGate(rank.quest, rank.questName)
+		local _, _, where = Npc(rank.npcs)
+		local need = rank.skill or row.at or 0
+		local parts = { word:format(rank.name or ""), L["Needs Skill %d"]:format(need) }
+		if row.at and row.at > need then parts[#parts + 1] = L["Visit at Skill %d"]:format(row.at) end
+		if where then parts[#parts + 1] = where end
+		local subInk = "TEXT"
+		if row.levelShort then
+			parts[#parts + 1] = L["Needs Level %d"]:format(row.levelShort.need)
+			subInk = "WARN"
+		end
+		d:Row({ left = left, leftInk = ink, right = right, rightInk = rightInk, sub = table.concat(parts, " · "), subInk = subInk })
+		return
+	end
 	if rank.kind == "book" and rank.item then
 		sub = (Doc.ItemName(rank.item, d))
 	elseif rank.kind == "quest" and rank.questName then
@@ -831,6 +907,11 @@ local function SpecRows(d, line, ctx)
 			if e.used then sub = (sub and (sub .. " · ") or "") .. L["The route uses its recipes"] end
 			d:Row({ left = ns.SpellName(e.spell) or tostring(e.spell), leftInk = isPick and "VALUE" or "TEXT",
 				right = isPick and L["Picked"] or nil, rightInk = "GOOD", sub = sub, subInk = "OFF", tip = Doc.SpellTip(e.spell) })
+			-- (Its quest, the gate to it: Quest First until turned in.)
+			if e.quest then
+				local left, ink, right, rightInk = QuestGate(e.quest)
+				d:Row({ left = left, leftInk = ink, right = right, rightInk = rightInk, indent = 8 })
+			end
 			if e.turnIns and #e.turnIns > 0 then
 				local sum, unpriced = TurnInCost(e)
 				-- (Nothing priced: no amount, only the line naming what has no price.)
@@ -1009,6 +1090,19 @@ function RoutePage.Draw(d, ctx, line)
 	RoutePage.Switches(d, line)
 	SpecRows(d, line, ctx)
 	AllProfessions(d, line)
+end
+
+-- A quest taken or turned in: the quest gates drawn again (their state), only while one of our
+-- windows shows (QuestLogDocumentation.lua on Forever: QUEST_ACCEPTED, QUEST_TURNED_IN).
+function RoutePage.QuestEvent()
+	if ns.Shown and ns.Shown() and ns.Changed then ns.Changed() return true end
+	return false
+end
+if type(CreateFrame) == "function" then
+	local f = CreateFrame("Frame")
+	pcall(f.RegisterEvent, f, "QUEST_ACCEPTED")
+	pcall(f.RegisterEvent, f, "QUEST_TURNED_IN")
+	f:SetScript("OnEvent", function() RoutePage.QuestEvent() end)
 end
 
 -- The tab, after Missing (WindowState.TAB_KEYS has "route"; its words and page come from here).

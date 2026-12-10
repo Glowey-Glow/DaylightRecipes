@@ -1215,5 +1215,7 @@ L["Loop on Minimap paused: another waypoint is set."] = "小地图路线已暂�
 L["Buy %s"] = "购买%s"
 L["Make %s First"] = "先制作%s"
 L["For %s"] = "用于%s"
+L["Quest First: %s"] = "先完成任务：%s"
+L["In Quest Log"] = "任务日志中"
 L["Take %s from Bank"] = "从银行取出%s"
 L["Take %s from Mail"] = "从邮箱取出%s"

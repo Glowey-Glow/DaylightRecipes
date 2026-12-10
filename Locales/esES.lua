@@ -1215,5 +1215,7 @@ L["Loop on Minimap paused: another waypoint is set."] = "Ruta en el minimapa en 
 L["Buy %s"] = "Comprar %s"
 L["Make %s First"] = "Primero fabrica %s"
 L["For %s"] = "Para %s"
+L["Quest First: %s"] = "Primero la misión: %s"
+L["In Quest Log"] = "En el registro"
 L["Take %s from Bank"] = "Sacar del banco: %s"
 L["Take %s from Mail"] = "Sacar del correo: %s"
