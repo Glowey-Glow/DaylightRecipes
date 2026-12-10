@@ -53,7 +53,7 @@ Drag a cheap item into the slot and level on it: enchant after enchant, with the
 Professionally Lost by PinnoWasHere is part of Glowey's Recipes now, with its author's permission. Its settings, specialization picks and disenchant ignore list come over once; each character is asked to **Turn Off and Reload** Professionally Lost. `/proflost` opens the Route tab.
 
 ## Profit
-**Glowey's Recipes: Profit** comes in the same download, as its own addon. Its **Profit** tab lists the open profession's recipes that sell on the Auction House for more than their materials, above the **Profit Floors** (20% and 25s per craft, from prices seen on 3 of the last 7 days). It plans crafts for a share of the gold carried and queues the plan in one click. Costs say **Estimate** until **Check Prices** reads the listings. Turn it off in the AddOns list to hide the tab.
+**Glowey's Recipes: Profit** comes in the same download, as its own addon. Its **Profit** tab lists the open profession's recipes that sell on the Auction House for more than their materials, above the **Profit Floors** (20% and 25s per craft, from prices seen on 3 of the last 14 days). It plans crafts for a share of the gold carried and queues the plan in one click. Costs say **Estimate** until **Check Prices** reads the listings. Turn it off in the AddOns list to hide the tab.
 
 ---
 
