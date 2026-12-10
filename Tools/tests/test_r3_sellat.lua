@@ -154,7 +154,9 @@ T.case("R3-D2-AVG: under the 7-Day Average, days older than 7 don't count", func
 	local ok, fails = w.Calc.WorthIt(500)
 	T.ok(not ok, "the floor fails on days: " .. table.concat(fails, ","))
 	local d = w.Worth()
-	T.ok(PG.Plain(RowOf(d, "Auction House, After the 5% Cut").sub or ""):find("No Price History", 1, true), "the row says it: " .. Dump(d))
+	-- (Round 6, report shortfall 7: history 8-14 days old beside a valid median is not "No Price
+	-- History": the row counts the 7.)
+	T.ok(PG.Plain(RowOf(d, "Auction House, After the 5% Cut").sub or ""):find("Price Days: 0 of 7", 1, true), "the row says it: " .. Dump(d))
 	-- Median: the same history is 3 of 14, enough.
 	w.settings.priceBasis = "median"
 	w.Calc.Forget()

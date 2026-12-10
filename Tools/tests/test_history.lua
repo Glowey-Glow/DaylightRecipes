@@ -331,4 +331,58 @@ T.case("ADV-1b: a TSM number unchanged for over 14 days is not filed again as to
 	T.eq(#w.Prices.History(PRODUCT), 0, "no day for a number unchanged since it was filed")
 end)
 
+-- Round 6 (report shortfall 7): 5.2.0 filed the picked addon's price of the kind picked into the
+-- history (TSM's Market Value by default, AuctionMaster's market, AHDB's last-scan median,
+-- ForeverForge's going rate, Auctioneer's and Oribos Exchange's market value, DaylightMogul's
+-- market). From 5.3.0 the history is lowest buyouts only, and the Median reads it. Once, at login
+-- (DaylightRecipesDB.lowsOnly): every house's days filed by an addon whose kind was not its lowest
+-- buyout go; our own, Daylight UI's, Profit's and a lowest-buyout addon's days stay.
+local function LoadSources(w)
+	assert(loadfile(ADDON_ROOT .. "/PriceSources.lua"))("DaylightRecipes", w.ns)
+end
+local function Old52(db, house)
+	local t = today()
+	db.books = type(db.books) == "table" and db.books or {}
+	db.books.history = { [house] = {
+		[2589] = { t - 3, 100, 0, "own", t - 2, 500, 0, "tsm", t - 1, 90, 0, "auctionator" },
+		[2592] = { t - 4, 700, 0, "auctioneer", t - 3, 710, 0, "oribos", t - 2, 720, 0, "mogul" },
+		[2996] = { t - 5, 300, 0, "ahdb", t - 4, 310, 0, "profit", t - 3, 320, 0, "auctionmaster", t - 2, 330, 0, "ffauction" },
+	}, ["EU-PvE"] = { [2589] = { t - 2, 999, 0, "tsm" } } }
+	return db
+end
+local function Sources(h)
+	local out = {}
+	for i = 4, #(h or {}), 4 do out[#out + 1] = h[i] end
+	return table.concat(out, ",")
+end
+
+T.case("the 5.2.0 market-value days go once at login; lowest buyouts stay", function()
+	local db = {}
+	local w = PW.World({ db = db, settings = { ahKind_ahdb = "lowest" }, beforeLogin = function(w0)
+		LoadSources(w0)
+		Old52(DaylightRecipesDB, w0.ns.Store.RealmKey())
+	end })
+	local h = w.Store.HistoryBook()
+	T.eq(Sources(h[2589]), "own,auctionator", "TSM's Market Value day gone; ours and Auctionator's (its lowest) stay")
+	T.eq(h[2592], nil, "Auctioneer's, Oribos Exchange's and DaylightMogul's market: all gone, the item with them")
+	T.eq(Sources(h[2996]), "ahdb,profit", "AHDB set to its lowest buyout stays; AuctionMaster's market and ForeverForge's going rate go")
+	T.eq(w.Store.HistoryBook("EU-PvE")[2589], nil, "every house's book, not only this one's")
+	T.ok(DaylightRecipesDB.lowsOnly ~= nil, "marked done")
+	-- Once: a 5.3.0 day filed by TSM (its lowest buyout now) is never purged again.
+	h[2589][#h[2589] + 1], h[2589][#h[2589] + 2], h[2589][#h[2589] + 3], h[2589][#h[2589] + 4] = today(), 95, 0, "tsm"
+	T.eq(w.Prices.PurgeMarket(), false, "a second run does nothing")
+	T.eq(Sources(h[2589]), "own,auctionator,tsm", "the 5.3.0 TSM day stays")
+	local w2 = PW.World({ db = DaylightRecipesDB, beforeLogin = LoadSources })
+	T.eq(Sources(w2.Store.HistoryBook()[2589]), "own,auctionator,tsm", "nor at the next login")
+end)
+
+T.case("the purge waits for the price readers; the median no longer reads the market days", function()
+	local w = PW.World({ beforeLogin = function(w0) Old52(DaylightRecipesDB, w0.ns.Store.RealmKey()) end })
+	T.eq(DaylightRecipesDB.lowsOnly, nil, "no readers known (PriceSources.lua not loaded): not done, nothing lost")
+	LoadSources(w)
+	T.eq(w.Prices.PurgeMarket(), true, "done once they are")
+	local days = w.Prices.History(2592)
+	T.eq(#days, 0, "Auctioneer's market value no longer a Price Day")
+end)
+
 return T.done()

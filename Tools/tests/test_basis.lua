@@ -304,4 +304,23 @@ T.case("TEXT-LEN: Price Basis choices are at most 15 characters in all six langu
 	T.eq(table.concat(long, "; "), "", "none over 15")
 end)
 
+-- Round 6: under the 7-Day Average, an item with history only 8-14 days ago has a valid median but
+-- no day in the last 7: its note counts the 7 ("Price Days: 0 of 7"), never "No Price History".
+T.case("7-Day Average, no day in the last 7: 'Price Days: 0 of 7', not 'No Price History'", function()
+	local w = PW.World({ recipes = RECIPES, known = { [500] = true }, settings = { priceBasis = "average" },
+		items = { [PRODUCT] = { sell = 0 }, [MAT] = {} } })
+	w.Day(PRODUCT, 100, today() - 12, 40)
+	w.Day(PRODUCT, 120, today() - 10, 40)
+	w.Day(PRODUCT, 110, today() - 9, 40)
+	w.Calc.Forget()
+	local info = w.Calc.PriceInfo(PRODUCT)
+	T.eq(info and info.usual, 110, "the 14-day median is valid")
+	T.eq(info and info.days, 0, "no day in the last 7")
+	T.eq(w.Calc.DataNote(info.days, info.need, info.window), "Price Days: 0 of 7", "counted over the 7")
+	T.eq(w.Calc.DataNote(0), "Price Days: 0 of 7", "the current basis' window when not said")
+	w.settings.priceBasis = "median"
+	w.Calc.Forget()
+	T.eq(w.Calc.DataNote(0), "No Price History", "Median: none in 14 days is no history")
+end)
+
 return T.done()

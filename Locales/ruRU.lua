@@ -1298,3 +1298,5 @@ L["Below it: one switch per loop, pin and button."] = "Ниже: свой пер
 L["%s at the top of the recipe list; categories in the game's order."] = "%s вверху списка рецептов; категории в порядке игры."
 L["%s: every tool and rod a step needs, bought or made before it."] = "%s: каждый инструмент и жезл для шага куплен или сделан до него."
 L["%s: one switch for everything on maps; loops follow the ground."] = "%s: один переключатель для всего на картах; маршруты идут по местности."
+-- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
+L["No price at the %s."] = "Нет цены по основе «%s»."

@@ -81,6 +81,29 @@ T.case("D2: a verdict with too few Price Days says so plainly under it", functio
 	T.eq(v3 and v3.sub, "Estimate", "an Estimate, no days note")
 end)
 
+-- Round 6: an item only an addon with no lowest posting prices (Auctioneer's market value): no
+-- number at the basis, so no Auction House way (D3); a price is known, so the page doesn't say none
+-- is. It says the basis has none.
+T.case("an Auctioneer-only item: 'No price at the Median (14 Days).', never 'No price is known'", function()
+	local w = World({ cost = 100 })
+	w.ns.Sources = {
+		External = function() return { id = "auctioneer", name = "Auctioneer", scans = false } end,
+		Get = function(id, low) if id == PRODUCT and not low then return 5000 end end,
+		HasLow = function() return false end,
+		Quantity = function() return nil end,
+		ScanHandedOff = function() return false end,
+	}
+	w.Calc.Forget()
+	local d = w.Worth()
+	T.ok(not d:Has("No price is known"), "not 'No price is known' while Auctioneer prices it")
+	T.ok(d:Has("No price at the Median (14 Days)."), "says the basis has no number")
+	T.eq(VerdictAfter(d, "Auction House, After the 5% Cut"), nil, "and no Auction House way (D3)")
+	-- With no price anywhere it still says none is known.
+	w.ns.Sources.Get = function() return nil end
+	w.Calc.Forget()
+	T.ok(w.Worth():Has("No price is known for it."), "nothing priced: 'No price is known for it.'")
+end)
+
 T.case("3c Vendor profit: Under Profit Floors, no amount", function()
 	local w = World({ cost = 100, sell = 103 })
 	local v = VerdictAfter(w.Worth(), "Vendor")

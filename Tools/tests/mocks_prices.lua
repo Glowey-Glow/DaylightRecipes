@@ -129,6 +129,8 @@ function PW.World(o)
 		local today = math.floor(GAME.clock / DAY)
 		for i, low in ipairs(lows) do w.Day(itemID, low, today - (#lows - i), qty) end
 	end
+	-- (o.beforeLogin(w): what a test sets up before the login runs, e.g. PriceSources.lua loaded.)
+	if o.beforeLogin then o.beforeLogin(w) end
 	w.Fire("PLAYER_LOGIN")
 	return w
 end

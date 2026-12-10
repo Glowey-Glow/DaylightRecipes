@@ -1270,3 +1270,5 @@ L["Below it: one switch per loop, pin and button."] = "아래: 경로, 핀, 버�
 L["%s at the top of the recipe list; categories in the game's order."] = "%s: 제조법 목록 맨 위; 분류는 게임 순서대로."
 L["%s: every tool and rod a step needs, bought or made before it."] = "%s: 단계에 필요한 모든 도구와 마법막대를 그 전에 구입하거나 제작."
 L["%s: one switch for everything on maps; loops follow the ground."] = "%s: 지도에 그리는 모든 것을 끄는 스위치 하나; 순환로가 지형을 따름."
+-- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
+L["No price at the %s."] = "%s 기준 가격이 없습니다."

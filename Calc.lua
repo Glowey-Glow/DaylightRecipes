@@ -1498,8 +1498,11 @@ function Calc.DataNote(days, need, window)
 	if type(days) ~= "number" then return nil end
 	need = tonumber(need) or NeedDays()
 	if days >= need then return nil end
-	if days <= 0 then return L["No Price History"] end
-	return L["Price Days: %d of %d"]:format(days, tonumber(window) or Calc.BasisWindow())
+	window = tonumber(window) or Calc.BasisWindow()
+	-- ("No Price History" only over the whole history kept: under the 7-Day Average, none in the
+	-- last 7 days may sit beside a 14-day median, so it says "Price Days: 0 of 7".)
+	if days <= 0 and window >= Calc.MEDIAN_DAYS then return L["No Price History"] end
+	return L["Price Days: %d of %d"]:format(math.max(0, days), window)
 end
 
 -- What a page says of one way a craft sells (the recipe page, the list's summary, the pane): nil
