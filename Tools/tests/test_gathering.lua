@@ -271,9 +271,39 @@ T.case("Professionally Lost is gone: our lines always show; a pool's catch chanc
 	local words = ({ "Orange Until", "Yellow Until", "Green Until" })[band]
 	T.ok(words and Row(extra, words) and tonumber(Row(extra, words)[2]) > 30, "the skill its color changes at (" .. tostring(words) .. ")")
 	local calcWas = ns.Calc
-	ns.Calc = { PlanCost = function(item) return item == boar[1].loot[1] and 1250 or nil end, Money = function(c) return c .. "c" end }
+	ns.Calc = { PlanCost = function(item) return item == boar[1].loot[1] and 1250 or nil end, Money = function(c) return c .. "c" end,
+		PriceInfo = function(item) if item == boar[1].loot[1] then return { basis = 1250, grade = "fresh", days = 5, need = 3, window = 14 } end end,
+		Usable = function(g) return g == "fresh" end, DataNote = function() return nil end }
 	local ah = Row(GT.Extra(boar[1]), "Auction House")
 	T.ok(ah and ah[2]:find("1250c each", 1, true), "the Auction House price, each")
+	-- (ADV3-GATHERTIP-D2, round 6: the price at Price Basis, with Calc.DataNote's words when too few
+	-- Price Days back it, owner decision D2; a vendor's price is never called the Auction House's.)
+	ns.Calc.DataNote = function(days, need, window)
+		if days >= need then return nil end
+		return days <= 0 and "No Price History" or ("Price Days: %d of %d"):format(days, window)
+	end
+	ns.Calc.Usable = function(g) return g == "exact" or g == "fresh" or g == "stale" end
+	local main = boar[1].loot[1]
+	ns.Calc.PriceInfo = function(item)
+		if item == main then return { price = 1300, basis = 1250, grade = "fresh", days = 1, need = 3, window = 14 } end
+	end
+	ah = Row(GT.Extra(boar[1]), "Auction House")
+	T.ok(ah and ah[2]:find("1250c each", 1, true), "at the basis: " .. tostring(ah and ah[2]))
+	T.ok(ah and ah[2]:find("Price Days: 1 of 14", 1, true), "1 day of history: the line says Price Days: 1 of 14 (" .. tostring(ah and ah[2]) .. ")")
+	ns.Calc.PriceInfo = function(item)
+		if item == main then return { price = 1300, basis = 1250, grade = "fresh", days = 5, need = 3, window = 14 } end
+	end
+	ah = Row(GT.Extra(boar[1]), "Auction House")
+	T.ok(ah and ah[2]:find("1250c each$") and not ah[2]:find("Price", 1, true), "enough days: no note (" .. tostring(ah and ah[2]) .. ")")
+	-- Sold by a vendor, no Auction House price: Calc.PlanCost gives the vendor's (how "vendor").
+	ns.Calc.PlanCost = function(item) if item == main then return 1250, true, "exact", "vendor" end end
+	ns.Calc.PriceInfo = function() return nil end
+	T.eq(Row(GT.Extra(boar[1]), "Auction House"), nil, "a vendor's price is not called the Auction House's")
+	-- A price over three days old ("old"): no line, as before.
+	ns.Calc.PriceInfo = function(item)
+		if item == main then return { price = 1300, basis = 1250, grade = "old", days = 5, need = 3, window = 14 } end
+	end
+	T.eq(Row(GT.Extra(boar[1]), "Auction House"), nil, "an old price: no line")
 	ns.Calc = calcWas
 	ns.Route = { Needs = function() return { [2318] = { need = 5, have = 5 } } end }
 	T.eq(Row(GT.Extra(boar[1]), "Route Needs"), nil, "had already: no line")

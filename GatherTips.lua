@@ -96,12 +96,21 @@ function GT.Extra(e)
 	if e.recorded then out[#out + 1] = { L["Recorded Chances"], ns.Plural(e.recorded, "%d skin", "%d skins"):format(e.recorded) } end
 	local band = e.need and UNTIL[e.difficulty]
 	if band then out[#out + 1] = { band[2], tostring(e.need + band[1]) } end
+	-- (The Auction House's price at Price Basis, Calc.PriceInfo's basis: never a vendor's price,
+	-- which Calc.PlanCost would give for an item a vendor sells cheaper. Too few Price Days behind
+	-- it: Calc.DataNote's words after it, owner decision D2. Over three days old: no line.)
 	local main = e.loot and e.loot[1]
 	local Calc = ns.Calc
-	if main and Calc and Calc.PlanCost then
-		local ok, copper = pcall(Calc.PlanCost, main, 1)
-		local name = ok and type(copper) == "number" and copper > 0 and ItemName(main)
-		if name then out[#out + 1] = { L["Auction House"], L["%s: %s each"]:format(name, Calc.Money(copper)) } end
+	if main and Calc and Calc.PriceInfo then
+		local ok, info = pcall(Calc.PriceInfo, main)
+		local copper = ok and type(info) == "table" and Calc.Usable and Calc.Usable(info.grade) and info.basis or nil
+		local name = type(copper) == "number" and copper > 0 and ItemName(main)
+		if name then
+			local value = L["%s: %s each"]:format(name, Calc.Money(copper))
+			local note = Calc.DataNote and Calc.DataNote(info.days or 0, info.need, info.window)
+			if note then value = value .. " · " .. note end
+			out[#out + 1] = { L["Auction House"], value }
+		end
 	end
 	local R = ns.Route
 	local needs = R and R.Needs and R.Needs(true)
