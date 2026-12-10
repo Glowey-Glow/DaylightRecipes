@@ -286,7 +286,8 @@ local function DrawVendors(n)
 	local X, W = ns.RouteExtras, ns.Where
 	if type(map) ~= "number" or not (X and X.PatternsIn and W and W.ZoneOf) then return n end
 	for _, e in ipairs(X.PatternsIn(W.ZoneOf(map))) do
-		local p = e.place
+		-- (The vendor's spawn on this map, not the one nearest the player: M12.)
+		local p = (e.npc and W.PlaceOn and W.PlaceOn(e.npc, map)) or e.place
 		if p and p.mapID == map and type(p.x) == "number" and n < Map.MAX_PINS then
 			local said = {}
 			for _, spell in ipairs(e.spells) do said[#said + 1] = ns.SpellName and ns.SpellName(spell) or tostring(spell) end

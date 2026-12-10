@@ -6,7 +6,9 @@
 -- navigation marker show it, Where.lua's GamePin notes), and each herb or ore gathered moves it to the
 -- stop after the nearest one (GatherFinds.GATHER's spells, UNIT_SPELLCAST_SUCCEEDED). Entering a zone
 -- or turning it on picks the stop nearest the player. Setting "followLoop" (off by default).
--- Nothing runs between those events.
+-- Nothing runs between those events. 2026-12-09: never over another addon's waypoint (Polestar's
+-- arrow, Daylight UI Quests' route): paused with one chat line a session (M9, D10); the cast event
+-- only reads the loop kept, and a stale loop is worked out once right after it (M10).
 local _, ns = ...
 if not ns.ok then return end
 
@@ -14,7 +16,9 @@ local Follow = {}
 ns.GatherFollow = Follow
 
 local at = {}      -- zone -> the stop index pinned now
-local mine = false -- whether the game's pin is ours
+local mine = false -- the game's pin while it is ours: { zone, x, y }
+local said = false -- the "paused" chat line, once a session
+local queued = false
 
 function Follow.On()
 	return ns.Get("followLoop") == true and ns.Get("mapLoop") ~= false and ns.Get("mapDraw") ~= false
@@ -43,62 +47,146 @@ local function Nearest(loop, x, y, w, h)
 	return best
 end
 
--- The game's pin on `zone`'s stop i; true when set.
+-- The game's waypoint now: "none", "ours" or "other" (another addon's, e.g. Polestar's arrow or
+-- Daylight UI Quests' route, or one the player placed).
+local function Owner()
+	local C = rawget(_G, "C_Map")
+	if not (C and C.GetUserWaypoint) then return mine and "ours" or "none" end
+	if C.HasUserWaypoint then
+		local ok, has = pcall(C.HasUserWaypoint)
+		if ok and has == false then return "none" end
+	end
+	local ok, p = pcall(C.GetUserWaypoint)
+	if not ok then return "other" end
+	if p == nil then return "none" end
+	if not mine or type(p) ~= "table" then return "other" end
+	local pos = p.position
+	local px, py = pos and pos.x, pos and pos.y
+	local secret = rawget(_G, "issecretvalue")
+	if secret and (secret(px) or secret(py) or secret(p.uiMapID)) then return "other" end
+	if p.uiMapID ~= mine.zone or type(px) ~= "number" or type(py) ~= "number"
+		or math.abs(px - mine.x) > 0.0005 or math.abs(py - mine.y) > 0.0005 then
+		return "other"
+	end
+	return "ours"
+end
+Follow.Owner = Owner
+
+local function Paused()
+	if said then return end
+	said = true
+	if ns.Print then ns.Print(ns.L["Loop on Minimap paused: another waypoint is set."]) end
+end
+
+-- The game's pin on `zone`'s stop s; true when set. Never over another addon's waypoint (M9, D10):
+-- paused instead, with one chat line a session. Super-track only when nothing else is tracked.
 local function PinStop(zone, s)
 	local C, P, ST = rawget(_G, "C_Map"), rawget(_G, "UiMapPoint"), rawget(_G, "C_SuperTrack")
 	if not (C and C.SetUserWaypoint and P and P.CreateFromCoordinates) then return false end
-	local ok = pcall(C.SetUserWaypoint, P.CreateFromCoordinates(zone, s.x, s.y))
-	if ok and ST and ST.SetSuperTrackedUserWaypoint then pcall(ST.SetSuperTrackedUserWaypoint, true) end
-	mine = ok and { zone = zone, x = s.x, y = s.y } or false
-	return ok
-end
-
--- Takes our pin away; a waypoint the player set since (another map or spot) stays.
-local function Clear()
-	if not mine then return end
-	local was = mine
-	mine = false
-	local C = rawget(_G, "C_Map")
-	if not (C and C.ClearUserWaypoint) then return end
-	if C.GetUserWaypoint then
-		local ok, p = pcall(C.GetUserWaypoint)
-		if ok and p == nil then return end
-		if ok and type(p) == "table" and p.uiMapID ~= nil then
-			local pos = p.position
-			local px, py = pos and pos.x, pos and pos.y
-			if p.uiMapID ~= was.zone or type(px) ~= "number" or type(py) ~= "number"
-				or math.abs(px - was.x) > 0.0005 or math.abs(py - was.y) > 0.0005 then
-				return
-			end
+	if C.CanSetUserWaypointOnMap then
+		local ok, can = pcall(C.CanSetUserWaypointOnMap, zone)
+		if not ok or can ~= true then return false end
+	end
+	if Owner() == "other" then
+		mine = false
+		Paused()
+		return false
+	end
+	local tracking = false
+	if ST and ST.IsSuperTrackingAnything then
+		local ok, any = pcall(ST.IsSuperTrackingAnything)
+		tracking = ok and any == true
+		if tracking and ST.IsSuperTrackingUserWaypoint then
+			local okW, user = pcall(ST.IsSuperTrackingUserWaypoint)
+			if okW and user == true then tracking = false end
 		end
 	end
+	-- (Ours before the call: USER_WAYPOINT_UPDATED may come while it runs.)
+	mine = { zone = zone, x = s.x, y = s.y }
+	local ok = pcall(C.SetUserWaypoint, P.CreateFromCoordinates(zone, s.x, s.y))
+	if not ok then
+		mine = false
+		return false
+	end
+	if not tracking and ST and ST.SetSuperTrackedUserWaypoint then pcall(ST.SetSuperTrackedUserWaypoint, true) end
+	return true
+end
+
+-- Takes our pin away; a waypoint the player or another addon set since stays.
+local function Clear()
+	if not mine then return end
+	local owner = Owner()
+	mine = false
+	local C = rawget(_G, "C_Map")
+	if owner ~= "ours" or not (C and C.ClearUserWaypoint) then return end
 	pcall(C.ClearUserWaypoint)
 end
 
--- The zone the player gathers in now and its loop: zone, loop result, its yards.
-local function Here()
+-- The zone the player gathers in now and its loop: zone, loop result, its yards. `kept`: the loop
+-- kept, never worked out here (the cast event).
+local function Here(kept)
 	local G, Loop = ns.Gathering, ns.GatherLoop
 	local zone = G and G.Has and G.Has() and G.Here and G.Here()
 	if not zone or not Loop then return nil end
-	local res = Loop.For(zone)
+	local res
+	if kept then res = Loop.Kept(zone) else res = Loop.For(zone) end
 	local z = ns.GatherZones and ns.GatherZones[zone]
 	if not (res and res.loop and #res.loop > 0 and z) then return nil end
 	return zone, res, z.w or 1000, z.h or 1000
 end
 
--- Pins the stop nearest the player (start), or the one after it (after a gather). Returns the
+local function Combat() return InCombatLockdown and InCombatLockdown() or false end
+
+-- The loop worked out again after the cast event (one C_Timer.After(0), never rescheduled by itself;
+-- after a fight when in one). The pin goes to the new stop nearest the one pinned, so it doesn't jump.
+function Follow.Resolve()
+	if Combat() then
+		queued = "fight"
+		return nil
+	end
+	queued = false
+	if not Follow.On() then return nil end
+	local zone, res, w, h = Here(false)
+	if not zone then return nil end
+	local i
+	if mine and mine.zone == zone then
+		i = Nearest(res.loop, mine.x, mine.y, w, h)
+	else
+		local x, y = PlayerAt(zone)
+		i = x and Nearest(res.loop, x, y, w, h) or 1
+	end
+	at[zone] = i
+	if PinStop(zone, res.loop[i]) then return i end
+	return nil
+end
+
+local function Queue()
+	if queued then return end
+	queued = true
+	local T = rawget(_G, "C_Timer")
+	if T and T.After then T.After(0, Follow.Resolve) else Follow.Resolve() end
+end
+
+-- Pins the stop nearest the player (start), or the one after it (after a gather: the loop kept,
+-- nothing worked out in the cast event; a stale loop is worked out once right after). Returns the
 -- index pinned, or nil.
 function Follow.Step(after)
 	if not Follow.On() then return nil end
-	local zone, res, w, h = Here()
-	if not zone then Clear() return nil end
+	local zone, res, w, h = Here(after)
+	if not zone then
+		if after then Queue() return nil end
+		Clear()
+		return nil
+	end
 	local x, y = PlayerAt(zone)
 	local loop = res.loop
 	local i
 	if x then i = Nearest(loop, x, y, w, h) else i = at[zone] or 1 end
 	if after then i = i % #loop + 1 end
 	at[zone] = i
-	if PinStop(zone, loop[i]) then return i end
+	local pinned = PinStop(zone, loop[i])
+	if after and ns.GatherLoop.Stale and ns.GatherLoop.Stale(zone) then Queue() end
+	if pinned then return i end
 	return nil
 end
 
@@ -110,7 +198,18 @@ end
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
 	pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
-	f:SetScript("OnEvent", function(_, _, _, _, spell)
+	pcall(f.RegisterEvent, f, "USER_WAYPOINT_UPDATED")
+	pcall(f.RegisterEvent, f, "PLAYER_REGEN_ENABLED")
+	f:SetScript("OnEvent", function(_, event, _, _, spell)
+		if event == "USER_WAYPOINT_UPDATED" then
+			-- (Another addon or the player moved the one waypoint: ours no more, following pauses.)
+			if mine and Owner() ~= "ours" then mine = false end
+			return
+		end
+		if event == "PLAYER_REGEN_ENABLED" then
+			if queued == "fight" then queued = false Queue() end
+			return
+		end
 		local F = ns.GatherFinds
 		if Follow.On() and F and F.GATHER and F.GATHER[spell] then Follow.Step(true) end
 	end)

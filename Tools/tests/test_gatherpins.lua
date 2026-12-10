@@ -283,6 +283,37 @@ T.case("Map switches: one-time migration keeps an old Off off", function()
 	T.ok(not ns.GatherMap.Migrate() and settings.mapGrind == true, "never again: a later On stays On")
 end)
 
+-- 2026-12-09 (M12): a vendor whose nearest spawn is in another zone still gets its pin on this map;
+-- the zone the player is in is not latched before the gathering data is there.
+T.case("M12: a vendor with spawns in two zones: its pin on the far zone's map", function()
+	herb = 75
+	local ns = Fresh()
+	ns.Npcs = { [5] = { "Two-Zone Vendor", nil, { "Westfall", WESTFALL, 30, 40 }, { "Elwynn Forest", 1429, 50, 60 } } }
+	C_Map.GetMapInfo = function(m) return { name = m == 1429 and "Elwynn Forest" or "Westfall", parentMapID = 0 } end
+	load("Where.lua", ns)
+	-- (RouteExtras.PatternsIn's entry: the place Where.Npc picked, nearest the player, in Westfall.)
+	ns.RouteExtras = { PatternsIn = function() return { { npc = 5, name = "Two-Zone Vendor", spells = { 1 },
+		place = { mapID = WESTFALL, x = 30, y = 40 } } } end }
+	local map = FakeMap(1429)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local pin
+	for _, p in ipairs(Pins(ns)) do if p.name == "Two-Zone Vendor" then pin = p end end
+	T.ok(pin ~= nil, "Elwynn's map: the vendor's pin")
+	local pt = pin and pin.points[1]
+	T.ok(pt and math.abs(pt[4] - 0.5 * 1002) < 1e-6 and math.abs(pt[5] + 0.6 * 668) < 1e-6, "on its Elwynn spawn, 50, 60")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("M12: G.Here before the gathering data: nil, not latched; after it: the zone", function()
+	local ns = Fresh()
+	local zones, loot = ns.GatherZones, ns.GatherLoot
+	ns.GatherZones, ns.GatherLoot = nil, nil
+	T.eq(ns.Gathering.Here(), nil, "no data yet: no zone")
+	ns.GatherZones, ns.GatherLoot = zones, loot
+	T.eq(ns.Gathering.Here(), WESTFALL, "the data came: the same session finds Westfall")
+end)
+
 C_Map, C_Spell, C_Item, GetProfessions, GetProfessionInfo, InCombatLockdown, GameTooltip = nil, nil, nil, nil, nil, nil, nil
 IsInInstance, issecretvalue = nil, nil
 return T.done()

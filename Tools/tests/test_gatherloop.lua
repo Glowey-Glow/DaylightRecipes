@@ -275,7 +275,8 @@ T.case("the world map: one provider; the loop's lines and dots on the zone shown
 	Loop.Forget()
 	fighting = true
 	p:OnMapChanged()
-	T.eq(select(1, ns.GatherMap.Drawn()), 0, "in a fight: nothing worked out")
+	-- (2026-12-09, M10: a forgotten loop is kept, stale, for drawing in a fight and the cast event.)
+	T.ok(select(1, ns.GatherMap.Drawn()) > 0 and Loop.Stale(100), "in a fight: the kept loop drawn, nothing worked out (still stale)")
 	fighting = false
 	p:OnMapChanged()
 	T.ok(select(1, ns.GatherMap.Drawn()) > 0, "after it: drawn")
@@ -383,6 +384,7 @@ T.case("5.2.0 loop on the minimap: the game's pin on the next stop, moved on by 
 	settings.followLoop = false
 	F.Changed()
 	T.eq(#pinned, n, "the player's own waypoint stays")
+	C_Map.GetUserWaypoint = nil
 	settings.followLoop = true
 	F.Step(false)
 	C_Map.GetUserWaypoint = function() local q = pinned[#pinned]; return { uiMapID = q.m, position = { x = q.x, y = q.y } } end
@@ -545,6 +547,147 @@ T.case("5.2.0 one ring, not lanes: Mulgore at Herbalism 55, and no zone's loop a
 	end
 	table.sort(fixable)
 	T.eq(#fixable, 0, "no loop left in lanes a ring would clean (" .. table.concat(fixable, ", ") .. ")")
+end)
+
+
+-- 2026-12-09 (M9, D10): Loop on Minimap never takes another addon's waypoint (Polestar's arrow,
+-- Daylight UI Quests' route): it pauses with one chat line a session; its own pin moves on.
+local function Follow(ns)
+	ns.GatherFinds.GATHER = { [2366] = "herb" }
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	local printed = {}
+	ns.Print = function(t) printed[#printed + 1] = t end
+	load("GatherFollow.lua", ns)
+	local W = { pinned = {}, way = nil, tracked = false, anything = false, can = true, printed = printed }
+	C_Map.SetUserWaypoint = function(p) W.pinned[#W.pinned + 1] = p W.way = { uiMapID = p.m, position = { x = p.x, y = p.y } } end
+	C_Map.ClearUserWaypoint = function() W.pinned[#W.pinned + 1] = "clear" W.way = nil end
+	C_Map.GetUserWaypoint = function() return W.way end
+	C_Map.HasUserWaypoint = function() return W.way ~= nil end
+	C_Map.CanSetUserWaypointOnMap = function() return W.can end
+	rawset(_G, "C_SuperTrack", { IsSuperTrackingAnything = function() return W.anything end,
+		IsSuperTrackingUserWaypoint = function() return W.tracked end,
+		SetSuperTrackedUserWaypoint = function(on) W.tracked = on end })
+	rawset(_G, "UiMapPoint", { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end })
+	return ns.GatherFollow, W
+end
+
+T.case("M9: another addon's waypoint is never overwritten; one chat line; ours moves on", function()
+	profs = { { 182, 50 } }
+	local ns, Loop = Fresh()
+	local F, W = Follow(ns)
+	settings.followLoop = true
+	local loop = Loop.For(100).loop
+	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return loop[2].x, loop[2].y end } end
+	-- Polestar's arrow: its waypoint set, super-tracked.
+	W.way = { uiMapID = 1429, position = { x = 0.4, y = 0.4 } }
+	W.anything, W.tracked = true, true
+	T.eq(F.Step(false), nil, "another waypoint: no pin")
+	T.eq(#W.pinned, 0, "SetUserWaypoint never called")
+	T.eq(W.way.uiMapID, 1429, "Polestar's waypoint kept")
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 2366)
+	T.eq(#W.pinned, 0, "a gather: still paused")
+	T.eq(#W.printed, 1, "one chat line, once a session")
+	T.eq(W.printed[1], "Loop on Minimap paused: another waypoint is set.", "its words")
+	-- The arrow is cleared: ours comes back, and moves on with the next gather.
+	W.way, W.anything, W.tracked = nil, false, false
+	T.eq(F.Step(false), 2, "none set: ours on the nearest stop")
+	T.ok(W.tracked == true, "super-tracked while nothing else is")
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 2366)
+	T.ok(W.pinned[2] and W.pinned[2].x == loop[3].x, "ours: moved on to the next stop")
+	-- A quest tracked (not a waypoint): pinned, but super-track left to the quest.
+	W.tracked, W.anything = false, true
+	F.Step(false)
+	T.ok(W.tracked == false, "something else super-tracked: not taken")
+	-- Another addon sets its waypoint over ours: we let go, and don't clear theirs.
+	W.way = { uiMapID = 1429, position = { x = 0.1, y = 0.1 } }
+	Fire("USER_WAYPOINT_UPDATED")
+	settings.followLoop = false
+	local n = #W.pinned
+	F.Changed()
+	T.eq(#W.pinned, n, "off after another addon took the waypoint: theirs not cleared")
+	-- A map that takes no waypoint: no call.
+	settings.followLoop, W.way, W.can = true, nil, false
+	n = #W.pinned
+	T.eq(F.Step(false), nil, "CanSetUserWaypointOnMap false: no pin")
+	T.eq(#W.pinned, n, "no call")
+	T.eq(#W.printed, 1, "still one chat line")
+	rawset(_G, "C_SuperTrack", nil)
+end)
+
+T.case("M10: no solve inside the cast event; one re-solve after it; the pin doesn't jump", function()
+	profs = { { 182, 50 } }
+	local ns, Loop = Fresh()
+	local F, W = Follow(ns)
+	settings.followLoop = true
+	local loop = Loop.For(100).loop
+	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return loop[2].x, loop[2].y end } end
+	F.Step(false)
+	local solves = 0
+	local For = Loop.For
+	Loop.For = function(...) solves = solves + 1 return For(...) end
+	-- A new spot saved with the gather (GatherFinds forgets the loop): the event only reads it.
+	Loop.Forget()
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 2366)
+	T.eq(solves, 0, "Loop.For not called inside UNIT_SPELLCAST_SUCCEEDED")
+	local pinned = W.pinned[#W.pinned]
+	T.ok(pinned and pinned.x == loop[3].x, "the kept loop's next stop pinned at once")
+	T.run(0.1)
+	T.eq(solves, 1, "one re-solve right after the event")
+	local last = W.pinned[#W.pinned]
+	local z = ns.GatherZones[100]
+	local d = math.sqrt(((last.x - pinned.x) * z.w) ^ 2 + ((last.y - pinned.y) * z.h) ^ 2)
+	T.ok(d < 1, ("after it: the stop nearest the one pinned (%.1f yd away)"):format(d))
+	T.run(1)
+	T.eq(solves, 1, "nothing more: not rescheduled")
+	-- In a fight: queued until it ends.
+	Loop.Forget()
+	fighting = true
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 2366)
+	T.run(0.1)
+	T.eq(solves, 1, "in a fight: not worked out")
+	fighting = false
+	Fire("PLAYER_REGEN_ENABLED")
+	T.run(0.1)
+	T.eq(solves, 2, "after the fight: once")
+	Loop.For = For
+	rawset(_G, "C_SuperTrack", nil)
+end)
+
+T.case("M10 key: a skill-up that turns no node's color keeps the loop; one that does, re-solves", function()
+	profs = { { 182, 60 } }
+	local _, Loop = Fresh()
+	Loop.For(100)
+	T.ok(not Loop.Stale(100), "solved: kept")
+	profs = { { 182, 61 } }
+	Fire("SKILL_LINES_CHANGED")
+	T.ok(not Loop.Stale(100), "60 -> 61 (Testbloom green, Highweed not yet: keep their colors): still kept")
+	profs = { { 182, 100 } }
+	Fire("SKILL_LINES_CHANGED")
+	T.ok(Loop.Stale(100), "100: Highweed can be gathered now: worked out again")
+end)
+
+T.case("M4: an off-map player gives no start; the key flips from away to here", function()
+	profs = { { 182, 50 } }
+	local _, Loop = Fresh()
+	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return 1.4, 0.5 end } end
+	C_Map.GetBestMapForUnit = function() return 200 end
+	T.eq(Loop.PlayerOn(100), nil, "off the map's square: no start")
+	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return 0.98, 0.5 end } end
+	T.eq(Loop.PlayerOn(100), nil, "inside the square but the game puts the player in zone 200: no start")
+	local key = Loop.KeyFor(100)
+	T.ok(key:sub(-4) == "away", "the key says away")
+	local seen
+	local Solve = Loop.Solve
+	Loop.Solve = function(stops, w, h, max, from) seen = from return Solve(stops, w, h, max, from) end
+	Loop.For(100)
+	T.eq(seen, nil, "Solve given no start")
+	C_Map.GetBestMapForUnit = function() return 100 end
+	T.ok(Loop.PlayerOn(100) ~= nil, "in the zone: a start")
+	T.ok(Loop.KeyFor(100):sub(-4) == "here" and Loop.Stale(100), "the key says here: worked out again once")
+	Loop.For(100)
+	T.ok(seen and seen.x == 0.98, "solved from the player's spot")
+	T.ok(not Loop.Stale(100), "then kept")
+	Loop.Solve = Solve
 end)
 
 C_Map, GetProfessions, GetProfessionInfo, InCombatLockdown = nil, nil, nil, nil

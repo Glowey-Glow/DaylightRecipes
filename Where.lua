@@ -866,6 +866,24 @@ end
 
 Where.NpcIn = NpcIn
 
+-- The NPC's spawn on `mapID` ({ zone, mapID, x, y }), or nil: the vendor pins of the map shown use
+-- it, so a vendor whose nearest spawn is in another zone still gets its pin here (M12).
+function Where.PlaceOn(id, mapID)
+	if type(mapID) ~= "number" then return nil end
+	for _, rec in ipairs({ (ns.CorrectionNpcs and ns.CorrectionNpcs[id]) or (ns.Npcs and ns.Npcs[id]),
+		ns.PolestarNpcs and ns.PolestarNpcs[id] }) do
+		if type(rec) == "table" then
+			for i = 3, #rec do
+				local l = rec[i]
+				if type(l) == "table" and l[2] == mapID and type(l[3]) == "number" and type(l[4]) == "number" then
+					return { zone = ZoneName(l[2], l[1]), mapID = l[2], x = l[3], y = l[4] }
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local soldIn = {}         -- recipe -> { zone, sold }: the answer for the zone it was asked in
 -- Whether a missing recipe (Where.Missing's entry) is sold by a vendor in the zone you're in.
 function Where.SoldHere(e)

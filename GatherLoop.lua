@@ -716,23 +716,9 @@ end
 local kept = {}
 local version = 0
 
--- What a zone's loop rests on: the skills, the needs, the player's spots.
-local function KeyFor()
-	local G = ns.Gathering
-	local parts = { G and G.SkillKey and G.SkillKey() or "" }
-	local items = {}
-	for item in pairs(ns.BagMarks and ns.BagMarks.Needs() or {}) do items[#items + 1] = item end
-	table.sort(items)
-	parts[#parts + 1] = table.concat(items, ",")
-	local farm = {}
-	for item in pairs(Picks()) do farm[#farm + 1] = item end
-	table.sort(farm)
-	parts[#parts + 1] = "f" .. table.concat(farm, ",")
-	parts[#parts + 1] = tostring(ns.GatherFinds and ns.GatherFinds.Version() or 0)
-	return table.concat(parts, "|")
-end
-
--- The player's spot on `zone`'s map, or nil.
+-- The player's spot on `zone`'s map, or nil: only while the game puts the player on that zone (its
+-- map or one inside it, a city or a cave) and inside the map's 0-1 square. A player in a neighbor
+-- zone gets an off-map spot from GetPlayerMapPosition, and the loop must not lean toward it (M4).
 local function PlayerOn(zone)
 	local C = rawget(_G, "C_Map")
 	if type(C) ~= "table" or type(C.GetPlayerMapPosition) ~= "function" then return nil end
@@ -742,8 +728,68 @@ local function PlayerOn(zone)
 	local secret = rawget(_G, "issecretvalue")
 	if secret and (secret(x) or secret(y)) then return nil end
 	if type(x) ~= "number" or type(y) ~= "number" or x == 0 then return nil end
+	if x < 0 or x > 1 or y < 0 or y > 1 then return nil end
+	if type(C.GetBestMapForUnit) == "function" then
+		local okMap, map = pcall(C.GetBestMapForUnit, "player")
+		if not okMap or (secret and secret(map)) or type(map) ~= "number" then return nil end
+		local inside = false
+		for _ = 1, 6 do
+			if map == zone then inside = true break end
+			local okInfo, info = pcall(C.GetMapInfo, map)
+			map = okInfo and type(info) == "table" and info.parentMapID or nil
+			if type(map) ~= "number" or map == 0 then break end
+		end
+		if not inside then return nil end
+	end
 	return { x = x, y = y }
 end
+Loop.PlayerOn = PlayerOn
+
+-- The skills part of a zone's key: each node there the player can gather, by its gathering color
+-- band (orange, yellow, green, gray), not the raw rank, so a skill-up that turns no node's color
+-- keeps the loop (M10). Before the data is there: the ranks.
+local function BandKey(zone)
+	local G = ns.Gathering
+	local raw = G and G.SkillKey and G.SkillKey() or ""
+	local z = G and G.Has and G.Has() and ns.GatherZones and ns.GatherZones[zone]
+	if not (z and G.Skills and G.Difficulty) then return raw end
+	local skills = G.Skills()
+	local entries, seen = {}, {}
+	for entry in pairs(z.nodes or {}) do
+		if not seen[entry] then seen[entry] = true entries[#entries + 1] = entry end
+	end
+	for entry in pairs(ns.GatherFinds and ns.GatherFinds.Spots and ns.GatherFinds.Spots(zone) or {}) do
+		if not seen[entry] then seen[entry] = true entries[#entries + 1] = entry end
+	end
+	table.sort(entries, function(a, b) return tostring(a) < tostring(b) end)
+	local parts = { skills[HERB] and "h" or "", skills[MINE] and "m" or "" }
+	for _, entry in ipairs(entries) do
+		local node = ns.GatherNodes and ns.GatherNodes[entry]
+		local line, need = node and node[3], node and node[1]
+		if (line == HERB or line == MINE) and skills[line] and type(need) == "number" then
+			parts[#parts + 1] = G.Difficulty(skills[line], need)
+		end
+	end
+	return table.concat(parts, "")
+end
+
+-- What a zone's loop rests on: the nodes' color bands, the needs, the player's spots, and whether
+-- the player stands in the zone (a loop solved from away is solved again once, on entering).
+local function KeyFor(zone)
+	local parts = { BandKey(zone) }
+	local items = {}
+	for item in pairs(ns.BagMarks and ns.BagMarks.Needs() or {}) do items[#items + 1] = item end
+	table.sort(items)
+	parts[#parts + 1] = table.concat(items, ",")
+	local farm = {}
+	for item in pairs(Picks()) do farm[#farm + 1] = item end
+	table.sort(farm)
+	parts[#parts + 1] = "f" .. table.concat(farm, ",")
+	parts[#parts + 1] = tostring(ns.GatherFinds and ns.GatherFinds.Version() or 0)
+	parts[#parts + 1] = PlayerOn(zone) and "here" or "away"
+	return table.concat(parts, "|")
+end
+Loop.KeyFor = KeyFor
 
 -- `zone`'s loop: { loop = stops in order, length (yards), mode ("farm"/"need"/"skill"), zone }, or nil.
 -- Worked out once per zone and kept while what it rests on holds.
@@ -754,9 +800,9 @@ function Loop.For(zone)
 	-- (Without Herbalism or Mining nothing is drawn, and the gathering data isn't loaded for it.)
 	local sk = G.Skills and G.Skills() or {}
 	if not (sk[182] or sk[186]) then return nil end
-	local key = KeyFor()
+	local key = KeyFor(zone)
 	local k = kept[zone]
-	if k and k.key == key then return k.result end
+	if k and k.key == key and not k.stale then return k.result end
 	local z = G.Has() and ns.GatherZones[zone]
 	local result
 	if z and not z.inst then
@@ -777,14 +823,27 @@ function Loop.For(zone)
 	return result
 end
 
--- The loop kept for `zone` (nothing worked out): for a fight, when only drawing is allowed.
+-- The loop kept for `zone` (nothing worked out), stale or not: for a fight, when only drawing is
+-- allowed, and for the cast event (GatherFollow.lua), which never solves.
 function Loop.Kept(zone)
 	local k = kept[zone]
 	return k and k.result or nil
 end
 
+-- Whether `zone`'s kept loop must be worked out again (forgotten, or what it rests on changed).
+function Loop.Stale(zone)
+	local k = kept[zone]
+	if not k then return true end
+	return k.stale == true or k.key ~= KeyFor(zone)
+end
+
+-- Marks the kept loops stale (kept for drawing in a fight and for the cast event until solved again).
 function Loop.Forget(zone)
-	if zone then kept[zone] = nil else kept = {} end
+	if zone then
+		if kept[zone] then kept[zone].stale = true end
+	else
+		for _, k in pairs(kept) do k.stale = true end
+	end
 end
 
 function Loop.Version() return version end

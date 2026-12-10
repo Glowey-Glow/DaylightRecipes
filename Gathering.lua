@@ -693,9 +693,11 @@ end
 -- asked, kept until the game says you went into another zone.
 function G.Here()
 	if hereRead then return hereZone end
+	-- (Not latched before the gathering data is there: asked again then, so a spot saved meanwhile
+	-- never falls back to a city or cave map that no loop reads. M12, 2026-12-09.)
+	if not (G.Has() and ns.Zone) then return nil end
 	hereRead = true
 	hereZone = nil
-	if not (G.Has() and ns.Zone) then return nil end
 	local map = ns.Zone.Map()
 	for _ = 1, 6 do
 		if type(map) ~= "number" then break end
