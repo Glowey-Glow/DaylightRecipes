@@ -169,12 +169,45 @@ T.case("every zone with herbs: no bare crossing over 200 yd, under 8% bare, alon
 				-- (PL's cost of rough ground, 8: Darkshore (1439, 6%, 141 yd) and Mount Hyjal (2482, 161 yd)
 				-- keep one crossing where nothing spawns between two shores; a higher cost bends other
 				-- zones' lines far round. The bound here is 200 yd and 8%.)
-				if worst > 200 or share > 0.08 then bad[#bad + 1] = ("%d: %.0f%%, %d yd"):format(zone, share * 100, worst) end
+				if worst > 150 or share > 0.08 then bad[#bad + 1] = ("%d: %.0f%%, %d yd"):format(zone, share * 100, worst) end
 			end
 		end
 	end
 	table.sort(bad)
 	T.ok(#bad == 0, "zones over: " .. table.concat(bad, "; "))
+end)
+
+-- M1 (2026-12-09 round 2): the job's slices stay near SLICE_MS on a long winding leg. Before, the
+-- straight-line shortcut tests (O(n^2) over the leg's cells) and the corner cutting never yielded,
+-- so one long leg ran in a single slice (the verifier measured ~20 ms).
+T.case("a long winding leg: the shortcut tests and corner cutting yield (no gap over a few ms)", function()
+	-- Zone 901, 8000 x 8000 yd: a serpentine corridor of spawns, 10 rows joined at alternate ends.
+	local s = ""
+	for row = 0, 9 do
+		local y = 0.04 + row * 0.1
+		for i = 0, 150 do s = s .. P(0.05 + i * 0.006, y) end
+		local x = (row % 2 == 0) and 0.95 or 0.05
+		if row < 9 then for j = 1, 16 do s = s .. P(x, y + j * 0.006) end end
+	end
+	local data = { GatherZones = { [901] = { map = 0, w = 8000, h = 8000, lo = 1, hi = 60, nodes = { [1] = { 1, s } } } },
+		GatherNodes = { [1] = { 1, "g", 182, "Testbloom" } }, GatherLoot = { g = { 1, 100, 1 } } }
+	local ns = Fresh(data)
+	local Ter = ns.GatherTerrain
+	local g = Ter.Grid(901)
+	local last, gap, ticks = os.clock(), 0, 0
+	local function tick()
+		local now = os.clock()
+		gap = math.max(gap, now - last)
+		last = now
+		ticks = ticks + 1
+	end
+	local line = Ter.LoopPath(901, { { x = 0.05, y = 0.04 }, { x = 0.95, y = 0.94 } }, tick)
+	gap = math.max(gap, os.clock() - last)
+	T.ok(line and #line > 20, ("a winding line (%d points)"):format(line and #line or 0))
+	T.ok(ticks > 50, ("it yields along the way (%d times)"):format(ticks))
+	T.ok(gap < 0.006, ("longest stretch without a yield %.1f ms (SLICE_MS %d)"):format(gap * 1000, Ter.SLICE_MS))
+	TIMING = ("(winding leg: %d yields, longest stretch %.1f ms)"):format(ticks, gap * 1000)
+	T.ok(type(g) == "table", "its grid")
 end)
 
 T.case("every stop sits on one of its own spawns", function()
@@ -222,6 +255,7 @@ T.case("the map: straight at once, the ground's line once the job ends; the job'
 	T.ok(not Ter.Busy(), ("done in %d slices"):format(slices))
 	T.ok(not Ter.Driver():IsShown(), "the job's frame hidden when done (no OnUpdate left)")
 	T.ok(slowest < 0.02, ("slowest slice %.1f ms"):format(slowest * 1000))
+	TIMING = ("slowest slice %.1f ms in %d"):format(slowest * 1000, slices)
 	T.ok(type(res.path) == "table", "the loop has its path")
 	T.ok(select(1, ns.GatherMap.Drawn()) > first, "redrawn along it: more, shorter lines")
 	-- A new job, then the map changes: cancelled.

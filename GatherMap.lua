@@ -6,7 +6,8 @@
 --     WorldMapFrame (Blizzard_WorldMap.lua adds the game's own the same way, AddDataProvider). The map
 --     calls it through secureexecuterange when it shows (RefreshAllData), changes map (OnMapChanged,
 --     after the canvas has its new size), zooms (OnCanvasScaleChanged) or resizes (OnCanvasSizeChanged):
---     the only times anything here runs. No OnUpdate, no ticker, no hook on the map.
+--     the only times anything here runs (and, while a controller's stick zooms, one OnUpdate of our
+--     own frame that ends when the stick is let go). No ticker, no hook on the map.
 --   * one plain frame of ours over the canvas (as the game's MapExplorationPinTemplate covers it), its
 --     lines (Line regions) and dots placed in canvas units, so the map's own zoom carries them; only
 --     their thickness follows the zoom. It takes no mouse, so the map's pins and clicks are untouched.
@@ -471,6 +472,33 @@ local function DrawPins()
 	return DrawVendors(n)
 end
 
+-- Whether a controller's stick is zooming the map now. Its zoom (MapCanvasScrollControllerMixin:
+-- OnUpdate, MapCanvas_ScrollContainerMixin.lua:327-335) sets the target to the scale it reaches each
+-- frame, so IsZoomingIn/Out (:714-720) say no while the stick is held; IsGamepadZooming (:1057) says
+-- yes until it is let go, and no scale change follows the release.
+local function PadZooming()
+	local sc = type(owner) == "table" and owner.ScrollContainer
+	return Call(sc, "IsGamepadZooming") == true
+end
+
+-- The spots grouped again once a controller zoom ends: an OnUpdate of our own frame only while the
+-- stick is held (the map visibly zooming), cleared the frame it is let go or the map closes (M6).
+local settle
+local function SettleAfterPad()
+	if not settle then
+		settle = CreateFrame("Frame")
+		settle:Hide()
+		settle:SetScript("OnUpdate", function(self)
+			if PadZooming() then return end
+			self:Hide()
+			if frame and frame:IsVisible() then DrawPins() end
+		end)
+	end
+	settle:Show()
+end
+function Map.Settling() return settle ~= nil and settle:IsShown() end
+function Map.SettleFrame() return settle end
+
 -- The zoom changed: sizes follow every frame of it; the spots are grouped again once it settles.
 local function ScaleChanged()
 	if Call(owner, "IsZoomingIn") or Call(owner, "IsZoomingOut") then
@@ -478,6 +506,10 @@ local function ScaleChanged()
 		return
 	end
 	Thickness()
+	if PadZooming() then
+		SettleAfterPad()
+		return
+	end
 	if frame and frame:IsVisible() then DrawPins() end
 end
 Map.ScaleChanged = ScaleChanged
@@ -564,16 +596,16 @@ function Map.Refresh()
 	return 0
 end
 
--- One time per character (5.3.0): the grind and vendor pins got switches of their own. A player who
--- had turned their old switch off keeps them off: "mapLoop" off turns "mapGrind" off, "zoneVendors"
--- off turns "mapVendors" off. Run at Login, when the settings are there.
+-- One time per settings profile (5.3.0): the grind and vendor pins got switches of their own. A
+-- player who had turned their old switch off keeps them off: "mapLoop" off turns "mapGrind" off,
+-- "zoneVendors" off turns "mapVendors" off. The mark ("mapSwitches", Core.lua's DEFAULTS) is kept with
+-- the switches, in the Daylight UI profile (or the stand-in's settings), so an alt on the same
+-- profile never runs it again over a switch turned back on. Run at Login, when the settings are there.
 function Map.Migrate()
-	local S = ns.Store
-	local done = S and S.Slot and S.Slot("mapSwitches")
-	if type(done) ~= "table" or done.v == 1 or not ns.Set then return false end
+	if not ns.Set or ns.Get("mapSwitches") == 1 then return false end
+	if not ns.Set("mapSwitches", 1) then return false end
 	if ns.Get("mapLoop") == false then ns.Set("mapGrind", false) end
 	if ns.Get("zoneVendors") == false then ns.Set("mapVendors", false) end
-	done.v = 1
 	return true
 end
 if ns.me and ns.me.On then ns.me.On("Login", function() Map.Migrate() end) end
@@ -620,6 +652,12 @@ function Map.Install()
 	p.RemoveAllData = function()
 		if ns.GatherTerrain then ns.GatherTerrain.Cancel() end
 		Clear()
+	end
+	-- (Closing the map calls each provider's OnHide only, Blizzard_MapCanvas.lua:130-141 (forever);
+	-- RemoveAllData comes only from RemoveDataProvider, :197. The ground job stops here, M1.)
+	p.OnHide = function()
+		if ns.GatherTerrain then ns.GatherTerrain.Cancel() end
+		if settle then settle:Hide() end
 	end
 	p.RefreshAllData = function() Map.Draw() end
 	p.OnMapChanged = function()

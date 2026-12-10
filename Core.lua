@@ -102,6 +102,8 @@ local DEFAULTS = {
 	mapGrind = true,
 	mapVendors = true,
 	mapButton = true,
+	-- The one-time Map switch migration done in this profile (GatherMap.Migrate; no row of its own).
+	mapSwitches = 0,
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},
 }
@@ -872,7 +874,7 @@ me.On("SettingChanged", function(scope, path)
 		if ns.GatherFollow then ns.GatherFollow.Changed() end
 		return
 	end
-	if path == "recordFinds" then return end
+	if path == "recordFinds" or path == "mapSwitches" then return end
 	if path == "paneWidth" then
 		if ns.Pane then ns.Pane.Resize() end
 		return

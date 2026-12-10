@@ -285,6 +285,95 @@ T.case("Map switches: one-time migration keeps an old Off off", function()
 	T.ok(not ns.GatherMap.Migrate() and settings.mapGrind == true, "never again: a later On stays On")
 end)
 
+-- Round 2 (M5): the switches live in the Daylight UI profile, which characters share. The mark was
+-- per character (Store.Slot), so an alt's first login ran it again and turned a switch the player had
+-- turned back on off again. The mark now sits in the same profile as the switches.
+T.case("Map switches: an alt on the same profile keeps a switch turned back on", function()
+	local ns = Fresh()
+	settings.mapLoop, settings.zoneVendors = false, false
+	local charA, charB = {}, {}
+	local cur = charA
+	ns.Store.Char = function() return cur end
+	ns.Store.Slot = function(key) cur[key] = type(cur[key]) == "table" and cur[key] or {} return cur[key] end
+	T.ok(ns.GatherMap.Migrate(), "the first character: migrated")
+	T.eq(settings.mapGrind, false, "Skinning Grind Spots off (Gathering Loop was off)")
+	settings.mapGrind, settings.mapVendors = true, true   -- turned back on in Settings
+	cur = charB                                           -- an alt on the same profile logs in
+	T.ok(not ns.GatherMap.Migrate(), "the alt: nothing to migrate")
+	T.ok(settings.mapGrind == true and settings.mapVendors == true, "both stay on")
+	-- A profile that never ran it (its own switches): migrates once.
+	settings = { mapLoop = false, zoneVendors = true, mapGrind = true, mapVendors = true }
+	T.ok(ns.GatherMap.Migrate() and settings.mapGrind == false and settings.mapVendors == true, "another profile: migrated once")
+	-- Nothing written (no settings API): not marked done, tried again next login.
+	settings = { mapLoop = false }
+	ns.Set = function() return false end
+	T.ok(not ns.GatherMap.Migrate() and settings.mapSwitches == nil, "a refused write: not marked")
+end)
+
+-- Round 2 (M1): closing the map calls each provider's OnHide only (Blizzard_MapCanvas.lua:130-141 on
+-- the forever branch; RemoveAllData only from RemoveDataProvider, :197). Before, only RemoveAllData
+-- and OnMapChanged cancelled the ground job, so it went on after the map closed.
+T.case("M1: closing the map (provider OnHide only, as Forever does) stops the ground job", function()
+	herb = 75
+	local ns = Fresh()
+	load("GatherTerrain.lua", ns)
+	local map = FakeMap(WESTFALL)
+	MapCanvasDataProviderMixin.OnHide = function() end
+	Fire("PLAYER_LOGIN")
+	local res = ns.GatherLoop.For(WESTFALL)
+	T.ok(res and res.loop and #res.loop > 2, "a Westfall loop")
+	res.path = nil
+	T.ok(ns.GatherTerrain.Want(WESTFALL, res, function() end) and ns.GatherTerrain.Busy(), "the job runs")
+	map.providers[1]:OnHide()
+	T.ok(not ns.GatherTerrain.Busy(), "the map closed: the job stopped")
+	T.ok(not ns.GatherTerrain.Driver():IsShown(), "its frame hidden (no OnUpdate left)")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+-- Round 2 (M6): a controller's zoom (MapCanvas_ScrollContainerMixin.lua:327-335) sets the target to
+-- the scale it reaches each frame, so IsZoomingIn/Out say no and every frame of a held stick regrouped
+-- all pins. Now: sizes only while IsGamepadZooming (:1057); one regroup the frame the stick is let go,
+-- from an OnUpdate that runs only while it is held.
+T.case("M6: a controller zoom regroups once, when the stick is let go", function()
+	herb = 75
+	local ns = Fresh()
+	local dx = 20 / 3500
+	db.finds[WESTFALL] = { [1621] = { ns.GatherFinds.Pack(0.5, 0.5) }, [1618] = { ns.GatherFinds.Pack(0.5 + dx, 0.5) } }
+	local map = FakeMap(WESTFALL)
+	local pad = 0
+	map.IsZoomingIn = function() return false end
+	map.IsZoomingOut = function() return false end
+	map.ScrollContainer = { IsGamepadZooming = function() return pad ~= 0 end }
+	Fire("PLAYER_LOGIN")
+	map.scale = 0.7
+	map.providers[1]:RefreshAllData(true)
+	T.eq(select(3, ns.GatherMap.Drawn()), 1, "zoomed out: one pin")
+	local M = ns.GatherMap
+	local draws = 0
+	local real = M.Group
+	M.Group = function(...) draws = draws + 1 return real(...) end
+	pad = 1
+	for f = 1, 30 do
+		map.scale = 0.7 + f * 0.08
+		map.providers[1]:OnCanvasScaleChanged()
+	end
+	T.eq(draws, 0, "30 frames of a held stick: no regroup")
+	T.ok(M.Settling(), "waiting for the stick to be let go")
+	local watcher = M.SettleFrame()
+	-- (The stick still held: the watcher's frame runs and does nothing.)
+	pad = 1
+	if watcher then watcher.scripts.OnUpdate(watcher, 0.016) end
+	T.eq(draws, 0, "still held: no regroup")
+	pad = 0
+	if watcher then watcher.scripts.OnUpdate(watcher, 0.016) end
+	T.ok(watcher ~= nil, "the settle frame found")
+	T.eq(draws, 1, "let go: one regroup")
+	T.eq(select(3, ns.GatherMap.Drawn()), 2, "zoomed in: two pins")
+	T.ok(not M.Settling(), "its OnUpdate ended")
+	M.Group = real
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
 -- 2026-12-09 (M12): a vendor whose nearest spawn is in another zone still gets its pin on this map;
 -- the zone the player is in is not latched before the gathering data is there.
 T.case("M12: a vendor with spawns in two zones: its pin on the far zone's map", function()

@@ -38,7 +38,6 @@ Loop.NEIGHBORS = 8     -- 2-opt tries each stop's nearest few
 Loop.OR_OPT_MAX = 120  -- Or-opt only on loops up to this many stops
 Loop.MAX_STOPS = 200   -- the richest stops kept for the solve (a few tens of ms at most)
 Loop.WEIGHT = { 1, 0.75, 0.1 }   -- orange, yellow, green: what a find is worth while leveling
-Loop.EDGE = 0.005      -- data points this near a map's edge are left out (proflost.py's EDGE)
 
 local HERB, MINE = 182, 186
 local sqrt, floor = math.sqrt, math.floor
@@ -622,13 +621,10 @@ function Loop.Points(zone, needed, skills)
 			local v = worth(t)
 			if v > 0 then
 				local data = z.nodes and z.nodes[t.entry]
+				-- (Every data point: proflost.py's edge_filter already dropped the neighbors' spawns pressed
+				-- onto a map edge, keeping those on the zone's own ground, which only it can tell. M2.)
 				for _, p in ipairs(data and G.Points(data[2]) or {}) do
-					-- (A data point on the map's very edge is a neighbor's spawn pressed onto the border:
-					-- proflost.py drops them, this is the backup. The player's own spots are kept. M2.)
-					local e = Loop.EDGE
-					if p[1] >= e and p[1] <= 1 - e and p[2] >= e and p[2] <= 1 - e then
-						out[#out + 1] = { x = p[1], y = p[2], value = v * (p[3] or 1), entry = t.entry, difficulty = t.difficulty }
-					end
+					out[#out + 1] = { x = p[1], y = p[2], value = v * (p[3] or 1), entry = t.entry, difficulty = t.difficulty }
 				end
 				for _, p in ipairs(finds[t.entry] or {}) do
 					out[#out + 1] = { x = p[1], y = p[2], value = v, entry = t.entry, difficulty = t.difficulty }

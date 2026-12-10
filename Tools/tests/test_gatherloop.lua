@@ -614,6 +614,55 @@ T.case("M9: another addon's waypoint is never overwritten; one chat line; ours m
 	rawset(_G, "C_SuperTrack", nil)
 end)
 
+-- Round 2 (M9): after a /reload (or a relog) the game still has the user waypoint the loop set, but
+-- GatherFollow.lua's `mine` starts false, so its own pin read as another addon's: Loop on Minimap
+-- stayed paused and said "another waypoint is set". Now the pin is known again from where it was
+-- saved for the character (Store.Slot("followPin")), or by sitting on a stop of the kept loop.
+T.case("M9: after a reload the loop's own pin is still its own; a foreign one still pauses", function()
+	for _, saved in ipairs({ true, false }) do
+		profs = { { 182, 50 } }
+		local ns, Loop = Fresh()
+		local char = {}
+		if saved then
+			ns.Store = { Slot = function(k) char[k] = type(char[k]) == "table" and char[k] or {} return char[k] end }
+		end
+		local F, W = Follow(ns)
+		settings.followLoop = true
+		local loop = Loop.For(100).loop
+		C_Map.GetPlayerMapPosition = function() return { GetXY = function() return loop[2].x, loop[2].y end } end
+		T.eq(F.Step(false), 2, "pinned before the reload")
+		-- /reload: the file runs again (its locals fresh); the game's waypoint stays.
+		EVENTS["UNIT_SPELLCAST_SUCCEEDED"], EVENTS["USER_WAYPOINT_UPDATED"], EVENTS["PLAYER_REGEN_ENABLED"] = nil, nil, nil
+		load("GatherFollow.lua", ns)
+		local F2 = ns.GatherFollow
+		local n = #W.pinned
+		local label = saved and "saved spot" or "a stop of the loop"
+		T.eq(F2.Owner(), "ours", "known again by " .. label)
+		Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 2366)
+		T.eq(#W.printed, 0, "no 'paused' line for its own pin (" .. label .. ")")
+		T.ok(#W.pinned > n and W.pinned[#W.pinned].x == loop[3].x, "it moves on to the next stop (" .. label .. ")")
+		-- Turning it off clears its own pin after the reload.
+		EVENTS["UNIT_SPELLCAST_SUCCEEDED"], EVENTS["USER_WAYPOINT_UPDATED"], EVENTS["PLAYER_REGEN_ENABLED"] = nil, nil, nil
+		load("GatherFollow.lua", ns)
+		settings.followLoop = false
+		ns.GatherFollow.Changed()
+		T.eq(W.way, nil, "off after a reload: its own pin cleared (" .. label .. ")")
+		-- A waypoint the player placed, then a reload: still another's, never cleared or moved.
+		W.way = { uiMapID = 100, position = { x = 0.33, y = 0.66 } }
+		EVENTS["UNIT_SPELLCAST_SUCCEEDED"], EVENTS["USER_WAYPOINT_UPDATED"], EVENTS["PLAYER_REGEN_ENABLED"] = nil, nil, nil
+		load("GatherFollow.lua", ns)
+		settings.followLoop = true
+		T.eq(ns.GatherFollow.Owner(), "other", "the player's own waypoint: another's (" .. label .. ")")
+		n = #W.pinned
+		ns.GatherFollow.Step(false)
+		T.eq(#W.pinned, n, "not moved (" .. label .. ")")
+		T.eq(#W.printed, 1, "paused, said once (" .. label .. ")")
+		rawset(_G, "C_SuperTrack", nil)
+		-- (The reloaded files' event frames go with this case.)
+		EVENTS["UNIT_SPELLCAST_SUCCEEDED"], EVENTS["USER_WAYPOINT_UPDATED"], EVENTS["PLAYER_REGEN_ENABLED"] = nil, nil, nil
+	end
+end)
+
 T.case("M10: no solve inside the cast event; one re-solve after it; the pin doesn't jump", function()
 	profs = { { 182, 50 } }
 	local ns, Loop = Fresh()
@@ -688,6 +737,26 @@ T.case("M4: an off-map player gives no start; the key flips from away to here", 
 	T.ok(seen and seen.x == 0.98, "solved from the player's spot")
 	T.ok(not Loop.Stale(100), "then kept")
 	Loop.Solve = Solve
+end)
+
+-- Round 2 (M2): proflost.py's edge_filter keeps a point near a map edge when it is on the zone's own
+-- ground (on_ground) and drops it otherwise. The runtime dropped every point within 0.005 of an edge,
+-- so the zone's own spawns there never joined the loop. Now the data's word stands.
+T.case("M2: a data point near the map edge that the data kept joins the loop's points", function()
+	profs = { { 182, 50 } }
+	local data = {}
+	for k, v in pairs(WORLD) do data[k] = v end
+	data.GatherZones = { [100] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, nodes = {
+		[10] = { 3, P(0.003, 0.5) .. P(0.5, 0.5) .. P(0.5, 0.997) } } } }
+	local _, Loop = Fresh(data)
+	local pts = Loop.Points(100)
+	local left, bottom = false, false
+	for _, p in ipairs(pts) do
+		if p.x < 0.005 then left = true end
+		if p.y > 0.995 then bottom = true end
+	end
+	T.eq(#pts, 3, "all three data points")
+	T.ok(left and bottom, "the two near the edges among them")
 end)
 
 C_Map, GetProfessions, GetProfessionInfo, InCombatLockdown = nil, nil, nil, nil

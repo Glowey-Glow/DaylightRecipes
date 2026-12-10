@@ -23,7 +23,8 @@ ns.GatherTerrain = Terrain
 
 Terrain.CELL_YD = 50   -- grid cell size
 Terrain.REACH = 1      -- cells round a spawn that count as open
-Terrain.UNKNOWN = 8    -- cost of crossing a cell nothing spawns near
+Terrain.UNKNOWN = 8    -- cost of crossing a cell nothing spawns near, beside open ground
+Terrain.FAR = 24       -- the same, farther from open ground (the middle of a long bare crossing)
 Terrain.SLICE_MS = 3   -- the job's time a frame
 Terrain.SMOOTH = 2     -- corner-cutting passes
 
@@ -75,7 +76,34 @@ function Terrain.Grid(zone, tick)
 	for _, list in pairs(F and F.Spots and F.Spots(zone) or {}) do
 		for _, p in ipairs(list) do mark(p[1], p[2]) end
 	end
-	local g = { cols = cols, rows = rows, cell = cell, w = w, h = h, open = open }
+	-- (Each bare cell's cost: UNKNOWN next to open ground, FAR more where open ground is farther:
+	-- a long bare crossing costs more than its length, so a line goes round where it can.)
+	local cost = {}
+	local frontier = {}
+	for i in pairs(open) do frontier[#frontier + 1] = i end
+	local depth = 0
+	while #frontier > 0 and depth < 2 do
+		depth = depth + 1
+		local nextF = {}
+		for _, i in ipairs(frontier) do
+			local c, r = i % cols, floor(i / cols)
+			for dy = -1, 1 do
+				for dx = -1, 1 do
+					local nc, nr = c + dx, r + dy
+					if nc >= 0 and nr >= 0 and nc < cols and nr < rows then
+						local j = nr * cols + nc
+						if not open[j] and not cost[j] then
+							cost[j] = depth
+							nextF[#nextF + 1] = j
+						end
+					end
+				end
+			end
+		end
+		frontier = nextF
+		if tick then tick() end
+	end
+	local g = { cols = cols, rows = rows, cell = cell, w = w, h = h, open = open, near = cost }
 	grids[zone] = { key = key, grid = g }
 	return g
 end
@@ -91,7 +119,11 @@ end
 -- Whether a zone-map point (0-1) is on open ground.
 function Terrain.Open(g, x, y) return g.open[cellOf(g, { x = x, y = y })] == true end
 
-local function cellCost(g, i) return g.open[i] and 1 or Terrain.UNKNOWN end
+local function cellCost(g, i)
+	if g.open[i] then return 1 end
+	if g.near[i] == 1 then return Terrain.UNKNOWN end
+	return Terrain.FAR
+end
 
 -- Binary heap of { cost, index }.
 local function push(heap, cost, i)
@@ -198,6 +230,8 @@ function Terrain.Path(g, a, b, tick)
 		local far = anchor + 1
 		for k = #path, anchor + 2, -1 do
 			if clear(g, path[anchor], path[k], (cost[path[k]] or 0) - (cost[path[anchor]] or 0)) then far = k break end
+			-- (Each shortcut test walks the line cell by cell: a long leg yields between them, M1.)
+			if tick then tick() end
 		end
 		if far < #path then
 			local i = path[far]
@@ -211,12 +245,13 @@ end
 
 -- Rounds the corners of a closed walking line (Chaikin's corner cutting). Stops stay put; a corner
 -- is cut only where both new points are on open ground and the corner itself was.
-function Terrain.Smooth(g, path, passes)
+function Terrain.Smooth(g, path, passes, tick)
 	for _ = 1, passes or Terrain.SMOOTH do
 		local n = #path
 		if n < 3 then return path end
 		local out = {}
 		for i = 1, n do
+			if tick and i % 64 == 0 then tick() end
 			local prev, p, nextp = path[(i - 2) % n + 1], path[i], path[i % n + 1]
 			if p.stop or not Terrain.Open(g, p.x, p.y) then
 				out[#out + 1] = p
@@ -250,8 +285,9 @@ function Terrain.LoopPath(zone, loop, tick)
 		local leg = Terrain.Path(g, a, b, tick)
 		for k = 1, #leg - 1 do out[#out + 1] = leg[k] end
 		if i < n then out[#out + 1] = { x = b.x, y = b.y, stop = true } end
+		if tick then tick() end
 	end
-	return Terrain.Smooth(g, out)
+	return Terrain.Smooth(g, out, nil, tick)
 end
 
 -- ---------------------------------------------------------------------------------------------

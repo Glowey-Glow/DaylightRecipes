@@ -47,8 +47,27 @@ local function Nearest(loop, x, y, w, h)
 	return best
 end
 
+-- Where our pin was set, kept for this character (Store.Slot("followPin")): the game keeps a user
+-- waypoint over a /reload, this file's locals don't (round 2, M9).
+local function Saved()
+	local S = ns.Store
+	local t = S and S.Slot and S.Slot("followPin")
+	return type(t) == "table" and t or nil
+end
+local function Remember(pin)
+	local t = Saved()
+	if not t then return end
+	t.zone, t.x, t.y = pin and pin.zone or nil, pin and pin.x or nil, pin and pin.y or nil
+end
+
+local function Near(zone, x, y, m, px, py)
+	return zone == m and type(px) == "number" and type(py) == "number" and type(x) == "number" and type(y) == "number"
+		and math.abs(px - x) <= 0.0005 and math.abs(py - y) <= 0.0005
+end
+
 -- The game's waypoint now: "none", "ours" or "other" (another addon's, e.g. Polestar's arrow or
--- Daylight UI Quests' route, or one the player placed).
+-- Daylight UI Quests' route, or one the player placed). After a /reload or relog our own pin is
+-- known again by where it was saved, or by standing on a stop of the loop kept for its zone.
 local function Owner()
 	local C = rawget(_G, "C_Map")
 	if not (C and C.GetUserWaypoint) then return mine and "ours" or "none" end
@@ -59,16 +78,29 @@ local function Owner()
 	local ok, p = pcall(C.GetUserWaypoint)
 	if not ok then return "other" end
 	if p == nil then return "none" end
-	if not mine or type(p) ~= "table" then return "other" end
+	if type(p) ~= "table" then return "other" end
 	local pos = p.position
 	local px, py = pos and pos.x, pos and pos.y
 	local secret = rawget(_G, "issecretvalue")
 	if secret and (secret(px) or secret(py) or secret(p.uiMapID)) then return "other" end
-	if p.uiMapID ~= mine.zone or type(px) ~= "number" or type(py) ~= "number"
-		or math.abs(px - mine.x) > 0.0005 or math.abs(py - mine.y) > 0.0005 then
-		return "other"
+	local m = p.uiMapID
+	if mine then
+		return Near(mine.zone, mine.x, mine.y, m, px, py) and "ours" or "other"
 	end
-	return "ours"
+	local t = Saved()
+	if t and Near(t.zone, t.x, t.y, m, px, py) then
+		mine = { zone = t.zone, x = t.x, y = t.y }
+		return "ours"
+	end
+	local Loop = ns.GatherLoop
+	local res = Loop and Loop.Kept and type(m) == "number" and Loop.Kept(m)
+	for _, s in ipairs(res and res.loop or {}) do
+		if Near(m, s.x, s.y, m, px, py) then
+			mine = { zone = m, x = s.x, y = s.y }
+			return "ours"
+		end
+	end
+	return "other"
 end
 Follow.Owner = Owner
 
@@ -89,6 +121,7 @@ local function PinStop(zone, s)
 	end
 	if Owner() == "other" then
 		mine = false
+		Remember(nil)
 		Paused()
 		return false
 	end
@@ -108,15 +141,17 @@ local function PinStop(zone, s)
 		mine = false
 		return false
 	end
+	Remember(mine)
 	if not tracking and ST and ST.SetSuperTrackedUserWaypoint then pcall(ST.SetSuperTrackedUserWaypoint, true) end
 	return true
 end
 
 -- Takes our pin away; a waypoint the player or another addon set since stays.
 local function Clear()
-	if not mine then return end
 	local owner = Owner()
+	if not mine then return end
 	mine = false
+	Remember(nil)
 	local C = rawget(_G, "C_Map")
 	if owner ~= "ours" or not (C and C.ClearUserWaypoint) then return end
 	pcall(C.ClearUserWaypoint)
@@ -203,7 +238,10 @@ if type(CreateFrame) == "function" then
 	f:SetScript("OnEvent", function(_, event, _, _, spell)
 		if event == "USER_WAYPOINT_UPDATED" then
 			-- (Another addon or the player moved the one waypoint: ours no more, following pauses.)
-			if mine and Owner() ~= "ours" then mine = false end
+			if mine and Owner() ~= "ours" then
+				mine = false
+				Remember(nil)
+			end
 			return
 		end
 		if event == "PLAYER_REGEN_ENABLED" then
