@@ -111,6 +111,9 @@ function Sh.Changed()
 	-- (Drawn once a burst, as the list's other updates: Core.lua's ChangedSoon.)
 	local draw = ns.ChangedSoon or ns.Changed
 	if ns.state and ns.state.mode == "win" and draw then draw() end
+	-- (A controller's menu-right on the row now says the other word: Window.lua's padKeys.)
+	local win = ns.Win and ns.Win.win
+	if win and ns.Pad and ns.Pad.Hints then ns.Pad.Hints(win) end
 end
 
 -- The game says a favorite changed (from its window, Daylight UI's, or ours): the list again.
@@ -123,19 +126,22 @@ events:SetScript("OnEvent", function() Sh.Changed() end)
 -- Where a recipe goes
 -- ---------------------------------------------------------------------------------------------
 
-local catInfo = {}        -- category -> { name, order } (the game's GetCategoryInfo, asked once)
+local catInfo = {}        -- category -> { name, order } (the game's GetCategoryInfo, kept once named)
 
+-- (Kept only once the game names it: asked for a profession that isn't open (an alt's page) it may
+-- give nothing, and a nameless answer kept would read "Other" on every header once that
+-- profession is opened, until a reload. Unnamed, it is asked again next time.)
 local function CategoryInfo(id)
 	local c = catInfo[id]
 	if c then return c end
 	local info = TS("GetCategoryInfo", id)
 	c = {}
 	if type(info) == "table" then
-		c.name = type(info.name) == "string" and info.name or nil
+		c.name = type(info.name) == "string" and info.name ~= "" and info.name or nil
 		c.order = type(info.uiOrder) == "number" and info.uiOrder or nil
 	end
 	if not c.order and type(ns.ShelfOrder) == "table" then c.order = ns.ShelfOrder[id] end
-	catInfo[id] = c
+	if c.name then catInfo[id] = c end
 	return c
 end
 
@@ -237,12 +243,13 @@ function Sh.Arrange(rows, opts)
 			if leaf.cat then order = CategoryInfo(leaf.cat).order end
 			if leaf.key == "0" then order = LAST end
 			l = { key = leaf.key, name = leaf.name, rank = leaf.rank, order = order or (1e6 + seen),
-				list = {}, group = group and group.key or nil }
+				list = {}, group = group and group.key or nil, old = {} }
 			leaves[leaf.key] = l
 			if group then
 				local g = groups[group.key]
 				if not g then
-					g = { key = group.key, name = group.name, armor = group.armor, leaves = {}, order = l.order, isGroup = true }
+					g = { key = group.key, name = group.name, armor = group.armor, leaves = {}, order = l.order, isGroup = true,
+						old = group.cat and { [tostring(group.cat)] = true } or {} }
 					groups[group.key] = g
 					tops[#tops + 1] = g
 				end
@@ -257,6 +264,9 @@ function Sh.Arrange(rows, opts)
 				tops[#tops + 1] = l
 			end
 		end
+		-- (The key this recipe's category folded under before 5.3.0, where its leaf's key is new.)
+		-- (A split category's group carries it instead: the curatives.)
+		if leaf.cat and leaf.key ~= tostring(leaf.cat) and not (group and group.cat) then l.old[tostring(leaf.cat)] = true end
 		l.list[#l.list + 1] = row
 		if opts.favorites and not searching and row.fav then favs[#favs + 1] = row end
 	end
@@ -268,6 +278,21 @@ function Sh.Arrange(rows, opts)
 	for _, g in pairs(groups) do
 		if g.armor then g.order = armorAt + g.armor / 100 end
 	end
+	-- A fold saved before 5.3.0 under a category's number, where that category now stands under a
+	-- new key (armor by type and slot, the curatives' group): moved to the new key once, in the
+	-- saved folds, so it folds the same shelf and opens again with a click on it.
+	local moved = {}
+	local function Carry(t)
+		for old in pairs(t.old) do
+			if folded[old] and not leaves[old] then
+				folded[t.key] = true
+				moved[old] = true
+			end
+		end
+	end
+	for _, l in pairs(leaves) do Carry(l) end
+	for _, g in pairs(groups) do Carry(g) end
+	for old in pairs(moved) do folded[old] = nil end
 	table.sort(tops, ShelfLess)
 	local out = {}
 	local function Recipes(list, depth)

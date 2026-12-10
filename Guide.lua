@@ -99,6 +99,7 @@ local ADDON, ns = ...
 --   Pad.Rescan(frame)          a followed window changed a lot: the game finds its buttons again
 --   Pad.Leaving(frame), Pad.Returning(frame)  the cursor off a window that's going (before its
 --                              Hide), and back on one caught as it went
+--   Pad.Hints(frame)           a key's word on the stop changed: the hints under the window again
 -- A frame is followed once only: the kit's Follow hooks it on every call (DaylightUI/Pad.lua:1093-
 -- 1104). frame.__gloweyFollowed marks one followed here or by Host.Window (Host.lua).
 -- Nothing runs while no window of ours is open.
@@ -327,6 +328,12 @@ end
 
 function Pad.Returning(frame)
 	if Followed(frame) and not Fighting() then KitCall("Returning", frame) end
+end
+
+-- What a key does on the stop changed (Set Favorite to Remove Favorite): its hint again. (The kit's
+-- Refresh rebinds and relabels, and only out of a fight: DaylightUI/Pad.lua's Pad.Refresh.)
+function Pad.Hints(frame)
+	if Followed(frame) and not Fighting() then KitCall("Refresh", frame) end
 end
 
 

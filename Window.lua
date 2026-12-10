@@ -797,6 +797,19 @@ local function BuildPad()
 			run = function(stop)
 				if type(stop) == "table" and type(stop.shift) == "table" and type(stop.shift.run) == "function" then stop.shift.run() end
 			end },
+		-- Menu-right on a recipe row of your own profession's list: Set Favorite / Remove Favorite, the
+		-- row's star (a mouse clicks the star or right-clicks the row). Y stays Details.
+		{ key = "MENU_RIGHT",
+			label = function(stop)
+				local spell = List.FavSpell(stop)
+				if not spell then return "" end
+				return ns.Shelves.IsFavorite(spell) and L["Remove Favorite"] or L["Set Favorite"]
+			end,
+			when = function(stop) return not Menu.Shown() and List.FavSpell(stop) ~= nil end,
+			run = function(stop)
+				local spell = List.FavSpell(stop)
+				if spell and not Menu.Shown() then ns.Shelves.Toggle(spell) end
+			end },
 	}
 	Pad.Follow(win, CloseOne)
 	-- Host.Window after the controller: B keeps closing one level at a time (CloseOne), Escape

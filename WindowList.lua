@@ -298,10 +298,11 @@ local function MakeListRow()
 	-- A favorite's star in the gutter before the name (the game's own art: its auction house's and
 	-- profession list's favorite, Blizzard_AuctionHouseSharedTemplates.lua:786, forever). Faint
 	-- under the mouse on one that isn't: a click on it makes it one. A texture, not a button: a
-	-- controller's cursor gets no stop on every row (Y on the recipe's page, or the row's menu).
+	-- controller's cursor gets no stop on every row (menu-right on the row: Window.lua's padKeys).
 	r.star = r:CreateTexture(nil, "OVERLAY")
 	r.star:SetSize(12, 12)
 	r.star:Hide()
+	r.listRow = true          -- (List.FavSpell: a controller's menu-right sets the star on it)
 	r:SetScript("OnEnter", function(self)
 		self.wash:Show()
 		self.hot = true
@@ -398,6 +399,15 @@ function List.PaintStar(r)
 	if not pcall(star.SetAtlas, star, atlas) then star:SetColorTexture(1, 0.82, 0, 1) end
 	star:SetAlpha(on and 1 or 0.6)
 	star:Show()
+end
+
+-- The recipe a controller's menu-right would set or take the star off (Window.lua's padKeys): the
+-- recipe row the cursor is on, in your own profession's list; nil elsewhere.
+function List.FavSpell(at)
+	if type(at) ~= "table" or not rawget(at, "listRow") then return nil end
+	local e = at.entry
+	if not (e and e.spell and not e.cat and W.Own() and ns.Shelves) then return nil end
+	return e.spell
 end
 
 local gearWatched = false

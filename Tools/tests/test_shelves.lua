@@ -328,4 +328,52 @@ T.case("an alt's recipes: every recipe's game category known without asking the 
 	T.ok(unnamed, "it names none (another profession open): said, so the alt page keeps its list by name")
 end)
 
+T.case("an alt's page asked first: the open profession's headers still named (no nameless answer kept)", function()
+	-- (R4-CAT-1: the game names no category of a profession that isn't open; an alt's page asked
+	-- first must not leave the player's own list reading "Other" until a reload.)
+	Sh.Forget()
+	local real = C_TradeSkillUI.GetCategoryInfo
+	C_TradeSkillUI.GetCategoryInfo = function() return nil end
+	local alt = Sh.Arrange(Rows(164), {})
+	local unnamed = Sh.Unnamed(alt)
+	C_TradeSkillUI.GetCategoryInfo = real
+	T.ok(unnamed, "the alt page: no names (kept as its list by name)")
+	local s = Shown(164)
+	local names = {}
+	for _, e in ipairs(s.heads) do names[e.cat] = e.name end
+	T.eq(names["2459"], "Cat 2459", "Blacksmithing opened after it: Reagents reads the game's name")
+	T.eq(names["2486"], "Cat 2486", "and Shields")
+	for _, e in ipairs(s.heads) do T.ok(e.name ~= L["Other"], "no header reads Other: " .. e.cat) end
+	T.ok(not Sh.Unnamed(s.out), "every category named")
+end)
+
+T.case("a fold saved before 5.3.0 under a split category's number carries to its new shelf", function()
+	Sh.Forget()
+	local kind = ns.ShelfCats[2557]
+	local sub, slot = kind:match("^a:(%d+):(%d+)$")
+	local key = "a:" .. sub .. ":" .. slot
+	local folded = { ["2557"] = true }
+	local s = Shown(165, { folded = folded })
+	local at
+	for i, e in ipairs(s.out) do if e.cat == key then at = i end end
+	T.ok(at and s.out[at].fold, "Leatherworking's Gloves ('2557', saved in 5.2.0) folded as " .. key)
+	T.ok(at and not s.out[at + 1].spell, "its recipes hidden")
+	T.ok(folded[key] == true and folded["2557"] == nil, "the saved fold moved to the new key, once")
+	folded[key] = nil                 -- (a click on the header opens it)
+	s = Shown(165, { folded = folded })
+	for i, e in ipairs(s.out) do if e.cat == key then at = i end end
+	T.ok(not s.out[at].fold and s.out[at + 1].spell, "opened with a click, it stays open")
+	-- First Aid's Curatives ('2533'): the group folds, its leaves keep their own folds.
+	folded = { ["2533"] = true }
+	s = Shown(129, { folded = folded })
+	local g
+	for i, e in ipairs(s.out) do if e.cat == "g:2533" then g = i end end
+	T.ok(g and s.out[g].fold, "Curatives ('2533') folded as its group")
+	T.ok(folded["g:2533"] and folded["2533"] == nil and not folded["d:2533:poison"], "moved to the group only")
+	-- A category that kept its key keeps its fold where it is.
+	folded = { ["2459"] = true }
+	Shown(164, { folded = folded })
+	T.ok(folded["2459"] == true, "Reagents ('2459') unchanged")
+end)
+
 return T.done()

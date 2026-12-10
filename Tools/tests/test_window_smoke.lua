@@ -1518,6 +1518,28 @@ Case("R4: categories in the game's order, Favorites first, the star, the menu, Y
 	Flush()
 	eq(FAVS[8762], nil, "a click on the star takes it off")
 	eq(ShownEntries()[1].entry.cat, "3", "no favorite: no Favorites header")
+	-- A controller on a list row: menu-right sets the star, then takes it off; Y stays Details.
+	local menuRight
+	for _, e in ipairs(win.padKeys) do if e.key == "MENU_RIGHT" then menuRight = e end end
+	ok(menuRight ~= nil, "a menu-right key on the window")
+	local favRow = ListRow(8762)
+	ok(menuRight.when(favRow), "offered on a recipe row of your own profession")
+	eq(menuRight.label(favRow), "Set Favorite", "it reads Set Favorite")
+	local yKey
+	for _, e in ipairs(win.padKeys) do if e.key == "Y" then yKey = e end end
+	eq(yKey.label(), "Details", "Y on the row still reads Details")
+	menuRight.run(favRow)
+	Flush()
+	eq(FAVS[8762], true, "menu-right: the game's favorite set")
+	rows = ShownEntries()
+	eq(rows[1].entry.cat, "fav", "the Favorites header on top")
+	favRow = ListRow(8762)
+	eq(menuRight.label(favRow), "Remove Favorite", "and now it reads Remove Favorite")
+	menuRight.run(favRow)
+	Flush()
+	eq(FAVS[8762], nil, "menu-right again: taken off")
+	local header = ShownEntries()[1]
+	ok(not menuRight.when(header), "not offered on a header")
 	-- Someone's linked recipes: no star, no menu; a right-click picks the recipe.
 	S.linked = true
 	Window.Dirty()
