@@ -55,6 +55,17 @@
 -- mainline] [ExcludeLoadGameType camelot]", so mainline takes in Forever's camelot). AHDB v2.8.4
 -- (file 10091729): History.lua:318-325 LastPrice -> { ts, min, median, qty }, qty the scan's total
 -- quantity (Scan.lua:231-252), a day's average quantity in its daily rollup (History.lua:5-6).
+-- Re-read 2026-12-10 from CurseForge downloads (P9): TSM v4.15.12 (file 10038686): App/API.lua:279-284,
+-- :535-544, :554-558 and AuctionDBConfig.lua:38-50 unchanged; its data times (AuctionDB.lua:60
+-- GetAppDataUpdateTimes) are internal, not in TSM_API: no age to read. Oribos Exchange
+-- 1.5.20261210 (file 10184908): OribosExchange.lua:1-38, :161-189, :220-260, :404-456 unchanged;
+-- Forever data ships in dynamic\forever\data.*f.lua (toc [ExcludeLoadGameType standard]).
+-- Auctioneer has two Forever ports, both folder Auc-Advanced, both read the same way: Auctioneer
+-- Suite 4.0.16 (project 1722215, file 10144990) CoreAPI.lua:203 GetMarketValue, :1010-1013 a bare
+-- "item:<id>" is its own item string, :584 GetScanStats, CoreScan.lua:2094 LastFullScan; and
+-- Auctioneer Advanced Revisited 1.12.7.10 (project 1794685, file 10182542) CoreAPI.lua:141
+-- GetMarketValue(link, key, conf, itemKey), GetSigFromLink takes an unwrapped string, :582
+-- GetScanStats, CoreScan.lua:3001 LastFullScan. Auc-ScanData is load-on-demand in both.
 -- ForeverForge Auction 2.16.3 (file 10183754): Market.lua:384-401 KeyFor / Get unchanged; e.low
 -- the scan's lowest unit price, e.qty its total quantity, e.t time() (Market.lua:72, 1164).
 --   AHDB 2.8.3           folder AuctionDB, global AuctionDB (AuctionDB.lua:16); no public API:
