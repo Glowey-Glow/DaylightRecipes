@@ -21,6 +21,9 @@ ForeverRecipes ships:
   ns.ToolItems      tool -> { item... }: the items that count for it (ItemSparse.TotemCategoryID of the
                     same TotemCategoryType whose TotemCategoryMask holds the kind's whole mask: a
                     Runed Arcanite Rod counts for a Runed Copper Rod; for an item tool, that item)
+  ns.RecipeFocus    recipe -> station: what the game asks to stand by to craft it (an anvil, a forge,
+                    a loom: SpellCastingRequirements.RequiresSpellFocus)
+  ns.FocusNames     station -> its English name (SpellFocusObject; the game's own is shown in game)
 
 Run from the DaylightRecipes_Data folder:
 
@@ -50,7 +53,8 @@ Where each field comes from:
       E:/daylight/gamedata/<build>/DBFilesClient (game-data skill: tools/gamedata/extract.py).
       Fallback: wago.tools (https://wago.tools/db2/<Table>/csv?build=<build>), which can be incomplete:
 SkillLineAbility, SpellName, SpellReagents, SpellEffect, ItemSparse, ItemEffect, ItemXItemEffect,
-SpellCooldowns, SpellCategories, SpellCategory, SpellTotems, TotemCategory.
+SpellCooldowns, SpellCategories, SpellCategory, SpellTotems, TotemCategory, SpellCastingRequirements,
+SpellFocusObject.
 --foreverdb: the saved pages https://www.foreverdb.app/en/forever/professions/<slug> as <slug>.html.
 --fetch downloads whatever of either is missing (BUILD below).
 """
@@ -60,7 +64,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'Data', 'Client.lua')
 BUILD = '1.60.1.71309'
 TABLES = ('SkillLineAbility', 'SpellName', 'SpellReagents', 'SpellEffect', 'ItemSparse', 'ItemEffect', 'ItemXItemEffect',
-	'SpellCooldowns', 'SpellCategories', 'SpellCategory', 'SpellTotems', 'TotemCategory')
+	'SpellCooldowns', 'SpellCategories', 'SpellCategory', 'SpellTotems', 'TotemCategory',
+	'SpellCastingRequirements', 'SpellFocusObject')
 # (Fetched with them for the other generators: Tools/npcfactions.py reads the faction tables,
 # Tools/foreverdb.py the Merchant's Favor costs.)
 OTHER_TABLES = ('FactionTemplate', 'Faction', 'ItemExtendedCost', 'CurrencyTypes')
@@ -397,6 +402,24 @@ def main():
 	w('ns.ToolItems = {')
 	for k in sorted(tool_items):
 		w('[%d]={%s},' % (k, ','.join(str(i) for i in tool_items[k])))
+	w('}')
+	# Stations (SpellCastingRequirements.RequiresSpellFocus, SpellFocusObject).
+	focus = {}
+	for r in table(db2, 'SpellCastingRequirements'):
+		sp, f = int(r['SpellID']), int(r['RequiresSpellFocus'])
+		if sp in ours and f > 0:
+			focus[sp] = f
+	focus_names = {int(r['ID']): r['Name_lang'] for r in table(db2, 'SpellFocusObject')}
+	w('-- Recipe -> station: what the game asks to stand by to craft it (SpellCastingRequirements.')
+	w('-- RequiresSpellFocus: an anvil, a forge, a loom, a cooking fire).')
+	w('ns.RecipeFocus = {')
+	for spell in sorted(focus):
+		w('[%d]=%d,' % (spell, focus[spell]))
+	w('}')
+	w('-- Station -> its English name (SpellFocusObject.Name_lang); the game\'s own is shown in game.')
+	w('ns.FocusNames = {')
+	for f in sorted(set(focus.values())):
+		w('[%d]=%s,' % (f, q(focus_names.get(f, ''))))
 	w('}')
 	w('ns.ClientRecipes = {')
 	L.extend(rows_out)

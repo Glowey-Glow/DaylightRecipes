@@ -298,6 +298,8 @@ local function Build(line, side)
 			r.learn = lowLearn or t[1] or 1
 			r.yellow, r.green, r.grey = t[2], t[3], t[4]
 			r.tools = ns.RecipeTools and ns.RecipeTools[spell] or nil
+			-- (The station it is made at: an anvil, a forge, a loom. Data/Client.lua's RecipeFocus.)
+			r.focus = ns.RecipeFocus and ns.RecipeFocus[spell] or nil
 			g.recipes[spell] = r
 		end
 	end

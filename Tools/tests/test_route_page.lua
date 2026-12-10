@@ -8,7 +8,7 @@
 --   "Estimate" with Check Prices (Auction House open) or the prices' age (shut); "Exact" only when
 --   exact; Cheaper Route Saves with Switch; the spec pick in two presses; no "you"/"your".
 -- luacheck: read globals T ADDON_ROOT LoadGloweyLib
--- luacheck: globals C_QuestLog
+-- luacheck: globals C_QuestLog C_TradeSkillUI
 local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
 
 local DAY = 86400
@@ -620,6 +620,33 @@ T.case("quest gates: a specialization's quest under it on the specializations li
 	T.ok(a and a.right == "Done", "Armorsmith's quest turned in: Done")
 	T.ok(b and b.leftInk == "WARN" and b.right == nil, "Weaponsmith's quest: Quest First, in WARN")
 	C_QuestLog = nil
+end)
+
+-- Round 2 (PL-STATIONS): the station a step's recipe is made at (an anvil, a loom) is said on the
+-- card, and in the list where it changes: the game's own name when GetRecipeRequirements gives it
+-- unmistakably (one entry, no tool), else the client data's English name.
+T.case("stations: Needs Anvil on the card, Needs Loom in the list where it changes", function()
+	local plan = PG.Plan()
+	plan.steps[1].station, plan.steps[2].station = 1, 2265
+	local w = World({ [197] = plan })
+	w.ns.FocusNames = { [1] = "Anvil", [2265] = "Loom" }
+	local d = w.Draw()
+	T.ok(d:Find("Needs Anvil"), "the card: Needs Anvil")
+	local later = d:Find("165-190  Spell 8762")
+	T.ok(later and later.sub and later.sub:find("Needs Loom", 1, true), "the list: the next step's station, where it changes")
+	-- The game's own (localized) name, when it says it unmistakably.
+	C_TradeSkillUI = { GetRecipeRequirements = function(id) if id == 3839 then return { { name = "Amboss", met = false } } end return {} end }
+	w = World({ [197] = plan })
+	w.ns.FocusNames = { [1] = "Anvil", [2265] = "Loom" }
+	T.ok(w.Draw():Find("Needs Amboss"), "the game's name for it")
+	-- A recipe that also asks for a tool: two entries, none taken; the data's name.
+	C_TradeSkillUI = { GetRecipeRequirements = function() return { { name = "Schmiedehammer" }, { name = "Amboss" } } end }
+	w = World({ [197] = plan })
+	w.ns.FocusNames = { [1] = "Anvil", [2265] = "Loom" }
+	w.ns.RecipeTools = { [3839] = { 162 } }
+	T.ok(w.Draw():Find("Needs Anvil"), "with a tool too: the data's name, never the tool's")
+	C_TradeSkillUI = nil
+	Rules(d, "stations")
 end)
 
 T.case("Gather It Yourself: counts, and gold only for what is bought", function()

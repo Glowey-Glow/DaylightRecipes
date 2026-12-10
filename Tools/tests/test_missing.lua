@@ -145,7 +145,7 @@ local READ = {
 	"Trainers", "AutomaticRecipes", "AutomaticQuests", "Sellers", "Drops", "OtherDrops", "QuestRewards",
 	"VendorSellers", "RecipeVendorCosts", "RecipeItemBinding",
 	-- Data/Client.lua
-	"ClientRanges", "RecipeTools", "ToolItems",
+	"ClientRanges", "RecipeTools", "ToolItems", "RecipeFocus", "FocusNames",
 	-- Data/Npcs.lua
 	"Npcs", "Quests", "QuestMeta",
 	-- Data/Polestar.lua

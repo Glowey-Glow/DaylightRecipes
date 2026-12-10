@@ -232,6 +232,26 @@ T.case("Engineering: the spanner's and adjustor's recipes trained, their bars bo
 	T.ok(plan.total.cost == sum + 18, ("route cost %d = steps %d + the hammer's 18"):format(plan.total.cost, sum))
 end)
 
+-- Round 2 (PL-STATIONS): each step carries the station its recipe is made at, from the client's
+-- SpellCastingRequirements (Data/Client.lua's RecipeFocus): Blacksmithing at an anvil, Tailoring
+-- at a loom or spinning wheel, Cooking at a fire.
+T.case("stations: every step's station is the client's for its recipe", function()
+	for _, line in ipairs(LINES) do
+		local w, plan = Solve(line)
+		local seen = 0
+		for _, st in ipairs(plan.steps) do
+			if st.spell then
+				T.eq(st.station, w.ns.RecipeFocus[st.spell], ("%d step %d: its station"):format(line, st.spell))
+				if st.station then
+					seen = seen + 1
+					T.ok(type(w.ns.FocusNames[st.station]) == "string", ("station %d has a name"):format(st.station))
+				end
+			end
+		end
+		if line == 164 or line == 185 or line == 197 then T.ok(seen > 0, line .. ": some steps need a station") end
+	end
+end)
+
 -- A maker already known: no learn row, and its fee not counted.
 T.case("a rod recipe already known: no learn row", function()
 	local w = RW.World{ line = 333, skill = 1, max = 300, known = { 7795 } }

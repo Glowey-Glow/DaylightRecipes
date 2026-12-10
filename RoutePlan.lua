@@ -17,6 +17,7 @@
 --        gate = { rank = { name, fee, npcs, kind, cap }, level, spec } | nil,
 --        tools = { { kind = "held" | "made" | "make" | "buy" | "none", key, item, spell, price } } | nil
 --          (RouteData.ToolNeeds: the tools this step is the first to need),
+--        station = the SpellFocusObject id the recipe is made at (an anvil, a loom) | nil,
 --        limited, ors = { spell... }, fallback = { spell, crafts, upto, learned } | nil, locked,
 --        side = { spell, crafts, upto, rare } | nil (Gather It Yourself: RouteExtras.Sides),
 --        supplements = { { spell, crafts, points, covers, learned, fee } } | nil (the first step only) } },
@@ -814,6 +815,7 @@ local function Dress(ctx, plan)
 			st.perCraft, st.all = per, all
 			st.perPoint = (st.to > st.from and all.exact ~= nil) and floor(all.cost / (st.to - st.from) + 0.5) or nil
 			st.sure = Guide.Sure(r, st.from, st.to)
+			st.station = r.focus
 			if not ctx.learned[st.spell] then st.learn = LearnOf(r) end
 			local gate = {}
 			local rank = Guide.PastCap(guide, st.from, ctx.skill, ctx.cap)

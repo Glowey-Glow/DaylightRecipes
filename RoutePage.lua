@@ -346,6 +346,29 @@ local function SpecQuest(spec)
 	return e and Sp.Quest and Sp.Quest(e) or nil
 end
 
+-- The station a step's recipe is made at (Data/Client.lua's RecipeFocus: an anvil, a forge, a loom):
+-- the game's own name where it says one unmistakably (C_TradeSkillUI.GetRecipeRequirements of a
+-- recipe that asks for nothing else: its one entry), kept for the session; else the client data's
+-- English name (FocusNames).
+local stationNames = {}
+local function StationName(focus, spell)
+	if stationNames[focus] then return stationNames[focus] end
+	local TS = rawget(_G, "C_TradeSkillUI")
+	if type(TS) == "table" and type(TS.GetRecipeRequirements) == "function" and type(spell) == "number" then
+		local tools = ns.RecipeTools and ns.RecipeTools[spell]
+		local ok, list = pcall(TS.GetRecipeRequirements, spell)
+		local e = ok and type(list) == "table" and #list == 1 and not tools and list[1]
+		local name = type(e) == "table" and e.name
+		local secret = rawget(_G, "issecretvalue")
+		if type(name) == "string" and name ~= "" and not (secret and secret(name)) then
+			stationNames[focus] = name
+			return name
+		end
+	end
+	return ns.FocusNames and ns.FocusNames[focus] or nil
+end
+RoutePage.StationName = StationName
+
 -- What holds the step back: the rank cap, the level, a specialization (WARN). A rank or
 -- specialization learned by a quest says the quest first.
 local function GateRows(d, st)
@@ -663,6 +686,9 @@ local function DrawCard(d, plan, ctx, line, page)
 	end
 	if st.learn then LearnRows(d, st) end
 	if st.tools then ToolRows(d, st) end
+	-- (Where it is made: an anvil, a forge, a loom; PL's crafting stations.)
+	local station = st.station and StationName(st.station, st.spell)
+	if station then d:Row({ left = L["Needs %s"]:format(station), leftInk = "LABEL" }) end
 	if st.gate then GateRows(d, st) end
 	local gather = plan.mode == "gather"
 	d:Heading(L["Materials in All"])
@@ -771,6 +797,7 @@ local function StepList(d, plan, ctx, line, card)
 	-- names, and how its recipe is learned. Only with the card drawn: the whole page.)
 	local gateRank = card and current and current.gate and current.gate.rank and current.gate.rank.name
 	local marked = false  -- (one row marked: the picked recipe's first step, else the current step)
+	local lastStation
 	for i, st in ipairs(plan.steps) do
 		for _, row in ipairs(ranksAt[i] or {}) do
 			if not (gateRank and row.rank and row.rank.name == gateRank) then RankRow(d, row) end
@@ -789,7 +816,13 @@ local function StepList(d, plan, ctx, line, card)
 				if need then sub = sub .. " · " .. need end
 			end
 			if st.spell then learned[st.spell] = true end
-			-- (A tool to make or buy before this step, said on the card for the current step.)
+			-- (A station other than the step before's, and a tool to make or buy before this step: said
+			-- on the card for the current step.)
+			local station = st.station and st.station ~= lastStation and StationName(st.station, st.spell)
+			lastStation = st.station
+			if station and not (card and st == current) then
+				sub = (sub and (sub .. " · ") or "") .. L["Needs %s"]:format(station)
+			end
 			if not (card and st == current) then
 				for _, need in ipairs(st.tools or {}) do
 					local word = (need.kind == "make" and L["Make %s First"]) or (need.kind == "buy" and L["Buy %s"]) or nil
