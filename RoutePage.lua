@@ -261,7 +261,9 @@ local function LearnRows(d, st)
 end
 
 -- The tools this step is the first to need (RouteData.ToolNeeds): made first, bought, or taken from
--- the bank or the mailbox. One in the bags needs no row.
+-- the bank or the mailbox. One in the bags needs no row. A tool made first: how its recipe is
+-- learned when it isn't yet (the same rows as a step's: trainer and fee, or the formula's vendor,
+-- price and Go), then what one craft of it takes, have/need on the right (owner route rule).
 local function ToolRows(d, st)
 	for _, need in ipairs(st.tools or {}) do
 		local item = need.item
@@ -272,6 +274,15 @@ local function ToolRows(d, st)
 		elseif need.kind == "make" then
 			d:Row({ left = L["Make %s First"]:format(name), leftInk = "WARN", sub = Doc.RecipeName(need.spell), subInk = "TEXT",
 				tip = Doc.SpellTip(need.spell) })
+			if need.learn and not Known(need.spell) then LearnRows(d, { learn = need.learn }) end
+			for _, mat in ipairs(need.mats or {}) do
+				local m, n = mat[1], mat[2]
+				local mname, icon = Doc.ItemName(m, d)
+				local _, _, where = Npc(mat.npcs)
+				local sub = L["For %s"]:format(name) .. (where and (" · " .. where) or "")
+				d:Row({ icon = icon, left = mname, right = ("%d/%d"):format(math.min(mat[3] or Holds(m), n), n), rightInk = "VALUE",
+					sub = sub, subInk = "OFF", indent = 8, tip = Doc.ItemTip(m) })
+			end
 		elseif need.kind == "buy" then
 			local npc, place, where = Npc(need.npcs)
 			d:Row({ left = L["Buy %s"]:format(name), leftInk = "WARN", right = need.price and need.price > 0 and Money(need.price) or nil,
@@ -702,6 +713,13 @@ local function StepList(d, plan, ctx, line, card)
 				if need then sub = sub .. " · " .. need end
 			end
 			if st.spell then learned[st.spell] = true end
+			-- (A tool to make or buy before this step, said on the card for the current step.)
+			if not (card and st == current) then
+				for _, need in ipairs(st.tools or {}) do
+					local word = (need.kind == "make" and L["Make %s First"]) or (need.kind == "buy" and L["Buy %s"]) or nil
+					if word and need.item then sub = (sub and (sub .. " · ") or "") .. word:format((Doc.ItemName(need.item, d))) end
+				end
+			end
 			if missing then sub = (sub and (sub .. " · ") or "") .. L["Known Cost"] end
 			if st.keep and not (card and st == current) then
 				sub = (sub and (sub .. " · ") or "") .. L["Keep %d for Later"]:format(st.keep.count)

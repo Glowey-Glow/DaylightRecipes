@@ -1214,5 +1214,6 @@ L["Chat line and merchant prompt for route patterns sold here."] = "이곳에서
 L["Loop on Minimap paused: another waypoint is set."] = "미니맵 경로 일시 중지: 다른 경유지가 설정됨."
 L["Buy %s"] = "%s 구매"
 L["Make %s First"] = "먼저 %s 제작"
+L["For %s"] = "%s 재료"
 L["Take %s from Bank"] = "은행에서 %s 꺼내기"
 L["Take %s from Mail"] = "우편에서 %s 꺼내기"

@@ -19,9 +19,15 @@ local function Solve(line, held)
 end
 
 -- Every step's tools given at or before it: held, made by an earlier step, made first (its maker
--- usable there), or bought from a vendor of the side. Returns the problems, and the given rows.
-local function Check(plan, guide)
+-- usable there), or bought from a vendor of the side. Round 2 (owner route rule, PL-TOOLS-1/2/3): a
+-- tool made first also has its maker learned (known, or a learn row: trainer and fee, or the
+-- formula's vendor and price), its maker's own tools given before it, and what one craft of it takes
+-- in the step's materials in all (so on the shopping list and in the cost); a bought tool's price is
+-- in the route's totals once. Returns the problems, and the given rows.
+local function Check(plan, guide, learned)
+	learned = learned or {}
 	local given, bad, rows = {}, {}, {}
+	local stepSum, buys = 0, 0
 	for _, st in ipairs(plan.steps) do
 		for _, need in ipairs(st.tools or {}) do
 			rows[#rows + 1] = { st = st, need = need }
@@ -30,28 +36,84 @@ local function Check(plan, guide)
 			elseif need.kind == "make" then
 				local m = guide.recipes[need.spell]
 				if not m or (m.learn or 0) > st.from then bad[#bad + 1] = ("%d@%d: maker %d not usable yet"):format(st.spell, st.from, need.spell) end
+				-- (Its maker learned, or how to learn it said: who teaches or sells it, at what price.)
+				if m and not learned[need.spell] and m.src ~= "auto" then
+					local l = need.learn
+					if not (l and l.npcs and l.npcs[1] and (l.fee or l.words)) then
+						bad[#bad + 1] = ("%d@%d: maker %d (%s) never learned on the route"):format(st.spell, st.from, need.spell, tostring(m.src))
+					elseif m.src == "vendor" and not (l.how == "vendor" and l.item == m.pattern) then
+						bad[#bad + 1] = ("%d@%d: maker %d's formula %s not bought"):format(st.spell, st.from, need.spell, tostring(m.pattern))
+					end
+				end
+				-- (Its own tools given before it.)
+				for _, k in ipairs(m and m.tools or {}) do
+					if not given[k] then bad[#bad + 1] = ("%d@%d: maker %d's tool %d not given first"):format(st.spell, st.from, need.spell, k) end
+				end
+				-- (What one craft of it takes: in the step's materials in all.)
+				for _, pair in ipairs(m and m.reagents or {}) do
+					local n = (st.all and st.all.need and st.all.need[pair[1]]) or 0
+					if n < pair[2] then
+						bad[#bad + 1] = ("%d@%d: maker %d's %d x%d not in Materials in All"):format(st.spell, st.from, need.spell, pair[1], pair[2])
+					end
+				end
 				given[need.key] = true
 			elseif need.kind == "buy" then
 				if not (need.npcs and need.npcs[1] and need.price) then bad[#bad + 1] = ("%d: buy row with no vendor"):format(st.spell) end
+				buys = buys + (need.price or 0)
 				given[need.key] = true
 			else
 				given[need.key] = true
 			end
 		end
+		stepSum = stepSum + (st.all and st.all.cost or 0)
 		local r = st.spell and guide.recipes[st.spell]
 		for _, key in ipairs(r and r.tools or {}) do
 			if not given[key] then bad[#bad + 1] = ("%d@%d: tool %d never given"):format(st.spell, st.from, key) end
 		end
 	end
+	if plan.total and plan.total.cost < stepSum + buys then
+		bad[#bad + 1] = ("route total %d leaves out a bought tool (steps %d + tools %d)"):format(plan.total.cost, stepSum, buys)
+	end
 	return bad, rows
 end
 
-T.case("every profession: no step needs a tool the route never gives", function()
+-- (Lines whose routes have steps asking for a tool, from the client's SpellTotems: Blacksmithing and
+-- Engineering a hammer, Enchanting a rod. The check above is never empty for them: round 2,
+-- TEST-VACUOUS: before RouteData gave r.tools, it passed with nothing checked.)
+local TOOLED = { [164] = true, [202] = true, [333] = true }
+
+T.case("every profession: no step needs a tool, recipe or material the route never gives", function()
 	for _, line in ipairs(LINES) do
 		local _, plan, guide = Solve(line)
 		T.ok(plan and plan.steps[1], line .. ": a route")
-		local bad = Check(plan, guide)
+		local bad, rows = Check(plan, guide)
 		T.ok(#bad == 0, line .. ": " .. table.concat(bad, "; "))
+		if TOOLED[line] then
+			local asks = 0
+			for _, st in ipairs(plan.steps) do
+				local r = st.spell and guide.recipes[st.spell]
+				if r and r.tools and r.tools[1] then asks = asks + 1 end
+			end
+			T.ok(asks > 0 and #rows > 0, ("%d: %d steps ask for a tool, %d tool rows: checked, not empty"):format(line, asks, #rows))
+		end
+	end
+end)
+
+-- The same from the middle of each route: a character starting at 75, 150, 200 or 250 with nothing.
+T.case("every profession from 75/150/200/250: the same, nothing held", function()
+	for _, line in ipairs(LINES) do
+		for _, sk in ipairs({ 75, 150, 200, 250 }) do
+			local w = RW.World{ line = line, skill = sk, max = 300 }
+			for _, data in pairs(w.ns.Recipes) do
+				for i = 1, #data[3], 2 do w.price[data[3][i]] = w.price[data[3][i]] or 10 end
+			end
+			w.SetSkill(sk, 300)
+			local plan = w.Route.Solve(line)
+			if plan and plan.steps[1] and plan.steps[1].spell then
+				local bad = Check(plan, w.RD.Build(line))
+				T.ok(#bad == 0, ("%d@%d: %s"):format(line, sk, table.concat(bad, "; ")))
+			end
+		end
 	end
 end)
 
@@ -119,5 +181,66 @@ T.case("Engineering and Blacksmithing: the hammer bought, the spanner and the ad
 	local _, bs = Solve(164)
 	local b = Rows(bs)
 	T.ok(b[162] and b[162].need.kind == "buy", "Blacksmithing: the hammer bought before the first step needing it")
+end)
+-- Round 2 (PL-TOOLS-1/2): the case the owner named. Runed Arcanite Rod's formula (16243) is sold only
+-- by a vendor; the Silver/Golden/Truesilver rods' recipes are trained. Each is learned on the route
+-- before the step that needs the rod, and each rod's own materials (the Arcanite Rod, the pearl, the
+-- essences and shards; the Copper Rod and its Mote of Magic at step 1) are on the shopping list.
+T.case("Enchanting: every Runed Rod's recipe learned and its materials bought before it is needed", function()
+	local _, plan = Solve(333)
+	local rows = Rows(plan)
+	local copper = rows[373] and rows[373].need
+	T.ok(copper and copper.kind == "make" and not copper.learn, "Runed Copper Rod: known from the start (auto), no learn row")
+	local first = plan.steps[1].all.need
+	T.ok((first[6217] or 0) >= 1 and (first[247786] or 0) >= 1, "step 1 buys a Copper Rod (6217) and a Mote of Magic (247786)")
+	local copperMat
+	for _, mat in ipairs(copper and copper.mats or {}) do if mat[1] == 6217 then copperMat = mat end end
+	T.ok(copperMat and copperMat.npcs and copperMat.npcs[1], "the Copper Rod: where a vendor sells it")
+	local trained = { [374] = { 7795, 6338 }, [375] = { 13628, 11128 }, [376] = { 13702, 11144 } }
+	for key, e in pairs(trained) do
+		local r = rows[key]
+		T.ok(r and r.need.kind == "make" and r.need.spell == e[1], ("tool %d: made by %d"):format(key, e[1]))
+		local l = r and r.need.learn
+		T.ok(l and l.how == "trainer" and (l.fee or 0) > 0 and l.npcs and l.npcs[1], ("%d: learned at a trainer, its fee"):format(e[1]))
+		T.ok(r and (r.st.all.need[e[2]] or 0) >= 1, ("%d's rod %d on that step's shopping list"):format(e[1], e[2]))
+	end
+	local arc = rows[377]
+	local l = arc and arc.need.learn
+	T.ok(l and l.how == "vendor" and l.item == 16243 and l.fee == 22000, "Formula: Runed Arcanite Rod (16243) bought at its vendor, 22000 copper")
+	T.ok(l and l.npcs and l.npcs[1] == 12022, "from Lorelae Wintersong (12022)")
+	local need = arc and arc.st.all.need or {}
+	T.ok((need[16206] or 0) >= 1 and (need[13926] or 0) >= 1 and (need[16204] or 0) >= 10 and (need[16203] or 0) >= 4
+		and (need[14343] or 0) >= 4 and (need[14344] or 0) >= 2,
+		"Arcanite Rod, Golden Pearl, 10 Illusion Dust, 4 Greater Eternal Essence, 4 Small and 2 Large Brilliant Shards")
+	-- The trainer fees in the training total.
+	T.ok(plan.total.training >= 1000 + 2500 + 4000, ("training %d counts the three rod recipes' fees"):format(plan.total.training))
+end)
+
+T.case("Engineering: the spanner's and adjustor's recipes trained, their bars bought, the hammer first", function()
+	local _, plan = Solve(202)
+	local rows = Rows(plan)
+	for key, e in pairs({ [14] = { 7430, 2840, 6 }, [15] = { 12590, 3859, 4 } }) do
+		local r = rows[key]
+		T.ok(r and r.need.kind == "make" and r.need.learn and r.need.learn.how == "trainer", ("%d: learn row at a trainer"):format(e[1]))
+		T.ok(r and (r.st.all.need[e[2]] or 0) >= e[3], ("%d's %d x%d on the shopping list"):format(e[1], e[2], e[3]))
+	end
+	local hammer = rows[162]
+	T.ok(hammer and rows[14] and (hammer.st.from <= rows[14].st.from), "the hammer comes no later than the spanner it makes")
+	-- The hammer's 18 copper in the route's cost.
+	local sum = 0
+	for _, st in ipairs(plan.steps) do sum = sum + (st.all and st.all.cost or 0) end
+	T.ok(plan.total.cost == sum + 18, ("route cost %d = steps %d + the hammer's 18"):format(plan.total.cost, sum))
+end)
+
+-- A maker already known: no learn row, and its fee not counted.
+T.case("a rod recipe already known: no learn row", function()
+	local w = RW.World{ line = 333, skill = 1, max = 300, known = { 7795 } }
+	for _, data in pairs(w.ns.Recipes) do
+		for i = 1, #data[3], 2 do w.price[data[3][i]] = w.price[data[3][i]] or 10 end
+	end
+	w.SetSkill(1, 300)
+	local plan = w.Route.Solve(333)
+	local rows = Rows(plan)
+	T.ok(rows[374] and rows[374].need.spell == 7795 and not rows[374].need.learn, "Runed Silver Rod known: no learn row")
 end)
 return T.done()

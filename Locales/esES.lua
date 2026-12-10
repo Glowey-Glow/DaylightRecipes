@@ -1214,5 +1214,6 @@ L["Chat line and merchant prompt for route patterns sold here."] = "Línea de ch
 L["Loop on Minimap paused: another waypoint is set."] = "Ruta en el minimapa en pausa: hay otro punto de ruta."
 L["Buy %s"] = "Comprar %s"
 L["Make %s First"] = "Primero fabrica %s"
+L["For %s"] = "Para %s"
 L["Take %s from Bank"] = "Sacar del banco: %s"
 L["Take %s from Mail"] = "Sacar del correo: %s"

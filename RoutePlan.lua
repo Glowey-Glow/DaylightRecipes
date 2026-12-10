@@ -651,6 +651,24 @@ end
 
 local LEARN_HOW = { trainer = "trainer", auto = "trainer", vendor = "vendor", reputation = "rep", pattern = "pattern", quest = "quest" }
 
+-- How an unlearned recipe `r` is learned: { how, fee, words, npcs, item, level, rep } (a step's
+-- st.learn, and a tool maker's: RouteData.ToolNeeds' learn).
+local function LearnOf(r)
+	-- (fee: a trainer's, or a pattern's at its vendor, this character's price; words: a pattern
+	-- priced in a currency; rep: the standing a reputation pattern asks.)
+	local fee = r.src == "trainer" and (r.fee or 0) or r.price
+	local npcs = r.npcs
+	if r.priceAt and npcs then
+		npcs = { r.priceAt }
+		for _, id in ipairs(r.npcs) do
+			if id ~= r.priceAt then npcs[#npcs + 1] = id end
+		end
+	end
+	return { how = LEARN_HOW[r.src] or "pattern", fee = fee, words = r.priceWords,
+		npcs = npcs, item = r.pattern, level = r.level,
+		rep = r.faction and r.standing and { faction = r.faction, standing = r.standing } or nil }
+end
+
 -- Each step's money, materials and gates, and the route's totals.
 local function Dress(ctx, plan)
 	local guide = ctx.guide
@@ -660,8 +678,20 @@ local function Dress(ctx, plan)
 		if r and r.makes and (guide.prep[r.makes] or guide.craftOnly[r.makes]) then made[r.makes] = true end
 	end
 	-- The tools each step's recipe asks for, given before the first step needing them (RouteData.ToolNeeds).
+	-- (A maker still to learn gets its learn row, as a step's: trainer and fee, or the formula's vendor
+	-- and price. Owner route rule, round 2.)
 	local tools = ns.RouteData.ToolNeeds(guide, plan.steps, ctx.held, ctx.learned)
-	for i, st in ipairs(plan.steps) do st.tools = tools[i] end
+	local taught = {}
+	for _, stop in ipairs(plan.visits or {}) do
+		for _, spell in ipairs(stop.spells or {}) do taught[spell] = true end
+	end
+	for i, st in ipairs(plan.steps) do
+		st.tools = tools[i]
+		for _, need in ipairs(st.tools or {}) do
+			local m = need.kind == "make" and need.learn and guide.recipes[need.spell]
+			if m then need.learn = LearnOf(m) else need.learn = nil end
+		end
+	end
 	local supply, haveLeft = {}, {}
 	-- (Bought across the steps, in order: a later step buys up the ladder from where the earlier
 	-- ones stopped, so the same cheap listings are never counted twice. Profit's BuyCost alike.)
@@ -746,25 +776,45 @@ local function Dress(ctx, plan)
 					end
 				end
 			end
+			-- What one craft of each tool made first takes (RouteData.ToolNeeds' mats): in the step's
+			-- materials in all and its cost, never per craft. A tool bought: its price in the route's
+			-- totals, once. A maker taught by a trainer: its fee in the training.
+			for _, need in ipairs(st.tools or {}) do
+				if need.kind == "make" then
+					for _, mat in ipairs(need.mats or {}) do
+						local item, n = mat[1], mat[2]
+						if haveLeft[item] == nil then haveLeft[item] = Have(item) end
+						local have = min(haveLeft[item], n)
+						haveLeft[item] = haveLeft[item] - have
+						mat[3] = have
+						all.need[item] = (all.need[item] or 0) + n
+						all.have[item] = (all.have[item] or 0) + have
+						local c, exact, grade = Next(used, item, n)
+						all.grade = Worse(all.grade, grade)
+						if c then
+							all.cost = all.cost + c
+							all.exact = all.exact and exact
+							if n - have > 0 then all.toBuy = all.toBuy + (Next(bought, item, n - have) or 0) end
+						else
+							all.exact, all.partial = false, true
+							if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
+						end
+					end
+					local l = need.learn
+					if l and l.how == "trainer" and not taught[need.spell] then
+						taught[need.spell] = true
+						total.training = total.training + (l.fee or 0)
+					end
+				elseif need.kind == "buy" and (need.price or 0) > 0 then
+					total.cost = total.cost + need.price
+					total.toBuy = total.toBuy + need.price
+				end
+			end
 			if #per.unpriced > 0 or #per.old > 0 then per.exact, all.exact = false, false end
 			st.perCraft, st.all = per, all
 			st.perPoint = (st.to > st.from and all.exact ~= nil) and floor(all.cost / (st.to - st.from) + 0.5) or nil
 			st.sure = Guide.Sure(r, st.from, st.to)
-			if not ctx.learned[st.spell] then
-				-- (fee: a trainer's, or a pattern's at its vendor, this character's price; words: a
-				-- pattern priced in a currency; rep: the standing a reputation pattern asks.)
-				local fee = r.src == "trainer" and (r.fee or 0) or r.price
-				local npcs = r.npcs
-				if r.priceAt and npcs then
-					npcs = { r.priceAt }
-					for _, id in ipairs(r.npcs) do
-						if id ~= r.priceAt then npcs[#npcs + 1] = id end
-					end
-				end
-				st.learn = { how = LEARN_HOW[r.src] or "pattern", fee = fee, words = r.priceWords,
-					npcs = npcs, item = r.pattern, level = r.level,
-					rep = r.faction and r.standing and { faction = r.faction, standing = r.standing } or nil }
-			end
+			if not ctx.learned[st.spell] then st.learn = LearnOf(r) end
 			local gate = {}
 			local rank = Guide.PastCap(guide, st.from, ctx.skill, ctx.cap)
 			if rank then gate.rank = { name = rank.name, fee = rank.fee, npcs = rank.npcs, kind = rank.kind, cap = rank.cap } end

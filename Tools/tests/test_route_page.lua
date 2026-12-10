@@ -532,6 +532,31 @@ T.case("tools (owner rule 2026-12-09): made first, bought where, taken from the 
 	Rules(d, "tools")
 end)
 
+-- Round 2 (owner route rule): a tool made first says how its recipe is learned when it isn't yet
+-- (Formula: Runed Arcanite Rod at its vendor, the price, a Go button) and lists what one craft takes,
+-- have/need, where a vendor sells it. The step list says it on a later step's row.
+T.case("tools round 2: the maker's learn row and its materials under Make First; the list says it too", function()
+	local plan = PG.Plan()
+	plan.steps[1].tools = { { kind = "make", key = 377, item = 16207, spell = 20051,
+		learn = { how = "vendor", fee = 22000, item = 16243, npcs = { 3004 } },
+		mats = { { 16206, 1, 0 }, { 6217, 1, 1, npcs = { 3004 } } } } }
+	plan.steps[2].tools = { { kind = "buy", key = 162, item = 5956, price = 18, npcs = { 3004 } } }
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	local make = d:Find("Make Item 16207 First")
+	T.ok(make and make.sub == "Spell 20051", "Make Runed Arcanite Rod First, its recipe under it")
+	local learn = d:Find("Buy Pattern")
+	T.ok(learn and learn.right == w.Money(22000) and learn.sub == "Tepa, Thunder Bluff", "the formula: bought, its price, where")
+	T.ok(d:Button("Go"), "a Go button to the formula's vendor")
+	local rod = d:Find("Item 16206")
+	T.ok(rod and rod.right == "0/1" and rod.sub == "For Item 16207", "the Arcanite Rod: 0/1, for the Runed Arcanite Rod")
+	local copper = d:Find("Item 6217")
+	T.ok(copper and copper.right == "1/1" and copper.sub == "For Item 16207 · Tepa, Thunder Bluff", "a vendor material: where it is sold")
+	local later = d:Find("165-190  Spell 8762")
+	T.ok(later and later.sub and later.sub:find("Buy Item 5956", 1, true), "the step list: the later step says Buy the hammer")
+	Rules(d, "tools round 2")
+end)
+
 T.case("Gather It Yourself: counts, and gold only for what is bought", function()
 	local w = World({ [197] = PG.Plan({ gather = true }) })
 	local d = w.Draw()

@@ -578,37 +578,59 @@ end
 -- What the route gives before each step: per step index, the tools its recipe asks for that no
 -- earlier step gave, each once: { kind = "held" (bags, bank or mail have one) | "made" (an earlier
 -- step makes it) | "make" (spell: its maker, usable at the step) | "buy" (item at a vendor, price) |
--- "none" (no way), key, item, spell, price, npcs (its vendors) }.
+-- "none" (no way), key, item, spell, price, npcs (its vendors) }. A "make" carries what one craft of
+-- its maker takes (mats = { { item, n } }) and whether the maker still has to be learned (learn =
+-- true; RoutePlan says how); the maker's own tools come first, in the same list (owner route rule,
+-- round 2: Engineering's Arclight Spanner asks for the Blacksmith Hammer).
 function RD.ToolNeeds(guide, steps, held, learned)
 	learned = learned or {}
 	local given, out = {}, {}
-	for i, st in ipairs(steps) do
-		local r = st.spell and guide.recipes[st.spell]
-		for _, key in ipairs(r and r.tools or {}) do
-			if not given[key] then
-				given[key] = true
-				local t = guide.tools[key] or { items = {}, makers = {} }
-				local need
-				local item = HeldTool(guide, key, held)
-				if item then need = { kind = "held", key = key, item = item } end
-				for j = 1, i - 1 do
-					local o = not need and steps[j].spell and guide.recipes[steps[j].spell]
-					for _, it in ipairs(o and t.items or {}) do
-						if o.makes == it then need = { kind = "made", key = key, item = it, spell = steps[j].spell } end
-					end
-				end
-				for _, spell in ipairs(not need and t.makers or {}) do
-					local m = guide.recipes[spell]
-					if not need and (learned[spell] or (m.learn or 0) <= st.from) and (m.gate or 0) <= st.from then
-						need = { kind = "make", key = key, item = m.makes, spell = spell }
-					end
-				end
-				if not need and t.buy then need = { kind = "buy", key = key, item = t.buy, price = t.price, npcs = t.npcs } end
-				need = need or { kind = "none", key = key, item = t.items[1] }
-				out[i] = out[i] or {}
-				out[i][#out[i] + 1] = need
+	local function Give(i, st, key, depth)
+		if given[key] then return end
+		given[key] = true
+		local t = guide.tools[key] or { items = {}, makers = {} }
+		local need
+		local item = HeldTool(guide, key, held)
+		if item then need = { kind = "held", key = key, item = item } end
+		for j = 1, i - 1 do
+			local o = not need and steps[j].spell and guide.recipes[steps[j].spell]
+			for _, it in ipairs(o and t.items or {}) do
+				if o.makes == it then need = { kind = "made", key = key, item = it, spell = steps[j].spell } end
 			end
 		end
+		for _, spell in ipairs(not need and t.makers or {}) do
+			local m = guide.recipes[spell]
+			if not need and (learned[spell] or (m.learn or 0) <= st.from) and (m.gate or 0) <= st.from then
+				-- (Its own tools first: they are needed to make it.)
+				if depth < 4 then
+					for _, k in ipairs(m.tools or {}) do Give(i, st, k, depth + 1) end
+				end
+				-- (Each with its vendors of your side when one always has it: where to buy it.)
+				local mats = {}
+				for _, pair in ipairs(m.reagents or {}) do
+					local npcs
+					for _, v in ipairs(ns.VendorSellers and ns.VendorSellers[pair[1]] or {}) do
+						local f = type(v) == "table" and v.faction
+						if type(v) == "table" and type(v.npc) == "number" and type(v.price) == "number"
+							and (not f or f == guide.side or f == "N") then
+							npcs = npcs or {}
+							npcs[#npcs + 1] = v.npc
+						end
+					end
+					mats[#mats + 1] = { pair[1], pair[2], nil, npcs = npcs }
+				end
+				need = { kind = "make", key = key, item = m.makes, spell = spell, mats = mats,
+					learn = not learned[spell] and m.src ~= "auto" or nil }
+			end
+		end
+		if not need and t.buy then need = { kind = "buy", key = key, item = t.buy, price = t.price, npcs = t.npcs } end
+		need = need or { kind = "none", key = key, item = t.items[1] }
+		out[i] = out[i] or {}
+		out[i][#out[i] + 1] = need
+	end
+	for i, st in ipairs(steps) do
+		local r = st.spell and guide.recipes[st.spell]
+		for _, key in ipairs(r and r.tools or {}) do Give(i, st, key, 0) end
 	end
 	return out
 end
