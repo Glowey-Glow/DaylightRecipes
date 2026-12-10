@@ -5,15 +5,16 @@
 - Window: dragging the bottom edge or the title bar ends when the button is let go anywhere, even outside the game, or at the next click. Before, a lost release left the window following the cursor and taking clicks.
 - Window: Window Placement (Recipes options > Profession Window): Snap, the default, docks beside the Auction House; Floating stays where dragged and leaves Daylight UI's window room. Window Position's Reset puts it back at its default spot and height. A rescale or Reset while docked keeps the saved spot.
 - Window: dragging the bottom edge redraws once, at the end, and Daylight UI hears the new size.
-- Window: Cooking and First Aid open their recipes from the side tab, the title bar and the professions menu, not the "cast from the spellbook" page. The tab under the mouse takes no click of its own while the spell button covers it; its tooltip stays. In a fight, the page says the recipes open with a click once the fight ends.
+- Window: Cooking and First Aid open their recipes from the side tab, the title bar and the professions menu, not the "cast from the spellbook" page, also when the professions menu is open as the tab is pressed. The tab under the mouse takes no click of its own while the spell button covers it; its tooltip stays. In a fight, the page says the recipes open with a click once the fight ends.
 - Profession page: Cooking's and First Aid's next rank says what it really takes: Expert is a book bought at 125 (with its seller), Artisan a quest (Clamlette Surprise, Triage, with its giver), never a trainer.
 - Window: a click on the swap button with nothing to cast does the button's own job instead of nothing.
 - Docked Pane: on a controller, A works on Learn Pattern and on Cooking and First Aid rows (Daylight UI 2.8.1 or newer).
 - Tours: nothing blocks clicks between steps, and a step that fails ends the tour.
+- What's New: 5.3.0's Start Tour shows Window Placement, Price Basis and Draw on Maps in the options, with any profession window.
 - Route: every tool a step needs comes before that step: bought from its vendor, taken from the bank or mail, or made first, with its recipe learned on the route and its materials on the shopping list (Enchanting's Runed Copper to Arcanite Rods, Engineering's tools). Each of those materials says where to buy it, else Auction House. A bought tool counts in the route cost.
 - Route: each step names the station its recipe is made at (Needs Forge, Needs Anvil).
 - Route: a rank a quest teaches reads Quest First: and the quest, then In Quest Log or Done, on the step card and in the list.
-- Route: Patterns to N adds up the patterns and formulas the route buys, apart from Route Cost.
+- Route: Patterns to N adds up the patterns and formulas the route buys, apart from Route Cost. One already in the bags, bank or mail isn't counted.
 - Map: a new Map group (Recipes options): Draw on Maps hides everything Glowey's Recipes draws on the world map and minimap, then one switch each for Gathering Loop, Recorded Spots, Skinning Grind Spots, Pattern Vendor Pins, Loop Button and Loop on Minimap. Pattern Vendor Alerts (was Route Pattern Vendors) is the chat line and merchant prompt only. A loop or vendor alert turned off before is carried to its new switch once. Waypoints the player sets are never touched.
 - Map: pins are round, sized by the ground they cover, and close spots share one pin whose tooltip lists each.
 - Gathering loop: lines follow the ground between spawns instead of crossing bare land, and stops sit on real spawns. Herb and ore points pressed onto a map's edge are gone. The walking line is worked out a slice a frame, only while the world map shows.

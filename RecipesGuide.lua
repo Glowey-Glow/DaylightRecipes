@@ -241,17 +241,57 @@ local TOUR_5_1_0 = {
 }
 ns.WhatsNewTour51 = TOUR_5_1_0   -- (for the tests)
 
+-- ---- What's New in 5.3.0: its new options ------------------------------------------------------
+-- Help's What's New lists the newest three releases (Guide.lua NEWS_MAX); from 5.3.0 on, 5.0.0's
+-- options step is past them, so 5.3.0 brings its own: steps on the options page, for every
+-- Profession Window choice (Window Placement only while the Recipes Window is in use: grayed
+-- otherwise, Core.lua's WindowOff; Price Basis only with Auction House prices on: NoAH).
+local function OptionStep(t)
+	t.optionsStep = true
+	t.open = function()
+		Lower()
+		Guide.OpenOption("recipes", t.optKey)
+	end
+	t.close = function(nextStep)
+		if not (nextStep and nextStep.optionsStep) then Guide.CloseOptions() end
+	end
+	t.target = function() return OptionTarget(t.optKey, t.title) end
+	return t
+end
+
+local TOUR_5_3_0 = {
+	finished = Lower,
+	steps = {
+		OptionStep({ title = L["Window Placement"], optKey = "winPlace",
+		  text = function()
+			return L["%s docks beside the Auction House; %s stays where dragged."]:format(Pop(L["Snap"]), Pop(L["Floating"]))
+		  end,
+		  key = function() return L["%s puts it back at its default spot."]:format(Pop(L["Reset"])) end,
+		  when = OwnWindow }),
+		OptionStep({ title = L["Price Basis"], optKey = "priceBasis",
+		  text = function()
+			return L["%s, %s or %s: what every cost and sale is priced at."]:format(Pop(L["Median"]), Pop(L["Lowest Posting"]), Pop(L["7-Day Average"]))
+		  end,
+		  key = function() return L["%s, under %s: the days a price needs."]:format(Pop(L["Price Days"]), Pop(L["Profit Floors"])) end,
+		  when = function() return Get("useAH") ~= false end }),
+		OptionStep({ title = L["Draw on Maps"], optKey = "mapDraw",
+		  text = L["Off: hides every loop, pin and button on the world map and minimap."],
+		  key = L["Below it: one switch per loop, pin and button."] }),
+	},
+}
+ns.WhatsNewTour53 = TOUR_5_3_0   -- (for the tests)
+
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
-	{ version = "5.3.0", lines = {
-		function() return L["%s: Snap beside the Auction House, or Floating where dragged."]:format(Pop(L["Window Placement"])) end,
-		L["Dragging the window ends when the button is let go anywhere."],
-		L["Cooking and First Aid open their recipes from the side tab."],
+	{ version = "5.3.0", tour = TOUR_5_3_0, lines = {
+		function() return L["%s: %s beside the Auction House, or %s where dragged."]:format(Pop(L["Window Placement"]), Pop(L["Snap"]), Pop(L["Floating"])) end,
+		function() return L["%s: a drag ends when the button is let go anywhere."]:format(Pop(L["Recipes Window"])) end,
+		function() return L["%s and %s open their recipes from the side tab and the menu."]:format(Pop(L["Cooking"]), Pop(L["First Aid"])) end,
 		function() return L["%s at the top of the recipe list; categories in the game's order."]:format(Pop(L["Favorites"])) end,
-		function() return L["%s: Median, Lowest Posting or 7-Day Average, for every cost and sale."]:format(Pop(L["Price Basis"])) end,
+		function() return L["%s: %s, %s or %s, for every cost and sale."]:format(Pop(L["Price Basis"]), Pop(L["Median"]), Pop(L["Lowest Posting"]), Pop(L["7-Day Average"])) end,
 		function() return L["%s: every tool and rod a step needs, bought or made before it."]:format(Pop(L["Route"])) end,
 		function() return L["%s: one switch for everything on maps; loops follow the ground."]:format(Pop(L["Map"])) end,
 	} },

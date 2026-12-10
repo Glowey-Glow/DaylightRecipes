@@ -27,7 +27,7 @@ DaylightUI = { API = ns.API, Set = function(_, _, key, value) GAME.settings[key]
 ns.Host.OptionsShown = function() return OPT.open end
 ns.Host.ToggleOptions = function() OPT.open = not OPT.open end
 ns.Host.OpenOptions = function(pageId) OPT.open, OPT.opened = true, pageId end
-for _, key in ipairs({ "enchantNextKey" }) do
+for _, key in ipairs({ "enchantNextKey", "winPlace", "priceBasis", "mapDraw" }) do
 	OPT.rows[key] = NewObj("Frame")
 	OPT.rows[key]:SetSize(600, 30)
 end
@@ -100,11 +100,20 @@ T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start
 		"it names 5.3.0, 5.2.0, 5.1.0 and 5.0.0")
 	T.ok(text:find("5.3.0", 1, true) < text:find("5.2.0", 1, true), "5.3.0 first")
 	-- 5.3.0 (2026-12-10): one line a part, each its keyword in the accent.
-	T.ok(text:find("Window Placement|r: Snap beside the Auction House, or Floating where dragged.", 1, true), "5.3.0: Window Placement")
-	T.ok(text:find("Dragging the window ends when the button is let go anywhere.", 1, true), "5.3.0: drags end")
-	T.ok(text:find("Cooking and First Aid open their recipes from the side tab.", 1, true), "5.3.0: Cooking and First Aid")
+	-- (Fix round 1, R5-WHATSNEW-ACCENT: the choice names in the accent too, as the dropdowns name them.)
+	T.ok(text:find("Window Placement|r: |c%x+Snap|r beside the Auction House, or |c%x+Floating|r where dragged."), "5.3.0: Window Placement, Snap and Floating accented")
+	T.ok(text:find("Recipes Window|r: a drag ends when the button is let go anywhere.", 1, true), "5.3.0: drags end")
+	T.ok(text:find("Cooking|r and |c%x+First Aid|r open their recipes from the side tab and the menu."), "5.3.0: Cooking and First Aid, side tab and menu")
 	T.ok(text:find("Favorites|r at the top of the recipe list; categories in the game's order.", 1, true), "5.3.0: Favorites and categories")
-	T.ok(text:find("Price Basis|r: Median, Lowest Posting or 7-Day Average, for every cost and sale.", 1, true), "5.3.0: Price Basis")
+	T.ok(text:find("Price Basis|r: |c%x+Median|r, |c%x+Lowest Posting|r or |c%x+7%-Day Average|r, for every cost and sale."), "5.3.0: Price Basis and its choices accented")
+	local part53 = text:sub(text:find("5.3.0", 1, true), text:find("5.2.0", 1, true) - 1)
+	local plainLines, n53 = {}, 0
+	for line in part53:gmatch("•[^\n]*") do
+		n53 = n53 + 1
+		if not line:find("|r", 1, true) then plainLines[#plainLines + 1] = line end
+	end
+	T.eq(n53, 7, "5.3.0: its seven lines looked at")
+	T.eq(table.concat(plainLines, " / "), "", "5.3.0: every line has a keyword in the accent")
 	T.ok(text:find("Route|r: every tool and rod a step needs, bought or made before it.", 1, true), "5.3.0: the Route's tools")
 	T.ok(text:find("Map|r: one switch for everything on maps; loops follow the ground.", 1, true), "5.3.0: the Map group")
 	T.ok(text:find("Cooking and First Aid open by their spell", 1, true), "5.2.0: Cooking and First Aid by their spell")
@@ -124,7 +133,7 @@ T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start
 	T.eq(DaylightRecipesDB.guide.newsSeen, "5.3.0", "read")
 	n:Hide()
 	tour = Guide.Tour(Guide.NEWS_TOUR)
-	T.ok(tour and tour.news and #tour.steps == 7, "the tour of 5.1.0 and 5.0.0: two steps and five (" .. tostring(tour and #tour.steps) .. ")")
+	T.ok(tour and tour.news and #tour.steps == 10, "the tour of 5.3.0, 5.1.0 and 5.0.0: three steps, two and five (" .. tostring(tour and #tour.steps) .. ")")
 end)
 tour = tour or Guide.Tour(Guide.NEWS_TOUR)
 
@@ -144,7 +153,7 @@ T.case("every step: a title, short words, a key point said once", function()
 		T.ok(step.target ~= nil, what .. ": points at something")
 		T.ok(not text:lower():find("leveling guide", 1, true), what .. ": no tour step about the Leveling Guide")
 	end
-	for _, title in ipairs({ "Route", "Estimate or Exact", "Profession Icons", "Auction House Prices", "Alt Pages", "The Strip's List", "Enchant Next" }) do
+	for _, title in ipairs({ "Window Placement", "Price Basis", "Draw on Maps", "Route", "Estimate or Exact", "Profession Icons", "Auction House Prices", "Alt Pages", "The Strip's List", "Enchant Next" }) do
 		T.ok(byTitle[title] ~= nil, "a step: " .. title)
 	end
 end)
@@ -201,6 +210,22 @@ T.case("each step opens what it shows, lights the real part, and closes it", fun
 	T.ok(OPT.open, "close() toward another options step: the options stay")
 	step.close(nil)
 	T.ok(not OPT.open, "close() at the end: the options closed")
+
+	-- 5.3.0's options steps (fix round 1, R5-HELP-TOUR): each opens the Recipes page, jumps to its row
+	-- and lights it.
+	for _, e in ipairs({ { "Window Placement", "winPlace" }, { "Price Basis", "priceBasis" }, { "Draw on Maps", "mapDraw" } }) do
+		ns.Window.ShowForTour()
+		step, got = walk(e[1])
+		T.eq(ns.Window.tourRaised, nil, e[1] .. ": the window lowered for the options")
+		T.ok(OPT.open and OPT.opened == "recipes", e[1] .. ": the options on the Recipes page")
+		T.eq(OPT.jumped[#OPT.jumped], e[2], e[1] .. ": jumped to its row")
+		T.eq(got, OPT.rows[e[2]], e[1] .. ": lit: its row")
+		T.ok(step.optionsStep, e[1] .. ": an options step")
+		step.close({ optionsStep = true })
+		T.ok(OPT.open, e[1] .. ": close() toward another options step: the options stay")
+		step.close(nil)
+		T.ok(not OPT.open, e[1] .. ": close() at the end: the options closed")
+	end
 end)
 
 -- The Enchant Next Key row can be found by that key (Core.lua's alsoKeys, Daylight UI's page Find).
@@ -237,6 +262,15 @@ T.case("when(): left out where it doesn't apply", function()
 	T.ok(not on("Route") and not on("Estimate or Exact"), "no Route tab: no step about it")
 	ns.ExtraTabs = { route = {} }
 	T.ok(on("The Strip's List") and on("Enchant Next"), "the strip's and Enchant Next's: always asked")
+	-- 5.3.0's: Window Placement only with the Recipes Window (grayed otherwise), Price Basis only with
+	-- Auction House prices on, Draw on Maps always.
+	T.ok(on("Window Placement") and on("Price Basis") and on("Draw on Maps"), "5.3.0: all on")
+	GAME.settings.window = "pane"
+	T.ok(not on("Window Placement") and on("Price Basis") and on("Draw on Maps"), "5.3.0, Docked Pane: no Window Placement step")
+	GAME.settings.window = "recipes"
+	GAME.settings.useAH = false
+	T.ok(not on("Price Basis") and on("Draw on Maps"), "5.3.0, Auction House prices off: no Price Basis step")
+	GAME.settings.useAH = true
 end)
 
 -- ---- a run, through the engine -------------------------------------------------------------------
@@ -257,18 +291,18 @@ local function Run()
 end
 T.case("a run shows what applies, in order, and puts everything back", function()
 	local seen = Run()
-	T.eq(table.concat(seen, ","), "Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,The Strip's List,Enchant Next",
-		"everything up: all seven, the newest first")
+	T.eq(table.concat(seen, ","), "Window Placement,Price Basis,Draw on Maps,Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,The Strip's List,Enchant Next",
+		"everything up: all ten, the newest first")
 	T.eq(ns.Window.tourRaised, nil, "the window lowered at the end")
 	T.ok(not OPT.open, "the options closed at the end")
 	T.eq(W.alt, nil, "not left on an alt's page")
 	STRIP = nil
 	seen = Run()
-	T.eq(table.concat(seen, ","), "Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,Enchant Next",
+	T.eq(table.concat(seen, ","), "Window Placement,Price Basis,Draw on Maps,Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,Enchant Next",
 		"away from a vendor: the strip's step left out silently")
 	GAME.settings.window = "pane"
 	seen = Run()
-	T.eq(table.concat(seen, ","), "Enchant Next", "the Docked Pane: Enchant Next alone")
+	T.eq(table.concat(seen, ","), "Price Basis,Draw on Maps,Enchant Next", "the Docked Pane: 5.3.0's options steps and Enchant Next")
 	GAME.settings.window, STRIP = "recipes", strip
 end)
 

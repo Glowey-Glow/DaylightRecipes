@@ -1,5 +1,5 @@
 -- luacheck: ignore 111 112 113 121 122 131 142 143 (the game stand-in's globals, set and read here)
--- The 5.0.0 What's New tour's options step (RecipesGuide.lua: Enchant Next; the Professionally Lost one is gone) on
+-- The 5.3.0 and 5.0.0 What's New tours' options steps (RecipesGuide.lua: Price Basis, Draw on Maps, Enchant Next) on
 -- Daylight UI's REAL options window: each step's open() reaches Recipes' page, its target() is a
 -- shown row (the Enchant Next Key button row, found by its alsoKeys),
 -- its close() closes the options unless the next step is on them too. Then the engine walks the tour
@@ -39,11 +39,18 @@ Advance(0.5)
 
 local TOUR = ns.WhatsNewTour
 check("the 5.0.0 tour is there", type(TOUR) == "table" and type(TOUR.steps) == "table", TOUR)
+local TOUR53 = ns.WhatsNewTour53
+check("the 5.3.0 tour is there", type(TOUR53) == "table" and type(TOUR53.steps) == "table", TOUR53)
 local steps = {}
-for _, s in ipairs(TOUR.steps) do if s.optionsStep then steps[#steps + 1] = s end end
-check("one options step", #steps == 1, #steps)
+-- (5.3.0's that apply with the game's window (Window Placement is the Recipes Window's), then 5.0.0's.)
+for _, t in ipairs({ TOUR53, TOUR }) do
+	for _, s in ipairs(t and t.steps or {}) do
+		if s.optionsStep and (not s.when or s.when()) then steps[#steps + 1] = s end
+	end
+end
+check("three options steps", #steps == 3, #steps)
 local L = ns.L
-local want = { { L["Enchant Next Key"] } }
+local want = { { L["Price Basis"] }, { L["Draw on Maps"] }, { L["Enchant Next Key"] } }
 
 -- Each step alone, motion off (a closed window is gone at once).
 D.Motion.On = function() return false end
@@ -111,12 +118,10 @@ D.Motion.On = function() return true end
 local function start()
 	-- (Daylight UI's setup window and a popup, up again after the window switch: out of the way.)
 	for _, nm in ipairs({ "DaylightUIInstaller", "StaticPopup1" }) do if _G[nm] then _G[nm]:Hide() end end
-	-- (Help's What's New lists the newest three releases (Guide.lua NEWS_MAX); since 5.3.0 that no
-	-- longer reaches 5.0.0, whose tour has the options step. A player updating from before 5.0.0
-	-- gets every unread release's note and its tours: that path.)
-	DaylightRecipesDB.guide = DaylightRecipesDB.guide or {}
-	DaylightRecipesDB.guide.newsSeen = "3.2.0"
-	Guide.News(false)
+	-- (Help's What's New: the newest three releases (Guide.lua NEWS_MAX). From 5.3.0 on that is past
+	-- 5.0.0's Enchant Next step; 5.3.0's own options steps are what Help reaches, fix round 1
+	-- R5-HELP-TOUR. 5.0.0's step is checked alone above.)
+	Guide.News(true)
 	Advance(0.5)
 	local okR = Guide.Run(Guide.NEWS_TOUR, false) == true
 	Advance(1.5)
@@ -141,7 +146,7 @@ for _ = 1, 10 do
 	Guide.Next()
 	Advance(1.5)
 end
-check("it walked the one options step", #titles == 1, table.concat(titles, ", "))
+check("it walked 5.3.0's two options steps from Help", table.concat(titles, ", ") == L["Price Basis"] .. ", " .. L["Draw on Maps"], table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())
 check("skip: it starts again", start())
 check("skip: step 1 on the options", optionsOpen())
@@ -154,8 +159,11 @@ Advance(0.5)
 local before = P.Current()
 check("open before: it starts", start())
 check("open before: the step shows Recipes' page", P.Current() == "DaylightRecipes.recipes", P.Current())
-Guide.Next()
-Advance(1.5)
+for _ = 1, 5 do
+	if not Guide.Running() then break end
+	Guide.Next()
+	Advance(1.5)
+end
 check("open before: open again after Done, on their page", optionsOpen() and P.Current() == before,
 	tostring(P.Current()) .. " / " .. tostring(before))
 D.Motion.On = function() return false end
