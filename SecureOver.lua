@@ -111,15 +111,28 @@ local function Covered(b, on)
 end
 
 -- Away, out of a fight only (in one it stays as it is, and goes as the fight's end puts it away).
+-- (Back on UIParent a frame later, never at once: Hide runs from the OnHide of the button it
+-- covers, its window or the title bar, while the game is still hiding that frame's children, and
+-- changing a frame's children then is not something the files say the client allows. The owner's
+-- game froze on 2026-12-10 (Errors/2026-12-10_19.45.55: ERROR #109, a client function walking itself
+-- for 60 s, no Lua error) on a press that redrew the page under this button. A fight starting moves
+-- it at once from its own event (not a hide), so it is never the window's child in combat.)
+local parkDue = false
+local function Park()
+	parkDue = false
+	if not over or InCombatLockdown() or over:IsShown() or over:GetParent() == UIParent then return end
+	over:ClearAllPoints()
+	over:SetParent(UIParent)
+end
 function SecureOver.Hide()
 	if not over or InCombatLockdown() then return end
 	local b = over.button
 	over.button = nil
 	Clear(over)
 	if over:IsShown() then over:Hide() end
-	if over:GetParent() ~= UIParent then
-		over:ClearAllPoints()
-		over:SetParent(UIParent)
+	if over:GetParent() ~= UIParent and not parkDue then
+		parkDue = true
+		C_Timer.After(0, Park)
 	end
 	Shield(nil)
 	if b then Covered(b, false) end

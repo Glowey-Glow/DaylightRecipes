@@ -2392,12 +2392,14 @@ Case("5.4.0: the Professions page carries everything the more menu did", functio
 		eq(W.gather, W.PROFS, what .. ": the Professions page is on show")
 		ok(not Menu.Shown(), what .. ": and no dropdown")
 		ok(DocRow("Tailoring") and DocRow("Herbalism") and DocRow("Fishing"), what .. ": your professions, a card each")
-		for _, word in ipairs({ "Alts", "Cooldowns", "Tracking", "Camping" }) do
-			ok(PageButton(word), what .. ": a button to " .. word)
+		-- (Owner 2026-12-10: Alts are in the Character picker, tracking on the cards, Camping and
+		-- Gathering on the title bar: no buttons for them here. Cooldowns has no other way in.)
+		for _, word in ipairs({ "Alts", "Tracking", "Camping", "Gathering" }) do
+			ok(not PageButton(word), what .. ": no button to " .. word)
 		end
-		-- Camping's button opens the camping page.
-		PageButton("Camping"):Click()
-		ok(W.gather == W.CAMP, what .. ": a press on Camping shows the camping page")
+		ok(PageButton("Cooldowns"), what .. ": a button to Cooldowns")
+		PageButton("Cooldowns"):Click()
+		ok(W.gather == W.COOLS, what .. ": a press on Cooldowns shows its page")
 		Window.OpenProfession(197, 197)
 		Flush()
 	end
@@ -2538,7 +2540,17 @@ Case("5.4.0: the Professions page: the game's professions book as a page", funct
 		if rawget(f, "label") and rawget(f, "button") and f:IsVisible() and strip(f.label.textValue or "") == "Character" then picker = f end
 	end
 	ok(picker ~= nil, "a Character picker on the page")
-	eq(strip(picker.button.text.textValue), "Glowey", "on this character")
+	-- (First and last name, owner 2026-12-10: UnitName's second value on this client.)
+	local realName = UnitName
+	UnitName = function() return "Glowey", "Brightwater" end
+	if ns.Store and ns.Store.Char then local c = ns.Store.Char() if type(c) == "table" then c.name, c.named = nil, nil end end
+	Window.Render()
+	Flush()
+	for _, f in ipairs(ALL) do
+		if rawget(f, "label") and rawget(f, "button") and f:IsVisible() and strip(f.label.textValue or "") == "Character" then picker = f end
+	end
+	eq(strip(picker.button.text.textValue), "Glowey Brightwater", "on this character, first and last name")
+	UnitName = realName
 	MENU = nil
 	picker.button:Click()
 	ok(MENU and table.concat(MENU.keys, " ") == "me Player-1" and MENU.values["Player-1"] == "Mira", "it lists this character and Mira")

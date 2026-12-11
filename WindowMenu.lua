@@ -503,15 +503,22 @@ local function Hover(r, on)
 	if r.hover then r.hover(r, on) else r.wash:SetShown(on) end
 end
 
+local parkDue = false
 local function HideCaster()
 	if not caster or InCombatLockdown() then return end
 	local r = caster.row
 	caster.row = nil
 	if caster:IsShown() then caster:Hide() end
-	-- (Off the control it covered: back on UIParent, PlaceCaster.)
-	if caster:GetParent() ~= UIParent then
-		caster:ClearAllPoints()
-		caster:SetParent(UIParent)
+	-- (Off the control it covered: back on UIParent, PlaceCaster; a frame later, SecureOver.lua's
+	-- Park says why. Placed again meanwhile: it stays where it was put.)
+	if caster:GetParent() ~= UIParent and not parkDue then
+		parkDue = true
+		C_Timer.After(0, function()
+			parkDue = false
+			if not caster or InCombatLockdown() or caster:IsShown() or caster:GetParent() == UIParent then return end
+			caster:ClearAllPoints()
+			caster:SetParent(UIParent)
+		end)
 	end
 	Shield(nil)
 	Hover(r, false)
@@ -1941,7 +1948,13 @@ function Menu.ProfessionsPage(d)
 	-- The Character picker: this character, then the alts by name (Doc's D:Pickers, Daylight UI's
 	-- own dropdown: a controller reaches it as any button).
 	if next(alts) then
-		local keys, values = { "me" }, { me = UnitName("player") or L["Character"] }
+		-- (First and last name, owner 2026-12-10: on this client UnitName's second value is the last
+		-- name; Store.Char's record keeps both, "Aria Brightwater", as the alts' records do.)
+		local mine = ns.Store and ns.Store.Char and ns.Store.Char()
+		local first, last = UnitName("player")
+		local full = type(mine) == "table" and mine.name
+			or (type(last) == "string" and last ~= "" and first and (first .. " " .. last)) or first
+		local keys, values = { "me" }, { me = full or L["Character"] }
 		local guids = {}
 		for guid in pairs(alts) do guids[#guids + 1] = guid end
 		table.sort(guids, function(a, b) return ns.NameLess(alts[a].name or "", alts[b].name or "") end)
@@ -1962,18 +1975,15 @@ function Menu.ProfessionsPage(d)
 		return
 	end
 	MyCards(d)
-	-- What the title bar's "more" menu held, a button each.
+	-- (Owner, 2026-12-10: no Alts, Tracking, Camping or Gathering buttons here: the alts are in the
+	-- Character picker, tracking spells on their cards, Camping and Gathering chips on the title bar.
+	-- Cooldowns and Disenchant have no other way in, so they stay.)
 	local more = {}
 	for _, part in ipairs(Menu.Parts()) do
 		local kind = part.kind
-		more[#more + 1] = { text = (Menu.PartTitle(kind)), onClick = function() ns.Window.ShowGather(kind) end }
-	end
-	if ns.Camp and ns.Camping and #ns.Camping > 0 then
-		more[#more + 1] = { text = L["Camping"], onClick = function() ns.Window.ShowGather(W.CAMP) end }
-	end
-	local GP = ns.GatherPage
-	if GP and GP.Has() then
-		more[#more + 1] = { text = L["Gathering"], onClick = function() ns.Window.ShowGather(W.GATHERING) end }
+		if kind == W.COOLS or kind == W.DISENCHANT then
+			more[#more + 1] = { text = (Menu.PartTitle(kind)), onClick = function() ns.Window.ShowGather(kind) end }
+		end
 	end
 	if #more > 0 then
 		d:Gap(4)

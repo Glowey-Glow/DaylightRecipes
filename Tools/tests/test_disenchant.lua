@@ -396,7 +396,11 @@ T.case("the secure stand-in: placed over its button out of a fight, with its act
 	-- (A child of the button it covers while over it, as Blizzard's windows hold theirs: 2026-12-10.)
 	T.eq(s.parent, b, "the covered button's child while over it")
 	SO.Hide()
-	T.eq(s.parent, UIParent, "put away: UIParent's child again")
+	-- (2026-12-10 freeze: never re-parented inside a hide; a frame later, SecureOver.lua Park.)
+	T.eq(s.shown, false, "put away: hidden at once")
+	T.eq(s.parent, b, "still the button's child in the same moment (never moved inside a hide)")
+	T.run(0.01)
+	T.eq(s.parent, UIParent, "a frame later: UIParent's child again")
 	T.eq(SO.Over(b), false, "the mouse gone: away")
 	G.fight = true
 	b.scripts.OnEnter(b)

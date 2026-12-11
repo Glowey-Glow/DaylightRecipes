@@ -35,7 +35,7 @@ W.Chips = Chips
 local HEIGHT, PADX, GAP = 22, 5, 3
 local ICON = 16
 local LEFT = 8                  -- the first chip's place from the header's left edge
-local MORE_W = 20               -- the "more" chip's width
+local MORE_W = 24               -- the Professions chip's width (an icon chip's: ICON + 8)
 Chips.GAP, Chips.LEFT, Chips.MORE_W, Chips.PADX = GAP, LEFT, MORE_W, PADX
 
 local bar                       -- the row: a frame as wide as the chips on show
@@ -232,24 +232,20 @@ function Chips.Build(header)
 	plus:Hide()
 	W.chipPlus = plus
 
-	-- "More": three dots. The rest of the menu.
+	-- The Professions page: the game's own professions icon, as its Professions window shows on its
+	-- overview page (Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua:114, SelectBookPage).
 	more = Base(bar)
 	more:SetWidth(MORE_W)
 	more.text = Text(more, "small")     -- (unused: Lit colors a chip's text)
 	more.text:Hide()
-	more.dots = {}
-	for i = 1, 3 do
-		local dot = more:CreateTexture(nil, "ARTWORK")
-		dot:SetSize(2, 2)
-		dot:SetPoint("CENTER", more, "CENTER", (i - 2) * 4, 0)
-		more.dots[i] = dot
-	end
+	more.icon = more:CreateTexture(nil, "ARTWORK")
+	more.icon:SetSize(ICON, ICON)
+	more.icon:SetPoint("CENTER", more, "CENTER", 0, 0)
+	more.icon:SetTexture("Interface/ICONS/INV_SideTab_Professions_c60")
+	more.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	function more.Paint(over)
 		-- (Lit while the Professions page it opens is on show.)
 		Lit(more, W.gather == W.PROFS, over)
-		local cr, cg, cb
-		if over then cr, cg, cb = API.Accent() else cr, cg, cb = Color("LABEL") end
-		for _, dot in ipairs(more.dots) do dot:SetColorTexture(cr, cg, cb, 1) end
 	end
 	-- A ready cooldown: a dot on its corner (the tiles are in its menu).
 	more.ready = more:CreateTexture(nil, "OVERLAY")
@@ -261,9 +257,6 @@ function Chips.Build(header)
 		local ready = self.ready:IsShown()
 		ns.Host.TipLines(self, function(t)
 			t.Line(L["Professions"], "TITLE")
-			t.Line(L["Alts"], "TEXT")
-			t.Line(L["Cooldowns"], "TEXT")
-			t.Line(L["Tracking"], "TEXT")
 			if ready then t.Line(L["Ready to craft"], "GOOD") end
 		end, "ANCHOR_BOTTOMRIGHT")
 	end)
@@ -338,7 +331,7 @@ function Chips.Paint(room)
 	local moreW = MORE_W
 	if W.Blz then
 		-- (Blizzard Style: the "more" chip a tab too, and the bar's room the column's.)
-		moreW = W.Blz.ChipFit(more, MORE_W, 3 * 4 - 2)
+		moreW = W.Blz.ChipFit(more, MORE_W, ICON)
 		room = W.Blz.ChipRoom(room)
 	end
 	local list, left = State.ChipFit(widths, open, room - (hasMore and moreW + GAP or 0), GAP, PlusWidth)
