@@ -665,8 +665,9 @@ local function LearnOf(r)
 			if id ~= r.priceAt then npcs[#npcs + 1] = id end
 		end
 	end
+	-- (fees: each trainer's own where they differ, for the page that names the nearest one.)
 	return { how = LEARN_HOW[r.src] or "pattern", fee = fee, words = r.priceWords,
-		npcs = npcs, item = r.pattern, level = r.level,
+		fees = r.src == "trainer" and r.fees or nil, npcs = npcs, item = r.pattern, level = r.level,
 		rep = r.faction and r.standing and { faction = r.faction, standing = r.standing } or nil }
 end
 
@@ -821,7 +822,7 @@ local function Dress(ctx, plan)
 			local rank = Guide.PastCap(guide, st.from, ctx.skill, ctx.cap)
 			-- (A quest rank keeps its quest: the card names it, Quest First: Triage.)
 			if rank then
-				gate.rank = { name = rank.name, fee = rank.fee, npcs = rank.npcs, kind = rank.kind, cap = rank.cap,
+				gate.rank = { name = rank.name, fee = rank.fee, paid = rank.paid, npcs = rank.npcs, kind = rank.kind, cap = rank.cap,
 					quest = rank.quest, questName = rank.questName, skill = rank.skill, level = rank.level, item = rank.item }
 			end
 			if r.level and ctx.level and ctx.level < r.level then gate.level = r.level end

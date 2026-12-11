@@ -224,7 +224,7 @@ end
 
 -- A rank's fee as this character pays it: the full fee (Ranks.lua's) less the game's discount for
 -- its standing with each NPC's faction (Calc.Paid), the cheapest of the NPCs it can reach; those
--- NPCs put cheapest first (stable), so the one a page names is the one the fee is for.
+-- NPCs put cheapest first (stable); paid holds each one's fee, for the page that names the nearest.
 function Ranks.Priced(rank)
 	local Calc, W = ns.Calc, ns.Where
 	if type(rank.fee) ~= "number" or rank.fee <= 0 or type(rank.npcs) ~= "table" or not (Calc and Calc.Paid) then return rank end
@@ -241,6 +241,7 @@ function Ranks.Priced(rank)
 		if paid[a] ~= paid[b] then return paid[a] < paid[b] end
 		return order[a] < order[b]
 	end)
-	rank.npcs, rank.fee = list, best or rank.fee
+	-- (paid: each NPC's fee for this character, so a page naming the nearest one shows its own fee.)
+	rank.npcs, rank.fee, rank.paid = list, best or rank.fee, paid
 	return rank
 end

@@ -488,28 +488,30 @@ G.You = You
 
 -- The zones to farm an item, best first (at most TOP): { { zone = uiMapID, score, can (you can take it
 -- there now), best = the source giving the most there, need = { line, skill } the best one asks for,
--- ground = G.Territory's word }, ... }. A zone scores what it gives a visit by square kilometer (at
--- least one), a zone on another continent than yours for 0.4 of it (the boat costs more than half).
+-- ground = G.Territory's word }, ... }. Nearest first: the zone you stand in when it gives the item,
+-- then the zones of your continent, and another continent's only when none of yours gives it (a
+-- soft 0.4 for the boat let a richer zone across the sea win: owner report, 2026-12-10); within
+-- those, what a zone gives a visit by square kilometer (at least one).
 -- Left out: instances, capitals, the other faction's territory, Forever's starting isle unless you
 -- stand on it, and (for what you can take now) a zone whose creatures start over your level + 3.
 -- With none you can take anywhere every source counts, so the tooltip still says where it comes
--- from (the enemy's territory still never).
-local OTHER_CONTINENT = 0.4
+-- from (the enemy's territory still never). Kept per item and the zone you're in.
 function G.Farm(item, who)
 	if type(item) ~= "number" or not MayFarm(item) or not G.Has() then return nil end
 	local mine = who == nil
-	if mine and farmed[item] ~= nil then return farmed[item] or nil end
+	local here = who and who.here
+	if here == nil and mine then here = G.Here() end
+	local kept = mine and farmed[item]
+	if kept and kept.here == (here or 0) then return kept.list or nil end
 	who = who or You()
 	local sources = Sources(item)
 	if not sources then
-		if mine then farmed[item] = false end
+		if mine then farmed[item] = { here = here or 0, list = false } end
 		return nil
 	end
 	local side = who.faction == "H" and "H" or "A"
-	local here = who.here
-	if here == nil and mine then here = G.Here() end
 	local home = here and ns.GatherZones[here] and ns.GatherZones[here].map
-	local function Score(allowAll)
+	local function Score(allowAll, continent)
 		local byZone, order = {}, {}
 		for _, src in ipairs(sources) do
 			local zones = src.zone and { src.zone } or (spawnsIn[src.kind] and spawnsIn[src.kind][src.entry]) or {}
@@ -517,11 +519,11 @@ function G.Farm(item, who)
 				local z = ns.GatherZones[zone]
 				if z and not z.inst and not G.SKIP[zone] and (z.w or 0) * (z.h or 0) / 1e6 >= MIN_KM2
 					and not G.EnemyGround(zone, side) and not StartShut(zone, here)
+					and (continent == nil or z.map == continent)
 					and (allowAll or (z.lo or 1) <= who.level + OVER_LEVEL) then
 					local amount, can = Worth(src, z, zone, who)
 					if amount > 0 and (can or allowAll) then
 						amount = amount / math.max(1, (z.w or 1000) * (z.h or 1000) / 1e6)
-						if home and z.map ~= home then amount = amount * OTHER_CONTINENT end
 						local e = byZone[zone]
 						if not e then
 							e = { zone = zone, score = 0, can = false, bestAmount = 0 }
@@ -542,16 +544,22 @@ function G.Farm(item, who)
 				need = line and { line, skill } or nil, ground = G.Territory(e.zone, side) }
 		end
 		table.sort(out, function(a, b)
+			local ah, bh = a.zone == here, b.zone == here
+			if ah ~= bh then return ah end
 			if a.score ~= b.score then return a.score > b.score end
 			return a.zone < b.zone
 		end)
 		for i = #out, TOP + 1, -1 do out[i] = nil end
 		return out
 	end
-	local list = Score(false)
-	if #list == 0 then list = Score(true) end
+	-- (What you can take now on your continent, then anywhere; then every source, the same way.)
+	local list = {}
+	for _, allowAll in ipairs({ false, true }) do
+		if home ~= nil and #list == 0 then list = Score(allowAll, home) end
+		if #list == 0 then list = Score(allowAll, nil) end
+	end
 	if #list == 0 then list = nil end
-	if mine then farmed[item] = list or false end
+	if mine then farmed[item] = { here = here or 0, list = list or false } end
 	return list
 end
 
@@ -1035,10 +1043,17 @@ local function Bands(line, skill, level, here, side)
 		for i = 1, #out - 1 do left[out[i].zone] = true end
 		if out[#out] then left[out[#out].zone] = nil end
 		local hz = here and ns.GatherZones[here]
-		local continent = near and hz and hz.map or nil
+		-- (Every stretch on your continent first; another continent's zones only when yours has none:
+		-- owner report, 2026-12-10. The early stretches step up the level margin there first, below.)
+		local continent = hz and hz.map or nil
 		local cap = early and level or near and fit or nil
 		local o = { level = cap, continent = continent, side = side, fit = fit, left = left, here = here }
 		local zones = G.GuideZones(line, s, o)
+		if not near and #zones == 0 and continent ~= nil then
+			o.continent = nil
+			zones = G.GuideZones(line, s, o)
+			o.continent = continent
+		end
 		local function Usable(list)
 			if early then return PlainIn(list) end
 			return #list > 0
@@ -1189,8 +1204,14 @@ local function Waters(skill, level, side, here, continent, margin)
 	return out
 end
 function G.Waters(skill, level, side, here)
-	local out = Waters(skill, level, side, here, nil, P.SAFE)
 	local home = here and ns.GatherZones[here]
+	-- (Your continent's waters first; another continent's only when yours has none: owner report,
+	-- 2026-12-10.)
+	if home and home.map ~= nil and not (level < P.HOME_LEVEL and skill < P.HOME_SKILL) then
+		local own = Waters(skill, level, side, here, home.map, P.SAFE)
+		if #own > 0 then return own end
+	end
+	local out = Waters(skill, level, side, here, nil, P.SAFE)
 	if not (home and level < P.HOME_LEVEL and skill < P.HOME_SKILL) then return out end
 	out = Waters(skill, level, side, here, home.map, P.SAFE)
 	for margin = P.SAFE + P.MARGIN_STEP, P.MAX_MARGIN, P.MARGIN_STEP do
@@ -1243,7 +1264,7 @@ function G.Stretches(line, skill, who)
 		local from = skill
 		for _, cap in ipairs({ 75, 150, 225, MAX_SKILL }) do
 			if cap > from then
-				local list = G.Waters(from, from == skill and who.level or G.LevelFor(from), side, from == skill and here or nil)
+				local list = G.Waters(from, from == skill and who.level or G.LevelFor(from), side, here)
 				local zones = {}
 				for i = 1, math.min(P.TOP, #list) do zones[i] = FishRow(list[i]) end
 				out[#out + 1] = { from = from, to = cap, zones = zones, gathers = G.CatchesTo(from, cap) }

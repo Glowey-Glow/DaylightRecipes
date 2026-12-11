@@ -168,8 +168,11 @@ function Where.Level(spell)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Nearest first. Places are ranked by map, never by world coordinates: 0 = the zone you're in (then
--- by distance on that map), 1 = your continent, 2 = elsewhere. Read once per list.
+-- Nearest first: 0 = the zone you're in (then by distance on that map), 1 = your continent (then by
+-- distance on the continent: C_Map.GetWorldPosFromMapPos, the game's own world position of a map
+-- spot), 2 = elsewhere. Read once per list, and on the first NPC asked after you go into another
+-- zone (Zone.lua): a page naming one NPC (Where.Nearest, Where.Npc) never reads a position left
+-- from another continent or none at all.
 -- ---------------------------------------------------------------------------------------------
 
 local continentOf = {}    -- uiMapID -> its continent's uiMapID (false: none), memoized
@@ -189,17 +192,61 @@ local function Continent(mapID)
 	return c or nil
 end
 
-local here = {}           -- the player's map, continent and position on that map
-local function ReadHere()
-	wipe(here)
-	local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-	if not map then return end
-	here.map, here.continent = map, Continent(map)
-	local pos = C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map, "player")
-	if pos then here.x, here.y = pos:GetXY() end
+-- A spot of a map (x, y from 0 to 1) on its continent, in the game's world yards: wx, wy, or nil
+-- (no such API, a map with no world position, a secret answer). Memoized: the data's spots never move.
+local worldOf = {}
+local secret = rawget(_G, "issecretvalue")
+local function World(mapID, x, y)
+	if type(mapID) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then return nil end
+	local key = ("%d:%.4f:%.4f"):format(mapID, x, y)
+	local v = worldOf[key]
+	if v == nil then
+		v = false
+		local C, make = rawget(_G, "C_Map"), rawget(_G, "CreateVector2D")
+		if type(C) == "table" and type(C.GetWorldPosFromMapPos) == "function" and type(make) == "function" then
+			local ok, _, pos = pcall(C.GetWorldPosFromMapPos, mapID, make(x, y))
+			if ok and type(pos) == "table" and type(pos.GetXY) == "function" then
+				local okXY, wx, wy = pcall(pos.GetXY, pos)
+				if okXY and type(wx) == "number" and type(wy) == "number" and not (secret and (secret(wx) or secret(wy))) then
+					v = { wx, wy }
+				end
+			end
+		end
+		worldOf[key] = v
+	end
+	if v then return v[1], v[2] end
+	return nil
 end
 
--- Lower is nearer: rank, then distance on your map.
+local here = {}           -- the player's map, continent, position on that map and in the world
+local nearRead = false    -- read since the last zone change (Zone.lua)
+local function ReadHere()
+	wipe(here)
+	nearRead = true
+	local C = rawget(_G, "C_Map")
+	if type(C) ~= "table" or type(C.GetBestMapForUnit) ~= "function" then return end
+	local okMap, map = pcall(C.GetBestMapForUnit, "player")
+	if not okMap or type(map) ~= "number" or (secret and secret(map)) then return end
+	here.map, here.continent = map, Continent(map)
+	local okPos, pos = false, nil
+	if type(C.GetPlayerMapPosition) == "function" then okPos, pos = pcall(C.GetPlayerMapPosition, map, "player") end
+	if okPos and type(pos) == "table" and type(pos.GetXY) == "function" then
+		local okXY, x, y = pcall(pos.GetXY, pos)
+		if okXY and type(x) == "number" and type(y) == "number" and not (secret and (secret(x) or secret(y))) then
+			here.x, here.y = x, y
+			here.wx, here.wy = World(map, x, y)
+		end
+	end
+end
+-- (Going into another zone: the next NPC asked reads where you are again.)
+if ns.Zone and ns.Zone.On then ns.Zone.On(function() nearRead = false end) end
+local function HereFresh()
+	if not nearRead then ReadHere() end
+end
+
+-- Lower is nearer: rank, then distance (on your map in rank 0, in world yards on your continent in
+-- rank 1; a place on your continent with no world position comes after those with one).
+local FAR = 1e12
 local function Near(place)
 	if not place or not place.mapID then return 3, 0 end
 	if place.mapID == here.map then
@@ -209,7 +256,16 @@ local function Near(place)
 		end
 		return 0, 0
 	end
-	if here.continent and Continent(place.mapID) == here.continent then return 1, 0 end
+	if here.continent and Continent(place.mapID) == here.continent then
+		if here.wx and type(place.x) == "number" and type(place.y) == "number" then
+			local wx, wy = World(place.mapID, place.x / 100, place.y / 100)
+			if wx then
+				local dx, dy = wx - here.wx, wy - here.wy
+				return 1, dx * dx + dy * dy
+			end
+		end
+		return 1, FAR
+	end
 	return 2, 0
 end
 
@@ -255,6 +311,7 @@ end
 -- game only knows an NPC's name once you've seen it. foe: the NPC is fought (a drop's): then it's
 -- the other faction's that you can reach, and your own faction's that you can't.
 function Where.Npc(id, foe)
+	HereFresh()
 	local fix = ns.CorrectionNpcs and ns.CorrectionNpcs[id]
 	local npc = fix or (ns.Npcs and ns.Npcs[id])
 	local other = not fix and ns.PolestarNpcs and ns.PolestarNpcs[id] or nil
@@ -625,6 +682,16 @@ local function NearestOf(list)
 		end
 	end
 	return best
+end
+
+-- The nearest of a list of the data's NPCs (ids, or records as NearestOf takes them) your faction can
+-- reach, from where you stand now: name, place, and the list's entry it came from; nil when none is
+-- yours. Same continent first (nearest there), another continent only when none is on yours. For
+-- the route page's trainers, vendors and rank trainers: a list in fee or data order, never the first.
+function Where.Nearest(list)
+	local best = NearestOf(list)
+	if not best then return nil end
+	return best.name, best.place, best.rec
 end
 
 -- How the rank whose cap is `newCap` (150, 225, 300) is learned, as Ranks.lua has it (looked up,

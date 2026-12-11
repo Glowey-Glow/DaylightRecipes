@@ -98,7 +98,8 @@ T.case("never on the other side's ground; a creature by how fast it dies; anothe
 	T.eq(#ally, 1, "the Alliance: zone 200 only")
 	T.eq(ally[1].zone, 200, "zone 100 is the Horde's territory: never offered")
 	T.ok(G.KillSpeed(20, 20) == 1 and G.KillSpeed(24, 20) == 0.15 and G.KillSpeed(10, 20) == 1.4, "kill speed: even 1, four over 0.15, far under 1.4")
-	-- Another continent counts for 0.4.
+	-- Another continent only when none of yours gives it (owner report 2026-12-10: no 0.4 there, the
+	-- zone is offered as it is).
 	local here = G.Farm(1, { level = 20, skills = { [182] = 60 }, faction = "A", here = 200 })
 	local away = G.Farm(1, { level = 20, skills = { [182] = 60 }, faction = "A", here = 300 })
 	data.GatherZones[300].map = 1
@@ -106,7 +107,8 @@ T.case("never on the other side's ground; a creature by how fast it dies; anothe
 	local across = G2.Farm(1, { level = 20, skills = { [182] = 60 }, faction = "A", here = 300 })
 	data.GatherZones[300].map = 0
 	T.ok(math.abs(here[1].score - away[1].score) < 1e-9, "the same continent: the same score")
-	T.ok(math.abs(across[1].score - here[1].score * 0.4) < 1e-9, "another continent: 0.4 of it")
+	T.eq(across[1].zone, 200, "none on your continent: the other one's zone")
+	T.ok(math.abs(across[1].score - here[1].score) < 1e-9, "another continent: its own score")
 end)
 
 T.case("cloth: only droppers your faction may fight", function()

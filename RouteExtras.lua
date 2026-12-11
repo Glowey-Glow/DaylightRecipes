@@ -281,8 +281,13 @@ end
 function X.Trip(plan, st, guide, others, level, force)
 	if not (plan and st and guide) then return nil end
 	local npcs = (st.learn and st.learn.npcs) or (st.gate and st.gate.rank and st.gate.rank.npcs)
-	local at
-	for _, id in ipairs(npcs or {}) do
+	-- (The NPC the page names: the nearest one, Where.Nearest, not the list's first.)
+	local W, at = ns.Where, nil
+	if W and W.Nearest and type(npcs) == "table" then
+		local _, place = W.Nearest(npcs)
+		if type(place) == "table" and place.mapID and place.x and place.y then at = place end
+	end
+	for _, id in ipairs(at and {} or npcs or {}) do
 		at = Spot(id)
 		if at then break end
 	end
@@ -484,21 +489,30 @@ local function UsesFish(r)
 end
 
 -- Where `item` is best fished at the player's Fishing skill: zone, its name, the chance a catch is
--- it (0-1). The likeliest water whose base skill is reached, else the easiest; nil when no water
--- lands it.
+-- it (0-1). The likeliest water whose base skill is reached, else the easiest; your continent's
+-- waters first, another continent's only when yours has none (owner report, 2026-12-10); nil when
+-- no water lands it.
 function X.FishWater(item)
 	local G = ns.Gathering
 	local list = G and G.Sources and G.Sources(item)
 	if type(list) ~= "table" then return nil end
 	local skill = G.Skills and G.Skills()[FISHING] or 0
-	local best, low
-	for _, s in ipairs(list) do
-		if s.kind == "fish" and type(s.chance) == "number" then
-			if (s.base or 0) <= skill and (not best or s.chance > best.chance) then best = s end
-			if not low or (s.base or 0) < (low.base or 0) then low = s end
+	local zones = ns.GatherZones or {}
+	local here = G.Here and G.Here()
+	local home = here and zones[here] and zones[here].map
+	local function Pick(continent)
+		local best, low
+		for _, s in ipairs(list) do
+			if s.kind == "fish" and type(s.chance) == "number"
+				and (continent == nil or (zones[s.zone] and zones[s.zone].map == continent)) then
+				if (s.base or 0) <= skill and (not best or s.chance > best.chance) then best = s end
+				if not low or (s.base or 0) < (low.base or 0) then low = s end
+			end
 		end
+		return best or low
 	end
-	best = best or low
+	local best = home ~= nil and Pick(home) or nil
+	best = best or Pick(nil)
 	if not best then return nil end
 	return best.zone, G.ZoneName and G.ZoneName(best.zone) or nil, best.chance / 100
 end

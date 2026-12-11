@@ -48,17 +48,32 @@ local function LineName(line)
 	return tostring(line)
 end
 
--- The first NPC of `npcs` the data places, as a name, place and its text ("Tepa, Thunder Bluff").
+-- The NPC of `npcs` nearest the player (Where.Nearest: your zone, then your continent by distance,
+-- then elsewhere), as a name, place, its text ("Tepa, Thunder Bluff") and its id. The lists come in
+-- fee or data order: the first of them can stand across the world (owner report, 2026-12-10).
 local function Npc(npcs)
 	local W = ns.Where
-	if not (W and W.Npc) then return nil end
-	for _, id in ipairs(type(npcs) == "table" and npcs or {}) do
-		local name, place = W.Npc(id)
-		if name then
-			return name, place, place and place.zone and (name .. ", " .. place.zone) or name
+	if not W or type(npcs) ~= "table" then return nil end
+	local name, place, rec
+	if W.Nearest then
+		name, place, rec = W.Nearest(npcs)
+	elseif W.Npc then
+		-- (A Where without Nearest: the first the data places.)
+		for _, id in ipairs(npcs) do
+			name, place = W.Npc(id)
+			if name then rec = id break end
 		end
 	end
-	return nil
+	if not name then return nil end
+	local id = type(rec) == "table" and (rec.id or rec[1]) or rec
+	return name, place, place and place.zone and (name .. ", " .. place.zone) or name, id
+end
+RoutePage.Npc = Npc
+
+-- The fee at the NPC a row names: its own where the fees differ (`fees`, by id), else `fee`.
+local function FeeAt(fee, fees, id)
+	if type(fees) == "table" and id ~= nil and type(fees[id]) == "number" then return fees[id] end
+	return fee
 end
 
 local function GoButton(name, place)
@@ -221,11 +236,11 @@ RoutePage.RepNeed = RepNeed
 -- (the item used through a secure button, SecureOver.lua).
 local function LearnRows(d, st)
 	local learn = st.learn
-	local fee = learn.fee
+	local name, place, where, npcID = Npc(learn.npcs)
+	local fee = FeeAt(learn.fee, learn.fees, npcID)
 	if not fee and not learn.words and learn.item and ns.Calc.Vendor then fee = ns.Calc.Vendor(learn.item) end
 	local inBags = learn.item and Holds(learn.item) > 0
 	local word = inBags and L["Learn Pattern"] or LEARN_WORDS[learn.how] or L["Buy Pattern"]
-	local name, place, where = Npc(learn.npcs)
 	-- (A currency price is words, too long for the right side: under the row, before the place.)
 	local right, parts = nil, {}
 	-- (Bought already, in the bank or the mailbox: Professionally Lost's "In your bank/mail".)
@@ -377,9 +392,10 @@ local function GateRows(d, st)
 	local gate = st.gate
 	if gate.rank then
 		local rank = gate.rank
-		local name, place, where = Npc(rank.npcs)
+		local name, place, where, npcID = Npc(rank.npcs)
 		local how = (RANK_WORDS[rank.kind] or L["Train %s"]):format(rank.name or "")
-		local right, rightInk = rank.fee and rank.fee > 0 and Money(rank.fee) or nil, nil
+		local fee = FeeAt(rank.fee, rank.paid, npcID)
+		local right, rightInk = fee and fee > 0 and Money(fee) or nil, nil
 		-- (A quest rank: the quest named, its state on the right: In Quest Log, Done.)
 		if rank.kind == "quest" and rank.quest then
 			local words, _, state, ink = QuestGate(rank.quest, rank.questName)
@@ -771,7 +787,8 @@ local function RankRow(d, row)
 	elseif rank.kind == "quest" and rank.questName then
 		sub = L["Quest: %s"]:format(rank.questName)
 	end
-	local _, _, where = Npc(rank.npcs)
+	local _, _, where, npcID = Npc(rank.npcs)
+	local fee = FeeAt(rank.fee, rank.paid, npcID)
 	if where then sub = sub and (sub .. " · " .. where) or where end
 	-- (What the rank asks, then where the route plans the visit when that is later: the row stands at
 	-- the visit, among the steps.)
@@ -785,7 +802,7 @@ local function RankRow(d, row)
 		ink = "WARN"
 	end
 	d:Row({ left = word:format(rank.name or ""), leftInk = "LABEL",
-		right = rank.fee and rank.fee > 0 and Money(rank.fee) or nil, sub = sub, subInk = ink })
+		right = fee and fee > 0 and Money(fee) or nil, sub = sub, subInk = ink })
 end
 
 local function StepList(d, plan, ctx, line, card)
