@@ -1,5 +1,11 @@
 # Glowey's Recipes
 
+## 5.3.2
+
+- Map: on UnrealWorld's map, the gathering loop, recorded spots, Skinning grind spots and pattern vendors show on its world and continent views and on its Gamepad UI map, as well as on a zone.
+- Map: with UnrealWorld, zooming no longer regroups the spot pins on every frame (they regroup once the zoom stops), its copies of the map's addon layers no longer redraw Recipes' drawings or wipe them, and the loop button sits over its darkened map edge.
+- Map: Loop Color (Recipes options > Map): with Loop in Accent Color off, the gathering loop's line takes a color of your choice.
+
 ## 5.3.1
 
 - Map: the gathering loop, recorded spots, grind spots and pattern vendors show on OpenMap's map. Before, OpenMap's map art covered them.

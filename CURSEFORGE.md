@@ -6,8 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.3.1
-- **OpenMap:** gathering loops, recorded spots, grind spots and pattern vendors show on OpenMap's map.
+## New in 5.3.2
+- **UnrealWorld:** gathering loops, recorded spots, grind spots and pattern vendors show on UnrealWorld's map, including its world and continent views and its Gamepad UI map.
+- **Loop Color:** pick the gathering loop's line color (Map options; turn off Loop in Accent Color).
 
 ---
 

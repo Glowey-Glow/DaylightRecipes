@@ -68,6 +68,7 @@ BagMarks.lua
 GatherLoop.lua
 GatherTerrain.lua
 GatherMap.lua
+GatherLayer.lua
 GatherFollow.lua
 Learn.lua
 SecureOver.lua

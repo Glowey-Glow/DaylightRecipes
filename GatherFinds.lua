@@ -181,6 +181,17 @@ function F.All(zone)
 	return out
 end
 
+-- The zones with spots saved (GatherLayer.lua: a continent's or the world's view).
+function F.Zones()
+	local out = {}
+	local db = Store()
+	for zone, z in pairs(type(db) == "table" and db or {}) do
+		if type(zone) == "number" and type(z) == "table" and next(z) ~= nil then out[#out + 1] = zone end
+	end
+	table.sort(out)
+	return out
+end
+
 -- Spots saved in all: zones, spots.
 function F.Count()
 	local zones, spots = 0, 0

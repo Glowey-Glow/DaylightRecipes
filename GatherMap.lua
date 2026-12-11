@@ -134,7 +134,16 @@ local function Clear()
 	ClearPins()
 end
 
+-- The loop's line: the player's own color with "Loop in Accent Color" off ("loopColor": { r, g, b }
+-- as the settings' color row keeps it, array or r/g/b keys), else Daylight UI's accent.
 local function LineColor()
+	if ns.Get and ns.Get("loopAccent") == false then
+		local c = ns.Get("loopColor")
+		if type(c) == "table" then
+			local r, g, b = c[1] or c.r, c[2] or c.g, c[3] or c.b
+			if type(r) == "number" and type(g) == "number" and type(b) == "number" then return r, g, b end
+		end
+	end
 	if API and API.Accent then
 		local ok, r, g, b = pcall(API.Accent)
 		if ok and type(r) == "number" then return r, g, b end
@@ -277,8 +286,8 @@ local function PinLeave(pin)
 	if tip and tip.IsOwned and tip:IsOwned(pin) then tip:Hide() end
 end
 
-local function NewPin()
-	local pin = CreateFrame("Frame", nil, frame)
+local function NewPin(parent)
+	local pin = CreateFrame("Frame", nil, parent)
 	-- A disc in the gathering color (the game's round portrait mask as a white disc, as the loop's dots).
 	pin.edge = pin:CreateTexture(nil, "ARTWORK")
 	pin.edge:SetAllPoints(pin)
@@ -309,67 +318,91 @@ local function NewPin()
 	pin:SetScript("OnLeave", PinLeave)
 	return pin
 end
+Map.NewPin = NewPin
+Map.LineColor = LineColor
+Map.DISC = DISC
 
 Map.VENDOR_ICON = 134939   -- INV_Scroll_03 (a recipe scroll): a vendor selling route patterns
 
--- Pin `i` placed at (x, y) of the canvas (0-1), with its look. `top`: a vendor or grind pin, drawn
--- over the spots' pins.
-local function Place(i, x, y, icon, name, color, need, tipLines, foot, members, top)
+-- Pin `i` placed at (x, y) of the canvas (0-1), with its look (a spec: Map.SpotSpecs, GrindSpecs,
+-- VendorSpecs). `spec.top`: a vendor or grind pin, drawn over the spots' pins.
+local function Place(i, spec)
 	local w, h = canvas:GetWidth(), canvas:GetHeight()
 	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return false end
 	local s = Scale()
 	local pin = pins[i]
 	if not pin then
-		pin = NewPin()
+		pin = NewPin(frame)
 		pins[i] = pin
 	end
 	drawn.pins = i
-	pin.name, pin.need, pin.color, pin.lines, pin.foot, pin.members = name, need, color, tipLines, foot, members
-	pin.icon:SetTexture(icon)
-	pin.edge:SetVertexColor(color[1], color[2], color[3], 1)
+	Map.Dress(pin, spec)
 	SizePin(pin, Map.PinPx(), s)
 	local base = frame.GetFrameLevel and frame:GetFrameLevel() or 0
-	if pin.SetFrameLevel then pin:SetFrameLevel(base + (top and 2 or 1)) end
+	if pin.SetFrameLevel then pin:SetFrameLevel(base + (spec.top and 2 or 1)) end
 	pin:ClearAllPoints()
-	pin:SetPoint("CENTER", frame, "TOPLEFT", x * w, -y * h)
+	pin:SetPoint("CENTER", frame, "TOPLEFT", spec.x * w, -spec.y * h)
 	pin:Show()
 	return true
 end
 
+-- A pin's look and tooltip from its spec (GatherLayer.lua's pins too).
+function Map.Dress(pin, spec)
+	pin.name, pin.need, pin.color, pin.lines, pin.foot, pin.members =
+		spec.name, spec.need, spec.color, spec.lines, spec.foot, spec.members
+	pin.icon:SetTexture(spec.icon)
+	pin.edge:SetVertexColor(spec.color[1], spec.color[2], spec.color[3], 1)
+end
+
 Map.GRIND_ICON = 134366   -- INV_Misc_Pelt_Wolf_01: a Skinning grind spot
 
--- Skinning grind spots on the zone shown ("mapGrind"), a pin each after `n`.
-local function DrawGrind(n)
-	if not (frame and owner and Map.GrindOn()) or Combat() then return n end
-	local zone = Call(owner, "GetMapID")
+-- Skinning grind spots of `zone` ("mapGrind"), as pin specs (x, y: the zone's 0-1). Not in a fight
+-- (GrindSpots reads the gathering data). `needed`: BagMarks' needs, read once by a caller of many zones.
+function Map.GrindSpecs(zone, needed)
+	local out = {}
+	if not Map.GrindOn() or Combat() then return out end
 	local Loop = ns.GatherLoop
-	if type(zone) ~= "number" or not (Loop and Loop.GrindSpots) then return n end
+	if type(zone) ~= "number" or not (Loop and Loop.GrindSpots) then return out end
 	local L = ns.L
-	for _, s in ipairs(Loop.GrindSpots(zone)) do
-		if n >= Map.MAX_PINS then break end
+	for _, s in ipairs(Loop.GrindSpots(zone, needed)) do
 		local said = { ns.Plural(s.spawns, "%d beast", "%d beasts"):format(s.spawns) .. " · " .. L["Skinning %d"]:format(s.need or 1) }
-		if Place(n + 1, s.x, s.y, Map.GRIND_ICON, L["Grind Spot"], { 0.8, 0.55, 0.3 }, nil, said, L["Skinning"], nil, true) then n = n + 1 end
+		out[#out + 1] = { x = s.x, y = s.y, icon = Map.GRIND_ICON, name = L["Grind Spot"], color = { 0.8, 0.55, 0.3 },
+			lines = said, foot = L["Skinning"], top = true }
 	end
-	return n
+	return out
 end
-Map.DrawGrind = DrawGrind
 
--- Vendors on the map shown selling the kept routes' patterns ("mapVendors"; "zoneVendors" is only the
--- chat line and the merchant prompt), a pin each after `n`.
-local function DrawVendors(n)
-	n = DrawGrind(n)
-	if not (frame and owner and Map.VendorsOn()) then return n end
-	local map = Call(owner, "GetMapID")
+-- Vendors on map `map` selling the kept routes' patterns ("mapVendors"; "zoneVendors" is only the
+-- chat line and the merchant prompt), as pin specs (x, y: that map's 0-1).
+function Map.VendorSpecs(map)
+	local out = {}
+	if not Map.VendorsOn() then return out end
 	local X, W = ns.RouteExtras, ns.Where
-	if type(map) ~= "number" or not (X and X.PatternsIn and W and W.ZoneOf) then return n end
+	if type(map) ~= "number" or not (X and X.PatternsIn and W and W.ZoneOf) then return out end
 	for _, e in ipairs(X.PatternsIn(W.ZoneOf(map))) do
 		-- (The vendor's spawn on this map, not the one nearest the player: M12.)
 		local p = (e.npc and W.PlaceOn and W.PlaceOn(e.npc, map)) or e.place
-		if p and p.mapID == map and type(p.x) == "number" and n < Map.MAX_PINS then
+		if p and p.mapID == map and type(p.x) == "number" then
 			local said = {}
 			for _, spell in ipairs(e.spells) do said[#said + 1] = ns.SpellName and ns.SpellName(spell) or tostring(spell) end
-			if Place(n + 1, p.x / 100, p.y / 100, Map.VENDOR_ICON, e.name, { 1, 0.82, 0 }, nil, said, nil, nil, true) then n = n + 1 end
+			out[#out + 1] = { x = p.x / 100, y = p.y / 100, icon = Map.VENDOR_ICON, name = e.name, color = { 1, 0.82, 0 },
+				lines = said, top = true }
 		end
+	end
+	return out
+end
+
+-- Grind spots, then vendors of the zone shown, a pin each after `n`.
+local function DrawVendors(n)
+	if not (frame and owner) then return n end
+	local zone = Call(owner, "GetMapID")
+	for _, spec in ipairs(Map.GrindSpecs(zone)) do
+		if n >= Map.MAX_PINS then break end
+		if Place(n + 1, spec) then n = n + 1 end
+	end
+	for _, spec in ipairs(Map.VendorSpecs(zone)) do
+		if n >= Map.MAX_PINS then break end
+		if Place(n + 1, spec) then n = n + 1 end
 	end
 	return n
 end
@@ -413,29 +446,20 @@ function Map.Group(spots, w, h, reach)
 	return groups
 end
 
--- The canvas scale the spots were last grouped at (ScaleChanged: a scale call with the scale
--- unchanged, as OpenMap's pans send, groups nothing again).
-local grouped
-
--- The recorded spots of the zone the map shows, a pin each, close ones merged (nothing while
--- "mapFinds" is off).
-local function DrawPins()
-	ClearPins()
-	grouped = Scale()
-	if not (frame and owner and Map.PinsOn()) then return DrawVendors(0) end
-	local zone = Call(owner, "GetMapID")
+-- The recorded spots of `zone` with their looks: { x, y (the zone's 0-1), look }, at most MAX_PINS.
+-- `looks`: a cache of looks to share between zones (GatherLayer.lua), or nil.
+function Map.SpotList(zone, looks)
 	local F = ns.GatherFinds
-	if type(zone) ~= "number" or not (F and F.All) then return DrawVendors(0) end
+	if type(zone) ~= "number" or not (F and F.All) then return {} end
 	local spots = F.All(zone)
-	if #spots == 0 then return DrawVendors(0) end
+	if #spots == 0 then return {} end
 	-- (The nodes' names and icons are in the gathering data: loaded now, or after a fight, when
 	-- OnGather draws again.)
 	local G = ns.Gathering
 	if G and G.Has then G.Has() end
-	local w, h = canvas:GetWidth(), canvas:GetHeight()
-	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return 0 end
 	local color = ns.GatherTips and ns.GatherTips.Color
-	local looks, list = {}, {}
+	looks = looks or {}
+	local list = {}
 	for i = 1, math.min(#spots, Map.MAX_PINS) do
 		local spot = spots[i]
 		local key = spot[3] or spot[4]
@@ -451,8 +475,14 @@ local function DrawPins()
 		end
 		list[#list + 1] = { x = spot[1], y = spot[2], look = look }
 	end
-	local reach = Map.MERGE * Map.PinPx() / Scale()
-	local n = 0
+	return list
+end
+
+-- Spots ({ x, y, look }, in units where `reach` is measured: canvas units for w, h = the canvas'
+-- size and 0-1 spots) merged into pin specs: the best color's look, and each node with its count
+-- when more than one share a pin (D11).
+function Map.SpotSpecs(list, w, h, reach)
+	local out = {}
 	for _, g in ipairs(Map.Group(list, w, h, reach)) do
 		local best, counts, order = nil, {}, {}
 		for _, m in ipairs(g.members) do
@@ -472,7 +502,29 @@ local function DrawPins()
 			end)
 			members = order
 		end
-		if Place(n + 1, g.x, g.y, best.icon, best.name, best.color, best.need, nil, nil, members) then n = n + 1 end
+		out[#out + 1] = { x = g.x, y = g.y, icon = best.icon, name = best.name, color = best.color, need = best.need,
+			members = members }
+	end
+	return out
+end
+
+-- The canvas scale the spots were last grouped at (ScaleChanged: a scale call with the scale
+-- unchanged, as OpenMap's pans send, groups nothing again).
+local grouped
+
+-- The recorded spots of the zone the map shows, a pin each, close ones merged (nothing while
+-- "mapFinds" is off).
+local function DrawPins()
+	ClearPins()
+	grouped = Scale()
+	if not (frame and owner and Map.PinsOn()) then return DrawVendors(0) end
+	local list = Map.SpotList(Call(owner, "GetMapID"))
+	if #list == 0 then return DrawVendors(0) end
+	local w, h = canvas:GetWidth(), canvas:GetHeight()
+	if not (type(w) == "number" and w > 0 and type(h) == "number" and h > 0) then return 0 end
+	local n = 0
+	for _, spec in ipairs(Map.SpotSpecs(list, w, h, Map.MERGE * Map.PinPx() / Scale())) do
+		if Place(n + 1, spec) then n = n + 1 end
 	end
 	return DrawVendors(n)
 end
@@ -486,23 +538,68 @@ local function PadZooming()
 	return Call(sc, "IsGamepadZooming") == true
 end
 
--- The spots grouped again once a controller zoom ends: an OnUpdate of our own frame only while the
--- stick is held (the map visibly zooming), cleared the frame it is let go or the map closes (M6).
+-- The spots grouped again once a zoom ends: an OnUpdate of our own frame only while the map visibly
+-- zooms, cleared the frame it ends or the map closes (M6). A controller's zoom ends when its stick is
+-- let go (PadZooming). UnrealWorld's glide (Nav.lua: the scroll container's target set to the scale
+-- it has, as OpenMap's, so IsZoomingIn/Out never say yes, and no callback when it stops): ends once
+-- the scale holds for STILL_FRAMES frames in a row.
+Map.STILL_FRAMES = 2
 local settle
-local function SettleAfterPad()
+local settleStill, settleLast, settleSame = false, nil, 0
+local function Settle(still)
 	if not settle then
 		settle = CreateFrame("Frame")
 		settle:Hide()
 		settle:SetScript("OnUpdate", function(self)
 			if PadZooming() then return end
+			if settleStill then
+				local s = Scale()
+				if settleLast and math.abs(s - settleLast) <= s * 1e-4 then
+					settleSame = settleSame + 1
+				else
+					settleSame = 0
+				end
+				settleLast = s
+				if settleSame < Map.STILL_FRAMES then return end
+			end
 			self:Hide()
 			if frame and frame:IsVisible() then DrawPins() end
 		end)
 	end
+	settleStill = still and true or false
+	settleLast, settleSame = nil, 0
 	settle:Show()
 end
+local function SettleAfterPad() Settle(false) end
 function Map.Settling() return settle ~= nil and settle:IsShown() end
 function Map.SettleFrame() return settle end
+
+-- UnrealWorld (its Api.lua: UnrealWorldAPI, for other addons; UnrealWorld-API.md section 7). Its
+-- painted map is on Blizzard's WorldMapFrame canvas, the map underneath switched to the zone in view
+-- (Nav.lua, map:SetMapID: OnMapChanged here) and the canvas's 0-1 still that zone's (Core.lua Rect,
+-- the zone's C_Map.GetWorldPosFromMapPos rectangle), its art 10 levels inserted above
+-- PIN_FRAME_LEVEL_MAP_EXPLORATION (Core.lua), all under the dig sites' level. With the game's Gamepad
+-- UI on it shows a map of its own (UnrealWorldPadMap, Core.lua PadMap) over a see-through
+-- WorldMapFrame: there, and on its world and continent views, GatherLayer.lua draws instead.
+local function Unreal()
+	local api = rawget(_G, "UnrealWorldAPI")
+	return type(api) == "table" and (tonumber(api.version) or 0) >= 2 and api or nil
+end
+Map.Unreal = Unreal
+
+local function UnrealActive()
+	local api = Unreal()
+	if not (api and type(api.IsActive) == "function") then return false end
+	local ok, on = pcall(api.IsActive)
+	return ok and on == true
+end
+
+-- UnrealWorld's own map for the Gamepad UI is up (ours, on WorldMapFrame, is not seen then).
+local function UnrealPad()
+	local pad = rawget(_G, "UnrealWorldPadMap")
+	return Unreal() ~= nil and type(pad) == "table" and type(pad.IsShown) == "function" and pad:IsShown() and true or false
+end
+Map.UnrealPad = UnrealPad
 
 -- OpenMap (its API.lua: OpenMapAPI, for other addons). Its stitched map is Blizzard's WorldMapFrame
 -- with its own art on the canvas, 80 frame levels inserted above PIN_FRAME_LEVEL_MAP_EXPLORATION
@@ -542,6 +639,10 @@ local function ScaleChanged()
 		return
 	end
 	if SameScale() or Stitched() then return end
+	if UnrealActive() then
+		Settle(true)
+		return
+	end
 	if frame and frame:IsVisible() then DrawPins() end
 end
 Map.ScaleChanged = ScaleChanged
@@ -638,11 +739,25 @@ local function Lift()
 	end
 	if top and (not level or level <= top) then level = top + 1 end
 	if level and frame:GetFrameLevel() ~= level then frame:SetFrameLevel(level) end
+	-- (The loop button over UnrealWorld's darkened map edge: its edge frame on the scroll container
+	-- sits at PIN_FRAME_LEVEL_PAINTEDMAP + 9, and it lifts the map's own corner buttons 10 over that
+	-- (Window.lua Vignette, LiftOverlays). Only with UnrealWorld loaded: GetValidFrameLevel answers
+	-- the default level for a name nobody added.)
+	if button and Unreal() then
+		local m = Call(owner, "GetPinFrameLevelsManager")
+		local edge = m and Call(m, "GetValidFrameLevel", "PIN_FRAME_LEVEL_PAINTEDMAP")
+		if type(edge) == "number" and (button:GetFrameLevel() or 0) < edge + 19 then button:SetFrameLevel(edge + 19) end
+	end
 end
 Map.Lift = Lift
 
 function Map.Draw()
 	ButtonPaint()
+	-- (UnrealWorld's own map for the Gamepad UI is up: ours is not seen; GatherLayer.lua draws on its.)
+	if UnrealPad() then
+		Clear()
+		return 0
+	end
 	Lift()
 	local n = DrawLoop()
 	DrawPins()
@@ -658,6 +773,8 @@ function Map.Pin(i) return i <= drawn.pins and pins[i] or nil end
 -- Drawn again while the map shows (a setting, new needs, new spots, the data arriving).
 function Map.Refresh()
 	ButtonPaint()
+	-- (UnrealWorld's views GatherLayer.lua draws on: theirs again too.)
+	if ns.GatherLayer then ns.GatherLayer.Changed() end
 	if frame and frame:IsVisible() then return Map.Draw() end
 	if not Map.On() then ClearLoop() end
 	if not (Map.PinsOn() or Map.GrindOn() or Map.VendorsOn()) then ClearPins() end
@@ -710,7 +827,12 @@ function Map.Install()
 		base.OnAdded(self, map)
 		Build(map)
 	end
-	p.RemoveAllData = function()
+	-- (UnrealWorld calls copies of every map provider for the maps round the one shown: a table on
+	-- ours, its own owningMap, RefreshAllData and RemoveAllData (Union.lua Run and Clear). Ours draws
+	-- only the map shown, through itself: a copy's call is let go, or each would draw it all again, and
+	-- a copy's RemoveAllData wipe what the map shows.)
+	p.RemoveAllData = function(self)
+		if self ~= provider then return end
 		if ns.GatherTerrain then ns.GatherTerrain.Cancel() end
 		Clear()
 	end
@@ -720,7 +842,10 @@ function Map.Install()
 		if ns.GatherTerrain then ns.GatherTerrain.Cancel() end
 		if settle then settle:Hide() end
 	end
-	p.RefreshAllData = function() Map.Draw() end
+	p.RefreshAllData = function(self)
+		if self ~= provider then return end
+		Map.Draw()
+	end
 	p.OnMapChanged = function()
 		if ns.GatherTerrain then ns.GatherTerrain.Cancel() end
 		Map.Draw()

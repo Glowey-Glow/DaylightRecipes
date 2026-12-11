@@ -61,7 +61,10 @@ check("Specialization Notes: in Route, on", groupOf.specNotes and groupOf.specNo
 -- 2026-12-09 (owner item 5, M5): a "Map" group right after Gathering: Draw on Maps (the master
 -- switch), then one switch per layer, grayed while Draw on Maps is off; Loop on Minimap last, grayed
 -- while Draw on Maps or Gathering Loop is off.
+-- 2026-12-11 (owner): the loop's line color under Gathering Loop: Loop in Accent Color (on), then
+-- Loop Color (a color row, grayed while the accent is used); `special` rows are checked below.
 local MAP_ROWS = { { "mapDraw", "Draw on Maps", true }, { "mapLoop", "Gathering Loop", true },
+	{ "loopAccent", "Loop in Accent Color", true }, { "loopColor", "Loop Color", nil, "color" },
 	{ "mapFinds", "Recorded Spots", true }, { "mapGrind", "Skinning Grind Spots", true },
 	{ "mapVendors", "Pattern Vendor Pins", true }, { "mapButton", "Loop Button", true },
 	{ "followLoop", "Loop on Minimap", false } }
@@ -82,12 +85,21 @@ local drawOff = function(k) if k == "mapDraw" then return false end return ns.Ge
 local loopOff = function(k) if k == "mapLoop" then return false end return ns.Get(k) end
 for i, w in ipairs(MAP_ROWS) do
 	local item = mapItems and mapItems[i]
-	check(w[2] .. ": row " .. i .. " of Map, a toggle", item and item.key == w[1] and item.label == w[2]
-		and item.type == "toggle" and item.hidden == nil, item and item.key)
-	check(w[2] .. ": default " .. tostring(w[3]), mod.defaults[w[1]] == w[3] and (ns.Get(w[1]) ~= false) == w[3])
+	local kind = w[4] or "toggle"
+	check(w[2] .. ": row " .. i .. " of Map, a " .. kind, item and item.key == w[1] and item.label == w[2]
+		and item.type == kind and item.hidden == nil, item and item.key)
+	if kind == "toggle" then
+		check(w[2] .. ": default " .. tostring(w[3]), mod.defaults[w[1]] == w[3] and (ns.Get(w[1]) ~= false) == w[3])
+	end
 	check(w[2] .. ": description fits one line (70)", item and type(item.desc) == "string" and #item.desc <= 70,
 		item and item.desc and #item.desc)
-	if i > 1 then
+	if w[1] == "loopColor" then
+		local own = function(k) if k == "loopAccent" then return false end return ns.Get(k) end
+		check("Loop Color: grayed while Loop in Accent Color is on, not when off", item and item.disabled
+			and item.disabled(onGet) == true and item.disabled(own) == false and item.disabled(drawOff) == true)
+		local c = mod.defaults.loopColor
+		check("Loop Color: a color by default", type(c) == "table" and type(c[1]) == "number" and type(c[3]) == "number")
+	elseif i > 1 then
 		check(w[2] .. ": grayed while Draw on Maps is off, not while on", item and item.disabled
 			and item.disabled(drawOff) == true and item.disabled(onGet) == false)
 	else

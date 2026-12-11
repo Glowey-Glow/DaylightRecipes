@@ -92,6 +92,9 @@ local DEFAULTS = {
 	-- brought in once (GatherFinds.lua). All on by default, as Professionally Lost had them.
 	bagMarks = true,
 	mapLoop = true,
+	-- (The loop's line: Daylight UI's accent, or the player's own color: GatherMap.lua LineColor.)
+	loopAccent = true,
+	loopColor = { 1, 0.82, 0 },
 	recordFinds = true,
 	-- (A pin on the world map for each recorded spot: GatherMap.lua.)
 	mapFinds = true,
@@ -747,6 +750,12 @@ local pages = {
 			  desc = L["Off: hides every loop, pin and button on the world map and minimap."] },
 			{ type = "toggle", key = "mapLoop", label = L["Gathering Loop"], disabled = MapOff,
 			  desc = L["World map: a herb and ore loop for route needs, else skill-ups."] },
+			{ type = "toggle", key = "loopAccent", label = L["Loop in Accent Color"],
+			  disabled = function(get) return get("mapDraw") == false or get("mapLoop") == false end,
+			  desc = L["Off: the loop's line in Loop Color."] },
+			{ type = "color", key = "loopColor", label = L["Loop Color"],
+			  disabled = function(get) return get("mapDraw") == false or get("mapLoop") == false or get("loopAccent") ~= false end,
+			  desc = L["The loop's line on the world map."] },
 			{ type = "toggle", key = "mapFinds", label = L["Recorded Spots"], disabled = MapOff,
 			  desc = L["World map: a pin on each recorded herb and ore spot."] },
 			{ type = "toggle", key = "mapGrind", label = L["Skinning Grind Spots"], disabled = MapOff,
@@ -880,7 +889,7 @@ me.On("SettingChanged", function(scope, path)
 		return
 	end
 	if path == "mapLoop" or path == "mapFinds" or path == "zoneVendors" or path == "mapDraw" or path == "mapGrind"
-		or path == "mapVendors" or path == "mapButton" then
+		or path == "mapVendors" or path == "mapButton" or path == "loopAccent" or path == "loopColor" then
 		if ns.GatherMap then ns.GatherMap.Refresh() end
 		-- (Loop on Minimap follows the map loop and the master switch: off takes our pin away, on
 		-- puts it back.)
