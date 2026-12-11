@@ -211,7 +211,6 @@ L["You know every recipe there is."] = "你已学会所有配方。"
 L["Capped at %s: train the next rank for more points."] = "已达上限（%s）：学习下一等级以继续提升。"
 L["You're capped at %d until you do."] = "在那之前你的上限为%d。"
 L["Short of materials for the next one: see below."] = "下一次制作材料不足：见下方。"
-L["Alts"] = "小号"
 L["Profession window, crafting queue and missing recipes."] = "专业窗口、制作队列和缺少的配方。"
 L["and %d more"] = "还有%d个"
 L["buy %d"] = "购买%d"
@@ -332,7 +331,6 @@ L["What's New in %s"] = "%s更新内容"
 L["Profession window: Glowey's Recipes' own opens in place of %s. The swap button beside its X opens the game's any time."] = "专业窗口：Glowey's Recipes自己的窗口会代替%s打开。其X旁的切换按钮随时可打开游戏的窗口。"
 
 -- Tracking (Window.lua)
-L["Tracking"] = "追踪"
 L["Drag: to an action bar"] = "拖动：放到动作条上"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
@@ -453,7 +451,7 @@ L["Beside Daylight UI's window, the pane leaves materials total and Auction Hous
 
 -- Show Your Alts' Professions (option)
 L["Show Alts' Professions"] = "显示小号的专业"
-L["Other characters' professions, under %s in the professions menu."] = "在专业菜单的%s下显示其他角色的专业。"
+L["Other characters' professions, in the Professions page's %s picker."] = "其他角色的专业，在专业页面的%s选择器中。"
 
 -- The rolled-up window says what its bar acts on (WindowList.lua)
 L["Queue: %s x %d"] = "队列：%s x %d"
@@ -529,9 +527,6 @@ L["Clear Filters"] = "清除过滤"
 L["Create All [%d]"] = "全部制造 [%d]"
 L["Enchant All [%d]"] = "全部附魔 [%d]"
 L["Click: post to a channel or the open chat box"] = "点击：发到频道或已打开的聊天框"
-L["Click: alts' professions"] = "点击：小号的专业"
-L["Click: recipes with a cooldown"] = "点击：有冷却时间的配方"
-L["Click: toggle minimap tracking"] = "点击：开关小地图追踪"
 L["Guild"] = "公会"
 L["Party"] = "小队"
 L["Raid"] = "团队"
@@ -542,15 +537,11 @@ L["Cancel"] = "取消"
 L["%s in the options lays this window out like the game's: professions as tabs on the left, the recipe always on the right, its pages as tabs under it."] = "选项中的%s会让此窗口按游戏的布局：专业作为标签页排在左侧，配方始终在右侧，各页面作为标签页位于下方。"
 L["Blizzard Layout (options, off by default): laid out like the game's profession window, professions as tabs on the left, Alts, Cooldowns and Tracking as their own pages."] = "暴雪布局（选项中，默认关闭）：按游戏的专业窗口布局，专业作为标签页排在左侧，小号、冷却和追踪各自成页。"
 L["Chance of Skill Up shows in its own color, Also Known By lists only alts, Camping folds per profession, and Link to Chat posts to a channel or whispers."] = "“技能提升几率”以自身颜色显示，“已学会的角色”只列出小号，“露营”按专业折叠，“链接到聊天”可发到频道或密语。"
-L["No alt professions known yet: log in on an alt and open its professions once."] = "尚无已知的小号专业：用小号登录并打开一次它的专业。"
-L["No profession tracks anything on the minimap."] = "没有专业在小地图上追踪任何东西。"
 L["Off"] = "关"
 L["On"] = "开"
 L["The Recipe"] = "配方"
 L["Works without Daylight UI: settings are in Glowey's settings (/glowey); the Blizzard Style look uses the game's own frames, tabs, bars and scroll bars. With Daylight UI it follows its language, look and scale."] = "无需Daylight UI也能使用：设置位于Glowey的设置（/glowey）中；暴雪风格外观使用游戏自带的边框、标签页、进度条和滚动条。装有Daylight UI时会跟随它的语言、外观和缩放。"
 L["No known recipe has a cooldown."] = "没有已学会的配方有冷却时间。"
-L["Alts' professions on this server, as last seen. Click one for its recipes."] = "此服务器上小号的专业，按最后一次看到的状态。点击一个可查看其配方。"
-L["Minimap tracking for your professions. Click one to toggle it, or drag it to an action bar."] = "专业的小地图追踪。点击即可开关，也可以拖到动作条上。"
 L["Recipes with a cooldown. Click one to open it."] = "有冷却时间的配方。点击一个即可打开。"
 
 -- Price addons (PriceSources.lua, 2026-11-24)
@@ -838,8 +829,8 @@ L["What you buy comes off the lists at once."] = "你买到的东西会立刻从
 L["What you plan to craft, on this character. Its materials are listed on the strips at vendors and the Auction House."] = "此角色计划制作的东西。所需材料列在商人和拍卖行的条栏上。"
 L["When a vendor, trainer or the Auction House has something for your queue or your next rank, a thin strip docks under its window (Auction House: its bottom right corner) with the item count and cost."] = "当商人、训练师或拍卖行有你的队列或下一级专业等级需要的东西时，其窗口下方会停靠一条细条（拍卖行：在右下角），显示物品数量和价格。"
 L["With the chat box open, the link goes there; else it asks where to post (Guild, Party, Raid, a channel) or %s someone."] = "聊天框打开时链接直接放入，否则会询问发到哪里（公会、小队、团队、某个频道），或用%s密语给某人。"
-L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The three dots: alts' professions, cooldowns, tracking. %s in the options hides alts."] = "专业以图标排在标题栏上，露营在最后；指向图标可看名称。亮起的为已打开，并显示技能值。右键点击（手柄的Y键）：%s、%s。三个点：小号的专业、冷却、追踪。选项中的%s可隐藏小号。"
-L["Professions are tabs down the left, Camping last, then %s, %s and %s, each its own page. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "专业作为标签页排在左侧，露营在最后，然后是%s、%s和%s，各自成页。亮起的为已打开。右键点击专业标签页（手柄的Y键）：%s、%s。"
+L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts."] = "专业以图标排在标题栏上，露营在最后；指向图标可看名称。亮起的为已打开，并显示技能值。右键点击（手柄的Y键）：%s、%s。最后一个图标打开%s页面：小号、冷却、法术。选项中的%s可隐藏小号。"
+L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "专业是左侧的标签：最上方是%s页面，然后是各个专业，露营在最后。亮起的为已打开。右键点击专业标签（手柄的Y键）：%s、%s。"
 L["about %s"] = "约%s"
 L["that character"] = "该角色"
 -- 2026-12-01 additions (pilot: fewer, steadier steps; one word a page, Route Goal, buy N, in the bank)
@@ -1252,7 +1243,9 @@ L["Poultices"] = "药膏"
 L["Tourniquets"] = "止血带"
 L["%s: %s beside the Auction House, or %s where dragged."] = "%s：%s在拍卖行旁，或%s停在拖到的位置。"
 L["%s: a drag ends when the button is let go anywhere."] = "%s：无论在哪里松开按键，拖动都会结束。"
-L["%s and %s open their recipes from the side tab, the title bar and the menu."] = "%s和%s从侧边标签、标题栏和菜单打开配方。"
+L["%s page: every profession in the game's order, its spells, %s and a %s picker."] = "%s页面：按游戏顺序列出所有专业、其法术、%s和%s选择器。"
+L["%s pages: a folding section per profession, materials by category, chances in tooltips."] = "%s页面：每个专业一个可折叠区域，材料按类别，提示中显示几率。"
+L["%s and %s open their recipes from the side tab, the title bar and the Professions page."] = "%s和%s从侧边标签、标题栏和专业页面打开配方。"
 L["%s: %s, %s or %s, for every cost and sale."] = "%s：%s、%s或%s，用于所有成本和售价。"
 L["%s docks beside the Auction House; %s stays where dragged."] = "%s停靠在拍卖行旁；%s留在拖放处。"
 L["%s puts it back at its default spot."] = "%s将其放回默认位置。"
@@ -1265,7 +1258,7 @@ L["%s: one switch for everything on maps; loops follow the ground."] = "%s：一
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "按%s无价格。"
 
--- The Professions page (WindowMenu.lua, 5.4.0)
+-- The Professions page (WindowMenu.lua, 5.3.0)
 L["Character"] = "人物"
 L["Click: Professions"] = "点击：专业"
 L["Click: show known recipes"] = "点击：显示已知配方"
@@ -1289,6 +1282,7 @@ L["<1%"] = "<1%"
 L["%s to %s"] = "%s至%s"
 L["Open Water Catches"] = "开阔水域渔获"
 L["Other Drops"] = "其他掉落"
+L["Skinning Drops"] = "剥皮掉落"
 L["Also From"] = "其他来源"
 L["%s Pool"] = "%s鱼群"
 L["%s Node"] = "%s采集点"

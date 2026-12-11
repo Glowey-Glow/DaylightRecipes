@@ -1,5 +1,5 @@
 -- The professions menu and the Professions page.
--- Since 3.0.2 your professions are chips across the title bar (WindowChips.lua). Since 5.4.0 (owner,
+-- Since 3.0.2 your professions are chips across the title bar (WindowChips.lua). Since 5.3.0 (owner,
 -- 2026-12-10) the bar's "more" chip, the header's name and the Blizzard Layout's portrait open the
 -- Professions page (Menu.ProfessionsPage, below: the game's own professions book as a page of the
 -- window), which holds what the "more" menu held (alts, cooldowns, tracking, Camping, Gathering,
@@ -1066,39 +1066,15 @@ function Menu.Entries()
 	return Drawn("entries", key, ReadEntries)
 end
 
--- Your alts' professions on this server (the "Show Alts' Professions" option; off: none).
-local function AltRows()
-	local alts = {}
-	for guid, c in pairs(ns.Get("altProfs") ~= false and ns.Store and ns.Store.Alts() or {}) do
-		if type(c.prof) == "table" then
-			for line, p in pairs(c.prof) do
-				if type(p) == "table" and ns.LINES[line] then
-					alts[#alts + 1] = { guid = guid, c = c, line = line, skill = p.skill or 0, max = p.max or 0 }
-				end
-			end
-		end
-	end
-	return alts
-end
-
--- The menu's parts one at a time, for the Blizzard Layout's side tabs (one tab each): the ones
--- with something in them, in the menu's order, each { kind, icon, count }. Its icon is the first
--- entry's own (a tracking spell's, a cooldown recipe's), the alts' a group's.
+-- The pages the Professions page has a button for (Cooldowns, Disenchant), each { kind, icon,
+-- count }, only those with something in them. Its icon is the first entry's own (a cooldown recipe's).
+-- (The Alts and Tracking pages are gone since 5.3.0: the alts are in the Professions page's Character
+-- picker, tracking spells on its cards.)
 local function ReadParts()
 	local out = {}
-	local alts = AltRows()
-	if #alts > 0 then
-		out[#out + 1] = { kind = "alts", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", count = #alts }
-	end
 	local cds = ns.Cooldowns and ns.Cooldowns.List() or {}
 	if #cds > 0 then
 		out[#out + 1] = { kind = "cooldowns", icon = cds[1].icon or "Interface\\Icons\\INV_Misc_PocketWatch_01", count = #cds }
-	end
-	local tracks = TrackingList()
-	if #tracks > 0 then
-		local icon = tracks[1].icon
-		for _, t in ipairs(tracks) do if t.on and t.icon then icon = t.icon break end end
-		out[#out + 1] = { kind = "tracking", icon = icon or "Interface\\Icons\\INV_Misc_Spyglass_03", count = #tracks }
 	end
 	-- Disenchant (Disenchant.lua), for a character who knows it.
 	local DE = ns.Disenchant
@@ -1112,7 +1088,7 @@ local function PaintRows()
 	used, y = 0, 6 - scroll
 	local entries = Menu.Entries()
 	-- Your professions as rows: all of them, or the ones the title bar had no room for. (What the
-	-- "more" menu held is on the Professions page since 5.4.0.)
+	-- "more" menu held is on the Professions page since 5.3.0.)
 	if listed then
 		Heading(L["Professions"])
 		local n = 0
@@ -1297,7 +1273,7 @@ end
 
 -- which: the professions of yours it lists as rows (see `listed`, above); from: what opened it,
 -- where a controller's cursor goes back to when it closes. With none to list: the Professions page
--- (what the "more" menu was, 5.4.0).
+-- (what the "more" menu was, 5.3.0).
 function Menu.Open(which, from)
 	if not W.win or not W.win:IsShown() then return end
 	if not which then
@@ -1362,7 +1338,7 @@ function Menu.Restyle()
 end
 
 -- Tracking turned on or off (here or from the minimap), a spell learned, a profession learned or
--- unlearned: the Tracking and Professions pages while they show, drawn again (as the game's own book
+-- unlearned: the Professions page while it shows, drawn again (as the game's own book
 -- does on SKILL_LINES_CHANGED and SPELLS_CHANGED: Blizzard_ProfessionsBook.lua:21-30). Events only:
 -- MINIMAP_UPDATE_TRACKING (MinimapDocumentation.lua:274), SPELLS_CHANGED (SpellBookDocumentation.lua:
 -- 968), SKILL_LINES_CHANGED (SkillInfoDocumentation.lua:105).
@@ -1371,7 +1347,7 @@ trackEvents:RegisterEvent("MINIMAP_UPDATE_TRACKING")
 trackEvents:RegisterEvent("SPELLS_CHANGED")
 trackEvents:RegisterEvent("SKILL_LINES_CHANGED")
 trackEvents:SetScript("OnEvent", function()
-	if (W.gather == W.TRACK or W.gather == W.PROFS) and W.win and W.win:IsVisible() then ns.Window.Render() end
+	if W.gather == W.PROFS and W.win and W.win:IsVisible() then ns.Window.Render() end
 end)
 
 -- ---------------------------------------------------------------------------------------------
@@ -1506,60 +1482,30 @@ end
 
 -- Every profession's camping items, in place of a profession's page.
 -- ---------------------------------------------------------------------------------------------
--- Alts, Cooldowns and Tracking as pages of the window (the Blizzard Layout's side tabs for them),
--- shown where Camping's page is (W.gather set to their key)
+-- Cooldowns and Disenchant as pages of the window (buttons on the Professions page), shown where
+-- Camping's page is (W.gather set to their key)
 -- ---------------------------------------------------------------------------------------------
 
-W.ALTS, W.COOLS, W.TRACK, W.GATHERING, W.DISENCHANT = "alts", "cooldowns", "tracking", "gathering", "disenchant"
+W.COOLS, W.GATHERING, W.DISENCHANT = "cooldowns", "gathering", "disenchant"
 -- (Professions: the Professions page, Menu.ProfessionsPage; the title bar's "more" chip, the
 -- header's name and the Blizzard Layout's portrait open it.)
 W.PROFS = "professions"
 -- (Gathering: every gathering profession of yours together, GatherPage.lua; opened from its entry
 -- beside Camping, not from a side tab.)
--- (Disenchant: Disenchant.lua's page, for a character who knows Disenchant: from the professions
--- menu and a Blizzard Layout side tab.)
-local PART_PAGE = { alts = true, cooldowns = true, tracking = true, gathering = true, disenchant = true, professions = true }
+-- (Disenchant: Disenchant.lua's page, for a character who knows Disenchant: a button on the
+-- Professions page.)
+local PART_PAGE = { cooldowns = true, gathering = true, disenchant = true, professions = true }
 function Menu.IsPartPage(gather) return gather ~= nil and PART_PAGE[gather] == true end
 
 -- The page's name and icon (the title bar and the portrait).
 function Menu.PartTitle(kind)
-	local words = { alts = L["Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"], gathering = L["Gathering"],
+	local words = { cooldowns = L["Cooldowns"], gathering = L["Gathering"],
 		disenchant = L["Disenchant"], professions = L["Professions"] }
 	local icon
 	for _, part in ipairs(Menu.Parts()) do if part.kind == kind then icon = part.icon end end
 	if kind == W.GATHERING and ns.GatherPage then icon = ns.GatherPage.Icon() end
 	if kind == W.PROFS then icon = Menu.BOOK_ICON end
 	return words[kind] or "", icon
-end
-
--- Your alts' professions on this server, a heading per character, a row per profession: a click
--- shows its recipes (as the menu's rows did).
-local function AltsPage(d)
-	local alts = AltRows()
-	if #alts == 0 then
-		d:Line(L["No alt professions known yet: log in on an alt and open its professions once."], "small", "OFF")
-		return
-	end
-	table.sort(alts, function(a, b)
-		if (a.c.name or "") ~= (b.c.name or "") then return (a.c.name or "") < (b.c.name or "") end
-		return a.line < b.line
-	end)
-	d:Line(L["Alts' professions on this server, as last seen. Click one for its recipes."], "small", "TEXT")
-	local last
-	for _, a in ipairs(alts) do
-		if a.c.name ~= last then
-			last = a.c.name
-			local name = a.c.name or "?"
-			if ns.Learn and ns.Learn.ClassName then
-				local ok, colored = pcall(ns.Learn.ClassName, a.c)
-				if ok and type(colored) == "string" then name = colored end
-			end
-			d:Heading(name)
-		end
-		d:Row({ left = ns.Tips and ns.Tips.LineName(a.line) or tostring(a.line), leftInk = "VALUE",
-			right = a.max > 0 and ("%d / %d"):format(a.skill, a.max) or tostring(a.skill), rightInk = "TEXT",
-			onClick = function() ns.Window.ShowAlt(a.guid, a.line) end })
-	end
 end
 
 -- Your craft cooldowns: a row each, ready or how long until it is; a click opens the recipe. While
@@ -1606,31 +1552,8 @@ local function CooldownsPage(d)
 	end
 end
 
--- Your professions' minimap tracking: a row each, on or off; a click turns it the other way.
-local function TrackingPage(d)
-	local all = TrackingList()
-	if #all == 0 then
-		d:Line(L["No profession tracks anything on the minimap."], "small", "OFF")
-		return
-	end
-	d:Line(L["Minimap tracking for your professions. Click one to toggle it, or drag it to an action bar."], "small", "TEXT")
-	for _, t in ipairs(all) do
-		d:Row({ icon = t.icon, left = t.name or "?", leftInk = "VALUE",
-			right = t.on and L["On"] or L["Off"], rightInk = t.on and "GOOD" or "OFF",
-			tip = function(tip)
-				if not (t.spell and pcall(tip.SetSpellByID, tip, t.spell)) then tip:SetText(t.name or "") end
-				tip:AddLine(L["Drag: to an action bar"], Color("LABEL"))
-			end,
-			drag = function() PickupTracking(t.spell, t.name) end,
-			onClick = function()
-				pcall(C_Minimap.SetTracking, t.index, not t.on)
-				ns.Window.Render()
-			end })
-	end
-end
-
 -- ---------------------------------------------------------------------------------------------
--- The Professions page (5.4.0, owner 2026-12-10)
+-- The Professions page (5.3.0, owner 2026-12-10)
 -- ---------------------------------------------------------------------------------------------
 -- The game's professions book (ProfessionsFrame.BookPage) as a page of the window: a card for each
 -- profession, as its Update / FormatProfession draw them (Blizzard_ProfessionsBook/Camelot/
@@ -1647,14 +1570,13 @@ end
 -- A press on a card opens the profession (its spell, through the secure button over it:
 -- SecureOver.lua, Doc's spec.secure; the same entry and click as its title bar chip, Menu.Entries);
 -- a press on a spell casts it (a tracking spell turns its tracking on or off, Find Herbs / Find
--- Minerals, its On / Off read from C_Minimap.GetTrackingInfo as the Tracking page does). Casting is
+-- Minerals, its On / Off read from C_Minimap.GetTrackingInfo). Casting is
 -- protected: out of a fight only, through the secure button; in one, a card's press is its plain
 -- click (OpenProfession) and a spell's does nothing but a tracking one (C_Minimap.SetTracking, which
--- the Tracking page and the game's minimap menu call from a plain click).
+-- the game's minimap menu calls from a plain click).
 -- Above the cards, a Character picker (with alts on this server, Store.Alts): an alt's cards as last
--- seen, read-only (no spells, no X); a press on one shows that alt's recipes (Window.ShowAlt). Under
--- them, buttons to what the title bar's "more" menu held: Alts, Cooldowns, Tracking, Disenchant
--- (Menu.Parts), Camping and Gathering.
+-- seen, read-only (no spells, no X); a press on a crafting one shows that alt's recipes (Window.ShowAlt).
+-- Under them, buttons to Cooldowns and Disenchant (Menu.Parts).
 -- Drawn again on SKILL_LINES_CHANGED, SPELLS_CHANGED and MINIMAP_UPDATE_TRACKING (trackEvents, above).
 
 -- The page's icon (title bar, portrait): the game's own for its professions book
@@ -1793,8 +1715,8 @@ function Card(d, o)
 				if InCombatLockdown() then return nil end
 				return { type = "spell", spell = spell }
 			end,
-			-- (Its own click: what is left in a fight. A tracking one is turned as the Tracking page
-			-- turns it; any other casts nothing from a plain click.)
+			-- (Its own click: what is left in a fight. A tracking one is turned on or off
+			-- (C_Minimap.SetTracking); any other casts nothing from a plain click.)
 			onClick = function()
 				if t and C_Minimap and C_Minimap.SetTracking then
 					pcall(C_Minimap.SetTracking, t.index, not t.on)
@@ -1902,43 +1824,58 @@ local function MyCards(d)
 	end
 end
 
+-- (Herbalism, Mining, Skinning, Fishing by skill line: Store.SaveGathering's.)
+local ALT_GATHER = { [182] = true, [186] = true, [393] = true, [356] = true }
+-- An alt's professions as last seen: { [line] = { skill, max } }, the ones with recipes (c.prof,
+-- Store.SaveProfession) and the gathering ones (c.gather, Store.SaveGathering: Herbalism, Skinning
+-- and Fishing have no recipes, so c.prof never holds them). A line in both: c.prof's.
+local function AltLines(c)
+	local out = {}
+	if type(c) ~= "table" then return out end
+	for line, p in pairs(type(c.gather) == "table" and c.gather or {}) do
+		if ALT_GATHER[line] and type(p) == "table" then out[line] = p end
+	end
+	for line, p in pairs(type(c.prof) == "table" and c.prof or {}) do
+		if ns.LINES[line] and type(p) == "table" then out[line] = p end
+	end
+	return out
+end
+Menu.AltLines = AltLines
+
 -- Alts on this server with a profession seen (the "Show Alts' Professions" option on): guid -> record.
 local function AltsWithProfs()
 	local out = {}
 	if ns.Get("altProfs") == false or not ns.Store then return out end
 	for guid, c in pairs(ns.Store.Alts()) do
-		if type(c) == "table" and type(c.prof) == "table" then
-			for line in pairs(c.prof) do
-				if ns.LINES[line] then out[guid] = c break end
-			end
-		end
+		if next(AltLines(c)) then out[guid] = c end
 	end
 	return out
 end
 
--- An alt's cards, as last seen: no spells, no X; a press shows that profession's recipes they know.
+-- An alt's cards, as last seen: no spells, no X; a press on one with recipes shows the recipes they
+-- know (a gathering one has none: no press).
 local function AltCards(d, guid, c)
 	d:Line(L["As of their last visit"], "tiny", "OFF")
 	d:Gap(4)
+	local profs = AltLines(c)
 	local lines = {}
-	for line, p in pairs(c.prof) do
-		if ns.LINES[line] and type(p) == "table" then lines[#lines + 1] = line end
-	end
+	for line in pairs(profs) do lines[#lines + 1] = line end
 	table.sort(lines, function(a, b)
 		local oa, ob = ORDER[a] or 0, ORDER[b] or 0
 		if oa ~= ob then return oa < ob end
 		return a < b
 	end)
 	for _, line in ipairs(lines) do
-		local p = c.prof[line]
+		local p = profs[line]
 		local name = ns.Tips and ns.Tips.LineName(line) or tostring(line)
+		local recipes = type(c.prof) == "table" and c.prof[line] ~= nil and ns.LINES[line] == true
 		Card(d, { key = line, icon = ns.Tips and ns.Tips.LineIcon and ns.Tips.LineIcon(line) or nil, name = name,
 			skill = tonumber(p.skill) or 0, max = tonumber(p.max) or 0,
 			tip = function(tip)
 				tip:SetText(name)
-				tip:AddLine(L["Click: show known recipes"], API.Accent())
+				if recipes then tip:AddLine(L["Click: show known recipes"], API.Accent()) end
 			end,
-			onClick = function() ns.Window.ShowAlt(guid, line) end })
+			onClick = recipes and function() ns.Window.ShowAlt(guid, line) end or nil })
 	end
 end
 
@@ -2007,9 +1944,7 @@ end
 -- The page for W.gather when it is one of these, else nil.
 function Menu.PartPage(gather)
 	if gather == W.PROFS then return Menu.ProfessionsPage end
-	if gather == W.ALTS then return AltsPage end
 	if gather == W.COOLS then return CooldownsPage end
-	if gather == W.TRACK then return TrackingPage end
 	if gather == W.GATHERING and ns.GatherPage then return ns.GatherPage.PartPage end
 	if gather == W.DISENCHANT and ns.Disenchant then
 		return function(d) ns.Disenchant.Page(d, { redraw = ns.Window.Render }) end

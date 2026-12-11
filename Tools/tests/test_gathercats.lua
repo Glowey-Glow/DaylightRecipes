@@ -14,7 +14,7 @@
 -- Stranglekelp 7/9, 2770 Copper Ore 7/7, 774 Malachite 7/11, 2318 Light Leather 7/6, 4306 Silk Cloth
 -- 7/5, 6358 Oily Blackmouth 7/11, 6291 Raw Brilliant Smallfish 7/8, 6289 Raw Longjaw Mud Snapper 7/8,
 -- 769 Chunk of Boar Meat 7/8, 6351 Dented Crate 15/0.
--- luacheck: globals ADDON_ROOT C_Map UnitLevel GetProfessions GetProfessionInfo C_Item
+-- luacheck: globals ADDON_ROOT C_Map UnitLevel GetProfessions GetProfessionInfo C_Item wipe
 -- luacheck: read globals T
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
@@ -42,17 +42,18 @@ local WORLD = {
 		f14 = { 6291, 58.8, 1, 6289, 40, 1, 6351, 0.4, 1 }, -- open water (classic-db fishing table)
 		t1437 = { 6289, 63.2, 1, 6291, 36.8, 1 },       -- open water as ItemTree's players recorded it
 		s20 = { 2318, 100, 1 },
+		i22 = { 2934, 60, 1, 2318, 40, 1 },             -- a creature's skins as ItemTree's players recorded them
 		c21 = { 769, 50, 1 },
 	},
 	GatherNodes = { [1618] = { 1, "g1415", 182, "Peacebloom" }, [1620] = { 50, "g1417", 182, "Mageroyal" },
 		[2045] = { 85, "g1733", 182, "Stranglekelp" }, [1731] = { 1, "g1502", 186, "Copper Vein" },
 		[180582] = { false, "g17440", 356, "Oily Blackmouth School" } },
-	GatherMobs = { [20] = { 5, 6, 393, "s20" }, [21] = { 5, 6, 185, "c21" } },
+	GatherMobs = { [20] = { 5, 6, 393, "s20" }, [21] = { 5, 6, 185, "c21" }, [22] = { 1, 1, 393, "i22" } },
 	GatherZones = {
 		[100] = { map = 0, w = 2000, h = 1000, lo = 1, hi = 10, fish = { -70, "f14" },
 			nodes = { [1618] = { 30, "!!!!\"" }, [1620] = { 10, "!!!!\"" }, [2045] = { 5, "!!!!\"" }, [1731] = { 12, "!!!!\"" },
 				[180582] = { 3, "!!!!\"" } },
-			mobs = { [20] = { 8, "!!!!\"" }, [21] = { 8, "!!!!\"" } },
+			mobs = { [20] = { 8, "!!!!\"" }, [21] = { 8, "!!!!\"" }, [22] = { 4, "!!!!\"" } },
 			cloth = { [4306] = { { 30, 28, 32, 40, 0.3, "!!!!\"", 7 } } } },
 		[1437] = { map = 0, w = 2000, h = 1000, lo = 20, hi = 30, fish = { 55, "t1437" } },
 	},
@@ -300,6 +301,59 @@ T.case("ItemTree's open-water table (t<zone>): shown like the classic ones, with
 	T.eq(t.pairs["Item 6291"], "37%", "the other catch")
 	T.ok(t.has("Chances recorded by players"), "the note")
 	GP.Plan(nil)
+	Restore()
+end)
+
+-- Fix 2026-12-10 (release triage, finding 4): a skinning row kept no loot keys (G.ZoneList's
+-- creature rows), so its tooltip never said a chance and ItemTree's 34 skinning tables never showed.
+T.case("a skinning row's tooltip: its creatures' skins with their chance; ItemTree's with the note", function()
+	Classes()
+	local _, _, GP = World({ [393] = 50 })
+	local d = NewDoc()
+	GP.Here(d)
+	local scraps = RowOf(d, "Item 2934")
+	T.ok(scraps ~= nil, "the ItemTree creature's main skin is a row")
+	local t = Tip(scraps)
+	T.ok(t.has("Skinning Drops"), "Skinning Drops")
+	T.eq(t.order[1], "Item 2934", "the row's own skin first")
+	T.eq(t.pairs["Item 2934"], "60%", "its chance, from the creature's recorded skins")
+	T.eq(t.pairs["Item 2318"], "40%", "the other skin")
+	T.ok(t.has("Chances recorded by players"), "ItemTree's numbers: the note")
+	local leather = Tip(RowOf(d, "Item 2318"))
+	T.ok(leather.has("Skinning Drops"), "a classic creature's skinning row too")
+	T.eq(leather.pairs["Item 2318"], "100%", "its chance")
+	T.ok(not leather.has("Chances recorded by players"), "classic table: no note")
+	Restore()
+end)
+
+-- Fix 2026-12-10 (release triage, finding 6): a gathering profession's own page lists Route Needs
+-- again, only that profession's materials (as its section on the Gathering page).
+T.case("a gathering profession's page: Route Needs, only its own materials", function()
+	Classes()
+	local ns, _, GP = World({ [182] = 100, [356] = 50 })
+	-- (The game's wipe, which the page's Leveling Guide reaches through Where.lua.)
+	local wipeWas = rawget(_G, "wipe")
+	wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+	ns.Route = { Needs = function()
+		return { [4306] = { need = 40, have = 0, lines = { [197] = 40 } }, [2447] = { need = 20, have = 2, lines = { [197] = 20 } },
+			[2770] = { need = 10, have = 0, lines = { [197] = 10 } }, [6291] = { need = 5, have = 0, lines = { [197] = 5 } },
+			[785] = { need = 3, have = 0, lines = { [197] = 3 } } }
+	end }
+	local state = { fold = { routes = true } }
+	local h = NewDoc(state)
+	GP.Sections(h, { game = 182, line = 182, name = "Herbalism", skill = 100, max = 150 })
+	local f = Fold(h, "routes")
+	T.ok(f ~= nil, "Herbalism's page has Route Needs")
+	local names = {}
+	for _, r in ipairs(Under(h, "routes")) do names[#names + 1] = r.left end
+	table.sort(names)
+	T.eq(table.concat(names, ","), "Copper Bloom Ore,Item 785", "only the herbs (Peacebloom, Mageroyal): no cloth, ore or fish")
+	local fish = NewDoc(state)
+	GP.Sections(fish, { game = 356, line = 356, name = "Fishing", skill = 50, max = 75 })
+	local fishNames = {}
+	for _, r in ipairs(Under(fish, "routes")) do fishNames[#fishNames + 1] = r.left end
+	T.eq(table.concat(fishNames, ","), "Item 6291", "Fishing's page: only the fish")
+	wipe = wipeWas
 	Restore()
 end)
 

@@ -121,7 +121,7 @@ end
 function Lay.ListTop(bz) return bz and Lay.TOP_BZ or Lay.TOP end
 
 -- The side tabs that show: n professions (picked: the index of the one on show, or nil), extra:
--- how many tabs follow them (Alts, Cooldowns, Tracking; true counts as one), room: the height they
+-- how many other tabs show with them (the Professions tab; true counts as one), room: the height they
 -- may take, size, gap. Returns the indices shown in order and how many go behind a "+N" tab. As the
 -- chips' rule (WindowState.ChipFit): whole tabs only, and the one on show is never among those left
 -- out. (The window is made tall enough for all of them, Lay.SideNeed: "+N" is the last resort.)
@@ -756,25 +756,11 @@ local function SideTip(t)
 			end
 		end, "ANCHOR_LEFT")
 	elseif t.tabKind == W.PROFS then
-		ns.Host.TipLines(t, function(tip)
-			tip.Line(L["Professions"], "TITLE")
-		end, "ANCHOR_LEFT")
-	elseif t.tabKind == "alts" then
-		ns.Host.TipLines(t, function(tip)
-			tip.Line(L["Alts"], "TITLE")
-			tip.Line(L["Click: alts' professions"], "TEXT")
-		end, "ANCHOR_LEFT")
-	elseif t.tabKind == "cooldowns" then
+		-- (As the title bar's Professions chip says it: WindowChips.lua's more:OnEnter.)
 		local ready = t.ready:IsShown()
 		ns.Host.TipLines(t, function(tip)
-			tip.Line(L["Cooldowns"], "TITLE")
-			tip.Line(L["Click: recipes with a cooldown"], "TEXT")
+			tip.Line(L["Professions"], "TITLE")
 			if ready then tip.Line(L["Ready to craft"], "GOOD") end
-		end, "ANCHOR_LEFT")
-	elseif t.tabKind == "tracking" then
-		ns.Host.TipLines(t, function(tip)
-			tip.Line(L["Tracking"], "TITLE")
-			tip.Line(L["Click: toggle minimap tracking"], "TEXT")
 		end, "ANCHOR_LEFT")
 	elseif e then
 		local lines = W.Chips.TipLines(e)
@@ -847,8 +833,8 @@ local function SideTab(i)
 	return t
 end
 
--- A tab dressed for what it is: a profession (entry), "+N" (kind "plus"), or one of the menu's
--- parts (kind "alts", "cooldowns", "tracking": Menu.Parts, e its { icon }).
+-- A tab dressed for what it is: a profession (entry), "+N" (kind "plus"), or the Professions page
+-- (kind W.PROFS, e its { icon }).
 local function DressSide(t, bz, size, h, kind, e)
 	t.tabKind, t.entry = kind, e
 	t.bzOn = bz
@@ -889,8 +875,7 @@ local function DressSide(t, bz, size, h, kind, e)
 		t.text:Show()
 		t.onClick = function(self) Menu.Toggle(self.set, self) end
 	else
-		-- (One of the menu's parts: its icon, and the menu showing that part alone. Lit while it's
-		-- the part open.)
+		-- (The Professions page: its icon, lit while it's the page open.)
 		t.icon:SetTexture(e and e.icon or nil)
 		t.icon:SetDesaturated(false)
 		if bz then
@@ -908,7 +893,9 @@ local function DressSide(t, bz, size, h, kind, e)
 			ns.Window.ShowGather(kind)
 		end
 	end
-	t.ready:SetShown(kind == "cooldowns" and Menu.CooldownReady())
+	-- (The dot of a craft cooldown ready, on the Professions tab, as on the title bar's Professions
+	-- chip: Cooldowns is a button on that page since the Cooldowns tab went, 5.3.0.)
+	t.ready:SetShown(kind == W.PROFS and Menu.CooldownReady())
 	t.ready:SetColorTexture(Color("GOOD"))
 	SideLit(t, t:IsMouseOver())
 end
@@ -920,8 +907,8 @@ local function HideSide()
 	if sideBox then sideBox:Hide() end
 end
 
--- The side tabs placed down the left edge: the professions (and Camping), then "+N", then Alts,
--- Cooldowns and Tracking, each its own tab (Menu.Parts).
+-- The side tabs placed down the left edge: the Professions page's, then the professions (and
+-- Camping), then "+N".
 local function PaintSide(win, h, bz, outL, outT)
 	local entries = Menu.Entries()
 	-- (Owner, 2026-12-10: as the title bar. First the Professions tab, as the game's own window has
@@ -1257,11 +1244,11 @@ local function PaintHead(P, bz, outL, outT)
 	end
 end
 
--- The menu opened or closed (WindowMenu.lua's Open and Close): the Alts, Cooldowns and Tracking
--- tabs lit while their page shows, the others not.
+-- The menu opened or closed (WindowMenu.lua's Open and Close): the Professions tab lit while its
+-- page shows, else not.
 function Lay.Relight()
 	for _, t in ipairs(sideTabs) do
-		if t:IsShown() and (t.tabKind == "alts" or t.tabKind == "cooldowns" or t.tabKind == "tracking") then
+		if t:IsShown() and t.tabKind == W.PROFS then
 			t.lit = W.gather == t.tabKind
 			SideLit(t, t:IsMouseOver())
 		end
@@ -1276,7 +1263,7 @@ function Lay.PaintReady()
 	portrait.dot:SetColorTexture(Color("GOOD"))
 	portrait.dot:SetShown(ready and portrait:IsShown() or false)
 	for _, t in ipairs(sideTabs) do
-		if t.tabKind == "cooldowns" then t.ready:SetShown(ready) end
+		if t.tabKind == W.PROFS then t.ready:SetShown(ready) end
 	end
 end
 
@@ -1735,7 +1722,7 @@ function Lay.Shape(P)
 	PaintHead(P, bz, outL, outT)
 	-- Its size: the game's width, the player's height.
 	local foot = List.PaintCraftBar()
-	-- (Tall enough for every side tab: your professions, Camping, Alts, Cooldowns and Tracking.)
+	-- (Tall enough for every side tab: the Professions tab, your professions and Camping.)
 	local _, sideH = SideSize(bz)
 	local least = Lay.SideNeed(#Menu.Entries() + 1, sideH, Lay.SIDE_GAP, outT)
 	-- (Kept for a drag of the bottom edge, which sets only the height until it ends: Lay.LiveHeight.)

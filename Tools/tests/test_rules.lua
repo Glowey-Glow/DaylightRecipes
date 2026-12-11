@@ -257,5 +257,26 @@ T.eq(Store.RulesWord("CAMWOW EU1 Realm 1 Hardcore"), "Hardcore", "Hardcore")
 T.eq(Store.RulesWord("Warpve Sharp"), nil, "a word inside another is not one")
 T.eq(Store.RulesWord(""), nil, "none")
 
+-- ---- a character's gathering professions, kept for its alts' view (release triage 2026-12-10) -----
+-- (Herbalism, Skinning and Fishing have no recipes: SaveProfession never kept them, so an alt's
+-- gathering professions never showed on the Professions page's Character picker.)
+DaylightRecipesDB = Profile()
+db = DaylightRecipesDB
+SetRules("PvP")
+W.region, W.guid, W.name = 1, "Player-6800-0000AAAA", "Moo"
+Boot()
+-- (GetProfessions: prof1, prof2, faid, fish, cook, as Blizzard_ProfessionsBook/Camelot/
+-- Blizzard_ProfessionsBook.lua:21 reads them; GetProfessionInfo's rank, max rank and skill line.)
+local INFO = { [1] = { "Herbalism", 120, 150, 182 }, [2] = { "Alchemy", 110, 150, 171 }, [4] = { "Fishing", 40, 75, 356 } }
+GetProfessions = function() return 1, 2, nil, 4, nil end
+GetProfessionInfo = function(i) local p = INFO[i] return p[1], 1, p[2], p[3], 0, 0, p[4] end
+Store.SaveGathering()
+local mine = db.chars[W.guid].gather
+T.eq(dump(mine), "{182={max=150,skill=120},356={max=75,skill=40}}", "Herbalism and Fishing kept, with skill and max; Alchemy left to SaveProfession")
+INFO[1] = { "Skinning", 5, 75, 393 }
+Store.SaveGathering()
+T.eq(dump(db.chars[W.guid].gather), "{356={max=75,skill=40},393={max=75,skill=5}}", "a profession unlearned goes, a new one comes")
+GetProfessions, GetProfessionInfo = nil, nil
+
 DaylightRecipesDB = nil
 return T.done()

@@ -2423,17 +2423,17 @@ end, function()
 	Flush()
 end)
 
--- ---- 5.4.0: the Professions page carries everything the "more" menu did --------------------------
+-- ---- 5.3.0: the Professions page carries everything the "more" menu did --------------------------
 -- Your professions, and a button each to Alts, Cooldowns, Tracking and Camping: from the window as it
 -- stands and from a rolled-up one (the page unrolls it). (Was 3.0.1's "the menu carries everything
--- the old sidebar did": the dropdown held them until 5.4.0.)
+-- the old sidebar did": the dropdown held them until 5.3.0.)
 local function PageButton(text)
 	for _, o in ipairs(ALL) do
 		if o.kind == "Button" and rawget(o, "text") and o:IsVisible() and o.scripts.OnClick and not rawget(o, "left")
 			and strip(o.text.textValue or "") == text then return o end
 	end
 end
-Case("5.4.0: the Professions page carries everything the more menu did", function()
+Case("5.3.0: the Professions page carries everything the more menu did", function()
 	local function Look(what)
 		eq(W.gather, W.PROFS, what .. ": the Professions page is on show")
 		ok(not Menu.Shown(), what .. ": and no dropdown")
@@ -2465,7 +2465,7 @@ end, function()
 	Flush()
 end)
 
--- ---- 5.4.0: the Professions page: the game's professions book as a page ------------------------------
+-- ---- 5.3.0: the Professions page: the game's professions book as a page ------------------------------
 -- (Owner, 2026-12-10.) The cards come from GetProfessions / GetProfessionInfo in the book's order
 -- (Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBook.lua:20-27: the two primary ones, then
 -- Cooking, Fishing, First Aid; one not learned shows the game's own words for it), each rank from
@@ -2480,7 +2480,7 @@ local function TextShown(text)
 	end
 end
 local function RowY(r) return -(r.points[1] and r.points[1][5] or 0) end
-Case("5.4.0: the Professions page: the game's professions book as a page", function()
+Case("5.3.0: the Professions page: the game's professions book as a page", function()
 	PROFESSIONS_SECOND_PROFESSION, PROFESSIONS_MISSING_PROFESSION = "Second Profession", "Visit a profession trainer."
 	PROFESSIONS_COOKING, PROFESSIONS_COOKING_MISSING = "Cooking", "Visit a trainer to learn cooking."
 	PROFESSIONS_FISHING, PROFESSIONS_FISHING_MISSING = "Fishing", "Visit a trainer to learn fishing."
@@ -2634,12 +2634,64 @@ end, function()
 	Flush()
 end)
 
--- ---- 5.4.0: a rogue's Poisons card ---------------------------------------------------------------------
+-- ---- 5.3.0: an alt's gathering professions on the Character picker (release triage 2026-12-10) --------
+-- (Finding 12: the picker and an alt's cards read c.prof only, the professions with recipes, so
+-- Herbalism, Skinning and Fishing never showed. Store.SaveGathering keeps them as c.gather.)
+local altsWas, nameWas
+Case("5.3.0: an alt's gathering professions on the Character picker", function()
+	altsWas, nameWas = ns.Store.Alts, ns.Tips.LineName
+	ns.Tips.LineName = function(line)
+		return ({ [171] = "Alchemy", [182] = "Herbalism", [393] = "Skinning", [356] = "Fishing" })[line] or "Tailoring"
+	end
+	ns.Store.Alts = function() return {
+		["Player-1"] = { name = "Mira", class = "MAGE", prof = { [171] = { skill = 140, max = 150 } },
+			gather = { [356] = { skill = 60, max = 75 } }, known = {} },
+		["Player-2"] = { name = "Toma", class = "DRUID", prof = {}, gather = { [182] = { skill = 80, max = 150 },
+			[393] = { skill = 20, max = 75 } }, known = {} } } end
+	W.alt = nil
+	Window.OpenProfession(197, 197)
+	Flush()
+	W.chipMore:Click()
+	Flush()
+	eq(W.gather, W.PROFS, "the Professions page")
+	local picker
+	for _, f in ipairs(ALL) do
+		if rawget(f, "label") and rawget(f, "button") and f:IsVisible() and strip(f.label.textValue or "") == "Character" then picker = f end
+	end
+	ok(picker ~= nil, "the Character picker")
+	MENU = nil
+	picker.button:Click()
+	ok(MENU and table.concat(MENU.keys, " ") == "me Player-1 Player-2", "an alt with only gathering professions is listed: " .. (MENU and table.concat(MENU.keys, " ") or "no menu"))
+	MENU.onPick("Player-2")
+	Flush()
+	local herb, skin = DocRow("Herbalism"), DocRow("Skinning")
+	ok(herb ~= nil and skin ~= nil, "Toma's Herbalism and Skinning cards")
+	eq(herb and strip(herb.right.textValue), "80 / 150", "her Herbalism as last seen")
+	eq(skin and strip(skin.right.textValue), "20 / 75", "her Skinning")
+	if herb and herb.scripts.OnClick then herb.scripts.OnClick(herb, "LeftButton") end
+	Flush()
+	ok(W.alt == nil and W.gather == W.PROFS, "a gathering card has no recipes to show: a press stays on the page")
+	MENU = nil
+	picker.button:Click()
+	MENU.onPick("Player-1")
+	Flush()
+	ok(DocRow("Alchemy") ~= nil, "Mira's Alchemy card")
+	eq(DocRow("Fishing") and strip(DocRow("Fishing").right.textValue), "60 / 75", "and her Fishing, kept as gathering")
+end, function()
+	ns.Store.Alts, ns.Tips.LineName = altsWas, nameWas
+	Menu.profsWho = nil
+	if MENU and MENU.catcher then MENU.catcher:Hide() end
+	W.alt = nil
+	Window.OpenProfession(197, 197)
+	Flush()
+end)
+
+-- ---- 5.3.0: a rogue's Poisons card ---------------------------------------------------------------------
 -- (Owner, 2026-12-10.) Poisons is a class skill (not in GetProfessions): a rogue who knows its spell
 -- (2842) gets a card, its press casting 2842, which opens its recipes; its rank the open trade skill's,
 -- else the saved one (Store.SaveProfession); none known: no rank. Never for another class.
 local realLineName = ns.Tips.LineName
-Case("5.4.0: a rogue's Poisons card", function()
+Case("5.3.0: a rogue's Poisons card", function()
 	local realName = realLineName
 	ns.Tips.LineName = function(line) if line == 40 then return "Poisons" end return realName(line) end
 	Enum = { SpellBookSpellBank = { Player = 0 } }
@@ -3082,7 +3134,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	eq(keyA.label(cook), nil, "its hint is Daylight UI's Select")
 	eq(keyA.secure(ChipOf("Herbalism")), nil, "A on a gathering chip is the chip's own press")
 	eq(#(win.padTabs()), 4, "LB / RB still step the window's four tabs")
-	-- The "more" chip: the Professions page (5.4.0), never a dropdown; again: back off it.
+	-- The "more" chip: the Professions page (5.3.0), never a dropdown; again: back off it.
 	-- (A menu's rows never read Unlearn or Link to Chat: the "+N" and name menus, Rows below.)
 	local function Rows(what)
 		local rows, heads = {}, {}
@@ -3134,7 +3186,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	eq(Tip("Camping"), "Camping | All professions | Click: show its page", "Camping")
 	-- Unlearn, chosen in a chip's More, asks first in our own box (never the game's popup) that names
 	-- the profession and the skill, and unlearns only once the game's word is typed, as the game's own
-	-- UNLEARN_SKILL does (5.4.0; before, a single Yes did it).
+	-- UNLEARN_SKILL does (5.3.0; before, a single Yes did it).
 	local abandoned = {}
 	local realAbandon = C_SkillInfo.AbandonSkill
 	C_SkillInfo.AbandonSkill = function(line) abandoned[#abandoned + 1] = line end
@@ -3434,6 +3486,30 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	eq(#side, #entries + 1, "the Professions tab, then a side tab per profession and Camping")
 	eq(side[1].tabKind, W.PROFS, "the Professions tab on top")
 	eq(side[1].icon.texture or side[1].icon.tex or (side[1].icon.GetTexture and side[1].icon:GetTexture()), Menu.BOOK_ICON, "with the game's professions icon")
+	-- (Release triage 2026-12-10, finding 7: the dot of a ready craft cooldown was drawn only on the
+	-- Cooldowns tab, gone since c5ef55e: now on the Professions tab, as on the title bar's chip.)
+	ok(Menu.CooldownReady(), "a cooldown is ready (Mooncloth)")
+	ok(side[1].ready:IsShown(), "the Professions tab carries the ready dot")
+	local said = {}
+	local realTipLines = ns.Host.TipLines
+	ns.Host.TipLines = function(_, fn) fn({ Line = function(text) said[#said + 1] = text end }) end
+	side[1].scripts.OnEnter(side[1])
+	ns.Host.TipLines = realTipLines
+	eq(table.concat(said, " | "), "Professions | Ready to craft", "its tooltip says so, as the chip's")
+	local realCools = ns.Cooldowns.List
+	ns.Cooldowns.List = function() return {} end
+	Lay.PaintReady()
+	ok(not side[1].ready:IsShown(), "none ready: no dot")
+	ns.Cooldowns.List = realCools
+	Lay.PaintReady()
+	ok(side[1].ready:IsShown(), "ready again: the dot again")
+	-- (Finding 11: the Alts and Tracking pages had no way in since c5ef55e: gone.)
+	ok(not Menu.IsPartPage("alts") and not Menu.IsPartPage("tracking"), "no Alts or Tracking page")
+	eq(Menu.PartPage("alts"), nil, "nothing draws an Alts page")
+	eq(Menu.PartPage("tracking"), nil, "nor a Tracking page")
+	for _, part in ipairs(Menu.Parts()) do
+		ok(part.kind == W.COOLS or part.kind == W.DISENCHANT, "the page's buttons: Cooldowns or Disenchant only: " .. tostring(part.kind))
+	end
 	side[1].onClick()
 	Flush()
 	eq(W.gather, W.PROFS, "a press shows the Professions page")

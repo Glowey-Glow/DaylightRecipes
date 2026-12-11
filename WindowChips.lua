@@ -9,7 +9,7 @@
 -- When they do not all fit between the bar's left edge and the window's buttons, the last ones go
 -- behind a "+N" chip that opens the menu with those listed (WindowState.ChipFit: whole chips only,
 -- nothing is cut, and the one on show is never among those left out). At the end a "more" chip
--- (three dots) opens the Professions page (5.4.0: WindowMenu.lua's Menu.ProfessionsPage), which holds
+-- (three dots) opens the Professions page (5.3.0: WindowMenu.lua's Menu.ProfessionsPage), which holds
 -- what its menu held (your alts, the Cooldowns and Tracking); it always shows, carries the dot that
 -- says a cooldown is ready, and is lit while that page is on show.
 -- A profession with no abbreviation here (one this client adds) shows its icon alone.
@@ -264,7 +264,7 @@ function Chips.Build(header)
 		self.Paint(false)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)
-	-- (The Professions page since 5.4.0: what this chip's menu held is there.)
+	-- (The Professions page since 5.3.0: what this chip's menu held is there.)
 	more:SetScript("OnClick", function() Menu.TogglePage() end)
 	more.Paint(false)
 	more:Hide()
@@ -326,7 +326,7 @@ function Chips.Paint(room)
 		if e.picked then open = i end
 	end
 	for i = #entries + 1, #chips do chips[i]:Hide() end
-	-- (Always there since 5.4.0: it opens the Professions page.)
+	-- (Always there since 5.3.0: it opens the Professions page.)
 	local hasMore = true
 	local moreW = MORE_W
 	if W.Blz then

@@ -503,7 +503,7 @@ local function BuildHeader()
 	W.iconHit = iconHit
 
 	-- The name (on an alt's page and on someone's recipes: PaintHead): the Professions page's
-	-- button (5.4.0; it was the professions menu, listing all of yours).
+	-- button (5.3.0; it was the professions menu, listing all of yours).
 	nameButton = CreateFrame("Button", nil, header)
 	nameButton:SetHeight(24)
 	nameButton:SetPoint("LEFT", header, "LEFT", 38, 0)

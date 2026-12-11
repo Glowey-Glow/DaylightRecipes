@@ -334,7 +334,9 @@ end
 
 -- A row's chances in its tooltip (G.Drops, G.AlsoFrom: every loot table, G.LootSource says whose;
 -- chances from players' records end with a short note):
--- open water, every catch with its chance, the row's own first; a node or pool, what else it gives
+-- open water, every catch with its chance, the row's own first; a skinning row, its creatures' skins
+-- the same way (Skinning Drops, from the creatures' skinning tables: the classic database's, or
+-- ItemTree's players' records for 34 creatures it has none for); a node or pool, what else it gives
 -- (Other Drops), then the other nodes and pools that give the row's item (Also From, each named by
 -- what it gives most of).
 local POOL_LINE = FISH
@@ -350,20 +352,21 @@ function GP.ChanceLines(tip, r)
 	local function Pair(left, right, white)
 		if white then tip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1) else tip:AddDoubleLine(left, right, tr, tg, tb, tr, tg, tb) end
 	end
-	if r.kind == "water" then
+	if r.kind == "water" or (r.kind == "mob" and r.line == SKIN) then
 		if not own then return end
-		tip:AddLine(L["Open Water Catches"], Color("LABEL"))
+		tip:AddLine(r.kind == "water" and L["Open Water Catches"] or L["Skinning Drops"], Color("LABEL"))
 		Pair(PlainName(r.item), GP.PctRange(own.lo, own.hi), true)
 		for _, e in ipairs(others) do Pair(PlainName(e.item), GP.PctRange(e.lo, e.hi)) end
 		Note()
 		return
 	end
-	if r.kind ~= "node" then return end
+	if r.kind ~= "node" and r.kind ~= "mob" then return end
 	if #others > 0 then
 		tip:AddLine(L["Other Drops"], Color("LABEL"))
 		for _, e in ipairs(others) do Pair(PlainName(e.item), GP.PctRange(e.lo, e.hi)) end
 		Note()
 	end
+	if r.kind ~= "node" then return end
 	local also = G.AlsoFrom(r.item, r.keys)
 	if #also > 0 then
 		tip:AddLine(L["Also From"], Color("LABEL"))
@@ -821,13 +824,25 @@ local function RouteRow(doc, r, indent)
 		rightClick = best ~= nil or nil, onClick = best and Press(best.zone, r.item) or nil })
 end
 
--- The section: a row an item (RouteRow). Returns the set of items it drew ({ [item] = true }), so
--- the page's queue rows don't list them again.
-function GP.RouteNeeds(d)
+-- The Route Needs rows one gathering profession gathers (line): those of its category (G.Category,
+-- G.CATEGORY_LINE), as the Gathering page's sections sort them (GP.PartSections).
+function GP.RouteRowsFor(line)
+	local G = ns.Gathering
+	local out = {}
+	if not G then return out end
+	for _, r in ipairs(GP.RouteRows()) do
+		if G.CATEGORY_LINE[G.Category(r.item)] == line then out[#out + 1] = r end
+	end
+	return out
+end
+
+-- The section: a row an item (RouteRow); rows: those to show (all of GP.RouteRows when left out).
+-- Returns the set of items it drew ({ [item] = true }), so the page's queue rows don't list them again.
+function GP.RouteNeeds(d, rows)
 	local shown = {}
 	local G = ns.Gathering
 	if not (G and G.Has()) then return shown end
-	local rows = GP.RouteRows()
+	rows = rows or GP.RouteRows()
 	if #rows == 0 then return shown end
 	-- (Folded to start. Its items are still left out of Materials for the Queue: said here, once.)
 	for _, r in ipairs(rows) do shown[r.item] = true end
@@ -1054,12 +1069,18 @@ end
 
 -- A gathering profession's sections under its card (p: WindowMenu's MyProfessions entry; Menu.GatherPage):
 -- Leveling, then middle(d) when given (its camping items, or how to open its recipes), then In This
--- Zone (open), Plan Another Zone and the Leveling Guide (folded).
+-- Zone (open), Plan Another Zone, Route Needs (only this profession's materials, as its section on
+-- the Gathering page) and the Leveling Guide (folded). Route Needs' items are left out of the zones'
+-- queue materials, as on the Gathering page.
 function GP.Sections(d, p, middle)
 	GP.Leveling(d, p)
 	if middle then middle(d) end
 	local lines = { [p.game] = true }
-	GP.Here(d, lines)
-	GP.Planner(d, lines)
+	local routes = GP.RouteRowsFor(p.game)
+	local skip = {}
+	for _, r in ipairs(routes) do skip[r.item] = true end
+	GP.Here(d, lines, skip)
+	GP.Planner(d, lines, skip)
+	GP.RouteNeeds(d, routes)
 	GP.Guide(d, p)
 end

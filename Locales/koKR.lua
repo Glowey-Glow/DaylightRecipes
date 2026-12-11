@@ -211,7 +211,6 @@ L["You know every recipe there is."] = "모든 제조법을 알고 있습니다.
 L["Capped at %s: train the next rank for more points."] = "최대치(%s): 더 오르려면 다음 단계를 배우세요."
 L["You're capped at %d until you do."] = "배우기 전까지 최대치는 %d입니다."
 L["Short of materials for the next one: see below."] = "다음 제작에 재료가 모자랍니다: 아래를 보세요."
-L["Alts"] = "부캐릭터"
 L["Profession window, crafting queue and missing recipes."] = "전문 기술 창, 제작 대기열, 미습득 제조법."
 L["and %d more"] = "외 %d개"
 L["buy %d"] = "%d개 구매"
@@ -332,7 +331,6 @@ L["What's New in %s"] = "%s 새 소식"
 L["Profession window: Glowey's Recipes' own opens in place of %s. The swap button beside its X opens the game's any time."] = "전문 기술 창: %s 대신 Glowey's Recipes 자체 창이 열립니다. X 옆의 전환 버튼으로 언제든 게임 창을 엽니다."
 
 -- Tracking (Window.lua)
-L["Tracking"] = "추적"
 L["Drag: to an action bar"] = "끌기: 행동 단축바로"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
@@ -453,7 +451,7 @@ L["Beside Daylight UI's window, the pane leaves materials total and Auction Hous
 
 -- Show Your Alts' Professions (option)
 L["Show Alts' Professions"] = "부캐릭터의 전문 기술 표시"
-L["Other characters' professions, under %s in the professions menu."] = "다른 캐릭터의 전문 기술을 전문 기술 메뉴의 %s 아래에 표시합니다."
+L["Other characters' professions, in the Professions page's %s picker."] = "다른 캐릭터의 전문 기술, 전문 기술 페이지의 %s 선택기에 표시."
 
 -- The rolled-up window says what its bar acts on (WindowList.lua)
 L["Queue: %s x %d"] = "대기열: %s x %d"
@@ -529,9 +527,6 @@ L["Clear Filters"] = "필터 초기화"
 L["Create All [%d]"] = "모두 제작 [%d]"
 L["Enchant All [%d]"] = "모두 마법부여 [%d]"
 L["Click: post to a channel or the open chat box"] = "클릭: 채널이나 열린 대화창에 올리기"
-L["Click: alts' professions"] = "클릭: 부캐릭터의 전문 기술"
-L["Click: recipes with a cooldown"] = "클릭: 재사용 대기시간이 있는 제조법"
-L["Click: toggle minimap tracking"] = "클릭: 미니맵 추적 켜기/끄기"
 L["Guild"] = "길드"
 L["Party"] = "파티"
 L["Raid"] = "공격대"
@@ -542,15 +537,11 @@ L["Cancel"] = "취소"
 L["%s in the options lays this window out like the game's: professions as tabs on the left, the recipe always on the right, its pages as tabs under it."] = "설정의 %s 항목은 이 창을 게임 창처럼 배치합니다: 전문 기술은 왼쪽 탭으로, 제조법은 항상 오른쪽에, 페이지는 그 아래 탭으로."
 L["Blizzard Layout (options, off by default): laid out like the game's profession window, professions as tabs on the left, Alts, Cooldowns and Tracking as their own pages."] = "블리자드 배치(설정, 기본 꺼짐): 게임의 전문 기술 창처럼 배치. 전문 기술은 왼쪽 탭, 부캐릭터·재사용 대기시간·추적은 별도 페이지."
 L["Chance of Skill Up shows in its own color, Also Known By lists only alts, Camping folds per profession, and Link to Chat posts to a channel or whispers."] = "숙련도 상승 확률은 고유 색으로 표시되고, 이 제조법을 아는 캐릭터에는 부캐릭터만 나오며, 캠핑은 전문 기술별로 접히고, 대화창에 링크는 채널에 올리거나 귓속말합니다."
-L["No alt professions known yet: log in on an alt and open its professions once."] = "알려진 부캐릭터 전문 기술이 없습니다: 부캐릭터로 접속해 전문 기술을 한 번 열어 보세요."
-L["No profession tracks anything on the minimap."] = "미니맵에서 추적하는 전문 기술이 없습니다."
 L["Off"] = "꺼짐"
 L["On"] = "켜짐"
 L["The Recipe"] = "제조법"
 L["Works without Daylight UI: settings are in Glowey's settings (/glowey); the Blizzard Style look uses the game's own frames, tabs, bars and scroll bars. With Daylight UI it follows its language, look and scale."] = "Daylight UI 없이도 작동: 설정은 Glowey 설정(/glowey)에 있고, 블리자드 스타일 모양은 게임 자체의 프레임, 탭, 바, 스크롤 바를 씁니다. Daylight UI가 있으면 그 언어, 모양, 크기를 따릅니다."
 L["No known recipe has a cooldown."] = "재사용 대기시간이 있는 제조법을 알고 있지 않습니다."
-L["Alts' professions on this server, as last seen. Click one for its recipes."] = "이 서버의 부캐릭터 전문 기술, 마지막으로 본 상태. 클릭하면 제조법을 봅니다."
-L["Minimap tracking for your professions. Click one to toggle it, or drag it to an action bar."] = "전문 기술의 미니맵 추적. 클릭하면 켜거나 끄고, 행동 단축바로 끌어다 놓을 수도 있습니다."
 L["Recipes with a cooldown. Click one to open it."] = "재사용 대기시간이 있는 제조법. 클릭하면 열립니다."
 
 -- Price addons (PriceSources.lua, 2026-11-24)
@@ -838,8 +829,8 @@ L["What you buy comes off the lists at once."] = "구매한 것은 바로 목록
 L["What you plan to craft, on this character. Its materials are listed on the strips at vendors and the Auction House."] = "이 캐릭터가 만들 계획인 것들. 재료는 상인과 경매장 띠에 나옵니다."
 L["When a vendor, trainer or the Auction House has something for your queue or your next rank, a thin strip docks under its window (Auction House: its bottom right corner) with the item count and cost."] = "상인, 전문 기술 상급자, 경매장에 대기열이나 다음 등급에 필요한 것이 있으면 그 창 아래에 얇은 띠가 붙어(경매장: 오른쪽 아래 모서리) 아이템 수와 비용을 보여 줍니다."
 L["With the chat box open, the link goes there; else it asks where to post (Guild, Party, Raid, a channel) or %s someone."] = "대화 입력창이 열려 있으면 링크가 그곳에 들어가고, 아니면 어디에 올릴지(길드, 파티, 공격대, 채널) 묻거나 %s 버튼으로 귓속말합니다."
-L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The three dots: alts' professions, cooldowns, tracking. %s in the options hides alts."] = "전문 기술은 제목 표시줄의 아이콘이고, 캠핑이 마지막입니다. 가리키면 이름이 나옵니다. 밝은 것이 열려 있고 숙련도를 보여 줍니다. 오른쪽 클릭(컨트롤러의 Y): %s, %s. 점 세 개: 부캐의 전문 기술, 재사용 대기시간, 추적. 설정의 %s 항목은 부캐릭터를 숨깁니다."
-L["Professions are tabs down the left, Camping last, then %s, %s and %s, each its own page. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "전문 기술은 왼쪽을 따라 탭으로, 캠핑이 마지막, 이어서 %s, %s, %s가 각각 별도 페이지입니다. 밝은 것이 열려 있습니다. 전문 기술 탭 오른쪽 클릭(컨트롤러의 Y): %s, %s."
+L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts."] = "전문 기술은 제목 표시줄의 아이콘이고, 캠핑이 마지막입니다. 가리키면 이름이 나옵니다. 밝은 것이 열려 있고 숙련도를 보여 줍니다. 오른쪽 클릭(컨트롤러의 Y): %s, %s. 마지막 아이콘은 %s 페이지를 엽니다: 부캐, 재사용 대기시간, 주문. 설정의 %s 항목은 부캐릭터를 숨깁니다."
+L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "전문 기술은 왼쪽 탭입니다: 맨 위에 %s 페이지, 그다음 각 전문 기술, 캠핑이 마지막입니다. 밝은 것이 열려 있습니다. 전문 기술 탭 오른쪽 클릭(컨트롤러의 Y): %s, %s."
 L["about %s"] = "약 %s"
 L["that character"] = "그 캐릭터"
 -- 2026-12-01 additions (pilot: fewer, steadier steps; one word a page, Route Goal, buy N, in the bank)
@@ -1252,7 +1243,9 @@ L["Poultices"] = "찜질약"
 L["Tourniquets"] = "지혈대"
 L["%s: %s beside the Auction House, or %s where dragged."] = "%s: 경매장 옆에 %s, 또는 끌어 놓은 곳에 %s."
 L["%s: a drag ends when the button is let go anywhere."] = "%s: 어디서든 버튼을 놓으면 끌기가 끝납니다."
-L["%s and %s open their recipes from the side tab, the title bar and the menu."] = "%s와 %s는 옆 탭, 제목 표시줄, 메뉴에서 제조법을 엽니다."
+L["%s page: every profession in the game's order, its spells, %s and a %s picker."] = "%s 페이지: 게임 순서의 모든 전문 기술, 주문, %s, %s 선택기."
+L["%s pages: a folding section per profession, materials by category, chances in tooltips."] = "%s 페이지: 전문 기술마다 접히는 구역, 분류별 재료, 툴팁의 확률."
+L["%s and %s open their recipes from the side tab, the title bar and the Professions page."] = "%s와 %s는 옆 탭, 제목 표시줄, 전문 기술 페이지에서 제조법을 엽니다."
 L["%s: %s, %s or %s, for every cost and sale."] = "%s: %s, %s 또는 %s, 모든 비용과 판매에."
 L["%s docks beside the Auction House; %s stays where dragged."] = "%s는 경매장 옆에 붙고, %s는 끌어 놓은 곳에 남습니다."
 L["%s puts it back at its default spot."] = "%s는 기본 위치로 되돌립니다."
@@ -1265,7 +1258,7 @@ L["%s: one switch for everything on maps; loops follow the ground."] = "%s: 지�
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "%s 기준 가격이 없습니다."
 
--- The Professions page (WindowMenu.lua, 5.4.0)
+-- The Professions page (WindowMenu.lua, 5.3.0)
 L["Character"] = "캐릭터"
 L["Click: Professions"] = "클릭: 전문 기술"
 L["Click: show known recipes"] = "클릭: 아는 제조법 보기"
@@ -1289,6 +1282,7 @@ L["<1%"] = "<1%"
 L["%s to %s"] = "%s~%s"
 L["Open Water Catches"] = "탁 트인 물 어획"
 L["Other Drops"] = "기타 획득물"
+L["Skinning Drops"] = "무두질 획득물"
 L["Also From"] = "다른 출처"
 L["%s Pool"] = "%s 떼"
 L["%s Node"] = "%s 채집물"

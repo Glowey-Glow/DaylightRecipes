@@ -78,7 +78,7 @@ T.case("every frame the plugin dresses is a window (follows the opacity) or a so
 		["Shop.lua"] = { 'ns.SkinWindow(list, { solid = true })', 'ns.Host.Skin(f, { bgAlpha = 1 })' },
 		["ProfLost.lua"] = { 'ns.SkinWindow(f, { solid = true })', 'ns.SkinWindow(f, { solid = true })' },
 		["PriceSources.lua"] = { 'ns.SkinWindow(f, { solid = true })', 'ns.SkinWindow(f, { solid = true })' },
-		-- (And the Unlearn box, 5.4.0: solid, as Shop.lua's "Are you sure?".)
+		-- (And the Unlearn box, 5.3.0: solid, as Shop.lua's "Are you sure?".)
 		["WindowMenu.lua"] = { 'API.Skin(menu, LOOK)', 'API.Skin(menu, LOOK)', 'ns.Host.Skin(f, { bgAlpha = 1 })' },
 	}
 	local FOLLOWS = {

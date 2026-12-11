@@ -289,7 +289,9 @@ local NEWS = {
 	{ version = "5.3.0", tour = TOUR_5_3_0, lines = {
 		function() return L["%s: %s beside the Auction House, or %s where dragged."]:format(Pop(L["Window Placement"]), Pop(L["Snap"]), Pop(L["Floating"])) end,
 		function() return L["%s: a drag ends when the button is let go anywhere."]:format(Pop(L["Recipes Window"])) end,
-		function() return L["%s and %s open their recipes from the side tab, the title bar and the menu."]:format(Pop(L["Cooking"]), Pop(L["First Aid"])) end,
+		function() return L["%s page: every profession in the game's order, its spells, %s and a %s picker."]:format(Pop(L["Professions"]), Pop(L["Unlearn"]), Pop(L["Character"])) end,
+		function() return L["%s pages: a folding section per profession, materials by category, chances in tooltips."]:format(Pop(L["Gathering"])) end,
+		function() return L["%s and %s open their recipes from the side tab, the title bar and the Professions page."]:format(Pop(L["Cooking"]), Pop(L["First Aid"])) end,
 		function() return L["%s at the top of the recipe list; categories in the game's order."]:format(Pop(L["Favorites"])) end,
 		function() return L["%s: %s, %s or %s, for every cost and sale."]:format(Pop(L["Price Basis"]), Pop(L["Median"]), Pop(L["Lowest Posting"]), Pop(L["7-Day Average"])) end,
 		function() return L["%s: every tool and rod a step needs, bought or made before it."]:format(Pop(L["Route"])) end,
@@ -457,10 +459,10 @@ Guide.AddTour("window", {
 		{ title = L["Professions"],
 		  text = function()
 			if Layout() then
-				return string.format(L["Professions are tabs down the left, Camping last, then %s, %s and %s, each its own page. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."],
-					Pop(L["Alts"]), Pop(L["Cooldowns"]), Pop(L["Tracking"]), Pop(L["Link to Chat"]), Pop(L["Unlearn"]))
+				return string.format(L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."],
+					Pop(L["Professions"]), Pop(L["Link to Chat"]), Pop(L["Unlearn"]))
 			end
-			return string.format(L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The three dots: alts' professions, cooldowns, tracking. %s in the options hides alts."], Pop(L["Link to Chat"]), Pop(L["Unlearn"]), Pop(L["Show Alts' Professions"]))
+			return string.format(L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts."], Pop(L["Link to Chat"]), Pop(L["Unlearn"]), Pop(L["Professions"]), Pop(L["Show Alts' Professions"]))
 		  end,
 		  key = function()
 			if Layout() then return L["Press a profession's tab to open it."] end

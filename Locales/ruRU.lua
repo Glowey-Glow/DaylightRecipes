@@ -216,7 +216,6 @@ L["You know every recipe there is."] = "Вы знаете все рецепты.
 L["Capped at %s: train the next rank for more points."] = "На пределе (%s): изучите следующий ранг, чтобы получать очки."
 L["You're capped at %d until you do."] = "До этого ваш предел — %d."
 L["Short of materials for the next one: see below."] = "Не хватает материалов на следующее: см. ниже."
-L["Alts"] = "Альты"
 L["Profession window, crafting queue and missing recipes."] = "Окно профессии, очередь создания и недостающие рецепты."
 L["and %d more"] = "и ещё %d"
 L["buy %d"] = "купить %d"
@@ -337,7 +336,6 @@ L["What's New in %s"] = "Что нового в %s"
 L["Profession window: Glowey's Recipes' own opens in place of %s. The swap button beside its X opens the game's any time."] = "Окно профессии: собственное окно Glowey's Recipes заменяет %s. Кнопка смены рядом с его крестиком в любой момент открывает окно игры."
 
 -- Tracking (Window.lua)
-L["Tracking"] = "Отслеживание"
 L["Drag: to an action bar"] = "Перетащить: на панель команд"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
@@ -460,7 +458,7 @@ L["Beside Daylight UI's window, the pane leaves materials total and Auction Hous
 
 -- Show Your Alts' Professions (option)
 L["Show Alts' Professions"] = "Показывать профессии альтов"
-L["Other characters' professions, under %s in the professions menu."] = "Профессии других персонажей, под %s в меню профессий."
+L["Other characters' professions, in the Professions page's %s picker."] = "Профессии других персонажей, в выборе «%s» на странице профессий."
 
 -- The rolled-up window says what its bar acts on (WindowList.lua)
 L["Queue: %s x %d"] = "Очередь: %s x %d"
@@ -536,9 +534,6 @@ L["Clear Filters"] = "Сбросить фильтры"
 L["Create All [%d]"] = "Создать все [%d]"
 L["Enchant All [%d]"] = "Зачаровать все [%d]"
 L["Click: post to a channel or the open chat box"] = "Клик: отправить в канал или в открытый чат"
-L["Click: alts' professions"] = "Клик: профессии альтов"
-L["Click: recipes with a cooldown"] = "Клик: рецепты с восстановлением"
-L["Click: toggle minimap tracking"] = "Клик: вкл./выкл. отслеживание на миникарте"
 L["Guild"] = "Гильдия"
 L["Party"] = "Группа"
 L["Raid"] = "Рейд"
@@ -549,15 +544,11 @@ L["Cancel"] = "Отмена"
 L["%s in the options lays this window out like the game's: professions as tabs on the left, the recipe always on the right, its pages as tabs under it."] = "%s в настройках располагает это окно как в игре: профессии — вкладками слева, рецепт — всегда справа, его страницы — вкладками под ним."
 L["Blizzard Layout (options, off by default): laid out like the game's profession window, professions as tabs on the left, Alts, Cooldowns and Tracking as their own pages."] = "Макет Blizzard (в настройках, по умолчанию выключен): как окно профессии в игре — профессии вкладками слева, альты, восстановление и отслеживание — отдельными страницами."
 L["Chance of Skill Up shows in its own color, Also Known By lists only alts, Camping folds per profession, and Link to Chat posts to a channel or whispers."] = "«Шанс повышения навыка» — в своём цвете, «Также знают» показывает только альтов, «Лагерь» сворачивается по профессиям, а «Ссылка в чат» отправляет в канал или шёпотом."
-L["No alt professions known yet: log in on an alt and open its professions once."] = "Профессии альтов пока неизвестны: зайдите альтом и один раз откройте его профессии."
-L["No profession tracks anything on the minimap."] = "Ни одна профессия ничего не отслеживает на миникарте."
 L["Off"] = "Выкл."
 L["On"] = "Вкл."
 L["The Recipe"] = "Рецепт"
 L["Works without Daylight UI: settings are in Glowey's settings (/glowey); the Blizzard Style look uses the game's own frames, tabs, bars and scroll bars. With Daylight UI it follows its language, look and scale."] = "Работает без Daylight UI: настройки — в настройках Glowey (/glowey); оформление «Стиль Blizzard» использует собственные рамки, вкладки, полосы и полосы прокрутки игры. С Daylight UI следует его языку, оформлению и масштабу."
 L["No known recipe has a cooldown."] = "Нет известных рецептов с восстановлением."
-L["Alts' professions on this server, as last seen. Click one for its recipes."] = "Профессии альтов на этом сервере, как видели в последний раз. Щёлкните, чтобы увидеть рецепты."
-L["Minimap tracking for your professions. Click one to toggle it, or drag it to an action bar."] = "Отслеживание ваших профессий на миникарте. Щелкните, чтобы переключить, или перетащите на панель команд."
 L["Recipes with a cooldown. Click one to open it."] = "Рецепты с восстановлением. Щёлкните, чтобы открыть."
 
 -- Price addons (PriceSources.lua, 2026-11-24)
@@ -853,8 +844,8 @@ L["What you buy comes off the lists at once."] = "То, что вы покупа
 L["What you plan to craft, on this character. Its materials are listed on the strips at vendors and the Auction House."] = "Что вы собираетесь создать этим персонажем. Его материалы перечислены на полосах у торговцев и на аукционе."
 L["When a vendor, trainer or the Auction House has something for your queue or your next rank, a thin strip docks under its window (Auction House: its bottom right corner) with the item count and cost."] = "Когда у торговца, учителя или на аукционе есть что-то для вашей очереди или следующего ранга, под окном закрепляется узкая полоса (на аукционе — у правого нижнего угла) с числом предметов и ценой."
 L["With the chat box open, the link goes there; else it asks where to post (Guild, Party, Raid, a channel) or %s someone."] = "Если поле чата открыто, ссылка попадает туда; иначе кнопка спрашивает, куда отправить (Гильдия, Группа, Рейд, канал), или предлагает %s, чтобы шепнуть кому-то."
-L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The three dots: alts' professions, cooldowns, tracking. %s in the options hides alts."] = "Профессии — значки в строке заголовка, лагерь последним; наведите на значок, чтобы увидеть название. Подсвеченная открыта и показывает свой навык. Правый щелчок (Y на контроллере): %s, %s. Три точки: профессии альтов, восстановление, отслеживание. %s в настройках скрывает альтов."
-L["Professions are tabs down the left, Camping last, then %s, %s and %s, each its own page. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "Профессии — вкладки слева, лагерь последним, затем %s, %s и %s, у каждой своя страница. Подсвеченная открыта. Правый щелчок по вкладке профессии (Y на контроллере): %s, %s."
+L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts."] = "Профессии — значки в строке заголовка, лагерь последним; наведите на значок, чтобы увидеть название. Подсвеченная открыта и показывает свой навык. Правый щелчок (Y на контроллере): %s, %s. Последний значок открывает страницу «%s»: альты, восстановление, заклинания. %s в настройках скрывает альтов."
+L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "Профессии — вкладки слева: сверху страница «%s», затем каждая профессия, лагерь последним. Подсвеченная открыта. Правый щелчок по вкладке профессии (Y на контроллере): %s, %s."
 L["about %s"] = "примерно %s"
 L["that character"] = "этот персонаж"
 -- 2026-12-01 additions (pilot: fewer, steadier steps; one word a page, Route Goal, buy N, in the bank)
@@ -1280,7 +1271,9 @@ L["Poultices"] = "Припарки"
 L["Tourniquets"] = "Жгуты"
 L["%s: %s beside the Auction House, or %s where dragged."] = "%s: %s рядом с аукционом или %s, где оставлено."
 L["%s: a drag ends when the button is let go anywhere."] = "%s: перетаскивание заканчивается, где бы ни была отпущена кнопка."
-L["%s and %s open their recipes from the side tab, the title bar and the menu."] = "%s и %s открывают рецепты с боковой вкладки, из заголовка и из меню."
+L["%s page: every profession in the game's order, its spells, %s and a %s picker."] = "Страница «%s»: все профессии в порядке игры, их заклинания, %s и выбор: %s."
+L["%s pages: a folding section per profession, materials by category, chances in tooltips."] = "Страницы «%s»: сворачиваемый раздел на профессию, материалы по категориям, шансы в подсказках."
+L["%s and %s open their recipes from the side tab, the title bar and the Professions page."] = "%s и %s открывают рецепты с боковой вкладки, из заголовка и со страницы профессий."
 L["%s: %s, %s or %s, for every cost and sale."] = "%s: %s, %s или %s для всех затрат и продаж."
 L["%s docks beside the Auction House; %s stays where dragged."] = "%s: рядом с аукционом; %s: остаётся, где оставили."
 L["%s puts it back at its default spot."] = "%s возвращает его на место по умолчанию."
@@ -1293,7 +1286,7 @@ L["%s: one switch for everything on maps; loops follow the ground."] = "%s: од
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "Нет цены по основе «%s»."
 
--- The Professions page (WindowMenu.lua, 5.4.0)
+-- The Professions page (WindowMenu.lua, 5.3.0)
 L["Character"] = "Персонаж"
 L["Click: Professions"] = "Щелчок: профессии"
 L["Click: show known recipes"] = "Щелчок: показать известные рецепты"
@@ -1319,6 +1312,7 @@ L["<1%"] = "<1%"
 L["%s to %s"] = "%s–%s"
 L["Open Water Catches"] = "Улов в открытой воде"
 L["Other Drops"] = "Прочая добыча"
+L["Skinning Drops"] = "Добыча при снятии шкур"
 L["Also From"] = "Также из"
 L["%s Pool"] = "Косяк: %s"
 L["%s Node"] = "Залежь: %s"

@@ -211,7 +211,6 @@ L["You know every recipe there is."] = "Vous connaissez toutes les recettes."
 L["Capped at %s: train the next rank for more points."] = "Maximum atteint (%s) : apprenez le rang suivant pour progresser."
 L["You're capped at %d until you do."] = "Vous êtes bloqué à %d d'ici là."
 L["Short of materials for the next one: see below."] = "Composants insuffisants pour le suivant : voir ci-dessous."
-L["Alts"] = "Rerolls"
 L["Profession window, crafting queue and missing recipes."] = "Fenêtre de métier, file de fabrication et recettes manquantes."
 L["and %d more"] = "et %d de plus"
 L["buy %d"] = "acheter %d"
@@ -332,7 +331,6 @@ L["What's New in %s"] = "Nouveautés de %s"
 L["Profession window: Glowey's Recipes' own opens in place of %s. The swap button beside its X opens the game's any time."] = "Fenêtre de métier : celle de Glowey's Recipes s'ouvre à la place de %s. Le bouton d'échange près de son X ouvre celle du jeu à tout moment."
 
 -- Tracking (Window.lua)
-L["Tracking"] = "Pistage"
 L["Drag: to an action bar"] = "Glisser : vers une barre d'action"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
@@ -453,7 +451,7 @@ L["Beside Daylight UI's window, the pane leaves materials total and Auction Hous
 
 -- Show Your Alts' Professions (option)
 L["Show Alts' Professions"] = "Afficher les métiers des rerolls"
-L["Other characters' professions, under %s in the professions menu."] = "Les métiers des autres personnages, sous %s dans le menu des métiers."
+L["Other characters' professions, in the Professions page's %s picker."] = "Métiers des autres personnages, dans le sélecteur %s de la page des métiers."
 
 -- The rolled-up window says what its bar acts on (WindowList.lua)
 L["Queue: %s x %d"] = "File : %s x %d"
@@ -529,9 +527,6 @@ L["Clear Filters"] = "Effacer les filtres"
 L["Create All [%d]"] = "Tout créer [%d]"
 L["Enchant All [%d]"] = "Tout enchanter [%d]"
 L["Click: post to a channel or the open chat box"] = "Clic : publier dans un canal ou la discussion ouverte"
-L["Click: alts' professions"] = "Clic : métiers des rerolls"
-L["Click: recipes with a cooldown"] = "Clic : recettes avec temps de recharge"
-L["Click: toggle minimap tracking"] = "Clic : activer ou désactiver le pistage sur la minicarte"
 L["Guild"] = "Guilde"
 L["Party"] = "Groupe"
 L["Raid"] = "Raid"
@@ -542,15 +537,11 @@ L["Cancel"] = "Annuler"
 L["%s in the options lays this window out like the game's: professions as tabs on the left, the recipe always on the right, its pages as tabs under it."] = "%s dans les options dispose cette fenêtre comme celle du jeu : métiers en onglets à gauche, la recette toujours à droite, ses pages en onglets en dessous."
 L["Blizzard Layout (options, off by default): laid out like the game's profession window, professions as tabs on the left, Alts, Cooldowns and Tracking as their own pages."] = "Disposition Blizzard (options, désactivée par défaut) : disposée comme la fenêtre de métier du jeu, métiers en onglets à gauche, rerolls, temps de recharge et pistage en pages à part."
 L["Chance of Skill Up shows in its own color, Also Known By lists only alts, Camping folds per profession, and Link to Chat posts to a channel or whispers."] = "« Chance de progression » s'affiche dans sa propre couleur, « Aussi connue de » ne liste que les rerolls, « Camping » replie par métier, et « Lier dans la discussion » publie dans un canal ou chuchote."
-L["No alt professions known yet: log in on an alt and open its professions once."] = "Aucun métier de reroll connu : connectez-vous sur un reroll et ouvrez ses métiers une fois."
-L["No profession tracks anything on the minimap."] = "Aucun métier ne piste quoi que ce soit sur la minicarte."
 L["Off"] = "Désactivé"
 L["On"] = "Activé"
 L["The Recipe"] = "La recette"
 L["Works without Daylight UI: settings are in Glowey's settings (/glowey); the Blizzard Style look uses the game's own frames, tabs, bars and scroll bars. With Daylight UI it follows its language, look and scale."] = "Fonctionne sans Daylight UI : réglages dans les réglages de Glowey (/glowey) ; l'apparence Style Blizzard utilise les cadres, onglets, barres et barres de défilement du jeu. Avec Daylight UI, il suit sa langue, son apparence et son échelle."
 L["No known recipe has a cooldown."] = "Aucune recette connue n'a de temps de recharge."
-L["Alts' professions on this server, as last seen. Click one for its recipes."] = "Métiers des rerolls sur ce serveur, tels que vus la dernière fois. Cliquez sur l'un pour ses recettes."
-L["Minimap tracking for your professions. Click one to toggle it, or drag it to an action bar."] = "Le pistage de vos métiers sur la minicarte. Cliquez sur l'un pour l'activer ou le désactiver, ou faites-le glisser vers une barre d'action."
 L["Recipes with a cooldown. Click one to open it."] = "Recettes avec temps de recharge. Cliquez sur l'une d'elles pour l'ouvrir."
 
 -- Price addons (PriceSources.lua, 2026-11-24)
@@ -838,8 +829,8 @@ L["What you buy comes off the lists at once."] = "Ce que vous achetez disparaît
 L["What you plan to craft, on this character. Its materials are listed on the strips at vendors and the Auction House."] = "Ce que vous prévoyez de fabriquer, sur ce personnage. Ses composants sont listés sur les bandeaux chez les marchands et à l'hôtel des ventes."
 L["When a vendor, trainer or the Auction House has something for your queue or your next rank, a thin strip docks under its window (Auction House: its bottom right corner) with the item count and cost."] = "Quand un marchand, un maître ou l'hôtel des ventes a quelque chose pour votre file ou votre rang suivant, un mince bandeau s'ancre sous sa fenêtre (hôtel des ventes : sous son coin inférieur droit) avec le nombre d'objets et leur coût."
 L["With the chat box open, the link goes there; else it asks where to post (Guild, Party, Raid, a channel) or %s someone."] = "Si la zone de discussion est ouverte, le lien y va ; sinon il demande où publier (Guilde, Groupe, Raid, un canal) ou propose %s à quelqu'un."
-L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The three dots: alts' professions, cooldowns, tracking. %s in the options hides alts."] = "Les métiers sont des icônes dans la barre de titre, Camping en dernier ; pointez-en une pour son nom. Celle qui est allumée est ouverte et affiche sa compétence. Clic droit (Y à la manette) : %s, %s. Les trois points : métiers des rerolls, temps de recharge, pistage. %s dans les options masque les rerolls."
-L["Professions are tabs down the left, Camping last, then %s, %s and %s, each its own page. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "Les métiers sont des onglets à gauche, Camping en dernier, puis %s, %s et %s, chacun sa page. Celui qui est allumé est ouvert. Clic droit sur l'onglet d'un métier (Y à la manette) : %s, %s."
+L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts."] = "Les métiers sont des icônes dans la barre de titre, Camping en dernier ; pointez-en une pour son nom. Celle qui est allumée est ouverte et affiche sa compétence. Clic droit (Y à la manette) : %s, %s. La dernière icône ouvre la page %s : rerolls, temps de recharge, sorts. %s dans les options masque les rerolls."
+L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."] = "Les métiers sont des onglets à gauche : la page %s en haut, puis chaque métier, Camping en dernier. Celui qui est allumé est ouvert. Clic droit sur l'onglet d'un métier (Y à la manette) : %s, %s."
 L["about %s"] = "environ %s"
 L["that character"] = "ce personnage"
 -- 2026-12-01 additions (pilot: fewer, steadier steps; one word a page, Route Goal, buy N, in the bank)
@@ -1252,7 +1243,9 @@ L["Poultices"] = "Cataplasmes"
 L["Tourniquets"] = "Garrots"
 L["%s: %s beside the Auction House, or %s where dragged."] = "%s : %s à côté de l'hôtel des ventes, ou %s là où on la dépose."
 L["%s: a drag ends when the button is let go anywhere."] = "%s : un déplacement s'arrête dès que le bouton est relâché, où que ce soit."
-L["%s and %s open their recipes from the side tab, the title bar and the menu."] = "%s et %s ouvrent leurs recettes depuis l'onglet latéral, la barre de titre et le menu."
+L["%s page: every profession in the game's order, its spells, %s and a %s picker."] = "Page %s : chaque métier dans l'ordre du jeu, ses sorts, %s et un sélecteur %s."
+L["%s pages: a folding section per profession, materials by category, chances in tooltips."] = "Pages %s : une section repliable par métier, matériaux par catégorie, chances dans les infobulles."
+L["%s and %s open their recipes from the side tab, the title bar and the Professions page."] = "%s et %s ouvrent leurs recettes depuis l'onglet latéral, la barre de titre et la page des métiers."
 L["%s: %s, %s or %s, for every cost and sale."] = "%s : %s, %s ou %s, pour chaque coût et vente."
 L["%s docks beside the Auction House; %s stays where dragged."] = "%s s'accole à l'hôtel des ventes ; %s reste où on la dépose."
 L["%s puts it back at its default spot."] = "%s la remet à sa place par défaut."
@@ -1265,7 +1258,7 @@ L["%s: one switch for everything on maps; loops follow the ground."] = "%s : un 
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "Aucun prix pour la base « %s »."
 
--- The Professions page (WindowMenu.lua, 5.4.0)
+-- The Professions page (WindowMenu.lua, 5.3.0)
 L["Character"] = "Personnage"
 L["Click: Professions"] = "Clic : Métiers"
 L["Click: show known recipes"] = "Clic : afficher les recettes connues"
@@ -1289,6 +1282,7 @@ L["<1%"] = "<1%"
 L["%s to %s"] = "%s à %s"
 L["Open Water Catches"] = "Prises en eau libre"
 L["Other Drops"] = "Autres butins"
+L["Skinning Drops"] = "Butin de dépeçage"
 L["Also From"] = "Aussi de"
 L["%s Pool"] = "Banc de %s"
 L["%s Node"] = "Gisement de %s"

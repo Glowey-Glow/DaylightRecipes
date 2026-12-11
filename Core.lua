@@ -486,6 +486,10 @@ events:RegisterEvent("PLAYER_LOGIN")
 local PaneShown = ns.Shown
 
 events:SetScript("OnEvent", function(_, event)
+	-- (This character's gathering skills, kept for its alts' view: Store.SaveGathering.)
+	if (event == "PLAYER_LOGIN" or event == "SKILL_LINES_CHANGED") and ns.Store and ns.Store.SaveGathering then
+		ns.Store.SaveGathering()
+	end
 	if event == "PLAYER_LOGIN" then
 		-- Glowey's Recipes: Data missing or turned off (DataLink.lua): one line a session, here.
 		if not ns.HasData() then
@@ -648,7 +652,7 @@ local pages = {
 			  -- (The Blizzard Layout's details are always open.)
 			  disabled = function(get) return WindowOff(get) or get("blizzardLayout") == true end },
 			{ type = "toggle", key = "altProfs", label = L["Show Alts' Professions"],
-			  desc = L["Other characters' professions, under %s in the professions menu."]:format(ns.Gold(L["Alts"])), disabled = WindowOff },
+			  desc = L["Other characters' professions, in the Professions page's %s picker."]:format(ns.Gold(L["Character"])), disabled = WindowOff },
 			{ type = "slider", key = "paneWidth", label = L["Pane Width"], min = 260, max = 400, step = 10,
 			  desc = L["How wide the pane beside Daylight UI's or DaylightMogul's profession window is."], disabled = PaneOff, hidden = NoDock },
 			{ type = "toggle", key = "duiProfit", label = L["Leave Cost and Profit to Daylight UI"],

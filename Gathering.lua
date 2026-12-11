@@ -1312,7 +1312,7 @@ end
 -- What your gathering professions can take in a zone, a row a material: { { line, item, kind ("node",
 -- "mob", "water"), need (the least skill it asks; nil for a fishing pool or open water), needHi (the
 -- most, for creatures), difficulty (at your skill), spawns, base (open water's fishing level), keys
--- (a node's or open water's loot keys: { [key] = true }, for G.Drops) }, ... },
+-- (a node's, creature's or open water's loot keys: { [key] = true }, for G.Drops) }, ... },
 -- by profession, then skill. have: { [line] = rank } (yours when left out; kept until they change).
 local LINE_ORDER = { [HERB] = 1, [MINE] = 2, [SKIN] = 3, [FISH] = 4 }
 function G.ZoneList(zone, have)
@@ -1347,7 +1347,7 @@ function G.ZoneList(zone, have)
 		local mob = ns.GatherMobs and ns.GatherMobs[entry]
 		for j = 3, #(mob or {}), 2 do
 			local line = mob[j]
-			if GATHER[line] and have[line] then Row(line, MainItem(mob[j + 1]), "mob", G.SkinNeed(mob[2]), e[1]) end
+			if GATHER[line] and have[line] then Row(line, MainItem(mob[j + 1]), "mob", G.SkinNeed(mob[2]), e[1], mob[j + 1]) end
 		end
 	end
 	if z.fish and have[FISH] then
@@ -1444,8 +1444,8 @@ end
 -- object and skinning loot (GPL-3.0, through Professionally Lost); "t<zone>" (a zone's open-water
 -- catch) and "i<entry>" (a creature's skins) are what ItemTree's players recorded in Forever.
 -- Every one is shown (owner decision 2026-12-10: ItemTree's numbers are used until proven false);
--- an ItemTree one carries a short note (GP.ChanceLines). As of the 2026-12-07 import proflost.py
--- leaves the t/i rows out of Gather.lua, so none ships yet.
+-- an ItemTree one carries a short note (GP.ChanceLines). Gather.lua ships them since 19a6efe:
+-- open water in 21 zones (t<zone>) and skinning for 34 creatures (i<entry>).
 function G.LootSource(key)
 	if type(key) ~= "string" then return nil end
 	if key:match("^[it]%d+$") then return "players" end
@@ -1491,7 +1491,8 @@ function G.Drops(item, keys)
 end
 
 -- The other nodes and pools that give `item` (not those of keys): { { key, main (the item that node
--- gives most of: its name), line, chance, players (G.LootSource) }, ... }, one a loot key, most likely first.
+-- gives most of: its name), line, chance }, ... }, one a loot key, most likely first. (Every node's
+-- loot is the classic database's, a "g" key: none is players' records, so no note goes with these.)
 function G.AlsoFrom(item, keys)
 	local out, seen = {}, {}
 	if not G.Has() then return out end
@@ -1500,8 +1501,7 @@ function G.AlsoFrom(item, keys)
 		local key = node and node[2]
 		if key and not seen[key] and not (keys and keys[key]) and type(src.chance) == "number" then
 			seen[key] = true
-			out[#out + 1] = { key = key, main = MainItem(key), line = node[3], chance = src.chance,
-				players = G.LootSource(key) == "players" }
+			out[#out + 1] = { key = key, main = MainItem(key), line = node[3], chance = src.chance }
 		end
 	end
 	table.sort(out, function(a, b)

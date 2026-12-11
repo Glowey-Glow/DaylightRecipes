@@ -103,7 +103,11 @@ T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start
 	-- (Fix round 1, R5-WHATSNEW-ACCENT: the choice names in the accent too, as the dropdowns name them.)
 	T.ok(text:find("Window Placement|r: |c%x+Snap|r beside the Auction House, or |c%x+Floating|r where dragged."), "5.3.0: Window Placement, Snap and Floating accented")
 	T.ok(text:find("Recipes Window|r: a drag ends when the button is let go anywhere.", 1, true), "5.3.0: drags end")
-	T.ok(text:find("Cooking|r and |c%x+First Aid|r open their recipes from the side tab, the title bar and the menu."), "5.3.0: Cooking and First Aid, side tab, title bar and menu")
+	-- (The "..." menu is gone since 5.3.0's Professions page: the line names the page, not a menu.)
+	T.ok(text:find("Cooking|r and |c%x+First Aid|r open their recipes from the side tab, the title bar and the Professions page."), "5.3.0: Cooking and First Aid, side tab, title bar and Professions page")
+	T.ok(not text:find("the title bar and the menu", 1, true), "5.3.0: no line names the gone menu")
+	T.ok(text:find("Professions|r page: every profession in the game's order, its spells, |c%x+Unlearn|r and a |c%x+Character|r picker."), "5.3.0: the Professions page")
+	T.ok(text:find("Gathering|r pages: a folding section per profession, materials by category, chances in tooltips.", 1, true), "5.3.0: the Gathering pages")
 	T.ok(text:find("Favorites|r at the top of the recipe list; categories in the game's order.", 1, true), "5.3.0: Favorites and categories")
 	T.ok(text:find("Price Basis|r: |c%x+Median|r, |c%x+Lowest Posting|r or |c%x+7%-Day Average|r, for every cost and sale."), "5.3.0: Price Basis and its choices accented")
 	local part53 = text:sub(text:find("5.3.0", 1, true), text:find("5.2.0", 1, true) - 1)
@@ -112,7 +116,7 @@ T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start
 		n53 = n53 + 1
 		if not line:find("|r", 1, true) then plainLines[#plainLines + 1] = line end
 	end
-	T.eq(n53, 7, "5.3.0: its seven lines looked at")
+	T.eq(n53, 9, "5.3.0: its nine lines looked at")
 	T.eq(table.concat(plainLines, " / "), "", "5.3.0: every line has a keyword in the accent")
 	T.ok(text:find("Route|r: every tool and rod a step needs, bought or made before it.", 1, true), "5.3.0: the Route's tools")
 	T.ok(text:find("Map|r: one switch for everything on maps; loops follow the ground.", 1, true), "5.3.0: the Map group")
@@ -125,7 +129,7 @@ T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 7 + 8 + 6 + 8, "seven lines, eight, six and eight")
+	T.eq(bullets, 9 + 8 + 6 + 8, "nine lines, eight, six and eight")
 	T.ok(text:find("farm loop, minimap pin", 1, true), "5.2.0: the gathering extras, one line")
 	T.ok(text:find("patterns from bank or mail", 1, true), "5.2.0: the route extras, one line")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")

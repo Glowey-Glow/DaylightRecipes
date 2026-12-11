@@ -507,6 +507,32 @@ function Store.SaveProfession(line, skill, max)
 	c.prof[line] = { skill = skill or 0, max = max or 0 }
 end
 
+-- This character's gathering professions (Herbalism, Mining, Skinning, Fishing), for its alts'
+-- view of it (the Professions page's Character picker): c.gather = { [line] = { skill, max } },
+-- read from the game's own list as its professions book reads it (GetProfessions, then
+-- GetProfessionInfo's rank, max rank and skill line: Blizzard_ProfessionsBook/Camelot/
+-- Blizzard_ProfessionsBook.lua:21, 55). SaveProfession keeps only the professions with recipes,
+-- and only once their window opens: gathering ones never had a record. Called at login and on
+-- SKILL_LINES_CHANGED (Core.lua).
+local GATHER_LINES = { [182] = true, [186] = true, [393] = true, [356] = true }
+Store.GATHER_LINES = GATHER_LINES
+function Store.SaveGathering()
+	local c = Store.Char()
+	if not c or type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return end
+	local list = { GetProfessions() }
+	local now = {}
+	for i = 1, 6 do
+		local index = list[i]
+		if index then
+			local ok, _, _, rank, max, _, _, line = pcall(GetProfessionInfo, index)
+			if ok and type(line) == "number" and GATHER_LINES[line] then
+				now[line] = { skill = tonumber(rank) or 0, max = tonumber(max) or 0 }
+			end
+		end
+	end
+	c.gather = now
+end
+
 -- A profession this character unlearned: its skill and known recipes are forgotten (its alts' view
 -- and the trainer's strip read them).
 function Store.ForgetProfession(line)
