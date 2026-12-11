@@ -193,27 +193,29 @@ end)
 -- button at 10000, the secure button level with it. The covered button takes no clicks while
 -- covered (SetMouseClickEnabled(false), the game's PlayerFrame.xml:196 way), so the press is the
 -- secure button's whichever is on top; never a stratum up (that covered windows opened later there).
-T.case("the covered button takes no clicks; at level 10000 the secure button stays in its stratum", function()
+T.case("the covered button keeps its clicks; at level 10000 the secure button stays in its stratum", function()
 	local b = Draw()
 	Mouse(b)
 	b.scripts.OnEnter(b)
 	local s = Over()
 	T.eq(s:GetFrameStrata(), b:GetFrameStrata(), "an ordinary level: the button's own stratum")
 	T.eq(s:GetFrameLevel(), b:GetFrameLevel() + 5, "five over it")
-	T.eq(b:IsMouseClickEnabled(), false, "the button under it takes no clicks while covered")
+	-- (2026-12-10: the covered button keeps its clicks. In game the press never reached the secure
+	-- button over it, and a button with its clicks off did nothing: the owner's press notes.)
+	T.eq(b:IsMouseClickEnabled(), true, "the button under it keeps its own clicks while covered")
 	SO.Hide()
-	T.eq(b:IsMouseClickEnabled(), true, "away: its clicks are back")
+	T.eq(b:IsMouseClickEnabled(), true, "away: its clicks still on")
 	local was = b:GetFrameLevel()
 	b:SetFrameLevel(9998)
 	b.scripts.OnEnter(b)
 	T.eq(SO.Over(b), true, "placed")
 	T.eq(s:GetFrameStrata(), b:GetFrameStrata(), "at 9998: still its own stratum (no lift over other windows)")
 	T.eq(s:GetFrameLevel(), 10000, "level 10000, never past it")
-	T.eq(b:IsMouseClickEnabled(), false, "and the button's clicks off, so the press is the secure one's")
+	T.eq(b:IsMouseClickEnabled(), true, "and the button keeps its clicks (its own click opens what it can)")
 	-- A fight starts: away, and the button's own click is what's left.
 	fight = true
 	s.scripts.OnEvent(s, "PLAYER_REGEN_DISABLED")
-	T.eq(b:IsMouseClickEnabled(), true, "a fight starts: the button takes its clicks again")
+	T.eq(b:IsMouseClickEnabled(), true, "a fight starts: the button still takes its clicks")
 	fight = false
 	s.scripts.OnEvent(s, "PLAYER_REGEN_ENABLED")
 	SO.Hide()

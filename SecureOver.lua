@@ -40,12 +40,13 @@ local function Shield(b)
 	if shielded == b then return end
 	if shielded then pcall(shielded.SetMouseClickEnabled, shielded, shieldWas ~= false) end
 	shielded, shieldWas = nil, nil
-	if type(b) == "table" and type(b.SetMouseClickEnabled) == "function" then
-		local okW, was = pcall(b.IsMouseClickEnabled, b)
-		if pcall(b.SetMouseClickEnabled, b, false) then
-			shielded, shieldWas = b, (not okW) or was ~= false
-		end
-	end
+	-- (Off since 2026-12-10: in game the press over a covered control never reached the secure
+	-- button: the owner's press notes, every press on a title bar chip with the chip's clicks off
+	-- and the secure button shown over it, at a level above it, not the mouse's frame. With
+	-- clicks off the press did nothing at all. The control takes its own press again, as before
+	-- 2026-12-09 (eb7096a): its plain click opens what it can. Only a control turned off by an
+	-- earlier build is given its clicks back, above.)
+	local _ = b
 end
 SecureOver.Shielded = function() return shielded end
 
@@ -138,6 +139,7 @@ local function Make()
 	-- (On the release, whatever the player's "cast on key down" setting: SecureActionButton_OnClick
 	-- reads useOnKeyDown first, SecureTemplates.lua:802-811.)
 	over:RegisterForClicks("LeftButtonUp")
+	over:EnableMouse(true)
 	over:SetAttribute("useOnKeyDown", false)
 	over:Hide()
 	over:SetScript("OnEnter", function(self) Covered(self.button, true) end)

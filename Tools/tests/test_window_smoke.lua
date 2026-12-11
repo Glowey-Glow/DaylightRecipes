@@ -2677,14 +2677,16 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	ok(type(notes) == "table" and notes[#notes].kind == "plain" and notes[#notes].shown == false,
 		"W11: the plain press is noted: the secure button was not shown")
 	eq(cast.strata, fa:GetFrameStrata(), "W11: placed in the chip's own stratum")
-	eq(Menu.Shielded(), fa, "W11: the chip under it takes no clicks while covered")
-	eq(fa:IsMouseClickEnabled(), false, "W11: (its clicks off: SetMouseClickEnabled(false))")
+	-- (2026-12-10: the chip keeps its clicks while covered, as before eb7096a: in game the press never
+	-- reached the secure button, and the chip with its clicks off did nothing.)
+	eq(Menu.Shielded(), nil, "W11: no control has its clicks turned off")
+	eq(fa:IsMouseClickEnabled(), true, "W11: the chip under it keeps its own clicks")
 	-- (Round 2 put it a stratum up after a press past it, which put it over windows opened later on
 	-- that spot: the verifiers' probe. Now its own stratum, always; the chip's clicks off give it the
 	-- press whichever of the two is on top.)
 	NOW = NOW + 1
 	Menu.HideCaster()
-	eq(fa:IsMouseClickEnabled(), true, "W11: away: the chip takes its clicks again")
+	eq(fa:IsMouseClickEnabled(), true, "W11: away: the chip still takes its clicks")
 	fa.scripts.OnEnter(fa)
 	eq(cast.strata, fa:GetFrameStrata(), "W11: placed again: still the chip's own stratum (no lift)")
 	-- At the top level (10000): level with it, its own stratum, the control's clicks off.
@@ -2703,11 +2705,11 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	Menu.PlaceCaster(capped)
 	ok(cast:IsShown() and cast.row == capped and cast.strata == capped:GetFrameStrata() and cast.level == 10000,
 		"W11: over a control at level 10000: its own stratum, level 10000 (never past it, never a stratum up)")
-	eq(capped:IsMouseClickEnabled(), false, "W11: and that control takes no clicks while covered")
+	eq(capped:IsMouseClickEnabled(), true, "W11: and that control keeps its clicks")
 	-- Moved to another control: the first takes its clicks again.
 	local plain = Control()
 	Menu.PlaceCaster(plain)
-	ok(capped:IsMouseClickEnabled() == true and plain:IsMouseClickEnabled() == false, "W11: moved on: the first control's clicks back, the new one's off")
+	ok(capped:IsMouseClickEnabled() == true and plain:IsMouseClickEnabled() == true, "W11: moved on: both controls keep their clicks")
 	-- The mouse leaves the control and is not on the secure button either (one put level under it
 	-- never had the mouse): away, so it never stays behind over that spot.
 	rawset(cast, "IsMouseOver", function() return false end)

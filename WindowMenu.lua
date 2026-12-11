@@ -320,8 +320,9 @@ function Menu.PressNote(kind, what)
 		local win = rawget(_G, "DaylightRecipesWindow")
 		n.win = win and (tostring(win:GetFrameStrata()) .. "/" .. tostring(win:GetFrameLevel())) or nil
 		local c = caster
-		n.caster = c and ("%s row=%s %s/%s over=%s spell=%s %s"):format(tostring(c:IsShown()), Path(c.row), tostring(c:GetFrameStrata()),
-			tostring(c:GetFrameLevel()), tostring(c:IsShown() and c:IsMouseOver()), tostring(c:GetAttribute("spell")), tostring(Box(c))) or "none"
+		n.caster = c and ("%s row=%s %s/%s over=%s spell=%s %s mouse=%s click=%s motion=%s"):format(tostring(c:IsShown()), Path(c.row), tostring(c:GetFrameStrata()),
+			tostring(c:GetFrameLevel()), tostring(c:IsShown() and c:IsMouseOver()), tostring(c:GetAttribute("spell")), tostring(Box(c)),
+			tostring(c:IsMouseEnabled()), tostring(c:IsMouseClickEnabled()), tostring(c:IsMouseMotionEnabled())) or "none"
 	end
 	notes[#notes + 1] = n
 	while #notes > 12 do table.remove(notes, 1) end
@@ -358,12 +359,13 @@ local function Shield(r)
 	if shielded == r then return end
 	if shielded then pcall(shielded.SetMouseClickEnabled, shielded, shieldWas ~= false) end
 	shielded, shieldWas = nil, nil
-	if type(r) == "table" and type(r.SetMouseClickEnabled) == "function" then
-		local okW, was = pcall(r.IsMouseClickEnabled, r)
-		if pcall(r.SetMouseClickEnabled, r, false) then
-			shielded, shieldWas = r, (not okW) or was ~= false
-		end
-	end
+	-- (Off since 2026-12-10: in game the press over a covered control never reached the secure
+	-- button: the owner's press notes, every press on a title bar chip with the chip's clicks off
+	-- and the secure button shown over it, at a level above it, not the mouse's frame. With
+	-- clicks off the press did nothing at all. The control takes its own press again, as before
+	-- 2026-12-09 (eb7096a): its plain click opens what it can. Only a control turned off by an
+	-- earlier build is given its clicks back, above.)
+	local _ = r
 end
 Menu.Shielded = function() return shielded end
 
@@ -403,6 +405,7 @@ local function Caster()
 	-- (On the release, whatever the player's "cast on key down" setting: SecureActionButton_OnClick,
 	-- SecureTemplates.lua:802-811, reads useOnKeyDown first.)
 	caster:RegisterForClicks("AnyUp")
+	caster:EnableMouse(true)
 	caster:SetAttribute("useOnKeyDown", false)
 	caster:Hide()
 	caster:SetScript("OnEnter", function(self)

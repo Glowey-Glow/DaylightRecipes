@@ -5,7 +5,7 @@
 - Window: dragging the bottom edge or the title bar ends when the button is let go anywhere, even outside the game, or at the next click. Before, a lost release left the window following the cursor and taking clicks.
 - Window: Window Placement (Recipes options > Profession Window): Snap, the default, docks beside the Auction House; Floating stays where dragged and leaves Daylight UI's window room. Window Position's Reset puts it back at its default spot and height. A rescale or Reset while docked keeps the saved spot.
 - Window: dragging the bottom edge redraws once, at the end, and Daylight UI hears the new size.
-- Window: the title bar's profession, Camping and Gathering buttons work again: Daylight UI's corner frame over the window no longer takes their clicks. They also keep working when another addon has raised the window to the top frame level (ForeverDungeonJournal's map markers do).
+- Window: the title bar's profession, Camping and Gathering buttons work again. Each button takes its own click again, as in 5.2.0.
 - Window: Cooking and First Aid open their recipes from the side tab, the title bar and the professions menu, not the "cast from the spellbook" page, also when the professions menu is open as the tab is pressed. The tab under the mouse takes no click of its own while the spell button covers it; its tooltip stays. In a fight, the page says the recipes open with a click once the fight ends.
 - Profession page: Cooking's and First Aid's next rank says what it really takes: Expert is a book bought at 125 (with its seller), Artisan a quest (Clamlette Surprise, Triage, with its giver), never a trainer.
 - Window: a click on the swap button with nothing to cast does the button's own job instead of nothing.
