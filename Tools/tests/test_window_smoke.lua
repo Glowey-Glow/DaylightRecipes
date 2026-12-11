@@ -3635,6 +3635,9 @@ Case("API.Showing: a tab on show now, in the window or the docked pane", functio
 	Pane.Render()
 	Flush()
 	ok(Pane.Shown(), "the pane shows")
+	-- (2026-12-10 audit: listed for the controller without taking the focus from Daylight UI's
+	-- window beside it: Blizzard's skipGamepadAutoFocus, framecontrolsmanager.lua:419, 433, 565.)
+	eq(Pane.Root and Pane.Root() and Pane.Root().skipGamepadAutoFocus, true, "the pane never takes the controller's focus")
 	eq(R.Showing("recipe"), true, "the pane's Recipe tab: showing")
 	eq(R.Showing("missing"), false, "its Missing tab isn't")
 	eq(R.Showing("plugin"), false, "nor a plugin's tab (the pane has none)")

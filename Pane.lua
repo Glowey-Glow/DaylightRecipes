@@ -320,6 +320,11 @@ local function Build()
 	-- its secure action. Every other stop keeps Daylight UI's own A. Out of a fight only (attributes
 	-- can't change in one: the entry is left out). Standalone, on an older Daylight UI or when
 	-- Pad.Popup fails, the pane stays mouse-only as before (failed: nothing more to undo).
+	-- (Listed for the controller without taking the focus from the profession window it sits
+	-- beside: FrameControlsManager skips auto-focus for a frame with skipGamepadAutoFocus,
+	-- blizzard_gamepadsharedutility/framecontrolsmanager.lua:419, 433, 565; Blizzard's ready
+	-- check and role poll set it the same way, readycheck.lua:134, rolepoll.lua:80.)
+	root.skipGamepadAutoFocus = true
 	local H = ns.Host
 	if H and type(H.PadPopup) == "function" then
 		local function Stand(at)
@@ -426,6 +431,8 @@ function Pane.AttachMogul(win)
 	end
 	PlaceMogul()
 end
+
+function Pane.Root() return root end   -- (tests)
 
 function Pane.Shown()
 	return root ~= nil and root:IsVisible()

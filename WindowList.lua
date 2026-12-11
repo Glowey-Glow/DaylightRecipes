@@ -454,6 +454,7 @@ local function StepSpell()
 	if not W.Own() or ns.Get("marks") == false then return nil end
 	local R = ns.Route
 	local st = R and R.Step and R.Step(S.line) or nil
+	if not st and R and type(R.Warm) == "function" then R.Warm(S.line) end
 	return st and st.spell or nil
 end
 List.StepSpell = StepSpell

@@ -1042,6 +1042,9 @@ end
 -- with plan.stale set (nil, "solving" when there is none).
 function Route.Get(line, cachedOnly)
 	local k = kept[line]
+	-- (A cache-only ask with nothing kept: nil at once, without building the context. The recipe
+	-- list asks on every row it paints.)
+	if cachedOnly and not k then return nil, "stale" end
 	local ctx, why = Context(line)
 	if not ctx then return nil, why end
 	if k and k.key == ctx.key then
@@ -1129,6 +1132,17 @@ function Route.Later(line)
 		end
 	end
 	return out
+end
+
+-- The list's route mark with nothing kept yet this session: start the route's solve once per line,
+-- out of a fight. It runs over the next frames as on the Route tab and redraws when done (Finish).
+-- (5.0.1 marked the best recipe in every list from the start; 5.2.0's mark waited for the Route tab.)
+local warmed = {}
+function Route.Warm(line)
+	if not line or warmed[line] or kept[line] then return end
+	if InCombatLockdown and InCombatLockdown() then return end
+	warmed[line] = true
+	pcall(Route.Get, line)
 end
 
 function Route.Step(line)

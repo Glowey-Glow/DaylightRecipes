@@ -489,6 +489,7 @@ local function Best()
 	local skill, version = S.skill or 0, R.version
 	if bestLine ~= S.line or bestSkill ~= skill or bestVersion ~= version or best == nil then
 		local step = R.Step(S.line)
+		if not step and type(R.Warm) == "function" then R.Warm(S.line) end
 		best, bestLine, bestSkill, bestVersion = type(step) == "table" and step.spell or nil, S.line, skill, version
 	end
 	return best

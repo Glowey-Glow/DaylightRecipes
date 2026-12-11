@@ -199,6 +199,30 @@ T.case("in a fight: no solve starts", function()
 	InCombatLockdown = real
 end)
 
+-- 2026-12-10 audit: 5.0.1 marked the best recipe in every list from the start; since 5.2.0 the mark
+-- (Route.Step, cache only) stayed blank after every login until the Route tab was opened. The list
+-- now warms the route once per line (Route.Warm), out of a fight, and a cache-only ask with nothing
+-- kept no longer builds the context.
+T.case("the list's mark: the route warms once per line, never in a fight", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	T.ok(type(w.Route.Warm) == "function", "Route.Warm exists")
+	local real = InCombatLockdown
+	InCombatLockdown = function() return true end
+	w.Route.Warm(129)
+	T.ok(not w.Updating(), "in a fight: nothing starts")
+	InCombatLockdown = real
+	w.Route.Warm(129)
+	T.ok(w.Updating(), "out of one: the solve starts, over frames")
+	w.Updates()
+	T.ok(w.Route.Step(129), "then the list has its step without the Route tab")
+	local v = w.Route.version
+	w.Route.Forget("test")
+	w.Route.Warm(129)
+	T.ok(not w.Updating(), "once per line per session: a second warm starts nothing")
+	T.ok(w.Route.version >= v, "(version only grows)")
+end)
+
 -- ---- Review fixes ------------------------------------------------------------------------------
 
 -- Two steps buying the same material share one ladder: the second buys from where the first stopped.
