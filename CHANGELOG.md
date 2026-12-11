@@ -8,7 +8,7 @@
 - Window: the title bar's profession, Camping and Gathering buttons work again, and Cooking and First Aid open their recipes from the title bar, the side tabs and their Open button.
 - Recipe list: the route step's mark shows from the first look again, without opening the Route tab first.
 - Controller: the docked pane beside Daylight UI's profession window no longer takes the D-pad from it.
-- Window: Cooking and First Aid open their recipes from the side tab, the title bar and the professions menu, not the "cast from the spellbook" page, also when the professions menu is open as the tab is pressed. The tab under the mouse takes no click of its own while the spell button covers it; its tooltip stays. In a fight, the page says the recipes open with a click once the fight ends.
+- Window: Cooking and First Aid open their recipes from the side tab, the title bar and the professions menu, not the "cast from the spellbook" page, also when the professions menu is open as the tab is pressed. In a fight, the page says the recipes open with a click once the fight ends.
 - Profession page: Cooking's and First Aid's next rank says what it really takes: Expert is a book bought at 125 (with its seller), Artisan a quest (Clamlette Surprise, Triage, with its giver), never a trainer.
 - Window: a click on the swap button with nothing to cast does the button's own job instead of nothing.
 - Docked Pane: on a controller, A works on Learn Pattern and on Cooking and First Aid rows (Daylight UI 2.8.1 or newer).
