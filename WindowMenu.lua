@@ -299,6 +299,18 @@ local function Path(f)
 	local okT, t = pcall(f.GetObjectType, f)
 	return (okP and parent and Path(parent) or "?") .. ">" .. (tag or (okT and t or "?"))
 end
+function Menu.Probing()
+	local db = rawget(_G, "DaylightRecipesDB")
+	return type(db) == "table" and db.castProbe == true
+end
+function Menu.ProbeToggle()
+	local db = rawget(_G, "DaylightRecipesDB")
+	if type(db) ~= "table" then return end
+	db.castProbe = not db.castProbe or nil
+	db.pressNotes = nil
+	ns.Print("Probe " .. (db.castProbe and "on" or "off") .. ": press notes cleared.")
+end
+
 function Menu.PressNote(kind, what)
 	if not DEV then return end
 	local db = rawget(_G, "DaylightRecipesDB")
@@ -320,6 +332,7 @@ function Menu.PressNote(kind, what)
 		local win = rawget(_G, "DaylightRecipesWindow")
 		n.win = win and (tostring(win:GetFrameStrata()) .. "/" .. tostring(win:GetFrameLevel())) or nil
 		local c = caster
+		n.probe = Menu.Probing() or nil
 		n.caster = c and ("%s row=%s %s/%s over=%s spell=%s %s mouse=%s click=%s motion=%s"):format(tostring(c:IsShown()), Path(c.row), tostring(c:GetFrameStrata()),
 			tostring(c:GetFrameLevel()), tostring(c:IsShown() and c:IsMouseOver()), tostring(c:GetAttribute("spell")), tostring(Box(c)),
 			tostring(c:IsMouseEnabled()), tostring(c:IsMouseClickEnabled()), tostring(c:IsMouseMotionEnabled())) or "none"
@@ -529,6 +542,16 @@ PlaceCaster = function(r)
 	-- the secure button's either way.)
 	b:SetFrameStrata(r:GetFrameStrata())
 	b:SetFrameLevel(math.min(r:GetFrameLevel() + 1, 10000))
+	-- (Probe, source-folder builds only, /dr probe: the same button one stratum up, to learn in game
+	-- whether it then gets the mouse. A test of a hypothesis, not a fix: the press notes say.)
+	if DEV and Menu.Probing() then
+		local up = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG", DIALOG = "FULLSCREEN" }
+		local st = up[r:GetFrameStrata()]
+		if st then
+			b:SetFrameStrata(st)
+			b:SetFrameLevel(1)
+		end
+	end
 	b:SetAttribute("type1", "spell")
 	b:SetAttribute("spell", r.cast)
 	-- (Since when it has been over this one, for a plain press's note: Menu.CastNote's age.)

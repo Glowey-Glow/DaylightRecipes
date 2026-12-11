@@ -938,7 +938,13 @@ end)
 -- /recipes (or /dr): the window, on the open profession or the last one you had open.
 SLASH_DAYLIGHTRECIPES1 = "/recipes"
 SLASH_DAYLIGHTRECIPES2 = "/dr"
-SlashCmdList.DAYLIGHTRECIPES = function()
+SlashCmdList.DAYLIGHTRECIPES = function(msg)
+	-- (Source-folder builds only: /dr probe turns the 2026-12-10 secure button probe on or off:
+	-- WindowMenu.lua, Menu.ProbeToggle.)
+	if type(msg) == "string" and msg:lower():match("^%s*probe%s*$") and ns.WinMenu and ns.WinMenu.DEV then
+		ns.WinMenu.ProbeToggle()
+		return
+	end
 	if ns.Get("window") ~= "recipes" then
 		ns.Print(L["The Docked Pane is in use: set %s to %s in the options."]:format(ns.Gold(L["Profession Window"]), ns.Gold(L["Recipes Window"])))
 		return
