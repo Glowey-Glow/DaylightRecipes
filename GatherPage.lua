@@ -12,8 +12,11 @@
 --                      takes, the level it asks first, a waypoint, and the train stops where they fall;
 --   Route Needs        what the crafting routes still need to the next rank, a row an item that can
 --                      be gathered (Route.Needs, cached only: display, never a buy list).
--- And the Gathering page (GP.PartPage, an entry beside Camping): every gathering profession of
--- yours, a row each (a press opens its page), with In This Zone and Plan Another Zone for them all.
+-- And the Gathering page (GP.PartPage, an entry beside Camping): one zone picker (Plan Another Zone),
+-- then a section that folds for each gathering profession of yours in the game's order (its heading
+-- is its row: icon, skill, where to level it; a right-click opens its page), each with only what it
+-- gathers In This Zone, in the zone planned and from Route Needs; then Other Materials (what none of
+-- them gathers: cloth, a kill's meat, the rest). GP.PartSections sorts them, GP.DrawSection draws one.
 -- Nothing here runs by itself: the page is drawn when it is shown, and again when the game says
 -- you went into another zone (Gathering.lua's G.OnZone) or your skills changed (Core.lua).
 local _, ns = ...
@@ -459,21 +462,27 @@ end
 -- "Materials for the Queue": what your queue needs that a zone gives, a row each (how many, and
 -- who gives it there); a click sets a waypoint on its busiest spot. skip: items the page's Route
 -- Needs section shows already (a queued route step needs what the route does: said there once).
-function GP.ForQueue(d, zone, skip)
+-- keep(item, e) (the Gathering page's sections): only the rows it keeps. GP.QueueRows: the rows
+-- only; ForQueue draws them (indent: under a section's heading; rows: QueueRows' answer, when read).
+function GP.QueueRows(zone, skip, keep)
 	local G = ns.Gathering
 	local gives = G.ZoneItems(zone)
 	local rows = {}
 	for item, n in pairs(GP.Needs()) do
 		local e = gives[item]
-		if e and not (skip and skip[item]) then rows[#rows + 1] = { item = item, n = n, e = e } end
+		if e and not (skip and skip[item]) and (not keep or keep(item, e)) then rows[#rows + 1] = { item = item, n = n, e = e } end
 	end
-	if #rows == 0 then return end
 	table.sort(rows, function(a, b)
 		if a.n ~= b.n then return a.n > b.n end
 		return a.item < b.item
 	end)
+	return rows
+end
+function GP.ForQueue(d, zone, skip, keep, indent, rows)
+	rows = rows or GP.QueueRows(zone, skip, keep)
+	if #rows == 0 then return end
 	d:Gap(4)
-	d:Line(L["Materials for the Queue"], "small", "LABEL")
+	d:Line(L["Materials for the Queue"], "small", "LABEL", indent)
 	for _, r in ipairs(rows) do
 		local name, icon = Doc.ItemName(r.item, d)
 		local sub
@@ -485,7 +494,7 @@ function GP.ForQueue(d, zone, skip)
 			sub = LineName(r.e.line)
 		end
 		d:Row({ icon = icon, left = name, right = L["need %d more"]:format(r.n), rightInk = "WARN",
-			sub = sub, subInk = "TEXT",
+			sub = sub, subInk = "TEXT", indent = indent,
 			tip = function(tip)
 				if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
 				tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
@@ -499,12 +508,16 @@ end
 -- it), each category a heading that folds (D:Fold, key "<section>/<category>", its count while
 -- folded), in G.CATEGORIES' order. Open to start: the categories of your own gathering professions,
 -- and Cloth (anyone takes it). A list of one category is drawn as it is, with no heading.
--- rows: { { item, ... } }; draw(d, row, indent) draws one.
+-- rows: { { item, ... } }; draw(d, row, indent) draws one. o (the Gathering page's sections): indent
+-- (the rows' own; the headings 8 more), own (the section's profession's category: its rows first,
+-- with no heading, as the section's own heading names it already).
 local CATEGORY_TITLE = { herb = L["Herbs"], ore = L["Ore & Stone"], leather = L["Leather & Hides"], fish = L["Fish"],
 	cloth = L["Cloth"], cook = L["Cooking"], other = L["Other"] }
 GP.CATEGORY_TITLE = CATEGORY_TITLE
-function GP.Grouped(d, section, rows, draw)
+function GP.Grouped(d, section, rows, draw, o)
 	local G = ns.Gathering
+	local base = o and o.indent or nil
+	local own = o and o.own or nil
 	local by, kinds = {}, 0
 	for _, r in ipairs(rows) do
 		local c = G.Category(r.item)
@@ -515,18 +528,21 @@ function GP.Grouped(d, section, rows, draw)
 		table.insert(by[c], r)
 	end
 	if kinds <= 1 then
-		for _, r in ipairs(rows) do draw(d, r) end
+		for _, r in ipairs(rows) do draw(d, r, base) end
 		return
+	end
+	if own and by[own] then
+		for _, r in ipairs(by[own]) do draw(d, r, base) end
 	end
 	local have = G.Skills()
 	for _, c in ipairs(G.CATEGORIES) do
 		local list = by[c]
-		if list then
+		if list and c ~= own then
 			local line = G.CATEGORY_LINE[c]
 			local open = c == "cloth" or (line ~= nil and have[line] ~= nil)
-			if d:Fold({ key = section .. "/" .. c, title = CATEGORY_TITLE[c], open = open, redraw = Redraw, indent = 8, gap = 2,
-				count = Plural(#list, "%d item", "%d items"):format(#list) }) then
-				for _, r in ipairs(list) do draw(d, r, 16) end
+			if d:Fold({ key = section .. "/" .. c, title = CATEGORY_TITLE[c], open = open, redraw = Redraw,
+				indent = (base or 0) + 8, gap = 2, count = Plural(#list, "%d item", "%d items"):format(#list) }) then
+				for _, r in ipairs(list) do draw(d, r, (base or 0) + 16) end
 			end
 		end
 	end
@@ -551,11 +567,16 @@ end
 
 -- Farm Loop (Professionally Lost's "Farm: pick what to gather"): the zone's herbs and ore, a press
 -- picks or drops one; with any picked, the map's loop walks only the nodes giving them
--- (GatherLoop.Farm). Picks are kept per character, whatever the zone.
-function GP.Farm(d, zone, lines)
+-- (GatherLoop.Farm). Picks are kept per character, whatever the zone. o (the Gathering page's
+-- sections): indent, sole (the section's profession: a pick from another zone listed only in the
+-- section of its category's profession, G.Category, so it is listed once).
+local function SoleOf(item) return ns.Gathering.CATEGORY_LINE[ns.Gathering.Category(item)] end
+function GP.Farm(d, zone, lines, o)
 	local G, Loop = ns.Gathering, ns.GatherLoop
 	if not (Loop and Loop.SetFarm) then return end
 	if lines and not (lines[HERB] or lines[MINE]) then return end
+	local base = o and o.indent or 0
+	local sole = o and o.sole or nil
 	local picks = Loop.Farm()
 	local rows, seen = {}, {}
 	for _, r in ipairs(zone and G.ZoneList(zone) or {}) do
@@ -566,20 +587,20 @@ function GP.Farm(d, zone, lines)
 	end
 	-- (A pick from another zone still counts: listed so it can be dropped.)
 	for item in pairs(picks) do
-		if not seen[item] then rows[#rows + 1] = { item = item } end
+		if not seen[item] and (not sole or SoleOf(item) == sole) then rows[#rows + 1] = { item = item } end
 	end
 	if #rows == 0 then return end
 	d:Gap(4)
-	d:Line(L["Farm Loop"], "small", "LABEL")
-	d:Line(L["Picked items set the map loop."], "tiny", "TEXT")
+	d:Line(L["Farm Loop"], "small", "LABEL", base)
+	d:Line(L["Picked items set the map loop."], "tiny", "TEXT", base)
 	for _, r in ipairs(rows) do
 		local on = picks[r.item] == true
 		d:Row({ icon = Icon(r.item), left = PlainName(r.item, d), right = on and L["Picked"] or L["Pick"],
-			rightInk = on and "GOOD" or "ACCENT", indent = 8,
+			rightInk = on and "GOOD" or "ACCENT", indent = base + 8,
 			onClick = function() Loop.SetFarm(r.item, not on) end })
 	end
 	if Loop.FarmOn() then
-		d:Buttons({ { text = L["Clear Picks"], onClick = function() Loop.SetFarm(nil) end } }, 8)
+		d:Buttons({ { text = L["Clear Picks"], onClick = function() Loop.SetFarm(nil) end } }, base + 8)
 	end
 end
 
@@ -645,6 +666,16 @@ function GP.Planner(d, lines, skip)
 	-- (Folded to start: a heading that opens.)
 	if not d:Fold({ key = "plan", title = L["Plan Another Zone"], redraw = Redraw,
 		count = function() return planned and ItemCount(planned, lines) or nil end }) then return end
+	if GP.ZonePicker(d, L["Zone"]) == "" then
+		d:Line(L["Pick a zone to see what your gathering professions find there."], "small", "TEXT")
+		return
+	end
+	GP.ZoneRows(d, planned, lines, skip, "plan")
+end
+
+-- The zone picker (label: its word), every zone to pick; returns the key picked ("" for none).
+function GP.ZonePicker(d, label)
+	local G = ns.Gathering
 	local keys, values = { "" }, { [""] = L["Pick a Zone"] }
 	for _, zone in ipairs(G.Zones()) do
 		local name = G.ZoneName(zone)
@@ -656,13 +687,9 @@ function GP.Planner(d, lines, skip)
 		end
 	end
 	local current = planned and values[tostring(planned)] and tostring(planned) or ""
-	d:Pickers({ { label = L["Zone"], keys = keys, values = values, current = current,
+	d:Pickers({ { label = label, keys = keys, values = values, current = current,
 		onPick = function(key) GP.Plan(tonumber(key)) end } })
-	if current == "" then
-		d:Line(L["Pick a zone to see what your gathering professions find there."], "small", "TEXT")
-		return
-	end
-	GP.ZoneRows(d, planned, lines, skip, "plan")
+	return current
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -771,9 +798,31 @@ function GP.RouteRows()
 	return out
 end
 
--- The section: a row an item, have / need on the right, which routes need how many under it; a
--- click sets a waypoint on the busiest spot of the best zone to farm it. Returns the set of items
--- it drew ({ [item] = true }), so the page's queue rows don't list them again.
+-- A Route Needs row: the item, have / need on the right, which routes need how many under it; a
+-- click sets a waypoint on the busiest spot of the best zone to farm it.
+local function RouteRow(doc, r, indent)
+	local G = ns.Gathering
+	local name, icon = Doc.ItemName(r.item, doc)
+	local parts, order = {}, {}
+	for line in pairs(r.lines) do order[#order + 1] = line end
+	table.sort(order)
+	for _, line in ipairs(order) do parts[#parts + 1] = L["%s %d"]:format(LineName(line), r.lines[line]) end
+	local sub = table.concat(parts, " · ")
+	local best = (G.Farm(r.item) or {})[1]
+	doc:Row({ icon = icon, left = name, right = ("%d / %d"):format(r.have, r.need), rightInk = "WARN",
+		sub = sub ~= "" and sub or nil, subInk = "TEXT", indent = indent,
+		tip = function(tip)
+			if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
+			if best and G.ZoneName(best.zone) then tip:AddLine(G.ZoneName(best.zone), 1, 1, 1) end
+			GP.FromLines(tip, r.item)
+			tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
+			PinHint(tip)
+		end,
+		rightClick = best ~= nil or nil, onClick = best and Press(best.zone, r.item) or nil })
+end
+
+-- The section: a row an item (RouteRow). Returns the set of items it drew ({ [item] = true }), so
+-- the page's queue rows don't list them again.
 function GP.RouteNeeds(d)
 	local shown = {}
 	local G = ns.Gathering
@@ -784,25 +833,7 @@ function GP.RouteNeeds(d)
 	for _, r in ipairs(rows) do shown[r.item] = true end
 	if not d:Fold({ key = "routes", title = L["Route Needs"], redraw = Redraw,
 		count = Plural(#rows, "%d item", "%d items"):format(#rows) }) then return shown end
-	GP.Grouped(d, "routes", rows, function(doc, r, indent)
-		local name, icon = Doc.ItemName(r.item, doc)
-		local parts, order = {}, {}
-		for line in pairs(r.lines) do order[#order + 1] = line end
-		table.sort(order)
-		for _, line in ipairs(order) do parts[#parts + 1] = L["%s %d"]:format(LineName(line), r.lines[line]) end
-		local sub = table.concat(parts, " · ")
-		local best = (G.Farm(r.item) or {})[1]
-		doc:Row({ icon = icon, left = name, right = ("%d / %d"):format(r.have, r.need), rightInk = "WARN",
-			sub = sub ~= "" and sub or nil, subInk = "TEXT", indent = indent,
-			tip = function(tip)
-				if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
-				if best and G.ZoneName(best.zone) then tip:AddLine(G.ZoneName(best.zone), 1, 1, 1) end
-				GP.FromLines(tip, r.item)
-				tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
-				PinHint(tip)
-			end,
-			rightClick = best ~= nil or nil, onClick = best and Press(best.zone, r.item) or nil })
-	end)
+	GP.Grouped(d, "routes", rows, RouteRow)
 	return shown
 end
 
@@ -810,16 +841,15 @@ end
 -- The Gathering page: every gathering profession of yours together
 -- ---------------------------------------------------------------------------------------------
 
--- Your gathering professions (WindowMenu's MyProfessions entries), Herbalism, Mining, Skinning,
--- Fishing in that order.
-local ORDER = { [HERB] = 1, [MINE] = 2, [SKIN] = 3, [FISH] = 4 }
+-- Your gathering professions (WindowMenu's MyProfessions entries), in the game's order as the
+-- professions page lists them (MyProfessions: GetProfessions' slots; owner 2026-12-10). Was
+-- Herbalism, Mining, Skinning, Fishing.
 function GP.Mine()
 	local out = {}
 	local W = Win()
 	for _, p in ipairs(W and W.MyProfessions and W.MyProfessions() or {}) do
 		if GATHER[p.game] then out[#out + 1] = p end
 	end
-	table.sort(out, function(a, b) return ORDER[a.game] < ORDER[b.game] end)
 	return out
 end
 
@@ -852,8 +882,9 @@ local function Short(p)
 	return L["No known zone gives points at your skill now."], "OFF"
 end
 
--- The page: a row for each of your gathering professions (a press opens its own page, with its
--- Leveling Guide), then what you find in this zone and the zone planner, for all of them.
+-- The page: one zone picker, then a section that folds for each of your gathering professions (its
+-- heading its row: a press folds it, a right-click or a controller's Y opens its own page, with its
+-- Leveling Guide), the first still gaining points open; then Other Materials.
 function GP.PartPage(d)
 	local G = ns.Gathering
 	local mine = GP.Mine()
@@ -872,24 +903,153 @@ function GP.PartPage(d)
 		d:Line(L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."], "small", "OFF")
 		return
 	end
-	d:Heading(L["Gathering Professions"])
-	for _, p in ipairs(mine) do
-		local sub, ink = Short(p)
-		d:Row({ icon = p.icon, left = p.name, leftInk = "VALUE",
-			right = (p.max or 0) > 0 and ("%d / %d"):format(p.skill or 0, p.max) or tostring(p.skill or 0), rightInk = "TEXT",
-			sub = sub, subInk = ink,
-			tip = function(tip)
-				tip:SetText(p.name)
-				tip:AddLine(sub, 1, 1, 1, true)
-				tip:AddLine(L["Click: show its page"], Color("LABEL"))
-			end,
-			onClick = function() if ns.Window then ns.Window.ShowGather(p.game) end end })
-	end
 	if ns.Pages and ns.Pages.PinButtons then ns.Pages.PinButtons(d) end
-	local shown = GP.RouteNeeds(d)
+	-- (One zone picker for every section: a zone is picked once, and each section lists what its
+	-- profession finds there.)
+	GP.ZonePicker(d, L["Plan Another Zone"])
+	local here = G.Here()
+	if not (here and G.ZoneName(here)) then
+		here = nil
+		d:Line(L["Nothing to gather in this zone, or it isn't known."], "small", "OFF")
+	end
+	local secs, skip = GP.PartSections(mine, here, planned)
+	local first = GP.LevelingFirst(mine)
+	for _, s in ipairs(secs) do
+		local p = s.prof
+		local key = "gather/" .. (p and p.game or "other")
+		local count = s.items > 0 and Plural(s.items, "%d item", "%d items"):format(s.items) or nil
+		local open
+		if p then
+			local sub, ink = Short(p)
+			open = d:Fold({ key = key, title = p.name, icon = p.icon, leftInk = "VALUE", open = p == first,
+				right = (p.max or 0) > 0 and ("%d / %d"):format(p.skill or 0, p.max) or tostring(p.skill or 0),
+				sub = sub, subInk = ink, count = count, redraw = Redraw,
+				tip = function(tip)
+					tip:SetText(p.name)
+					tip:AddLine(sub, 1, 1, 1, true)
+					tip:AddLine(L["Right-click: show its page"], Color("LABEL"))
+				end,
+				alt = function() if ns.Window then ns.Window.ShowGather(p.game) end end })
+		else
+			open = d:Fold({ key = key, title = L["Other Materials"], count = count, redraw = Redraw })
+		end
+		if open then GP.DrawSection(d, s, key, skip) end
+	end
 	GP.Patterns(d)
-	GP.Here(d, nil, shown)
-	GP.Planner(d, nil, shown)
+end
+
+-- The profession the Gathering page opens to start: the first of yours (game order) still gaining
+-- points (under its cap), else the first.
+function GP.LevelingFirst(mine)
+	for _, p in ipairs(mine) do
+		if (p.max or 0) > 0 and (p.skill or 0) < p.max then return p end
+	end
+	return mine[1]
+end
+
+-- The Gathering page's sections (owner 2026-12-10: one a gathering profession of yours, then the
+-- rest): { { prof (nil: Other Materials), own (its category), here, plan = { zone, rows, queue },
+-- routes = { RouteRows' rows }, items (how many items in all) } }, only Other Materials left out
+-- when it has nothing. here, plan: the zones (nil for none). Also returns the Route Needs items
+-- ({ [item] = true }): whatever section shows them, folded or not, Materials for the Queue leaves
+-- them out (said once).
+-- A material is a section's when:
+--   In This Zone, Plan Another Zone: the zone's own row is that profession's (G.ZoneList's line);
+--     a queue material, the source the zone gives it by (G.ZoneItems' line); none (cloth, what
+--     creatures drop) or a profession not yours: Other Materials;
+--   Route Needs: its category's profession (G.Category, G.CATEGORY_LINE), when yours; else Other.
+local OWN = { [HERB] = "herb", [MINE] = "ore", [SKIN] = "leather", [FISH] = "fish" }
+GP.OWN = OWN
+function GP.PartSections(mine, here, plan)
+	local G = ns.Gathering
+	local have = {}
+	for _, p in ipairs(mine) do have[p.game] = true end
+	local routes = GP.RouteRows()
+	local skip = {}
+	for _, r in ipairs(routes) do skip[r.item] = true end
+	local function LineOf(item)
+		local line = G.CATEGORY_LINE[G.Category(item)]
+		return line and have[line] and line or nil
+	end
+	local secs = {}
+	local function Section(p)
+		local line = p and p.game or nil
+		local s = { prof = p, own = line and OWN[line] or nil, routes = {} }
+		local seen, items = {}, 0
+		local function Count(item)
+			if not seen[item] then
+				seen[item] = true
+				items = items + 1
+			end
+		end
+		local function keep(_, e)
+			if line then return e.line == line end
+			return not (e.line and have[e.line])
+		end
+		local function Zone(zone)
+			if not zone then return nil end
+			local rows = {}
+			if line then
+				for _, r in ipairs(G.ZoneList(zone)) do if r.line == line then rows[#rows + 1] = r end end
+			end
+			local queue = GP.QueueRows(zone, skip, keep)
+			if #rows + #queue == 0 then return nil end
+			for _, r in ipairs(rows) do Count(r.item) end
+			for _, r in ipairs(queue) do Count(r.item) end
+			return { zone = zone, rows = rows, queue = queue }
+		end
+		s.here, s.plan = Zone(here), Zone(plan)
+		for _, r in ipairs(routes) do
+			if LineOf(r.item) == line then
+				s.routes[#s.routes + 1] = r
+				Count(r.item)
+			end
+		end
+		s.items = items
+		return s
+	end
+	for _, p in ipairs(mine) do secs[#secs + 1] = Section(p) end
+	local rest = Section(nil)
+	if rest.here or rest.plan or #rest.routes > 0 then secs[#secs + 1] = rest end
+	return secs, skip
+end
+
+-- A section's lists under its heading (s: PartSections' entry; key: its fold key): In This Zone,
+-- Plan Another Zone and Route Needs, each a heading that folds only when the section has more than
+-- one of them (else just its rows); its rows by category, its own category's first with no heading.
+local PART_INDENT = 8
+function GP.DrawSection(d, s, key, skip)
+	local G = ns.Gathering
+	local line = s.prof and s.prof.game or nil
+	local o = { indent = PART_INDENT, own = s.own }
+	local blocks = {}
+	if s.here then blocks[#blocks + 1] = { key = "here", title = L["In This Zone"], open = true, z = s.here } end
+	if s.plan then blocks[#blocks + 1] = { key = "plan", title = L["Plan Another Zone"], open = true, z = s.plan } end
+	if #s.routes > 0 then blocks[#blocks + 1] = { key = "routes", title = L["Route Needs"], routes = s.routes } end
+	if #blocks == 0 then
+		local name = s.prof and s.prof.name or L["Other Materials"]
+		d:Line(L["Nothing here for %s."]:format(name), "small", "OFF", PART_INDENT)
+		return
+	end
+	local headed = #blocks > 1
+	for _, b in ipairs(blocks) do
+		local bkey = key .. "/" .. b.key
+		local n = b.z and (#b.z.rows + #b.z.queue) or #(b.routes or {})
+		if not headed or d:Fold({ key = bkey, title = b.title, open = b.open == true, redraw = Redraw, indent = PART_INDENT,
+			gap = 4, count = Plural(n, "%d item", "%d items"):format(n) }) then
+			if b.z then
+				local zone = b.z.zone
+				d:Line(G.ZoneName(zone) or "", "body", "VALUE", PART_INDENT)
+				GP.Grouped(d, bkey, b.z.rows, function(doc, r, indent) MaterialRow(doc, zone, r, indent) end, o)
+				GP.ForQueue(d, zone, skip, nil, PART_INDENT, b.z.queue)
+				if b.key == "here" and (line == HERB or line == MINE) then
+					GP.Farm(d, zone, { [line] = true }, { indent = PART_INDENT, sole = line })
+				end
+			else
+				GP.Grouped(d, bkey, b.routes, RouteRow, o)
+			end
+		end
+	end
 end
 
 -- A gathering profession's sections under its card (p: WindowMenu's MyProfessions entry; Menu.GatherPage):

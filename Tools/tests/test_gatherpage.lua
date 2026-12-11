@@ -320,7 +320,9 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	GetProfessionInfo = function() return "Herbalism", nil, 30, 75, 0, 0, 182 end
 	local p = { game = 182, line = 182, name = "Herbalism", skill = 30, max = 75 }
 	-- (Every folding section open: what each draws. Folded by default: the case below.)
-	local function AllOpen() return { fold = { here = true, plan = true, guide = true, routes = true, camp = true } } end
+	local function AllOpen() return { fold = { here = true, plan = true, guide = true, routes = true, camp = true,
+		["gather/182"] = true, ["gather/182/here"] = true, ["gather/182/plan"] = true, ["gather/182/routes"] = true,
+		["gather/other"] = true, ["gather/other/here"] = true, ["gather/other/plan"] = true, ["gather/other/routes"] = true } } end
 	local d = NewDoc(AllOpen())
 	GP.Sections(d, p)
 	T.ok(has(d.lines, "Leveling"), "a Leveling section")

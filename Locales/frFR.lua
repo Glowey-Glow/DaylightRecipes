@@ -664,7 +664,9 @@ L["Capped: learn %s next"] = "Au maximum : apprenez %s ensuite"
 L["Gathering"] = "Récolte"
 L["Level it in %s"] = "À monter à : %s"
 L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."] = "Aucun métier de récolte : apprenez Herboristerie, Minage, Dépeçage ou Pêche auprès de leurs maîtres."
-L["Gathering Professions"] = "Métiers de récolte"
+L["Other Materials"] = "Autres matériaux"
+L["Nothing here for %s."] = "Rien ici pour %s."
+L["Right-click: show its page"] = "Clic droit : afficher sa page"
 
 -- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
 L["At %d: %s comes from a quest, \"%s\" (level %d)."] = "À %d : %s s'obtient par une quête, « %s » (niveau %d)."

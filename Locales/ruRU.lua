@@ -674,7 +674,9 @@ L["Capped: learn %s next"] = "Предел: дальше изучите ранг
 L["Gathering"] = "Сбор"
 L["Level it in %s"] = "Прокачивать в зоне: %s"
 L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."] = "Нет собирательной профессии: травничеству, горному делу, снятию шкур или рыбной ловле учат их наставники."
-L["Gathering Professions"] = "Собирательные профессии"
+L["Other Materials"] = "Прочие материалы"
+L["Nothing here for %s."] = "Здесь нечего собирать: %s."
+L["Right-click: show its page"] = "Правый щелчок: показать страницу"
 
 -- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
 L["At %d: %s comes from a quest, \"%s\" (level %d)."] = "На %d: ранг «%s» дает задание «%s» (уровень %d)."

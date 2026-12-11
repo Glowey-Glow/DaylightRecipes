@@ -877,9 +877,34 @@ do
 	local where = herbRow and strip(herbRow.sub.textValue)
 	ok(where == "Level it in Littlewood" or where == "No known zone gives points at your skill now.", "where to level it, from the zones: " .. tostring(where))
 	Hover("the Gathering page")
-	DocRow("Herbalism").scripts.OnClick(DocRow("Herbalism"), "LeftButton")
+	-- (One section a gathering profession, on the real Doc (owner 2026-12-10): its heading is its row,
+	-- skill / cap on the right; the one still leveling first open, with only its own materials under
+	-- it; Fishing folded. A press folds it, its count after the sub; a right-click (Y) its own page.)
+	eq(herbRow and strip(herbRow.right.textValue), "96 / 150", "the heading: skill / cap on its right")
+	eq(herbRow and herbRow.hover and herbRow.hover.text, "Hide", "Herbalism, still leveling and first: open (Hide)")
+	local fishRow = DocRow("Fishing")
+	ok(fishRow ~= nil, "a heading for Fishing")
+	eq(fishRow and fishRow.hover and fishRow.hover.text, "Show", "Fishing: folded to start (Show)")
+	local herbY, fishY = herbRow and herbRow.points[#herbRow.points][5], fishRow and fishRow.points[#fishRow.points][5]
+	ok(herbY and fishY and herbY > fishY, "Herbalism above Fishing, the game's order")
+	local zoneLine
+	for _, o in ipairs(ALL) do
+		if o.kind == "FontString" and o:IsVisible() and strip(o.textValue or "") == "Littlewood" then zoneLine = o end
+	end
+	ok(zoneLine ~= nil, "under Herbalism: the zone it gathers in now")
+	ok(DocRow("Plan Another Zone") == nil, "no Plan Another Zone heading: one zone picker for every section")
+	herbRow.scripts.OnClick(herbRow, "LeftButton")
 	Flush()
-	eq(W.gather, 182, "a press on it: Herbalism's own page")
+	herbRow = DocRow("Herbalism")
+	eq(W.gather, W.GATHERING, "a press folds it: the page stays")
+	eq(herbRow and herbRow.hover and herbRow.hover.text, "Show", "pressed: folded (Show)")
+	local folded = herbRow and strip(herbRow.sub.textValue) or ""
+	ok(folded:find("1 item", 1, true) ~= nil, "folded: its count after the sub: " .. folded)
+	herbRow.scripts.OnClick(herbRow, "LeftButton")
+	Flush()
+	DocRow("Herbalism").scripts.OnClick(DocRow("Herbalism"), "RightButton")
+	Flush()
+	eq(W.gather, 182, "a right-click on it: Herbalism's own page")
 	-- (Its card, as on the Professions page: its rank by name from Ranks.lua under it, skill / cap on
 	-- the right; no "Skill" heading or sentence.)
 	local card = DocRow("Herbalism")

@@ -482,30 +482,42 @@ end
 -- A press flips it and draws the page again. Kept in the doc's state while the window lives (one
 -- key per section: the same section folds alike on every page of the doc). o: key, title, open
 -- (its state before any press: true = open), tip (text or function(tooltip)), redraw, indent (a
--- heading inside a section: GatherPage's categories), gap (room above it; 8 when left out). Returns
--- whether the section is open: the caller draws it only then.
+-- heading inside a section: GatherPage's categories), gap (room above it; 8 when left out). A
+-- heading that is a row of its own (the Gathering page's professions): icon, leftInk, sub and subInk
+-- (a line under it), right and rightInk (said on the right in place of Hide; folded, the count goes
+-- after the sub), alt (a right-click's, a controller's Y, action). Returns whether the section is
+-- open: the caller draws it only then.
 function D:Fold(o)
 	local st = self.state
 	st.fold = st.fold or {}
 	local open = st.fold[o.key]
 	if open == nil then open = o.open == true end
 	local right, ink = L["Hide"], "ACCENT"
+	local sub = o.sub
 	if not open then
 		local count = o.count
 		if type(count) == "function" then count = count() end
-		if type(count) == "string" and count ~= "" then right, ink = count, "TEXT" else right = L["Show"] end
+		local counted = type(count) == "string" and count ~= ""
+		if o.right then
+			if counted then sub = sub and sub ~= "" and (sub .. " · " .. count) or count end
+		elseif counted then right, ink = count, "TEXT" else right = L["Show"] end
 	end
+	if o.right then right, ink = o.right, o.rightInk or "TEXT" end
 	local note = o.tip
 	local redraw = o.redraw or self.redraw
+	local alt = o.alt
 	self:Gap(tonumber(o.gap) or 8)
-	self:Row({ left = o.title, leftInk = "LABEL", right = right, rightInk = ink, indent = o.indent,
+	self:Row({ icon = o.icon, left = o.title, leftInk = o.leftInk or "LABEL", right = right, rightInk = ink, indent = o.indent,
+		sub = sub, subInk = o.subInk,
 		hover = { text = open and L["Hide"] or L["Show"], ink = "ACCENT" },
 		tip = note and function(tip)
 			if type(note) == "function" then return note(tip) end
 			tip:SetText(o.title)
 			tip:AddLine(note, 1, 1, 1, true)
 		end or nil,
-		onClick = function()
+		rightClick = alt ~= nil or nil,
+		onClick = function(button)
+			if alt and button == "RightButton" then return alt() end
 			st.fold[o.key] = not open
 			if redraw then redraw() end
 		end })

@@ -664,7 +664,9 @@ L["Capped: learn %s next"] = "已达上限：接下来学习%s"
 L["Gathering"] = "采集"
 L["Level it in %s"] = "升级地点：%s"
 L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."] = "没有采集专业：可向训练师学习草药学、采矿、剥皮或钓鱼。"
-L["Gathering Professions"] = "采集专业"
+L["Other Materials"] = "其他材料"
+L["Nothing here for %s."] = "这里没有%s可采集的。"
+L["Right-click: show its page"] = "右键点击：显示其页面"
 
 -- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
 L["At %d: %s comes from a quest, \"%s\" (level %d)."] = "%d时：%s来自任务“%s”（等级%d）。"
