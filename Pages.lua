@@ -415,7 +415,7 @@ function Pages.Missing(d, ctx)
 		return
 	end
 	local filter = ctx.filter or ""
-	local list = Where.Missing(filter)
+	local list, ignored = Where.Missing(filter)
 	local count = #list
 	-- A new profession or search starts at the first page again.
 	local now = tostring(S.line) .. ":" .. filter
@@ -428,10 +428,14 @@ function Pages.Missing(d, ctx)
 		if here then
 			none = zone and L["No missing recipe is sold in %s."]:format(zone) or L["No missing recipe is sold in this zone."]
 		else
-			none = filter ~= "" and L["No missing recipe matches."] or L["You know every recipe there is."]
+			none = filter ~= "" and L["No missing recipe matches."] or (ignored or 0) == 0 and L["You know every recipe there is."] or nil
 		end
 	end
 	d:Line(none or Plural(count, "%d recipe you don't know", "%d recipes you don't know"):format(count), "small", "LABEL")
+	-- (Ignore Camping Crafts, Ignore.lua: said, so a recipe not listed is no surprise.)
+	if (ignored or 0) > 0 then
+		d:Line(Plural(ignored, "%d camping craft ignored", "%d camping crafts ignored"):format(ignored), "small", "OFF")
+	end
 	d:Gap(2)
 	d:Buttons({ { text = L["Sold in This Zone"], active = here, min = 64,
 		onClick = function()

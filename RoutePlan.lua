@@ -1116,6 +1116,10 @@ function Route.Solve(line)
 	return Run(line, ctx)
 end
 
+-- (A kept plan can be from before Ignore Camping Crafts went on: those steps are never named or
+-- offered, though the plan is solved again only when its page asks.)
+local function Ignored(spell) return ns.Ignore ~= nil and ns.Ignore.Craft(spell) end
+
 -- The current step of `line`'s kept route (cached only), or nil.
 -- 5.2.0 (Professionally Lost's UI/CraftRows.lua: "faint for later steps"): the recipes of the route's
 -- steps after the current one, spell -> true. The kept plan only, never a solve.
@@ -1127,7 +1131,7 @@ function Route.Later(line)
 	local current
 	for _, st in ipairs(plan.steps) do
 		if st.spell and st.to > skill then
-			if current and st.spell ~= current then out[st.spell] = true end
+			if current and st.spell ~= current and not Ignored(st.spell) then out[st.spell] = true end
 			current = current or st.spell
 		end
 	end
@@ -1210,7 +1214,7 @@ function Route.LearnHere(npc)
 		local plan = Route.Get(line, true)
 		local guide = kept[line].ctx and kept[line].ctx.guide
 		for _, st in ipairs(plan and guide and plan.steps or {}) do
-			local r = st.learn and guide.recipes[st.spell]
+			local r = st.learn and not Ignored(st.spell) and guide.recipes[st.spell]
 			for _, id in ipairs(r and r.npcs or {}) do
 				if id == npc and not seen[st.spell] then
 					seen[st.spell] = true

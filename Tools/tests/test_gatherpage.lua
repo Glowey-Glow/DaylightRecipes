@@ -668,4 +668,88 @@ T.case("without the gathering tables: the Gathering page says why (in a fight: l
 	T.eq(Draw()[1], "Glowey's Recipes: Gathering Data is missing or turned off.", "not installed or off: missing")
 end)
 
+-- ---- the blacklist's section (Ignore.lua), pressed as a player presses it ------------------------------
+T.case("Blacklist: picked from the lists or Shift-clicked on a row, taken off with Remove; with no profession too", function()
+	local Any
+	Any = setmetatable({}, { __index = function() return Any end, __call = function() return Any end })
+	local ns = Fresh(WORLD)
+	local char = {}
+	ns.GatherItems = { [1] = true, [2] = true, [3] = true, [5] = true }
+	ns.Get = function() return false end
+	ns.Changed = function() end
+	ns.NameLess = function(a, b) return tostring(a) < tostring(b) end
+	ns.Store = setmetatable({ Slot = function(k) char[k] = char[k] or {} return char[k] end, Char = function() return {} end },
+		{ __index = function() return Any end })
+	ns.Route = { Needs = function() return {} end, Forget = function() end }
+	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() return "" end,
+		ItemName = function(id) return "Item " .. id, "icon" end, ItemTip = function() return function() end end },
+		{ __index = function() return Any end })
+	C_Map = { GetMapInfo = function(id) return { name = "Zone " .. id, mapType = 3, parentMapID = 1 } end, GetBestMapForUnit = function() return 100 end }
+	UnitLevel = function() return 5 end
+	GetProfessions = function() return 1 end
+	GetProfessionInfo = function() return "Herbalism", nil, 30, 75, 0, 0, 182 end
+	setmetatable(ns, { __index = function() return Any end })
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	ns.Plural = function(n, one, many) return n == 1 and one or many end
+	ns.Calc = {}
+	ns.ItemNameOf = function(id) return "Item " .. id end
+	load("Ignore.lua", ns)
+	for _, f in ipairs({ "Ranks.lua", "GatherTips.lua", "Where.lua", "Pages.lua", "GatherLoop.lua", "GatherPage.lua" }) do load(f, ns) end
+	local GP, G, I = ns.GatherPage, ns.Gathering, ns.Ignore
+	local state = {}
+	local function Draw(fn, ...)
+		local d = { rows = {}, pickers = {}, lines = {}, state = state, waiting = {} }
+		function d:Heading(t) self.lines[#self.lines + 1] = t end
+		function d:Line(t) self.lines[#self.lines + 1] = t end
+		function d:Row(o) self.rows[#self.rows + 1] = o return { left = { SetTextColor = function() end } } end
+		function d:Pickers(list) for _, p in ipairs(list) do self.pickers[p.label] = p end end
+		function d:Fold(o)
+			self.state.fold = self.state.fold or {}
+			self.rows[#self.rows + 1] = { fold = o.key, left = o.title, right = o.count }
+			return self.state.fold[o.key] == true
+		end
+		function d.Buttons() end
+		function d.Gap() end
+		function d.Bar() end
+		fn(d, ...)
+		return d
+	end
+	local function Row(d, left)
+		for _, r in ipairs(d.rows) do if r.left == left then return r end end
+	end
+	local d = Draw(GP.Blacklist)
+	T.eq(next(d.pickers), nil, "folded to start")
+	local shown
+	ns.Window = { ShowGather = function(key) shown = key end, Win = { GATHERING = "gathering" } }
+	ns.Win = ns.Window.Win
+	GP.OpenBlacklist()
+	T.eq(shown, "gathering", "the options' button opens the Gathering page")
+	d = Draw(GP.Blacklist)
+	T.ok(d.pickers.Zone ~= nil and d.pickers.Material ~= nil and d.pickers["Material Type"] ~= nil, "with its lists open")
+	T.eq(d.pickers.Zone.values["100"], "Zone 100", "zones by name")
+	d.pickers.Zone.onPick("100")
+	T.eq(I.Zones()[100], true, "picked: blacklisted")
+	d.pickers.Material.onPick(d.pickers.Material.keys[2])
+	local item = tonumber(d.pickers.Material.keys[2])
+	T.eq(I.Items()[item], true, "a material too")
+	d = Draw(GP.Blacklist)
+	T.eq(d.pickers.Zone.values["100"], nil, "no longer offered")
+	local row = Row(d, "Zone 100")
+	T.eq(row and row.right, "Remove", "its row says Remove")
+	row.onClick()
+	Row(d, "Item " .. item).onClick()
+	T.eq(I.Zones(), nil, "removed")
+	T.eq(I.Items(), nil, "both")
+	-- A Shift-click on the pages' own rows.
+	local z = Draw(function(doc) GP.ZoneRow(doc, 100, 1, "", 0) end).rows[1]
+	z.shift.run()
+	T.eq(I.Zones() and I.Zones()[100], true, "a zone's row, Shift-clicked")
+	GP.Plan(100)
+	GetProfessions = function() return nil end
+	d = Draw(GP.PartPage)
+	T.ok(Row(d, "Blacklist") ~= nil and Row(d, "Zone 100") ~= nil, "no gathering profession: the section is there")
+	I.SetZone(100, false)
+	T.eq(G.Off(), nil, "empty again")
+end)
+
 return T.done()

@@ -500,10 +500,11 @@ function X.FishWater(item)
 	local zones = ns.GatherZones or {}
 	local here = G.Here and G.Here()
 	local home = here and zones[here] and zones[here].map
+	local offZones = G.Off and G.Off()
 	local function Pick(continent)
 		local best, low
 		for _, s in ipairs(list) do
-			if s.kind == "fish" and type(s.chance) == "number"
+			if s.kind == "fish" and type(s.chance) == "number" and not (offZones and offZones[s.zone])
 				and (continent == nil or (zones[s.zone] and zones[s.zone].map == continent)) then
 				if (s.base or 0) <= skill and (not best or s.chance > best.chance) then best = s end
 				if not low or (s.base or 0) < (low.base or 0) then low = s end

@@ -14,7 +14,7 @@
 --     candidate), npcs (trainers or the pattern's vendors of your side), fee, fees ({ [npc] = copper }
 --     where trainers differ), pattern (the recipe item), limited, level, faction, standing, cooldown }
 --   guide.items[item] = { unlimited (a vendor of your side always has it), vendor (copper),
---     craftedBy ({ line }), stockOnly, cooldown }
+--     craftedBy ({ line }), stockOnly, cooldown, campOnly (made only by ignored camping crafts) }
 --   guide.prep[item] = spell (a material the line makes and the route makes itself: bolts, hides)
 --   guide.craftOnly[item] = true (gear the line makes that a later recipe takes: made by the route)
 --   guide.ranks = Ranks.ForRoute(line); guide.npcs[npc] = { side = "A" | "H" | "N" }; guide.side
@@ -87,6 +87,10 @@ local function Excluded(spell)
 	return v
 end
 RD.Excluded = Excluded
+
+-- A camping craft while the player ignores those (Ignore.lua): never planned, never a maker.
+local function CampOff() return ns.Ignore ~= nil and ns.Ignore.CampOff() end
+local function Ignored(spell) return ns.Ignore ~= nil and ns.Ignore.Craft(spell) end
 
 -- The item that teaches a recipe (ForeverRecipes', else Polestar's).
 local function Teach(spell)
@@ -222,7 +226,7 @@ local function Build(line, side)
 		local meta = ns.RecipeMeta and ns.RecipeMeta[spell]
 		local variant = meta and meta.variantFaction
 		local t = type(data[2]) == "table" and data[2]
-		if data[1] == line and t and (not variant or variant == side) and not Excluded(spell) then
+		if data[1] == line and t and (not variant or variant == side) and not Excluded(spell) and not Ignored(spell) then
 			local reagents = {}
 			local mats = data[3] or {}
 			for i = 1, #mats, 2 do
@@ -310,14 +314,18 @@ local function Build(line, side)
 			local item = pair[1]
 			if not g.items[item] then
 				local unlimited, vendor = VendorOf(item, side)
-				local lines, cooldownOnly, any = {}, true, false
+				local lines, cooldownOnly, any, camped = {}, true, false, false
 				for _, spell in ipairs(by[item] or {}) do
-					local d = ns.Recipes[spell]
-					any = true
-					lines[#lines + 1] = d[1]
-					if not Excluded(spell) then cooldownOnly = false end
+					if Ignored(spell) then
+						camped = true
+					else
+						any = true
+						lines[#lines + 1] = ns.Recipes[spell][1]
+						if not Excluded(spell) then cooldownOnly = false end
+					end
 				end
-				local info = { unlimited = unlimited or nil, vendor = vendor, craftedBy = #lines > 0 and lines or nil }
+				local info = { unlimited = unlimited or nil, vendor = vendor, craftedBy = #lines > 0 and lines or nil,
+					campOnly = camped and not any or nil }
 				if any and cooldownOnly and not unlimited then info.cooldown, info.stockOnly = true, true end
 				g.items[item] = info
 			end
@@ -388,7 +396,8 @@ function RD.Build(line)
 	local side = ns.Faction and ns.Faction() or "A"
 	local TF = ns.TrainerFacts
 	-- (Fees and pattern prices are this character's: made again when a standing moves.)
-	local key = table.concat({ line, side, version, TF and TF.version or 0, ns.Calc and ns.Calc.repVersion or 0 }, ":")
+	local key = table.concat({ line, side, version, TF and TF.version or 0, ns.Calc and ns.Calc.repVersion or 0,
+		CampOff() and "nocamp" or "" }, ":")
 	local g = built[key]
 	if not g then
 		g = Build(line, side)
@@ -492,6 +501,8 @@ local function GatherInfo(item)
 	if v ~= nil then return v or nil end
 	v = false
 	local G = ns.Gathering
+	-- (Blacklisted by the player, itself or every zone with it: not gathered. Ignore.lua forgets this.)
+	if G and G.Blocked and G.Blocked(item) then return nil end
 	local list = G and G.Has and G.Has() and G.Sources and G.Sources(item)
 	for _, s in ipairs(list or {}) do
 		local kind

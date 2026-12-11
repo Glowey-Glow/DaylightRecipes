@@ -78,6 +78,13 @@ local function plain(v)
 	return v
 end
 
+-- The player's farming blacklist (Ignore.lua): its zones and its materials, each nil while empty.
+function G.Off()
+	local I = ns.Ignore
+	if type(I) ~= "table" or type(I.Zones) ~= "function" then return nil, nil end
+	return I.Zones(), I.Items()
+end
+
 function G.Has()
 	if type(ns.GatherZones) == "table" and type(ns.GatherLoot) == "table" then return true end
 	return ns.NeedGather ~= nil and ns.NeedGather() or false
@@ -118,13 +125,14 @@ function G.Skills()
 end
 
 -- Kept answers, made again when your skills or level change (events, never a timer).
-local farmed, leveled, listed = {}, {}, {}
+local farmed, leveled, listed, blocked = {}, {}, {}, {}
 local hereZone, hereRead = nil, false
 local function Forget()
 	skills = nil
 	for k in pairs(farmed) do farmed[k] = nil end
 	for k in pairs(leveled) do leveled[k] = nil end
 	for k in pairs(listed) do listed[k] = nil end
+	for k in pairs(blocked) do blocked[k] = nil end
 end
 G.Forget = Forget
 local keptFor            -- your gathering skills and level the kept answers were made for
@@ -498,6 +506,9 @@ G.You = You
 -- from (the enemy's territory still never). Kept per item and the zone you're in.
 function G.Farm(item, who)
 	if type(item) ~= "number" or not MayFarm(item) or not G.Has() then return nil end
+	-- (The player's blacklist: never this material, never these zones, whatever else gives it.)
+	local offZones, offItems = G.Off()
+	if offItems and offItems[item] then return nil end
 	local mine = who == nil
 	local here = who and who.here
 	if here == nil and mine then here = G.Here() end
@@ -517,7 +528,7 @@ function G.Farm(item, who)
 			local zones = src.zone and { src.zone } or (spawnsIn[src.kind] and spawnsIn[src.kind][src.entry]) or {}
 			for _, zone in ipairs(zones) do
 				local z = ns.GatherZones[zone]
-				if z and not z.inst and not G.SKIP[zone] and (z.w or 0) * (z.h or 0) / 1e6 >= MIN_KM2
+				if z and not z.inst and not G.SKIP[zone] and not (offZones and offZones[zone]) and (z.w or 0) * (z.h or 0) / 1e6 >= MIN_KM2
 					and not G.EnemyGround(zone, side) and not StartShut(zone, here)
 					and (continent == nil or z.map == continent)
 					and (allowAll or (z.lo or 1) <= who.level + OVER_LEVEL) then
@@ -561,6 +572,26 @@ function G.Farm(item, who)
 	if #list == 0 then list = nil end
 	if mine then farmed[item] = { here = here or 0, list = list or false } end
 	return list
+end
+
+-- Whether the player's blacklist leaves no way to farm an item: the material itself, or every zone
+-- that gives it (those G.Farm would never name don't count: instances, capitals, enemy ground).
+function G.Blocked(item)
+	local offZones, offItems = G.Off()
+	if offItems and offItems[item] then return true end
+	if not (offZones and type(item) == "number" and MayFarm(item) and G.Has()) then return false end
+	if blocked[item] ~= nil then return blocked[item] end
+	local side = ns.Faction and ns.Faction() == "H" and "H" or "A"
+	local off, open = false, false
+	for _, src in ipairs(Sources(item) or {}) do
+		for _, zone in ipairs(src.zone and { src.zone } or (spawnsIn[src.kind] and spawnsIn[src.kind][src.entry]) or {}) do
+			if G.Open(ns.GatherZones[zone]) and not G.SKIP[zone] and not G.EnemyGround(zone, side) then
+				if offZones[zone] then off = true else open = true end
+			end
+		end
+	end
+	blocked[item] = off and not open
+	return blocked[item]
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -893,16 +924,20 @@ end
 function G.GuideZones(line, skill, o)
 	local out = {}
 	local side, level, margin = o.side, o.level, o.margin
+	local offZones, offItems = G.Off()
 	for zone, list in pairs(Placed(line)) do
 		local z = ns.GatherZones[zone]
-		if Open(z) and not G.SKIP[zone] and not StartShut(zone, o.here) and not G.EnemyGround(zone, side)
+		if Open(z) and not G.SKIP[zone] and not (offZones and offZones[zone]) and not StartShut(zone, o.here)
+			and not G.EnemyGround(zone, side)
 			and Safe(zone, level, o.here, margin) and not (o.continent and z.map ~= o.continent) then
 			local score, total, targets, plainHit, ups, all, nodes = 0, 0, {}, false, 0, 0, false
 			local best, bestV
 			for _, p in ipairs(list) do
 				local src = p.src
-				local chance = Weight(skill, src.req)
-				all = all + p.n
+				-- (A source whose main material is blacklisted gives nothing here.)
+				local off = offItems ~= nil and offItems[MainItem(src.loot)] == true
+				local chance = off and 0 or Weight(skill, src.req)
+				if not off then all = all + p.n end
 				nodes = nodes or src.kind == "node"
 				if chance > 0 and not (level and src.level and src.level > level + (margin or P.SAFE)) then
 					score = score + p.n * chance
@@ -973,9 +1008,10 @@ local function AddAlt(band, alt)
 end
 local function ZoneTargets(line, zone, skill, level)
 	local out = {}
+	local _, offItems = G.Off()
 	for _, p in ipairs(Placed(line)[zone] or {}) do
 		local src = p.src
-		if Weight(skill, src.req) > 0 and not (level and src.level and src.level > level + P.SAFE) then out[#out + 1] = src end
+		if not (offItems and offItems[MainItem(src.loot)]) and Weight(skill, src.req) > 0 and not (level and src.level and src.level > level + P.SAFE) then out[#out + 1] = src end
 	end
 	return out
 end
@@ -1182,8 +1218,10 @@ end
 -- only while no other water lands as well.
 local function Waters(skill, level, side, here, continent, margin)
 	local out, best, bestOk = {}, 0, 0
+	local offZones, offItems = G.Off()
 	for zone, z in pairs(ns.GatherZones or {}) do
-		if z.fish and Open(z) and not G.SKIP[zone] and not StartShut(zone, here) and Safe(zone, level, here, margin)
+		-- (A water whose main fish is blacklisted isn't named, as a herb's or an ore's zone isn't.)
+		if z.fish and not (offItems and offItems[MainItem(z.fish[2])]) and Open(z) and not G.SKIP[zone] and not (offZones and offZones[zone]) and not StartShut(zone, here) and Safe(zone, level, here, margin)
 			and (not continent or z.map == continent) and not G.EnemyGround(zone, side) then
 			local rate = G.CatchRate(skill, z.fish[1])
 			if rate > 0 then
@@ -1322,8 +1360,9 @@ function G.ZoneList(zone, have)
 	have = have or G.Skills()
 	if mine and listed[zone] then return listed[zone] end
 	local byKey, out = {}, {}
+	local _, offItems = G.Off()
 	local function Row(line, item, kind, need, spawns, lootKey)
-		if not item then return nil end
+		if not item or (offItems and offItems[item]) then return nil end
 		local key = line .. ":" .. item .. ":" .. kind
 		local r = byKey[key]
 		if not r then
@@ -1409,12 +1448,14 @@ function G.ZoneItems(zone)
 	return out
 end
 
--- Every zone a visit gathers in, for a zone picker: { uiMapID, ... }, by its levels, then its id.
+-- Every zone a visit gathers in, for a zone picker: { uiMapID, ... }, by its levels, then its id
+-- (the player's blacklist left out).
 function G.Zones()
 	local out = {}
 	if not G.Has() then return out end
+	local offZones = G.Off()
 	for zone, z in pairs(ns.GatherZones) do
-		if Open(z) then out[#out + 1] = zone end
+		if Open(z) and not (offZones and offZones[zone]) then out[#out + 1] = zone end
 	end
 	table.sort(out, function(a, b)
 		local za, zb = ns.GatherZones[a], ns.GatherZones[b]

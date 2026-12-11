@@ -423,7 +423,8 @@ local function NewAt(line, from, to)
 	local known = ns.Where.KnownSet()
 	local route = RouteLearns(line)
 	for spell, data in pairs(ns.Recipes or {}) do
-		if data[1] == line and not known[spell] and ns.Trainers and ns.Trainers[spell] and (not route or route[spell]) then
+		if data[1] == line and not known[spell] and ns.Trainers and ns.Trainers[spell] and (not route or route[spell])
+			and not (ns.Ignore and ns.Ignore.Craft(spell)) then
 			local req = ns.Where.Required(spell)
 			if req and req > from and req <= to then
 				out[#out + 1] = ns.SpellName(spell) or L["Recipe %d"]:format(spell)

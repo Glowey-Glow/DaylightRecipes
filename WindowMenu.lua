@@ -1503,7 +1503,8 @@ function Menu.PartTitle(kind)
 		disenchant = L["Disenchant"], professions = L["Professions"] }
 	local icon
 	for _, part in ipairs(Menu.Parts()) do if part.kind == kind then icon = part.icon end end
-	if kind == W.GATHERING and ns.GatherPage then icon = ns.GatherPage.Icon() end
+	-- (No gathering profession: the page still opens, for its Blacklist, from the options.)
+	if kind == W.GATHERING and ns.GatherPage then icon = ns.GatherPage.Icon() or Menu.BOOK_ICON end
 	if kind == W.PROFS then icon = Menu.BOOK_ICON end
 	return words[kind] or "", icon
 end

@@ -933,6 +933,37 @@ do
 	plan.scripts.OnClick(plan, "LeftButton")
 	Flush()
 	Hover("a gathering profession with its zones")
+	-- The Blacklist (Ignore.lua), on the real Doc: the options' Farming Blacklist opens the Gathering
+	-- page with it open; a material's row Shift-clicked goes on it; a press on its Remove row takes it off.
+	do
+		local slots, wasSlot, wasShift, wasItems = {}, rawget(ns.Store, "Slot"), IsShiftKeyDown, rawget(ns, "GatherItems")
+		ns.Store.Slot = function(k) slots[k] = slots[k] or {} return slots[k] end
+		ns.GatherItems = { [2449] = true }
+		Load("Ignore.lua")
+		ns.Route.Forget = ns.Route.Forget or function() end   -- (the fixture route keeps nothing)
+		ns.GatherPage.OpenBlacklist()
+		Flush()
+		eq(W.gather, W.GATHERING, "Farming Blacklist: the Gathering page")
+		local fold = DocRow("Blacklist")
+		ok(fold ~= nil, "its Blacklist heading")
+		eq(fold and strip(fold.right.textValue), "Hide", "open")
+		local zoneRow = DocRow("Item 2449")
+		ok(zoneRow ~= nil and zoneRow.shift ~= nil, "the material's row, with a Shift action")
+		rawset(_G, "IsShiftKeyDown", function() return true end)
+		zoneRow.scripts.OnClick(zoneRow, "LeftButton")
+		rawset(_G, "IsShiftKeyDown", wasShift)
+		Flush()
+		eq(slots.farmOffItems and slots.farmOffItems[2449], true, "Shift-clicked: on the blacklist")
+		local off = DocRow("Item 2449")
+		eq(off and strip(off.right.textValue), "Remove", "only its Remove row is left")
+		Hover("the Gathering page with its blacklist")
+		off.scripts.OnClick(off, "LeftButton")
+		Flush()
+		eq(slots.farmOffItems[2449], nil, "pressed: off the blacklist")
+		ok(DocRow("Item 2449") ~= nil and strip(DocRow("Item 2449").right.textValue) ~= "Remove", "and suggested again")
+		DocRow("Blacklist").scripts.OnClick(DocRow("Blacklist"), "LeftButton")
+		ns.Store.Slot, ns.GatherItems, ns.Ignore = wasSlot, wasItems, nil
+	end
 	ns.Gathering, ns.GatherLoot, ns.GatherNodes, ns.GatherMobs, ns.GatherZones = was.Gathering, nil, nil, nil, nil
 	C_Map = was.C_Map
 end

@@ -10,6 +10,8 @@
 --   Leveling Guide     the stretches from your skill to 300 (Gathering.lua's G.Stretches: Professionally
 --                      Lost's gathering guide), each with its zones, how many finds (or catches) it
 --                      takes, the level it asks first, a waypoint, and the train stops where they fall;
+--   Blacklist          the zones and materials never suggested (Ignore.lua): pickers to add, a press
+--                      to take off (a Shift-click on a zone's or a material's row adds it too);
 --   Route Needs        what the crafting routes still need to the next rank, a row an item that can
 --                      be gathered (Route.Needs, cached only: display, never a buy list).
 -- And the Gathering page (GP.PartPage, an entry beside Camping): one zone picker (Plan Another Zone),
@@ -243,6 +245,17 @@ local function PinHint(tip)
 end
 GP.Press, GP.PinHint = Press, PinHint
 
+-- A row's Shift-click (Doc's shift action): its material or zone goes on the player's farming
+-- blacklist (Ignore.lua); a controller has the Blacklist section's pickers.
+local function ShiftOff(put, id)
+	local I = ns.Ignore
+	if type(I) ~= "table" or type(I[put]) ~= "function" then return nil end
+	return { text = L["Blacklist"], run = function() I[put](id, true) end }
+end
+local function OffHint(tip)
+	tip:AddLine(L["Shift-click: Blacklist"], Color("LABEL"))
+end
+
 -- Why a zone is picked to level in, in a few words. Two answers: the row's short line (what gives
 -- the points there; Fishing: how sure a catch is; a warning: the other faction's ground, a level to
 -- reach first), and the tooltip's whole one (also the skill it asks, and what put it high: a guide's
@@ -290,7 +303,9 @@ function GP.ZoneRow(d, zone, item, sub, indent, full)
 			if why and why ~= "" then tip:AddLine(why, 1, 1, 1, true) end
 			tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
 			PinHint(tip)
+			OffHint(tip)
 		end,
+		shift = ShiftOff("SetZone", zone),
 		rightClick = true, onClick = Press(zone, item) })
 end
 
@@ -435,7 +450,9 @@ local function MaterialRow(d, zone, r, indent)
 			GP.ChanceLines(tip, r)
 			tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
 			PinHint(tip)
+			OffHint(tip)
 		end,
+		shift = ShiftOff("SetItem", r.item),
 		rightClick = true, onClick = Press(zone, r.item) })
 	-- (The game's gathering colors: red before you can, then orange, yellow, green and gray.)
 	if row and row.left and GT and r.difficulty then
@@ -470,10 +487,11 @@ end
 function GP.QueueRows(zone, skip, keep)
 	local G = ns.Gathering
 	local gives = G.ZoneItems(zone)
+	local _, offItems = G.Off()
 	local rows = {}
 	for item, n in pairs(GP.Needs()) do
 		local e = gives[item]
-		if e and not (skip and skip[item]) and (not keep or keep(item, e)) then rows[#rows + 1] = { item = item, n = n, e = e } end
+		if e and not (offItems and offItems[item]) and not (skip and skip[item]) and (not keep or keep(item, e)) then rows[#rows + 1] = { item = item, n = n, e = e } end
 	end
 	table.sort(rows, function(a, b)
 		if a.n ~= b.n then return a.n > b.n end
@@ -502,7 +520,9 @@ function GP.ForQueue(d, zone, skip, keep, indent, rows)
 				if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
 				tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
 				PinHint(tip)
+				OffHint(tip)
 			end,
+			shift = ShiftOff("SetItem", r.item),
 			rightClick = true, onClick = Press(zone, r.item) })
 	end
 end
@@ -658,6 +678,11 @@ end
 -- Plan Another Zone: a picker of every zone, and the same list for the one picked (kept while you
 -- play, until you pick another).
 local planned
+-- (A planned zone since blacklisted is planned no more: Ignore.lua.)
+local function DropPlanned()
+	local offZones = ns.Gathering.Off()
+	if planned and offZones and offZones[planned] then planned = nil end
+end
 function GP.Planned() return planned end
 function GP.Plan(zone)
 	planned = zone
@@ -666,6 +691,7 @@ end
 function GP.Planner(d, lines, skip)
 	local G = ns.Gathering
 	if not (G and G.Has()) then return end
+	DropPlanned()
 	-- (Folded to start: a heading that opens.)
 	if not d:Fold({ key = "plan", title = L["Plan Another Zone"], redraw = Redraw,
 		count = function() return planned and ItemCount(planned, lines) or nil end }) then return end
@@ -787,9 +813,10 @@ function GP.RouteRows()
 	local needs = R and R.Needs and R.Needs(true)
 	local out = {}
 	if type(needs) ~= "table" or not G then return out end
+	local _, offItems = G.Off()
 	for item, e in pairs(needs) do
 		local need, have = tonumber(e.need) or 0, tonumber(e.have) or 0
-		if need > have and G.Farmable(item) then
+		if need > have and not (offItems and offItems[item]) and G.Farmable(item) then
 			out[#out + 1] = { item = item, need = need, have = have, lines = e.lines or {} }
 		end
 	end
@@ -820,7 +847,9 @@ local function RouteRow(doc, r, indent)
 			GP.FromLines(tip, r.item)
 			tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
 			PinHint(tip)
+			OffHint(tip)
 		end,
+		shift = ShiftOff("SetItem", r.item),
 		rightClick = best ~= nil or nil, onClick = best and Press(best.zone, r.item) or nil })
 end
 
@@ -850,6 +879,96 @@ function GP.RouteNeeds(d, rows)
 		count = Plural(#rows, "%d item", "%d items"):format(#rows) }) then return shown end
 	GP.Grouped(d, "routes", rows, RouteRow)
 	return shown
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Blacklist: the zones and materials the player never wants suggested (Ignore.lua)
+-- ---------------------------------------------------------------------------------------------
+
+local showList = false   -- (the options' Farming Blacklist: the section opens unfolded, once)
+function GP.OpenBlacklist()
+	showList = true
+	if ns.Window and ns.Window.ShowGather then ns.Window.ShowGather(Win().GATHERING) end
+end
+
+-- The materials to pick from, by category: { [category] = { item, ... } } (Data's GatherItems, every
+-- material a source gives, less the ones on the list).
+local function Pickable(off)
+	local G = ns.Gathering
+	local by = {}
+	for item in pairs(type(ns.GatherItems) == "table" and ns.GatherItems or {}) do
+		if not (off and off[item]) and G.Farmable(item) then
+			local c = G.Category(item)
+			by[c] = by[c] or {}
+			table.insert(by[c], item)
+		end
+	end
+	return by
+end
+
+-- A section that folds: a zone picker and a material picker (its type first) that add, then what is
+-- on the list, a press taking it off.
+function GP.Blacklist(d)
+	local G, I = ns.Gathering, ns.Ignore
+	if type(I) ~= "table" or type(I.SetZone) ~= "function" or not (G and G.Has()) then return end
+	if showList then
+		showList = false
+		d.state.fold = d.state.fold or {}
+		d.state.fold.blacklist = true
+	end
+	local offZones, offItems = G.Off()
+	local zones, items = {}, {}
+	for zone in pairs(offZones or {}) do zones[#zones + 1] = { id = zone, name = G.ZoneName(zone) or tostring(zone) } end
+	for item in pairs(offItems or {}) do items[#items + 1] = { id = item, name = PlainName(item), icon = Icon(item) } end
+	local n = #zones + #items
+	if not d:Fold({ key = "blacklist", title = L["Blacklist"], redraw = Redraw,
+		count = n > 0 and Plural(n, "%d item", "%d items"):format(n) or nil }) then return end
+	d:Line(L["Never suggested for farming, leveling, map loops or gathered routes."], "small", "TEXT")
+	d:Gap(2)
+	local function ByName(a, b) return ns.NameLess(a.name, b.name) end
+	-- (Zones: G.Zones leaves the blacklisted ones out.)
+	local open = {}
+	for _, zone in ipairs(G.Zones()) do
+		local name = G.ZoneName(zone)
+		if name then open[#open + 1] = { id = zone, name = name } end
+	end
+	table.sort(open, ByName)
+	local function Picker(label, prompt, list, pick)
+		local keys, values = { "" }, { [""] = prompt }
+		for _, e in ipairs(list) do
+			local key = tostring(e.id)
+			keys[#keys + 1], values[key] = key, e.name
+		end
+		return { label = label, keys = keys, values = values, current = "",
+			onPick = function(key) if key ~= "" then pick(tonumber(key), true) end end }
+	end
+	d:Pickers({ Picker(L["Zone"], L["Pick a Zone"], open, I.SetZone) })
+	local by = Pickable(offItems)
+	local kinds, words = {}, {}
+	for _, c in ipairs(G.CATEGORIES) do
+		if by[c] then kinds[#kinds + 1], words[c] = c, CATEGORY_TITLE[c] end
+	end
+	if #kinds > 0 then
+		local kind = by[d.state.offKind] and d.state.offKind or kinds[1]
+		local list = {}
+		for _, item in ipairs(by[kind]) do list[#list + 1] = { id = item, name = PlainName(item, d) } end
+		table.sort(list, ByName)
+		d:Pickers({ { label = L["Material Type"], keys = kinds, values = words, current = kind, onPick = function(key)
+			d.state.offKind = key
+			Redraw()
+		end }, Picker(L["Material"], L["Pick a Material"], list, I.SetItem) })
+	end
+	local function Rows(title, list, put)
+		if #list == 0 then return end
+		table.sort(list, ByName)
+		d:Line(title, "small", "LABEL", 8)
+		for _, e in ipairs(list) do
+			d:Row({ icon = e.icon, left = e.name, leftInk = "VALUE", right = L["Remove"], rightInk = "ACCENT", indent = 8,
+				onClick = function() put(e.id, false) end })
+		end
+	end
+	Rows(L["Zones"], zones, I.SetZone)
+	Rows(L["Materials"], items, I.SetItem)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -916,17 +1035,20 @@ function GP.PartPage(d)
 	end
 	if #mine == 0 then
 		d:Line(L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."], "small", "OFF")
+		GP.Blacklist(d)
 		return
 	end
 	if ns.Pages and ns.Pages.PinButtons then ns.Pages.PinButtons(d) end
 	-- (One zone picker for every section: a zone is picked once, and each section lists what its
 	-- profession finds there.)
 	GP.ZonePicker(d, L["Plan Another Zone"])
+	GP.Blacklist(d)
 	local here = G.Here()
 	if not (here and G.ZoneName(here)) then
 		here = nil
 		d:Line(L["Nothing to gather in this zone, or it isn't known."], "small", "OFF")
 	end
+	DropPlanned()
 	local secs, skip = GP.PartSections(mine, here, planned)
 	local first = GP.LevelingFirst(mine)
 	for _, s in ipairs(secs) do
@@ -1083,4 +1205,5 @@ function GP.Sections(d, p, middle)
 	GP.Planner(d, lines, skip)
 	GP.RouteNeeds(d, routes)
 	GP.Guide(d, p)
+	GP.Blacklist(d)
 end

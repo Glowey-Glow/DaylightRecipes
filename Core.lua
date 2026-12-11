@@ -59,6 +59,8 @@ local DEFAULTS = {
 	learnableOnly = false,
 	-- The Missing tab lists only recipes sold by a vendor in the zone you're in (Where.lua).
 	soldHere = false,
+	-- Camping crafts left out of every suggestion (Ignore.lua).
+	ignoreCamping = false,
 	tomtom = true,
 	tooltips = true,
 	reminders = true,
@@ -727,6 +729,14 @@ local pages = {
 			{ type = "toggle", key = "specNotes", label = L["Specialization Notes"],
 			  desc = L["A note when a specialization is learned or unlearned."] },
 		} },
+		-- What is never suggested (Ignore.lua). The zones and materials are picked on the Gathering page.
+		{ label = L["Blacklist"], items = {
+			{ type = "toggle", key = "ignoreCamping", label = L["Ignore Camping Crafts"],
+			  desc = L["Leaves camping items and camp station recipes out of suggestions."] },
+			{ type = "button", label = L["Farming Blacklist"], text = L["Open"], alsoKeys = { "farmBlacklist" },
+			  desc = L["Zones and materials never suggested for farming."], disabled = WindowOff,
+			  func = function() if ns.GatherPage then ns.GatherPage.OpenBlacklist() end end },
+		} },
 		-- Professionally Lost's gathering extras (BagMarks.lua, GatherLoop.lua, GatherMap.lua,
 		-- GatherFinds.lua). The import row shows only with GatherMate2 loaded.
 		{ label = L["Gathering"], items = {
@@ -857,7 +867,7 @@ end)
 
 -- The route's own switches: the next route asked for is planned again (RoutePlan.lua's Forget only
 -- flags; nothing is solved here).
-local ROUTE_KEYS = { routeGather = true, routeFish = true, routeEnchant = true }
+local ROUTE_KEYS = { routeGather = true, routeFish = true, routeEnchant = true, ignoreCamping = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the list's lit step's too.
@@ -927,6 +937,8 @@ me.On("SettingChanged", function(scope, path)
 		return
 	end
 	if ROUTE_KEYS[path] and ns.Route and ns.Route.Forget then ns.Route.Forget("settings") end
+	-- (The vendors' marks leave camping blueprints out too.)
+	if path == "ignoreCamping" and ns.Learn then ns.Learn.Refresh() end
 	-- (Read where they're used: nothing is drawn from these.)
 	if path == "askBuyAll" or path == "winHeight" or path == "detailsDefault" or path == "blizzardLayout"
 		or path == "duiCraftChecked" then return end

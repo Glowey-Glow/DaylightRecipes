@@ -6,9 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.3.2
-- **UnrealWorld:** gathering loops, recorded spots, grind spots and pattern vendors show on UnrealWorld's map, including its world and continent views and its Gamepad UI map.
-- **Loop Color:** pick the gathering loop's line color (Map options; turn off Loop in Accent Color).
+## New in 5.4.0
+- **Ignore Camping Crafts** (off until turned on: Recipes options > Blacklist): leaves camping items and recipes made at camp stations out of routes, Missing, costs, reminders and Profit.
+- **Farming Blacklist:** zones and materials never suggested for farming, kept per character. Shift-click one on a gathering page, or pick it from the lists.
 
 ---
 
@@ -23,6 +23,7 @@ Open any profession and Glowey's Recipes' window takes the place of the game's (
 - **Route:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks on the way. **Mark the Route Step** marks the recipe to craft now in the list. Costs say **Estimate** (prices up to 3 days old) or **Exact** (after **Check Prices**); older prices are never added. **Gather It Yourself** (off by default) shows counts to gather instead of their gold. Every tool a step needs, Enchanting's rods included, comes before that step, bought or made.
 - **Queue:** queue recipes from anywhere, then "Craft Next". Its page also has the Auction House prices line and Glowey's Recipes' own scan.
 - **Missing:** every recipe you don't know yet, where to get it (checked against QuestieDB), nearest first, with waypoints, including reputation recipes ("Nightclaw Druids: Friendly (Current Rep: Neutral)", in the game's reputation colors).
+- **Blacklist:** **Ignore Camping Crafts** leaves camping items and camp station recipes out of suggestions; **Farming Blacklist** keeps chosen zones and materials out of farming suggestions, per character.
 - `/recipes` opens it on your last profession, even away from a crafting station.
 
 ## Where you shop and train

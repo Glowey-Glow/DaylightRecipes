@@ -589,10 +589,23 @@ function Loop.SetFarm(item, on)
 	FarmChanged()
 end
 
+-- The needed set without the blacklisted materials.
+function Loop.Wanted(needed, off)
+	local out = {}
+	for item in pairs(needed) do
+		if not off[item] then out[item] = true end
+	end
+	return out
+end
+
 function Loop.Points(zone, needed, skills)
 	local G = ns.Gathering
 	local z = G and G.Has() and ns.GatherZones and ns.GatherZones[zone]
 	if not z or z.inst then return {}, nil end
+	-- (The player's blacklist, Ignore.lua: no loop in such a zone, no stop for such a material.)
+	local offZones, offItems
+	if G.Off then offZones, offItems = G.Off() end
+	if offZones and offZones[zone] then return {}, nil end
 	skills = skills or G.Skills()
 	if not (skills[HERB] or skills[MINE]) then return {}, nil end
 	local farm = not needed and Loop.FarmOn() and Picks() or nil
@@ -601,6 +614,7 @@ function Loop.Points(zone, needed, skills)
 		needed = {}
 		for item in pairs(ns.BagMarks and ns.BagMarks.Needs() or {}) do needed[item] = true end
 	end
+	if offItems then needed = Loop.Wanted(needed, offItems) end
 	local finds = ns.GatherFinds and ns.GatherFinds.Spots(zone) or {}
 	-- Each node the player can take now: its points (the data's and the player's own), its worth.
 	local entries = {}
@@ -636,7 +650,10 @@ function Loop.Points(zone, needed, skills)
 	local pts = Gather(function(t) return NeededLoot(t.node, needed) end)
 	if farm then return pts, #pts > 0 and "farm" or nil end
 	if #pts > 0 then return pts, "need" end
-	pts = Gather(function(t) return Loop.WEIGHT[t.difficulty] or 0 end)
+	pts = Gather(function(t)
+		if offItems and offItems[G.MainItem(t.node[2])] then return 0 end
+		return Loop.WEIGHT[t.difficulty] or 0
+	end)
 	return pts, #pts > 0 and "skill" or nil
 end
 
@@ -655,6 +672,9 @@ function Loop.GrindSpots(zone, needed, skills)
 	local G = ns.Gathering
 	local z = G and G.Has() and ns.GatherZones and ns.GatherZones[zone]
 	if not z or z.inst or not z.mobs then return {} end
+	local offZones, offItems
+	if G.Off then offZones, offItems = G.Off() end
+	if offZones and offZones[zone] then return {} end
 	skills = skills or G.Skills()
 	local rank = skills[SKIN]
 	if not rank then return {} end
@@ -662,6 +682,7 @@ function Loop.GrindSpots(zone, needed, skills)
 		needed = {}
 		for item in pairs(ns.BagMarks and ns.BagMarks.Needs() or {}) do needed[item] = true end
 	end
+	if offItems then needed = Loop.Wanted(needed, offItems) end
 	local w, h = z.w or 1000, z.h or 1000
 	local cells, any = {}, {}
 	local function add(byNeed)
@@ -678,7 +699,7 @@ function Loop.GrindSpots(zone, needed, skills)
 							for i = 1, #(rows or {}), 3 do
 								if needed[rows[i]] and type(rows[i + 1]) == "number" then v = v + rows[i + 1] / 100 end
 							end
-						else
+						elseif not (offItems and offItems[G.MainItem(mob[j + 1])]) then
 							v = Loop.WEIGHT[diff] or 0
 						end
 					end

@@ -146,7 +146,7 @@ for _ = 1, 10 do
 	Guide.Next()
 	Advance(1.5)
 end
-check("it walked 5.3.0's two options steps from Help", table.concat(titles, ", ") == L["Price Basis"] .. ", " .. L["Draw on Maps"], table.concat(titles, ", "))
+check("it walked 5.4.0's options step and 5.3.0's two from Help", table.concat(titles, ", ") == L["Ignore Camping Crafts"] .. ", " .. L["Price Basis"] .. ", " .. L["Draw on Maps"], table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())
 check("skip: it starts again", start())
 check("skip: step 1 on the options", optionsOpen())

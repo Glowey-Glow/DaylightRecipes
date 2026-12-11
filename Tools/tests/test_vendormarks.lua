@@ -122,5 +122,12 @@ T.case("MERCHANT_UPDATE: painted a moment later, after the window's own next-fra
 	T.ok(not anyBadge(), "closed: no badge")
 end)
 
+T.case("an ignored camping craft's recipe: no mark", function()
+	T.eq(Learn.Badge(7001), "now", "marked")
+	rawset(ns, "Ignore", { Craft = function() return true end })
+	T.eq(Learn.Badge(7001), nil, "ignored: no mark")
+	rawset(ns, "Ignore", nil)
+end)
+
 CreateFrame = realCreate
 return T.done()

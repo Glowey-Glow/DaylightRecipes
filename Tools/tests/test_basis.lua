@@ -120,7 +120,7 @@ T.case("SetBasis: from a pick only, a bad key refused, the kept answers dropped"
 	T.ok(w.Calc.version > v, "Calc.version moved (Profit's kept search re-keys on it)")
 	T.eq(w.API.Basis(), "average", "the API reads it")
 	T.eq(w.API.SetBasis("lowest"), true, "the API sets it")
-	T.eq(w.API.minor, 2, "API minor 2")
+	T.eq(w.API.minor, 3, "API minor 3")
 	local keys = {}
 	for _, c in ipairs(w.API.BasisChoices()) do keys[#keys + 1] = c.key .. "=" .. c.label end
 	T.eq(table.concat(keys, ","), "median=Median,lowest=Lowest Posting,average=7-Day Average", "choices, each fits (<=15)")

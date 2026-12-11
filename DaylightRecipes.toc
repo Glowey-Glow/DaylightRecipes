@@ -45,6 +45,7 @@ Core.lua
 Retire.lua
 Calc.lua
 Store.lua
+Ignore.lua
 Prices.lua
 Ranks.lua
 GatherLanes.lua

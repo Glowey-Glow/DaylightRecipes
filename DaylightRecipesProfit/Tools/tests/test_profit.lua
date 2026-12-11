@@ -398,6 +398,16 @@ T.case("the search: Glowey's Recipes' numbers, a suspect price last", function()
 	T.eq(found.rows[#found.rows].spell, 103, "the suspect price last")
 end)
 
+T.case("a recipe the player ignores (Ignore Camping Crafts) is never searched", function()
+	Prices()
+	DaylightRecipes.API.Ignored = function(spell) return spell == 101 end
+	local found = Profit._Search(197, "known")
+	DaylightRecipes.API.Ignored = nil
+	T.eq(Row(found, 101), nil, "the ignored shirt: no row")
+	T.ok(Row(found, 100), "the bolt stays")
+	T.ok(Row(Profit._Search(197, "known"), 101), "not ignored: back")
+end)
+
 T.case("Learnable Too: the trainer's recipe, what learning it costs and how many crafts pay it back", function()
 	Prices()
 	local cloak = Row(Profit._Search(197, "all"), 102)

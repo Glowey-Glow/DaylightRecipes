@@ -104,6 +104,7 @@ ns.Prices = { Mogul = function() return false end, Has = function() return true 
 load("Floors.lua")
 load("Calc.lua")
 load("Zone.lua")
+load("Ignore.lua")
 load("Where.lua")
 local Calc, Where = ns.Calc, ns.Where
 Calc.Talents = function() return 0, 0, { overtime = 0, overtimeRank = 0, bartering = 0, barteringRank = 0 } end
@@ -475,6 +476,25 @@ T.case("Sold in This Zone: the Missing tab's filter, by the zone you're in", fun
 	ns.Get = was.Get
 	rawset(_G, "C_Map", was.C_Map)
 	T.eq(#Where.Missing(""), all, "off: every one again")
+end)
+
+T.case("Ignore Camping Crafts: the Missing tab leaves them out and says how many", function()
+	local all = #Where.Missing("")
+	local get = ns.Get
+	ns.Get = function(key)
+		if key == "ignoreCamping" then return true end
+		return get(key)
+	end
+	local list, ignored = Where.Missing("")
+	T.ok(ignored > 0, "some left out: " .. ignored)
+	T.eq(#list + ignored, all, "and only those")
+	for _, e in ipairs(list) do T.ok(not ns.Ignore.CampCraft(e.spell), e.name .. ": not a camping craft") end
+	local d = NewDoc()
+	Pages.Missing(d, "")
+	local said = false
+	for _, t in ipairs(d.lines) do said = said or (type(t) == "string" and t:find("camping craft") ~= nil and t:find(tostring(ignored), 1, true) ~= nil) end
+	T.ok(said, "said on the page")
+	ns.Get = get
 end)
 
 return T.done()

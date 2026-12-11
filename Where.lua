@@ -983,12 +983,14 @@ end
 
 -- The list shown: the base list with what your skill and level allow worked out, and the
 -- name filter (lower-case text) applied, and with Sold in This Zone on, only what a vendor in
--- your zone sells. Cheap: no data is read here.
+-- your zone sells; never a camping craft while the player ignores those (Ignore.lua), and second, how
+-- many that left out. Cheap: no data is read here.
 local shown = {}
 function Where.Missing(filter)
 	local S = ns.state
 	wipe(shown)
-	if not S.line or S.linked then return shown end
+	local ignored = 0
+	if not S.line or S.linked then return shown, ignored end
 	Where.Refresh()
 	local only = ns.Get("learnableOnly")
 	local soldOnly = ns.Get("soldHere") == true
@@ -997,10 +999,12 @@ function Where.Missing(filter)
 	for _, e in ipairs(Base()) do
 		if not filter or filter == "" or e.lower:find(filter, 1, true) then
 			e.reachable = (not e.required or skill >= e.required) and (not e.level or level >= e.level)
-			if (not only or e.reachable) and (not soldOnly or Where.SoldHere(e)) then shown[#shown + 1] = e end
+			if (not only or e.reachable) and (not soldOnly or Where.SoldHere(e)) then
+				if ns.Ignore and ns.Ignore.Craft(e.spell) then ignored = ignored + 1 else shown[#shown + 1] = e end
+			end
 		end
 	end
-	return shown
+	return shown, ignored
 end
 
 -- ---------------------------------------------------------------------------------------------

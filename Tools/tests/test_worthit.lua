@@ -167,7 +167,7 @@ T.case("the API hands out the same", function()
 	T.eq(ok, true, "API.WorthIt")
 	T.eq(w.API.Verdict(500).amount, 9000, "API.Verdict")
 	T.eq(w.API.Floors().craft, 2500, "API.Floors")
-	T.eq(w.API.minor, 2, "API minor 2 (5.3.0: Price Basis)")
+	T.eq(w.API.minor, 3, "API minor 3 (Ignored)")
 	local worth = w.API.Worth(500)
 	worth.routes[1].profit = 1
 	T.eq(w.Calc.Worth(500).routes[1].profit, 9000, "API.Worth is a copy")

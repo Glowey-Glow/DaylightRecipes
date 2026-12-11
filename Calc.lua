@@ -1141,7 +1141,8 @@ local function MakeOrBuy(itemID, n, depth, line, busy)
 		busy[itemID] = true
 		for _, spell in ipairs(Makers(line)[itemID] or {}) do
 			local cooldown, ready = Cooling(spell, line)
-			if Knows(spell) and ready then
+			-- (Never by a camping craft while the player ignores those: Ignore.lua.)
+			if Knows(spell) and ready and not (ns.Ignore and ns.Ignore.Craft(spell)) then
 				local _, each = Calc.Output(spell)
 				each = (each and each > 0) and each or 1
 				local crafts, rest = n / each, 0

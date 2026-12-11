@@ -285,7 +285,9 @@ end
 
 -- Whether the player can get a material without the Auction House under Gather It Yourself: a
 -- vendor always has it, a gathering skill of theirs gathers it (`skills`: line -> rank), another
--- profession of theirs makes it, or no one gathers it (a drop or cloth: anyone can).
+-- profession of theirs makes it, or no one gathers it (a drop or cloth: anyone can). Never by
+-- gathering what the player blacklisted (Gathering.lua's G.Blocked), nor a material only a camp
+-- station makes while camping crafts are ignored (info.campOnly).
 function RS.CanGet(guide, item, skills, fishing)
 	local info = guide.items and guide.items[item]
 	if info and info.unlimited then return true end
@@ -300,6 +302,8 @@ function RS.CanGet(guide, item, skills, fishing)
 	for _, line in ipairs(info and info.craftedBy or {}) do
 		if skills[line] then return true end
 	end
+	local G = ns.Gathering
+	if (info and info.campOnly) or (G and G.Blocked and G.Blocked(item)) then return false end
 	return kind == nil and not (info and info.craftedBy)
 end
 

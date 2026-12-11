@@ -94,7 +94,7 @@ end
 local function Badge(itemID)
 	if type(itemID) ~= "number" then return nil end
 	local info = Learn.For(itemID)
-	if not info then return nil end
+	if not info or (ns.Ignore and ns.Ignore.Craft(info.spell)) then return nil end
 	local later = false
 	for _, e in ipairs(info.list) do
 		if not e.knows then

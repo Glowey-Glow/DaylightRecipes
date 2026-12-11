@@ -281,11 +281,26 @@ local TOUR_5_3_0 = {
 }
 ns.WhatsNewTour53 = TOUR_5_3_0   -- (for the tests)
 
+-- ---- What's New in 5.4.0: the Blacklist options (Ignore.lua) ------------------------------------
+local TOUR_5_4_0 = {
+	finished = Lower,
+	steps = {
+		OptionStep({ title = L["Ignore Camping Crafts"], optKey = "ignoreCamping",
+		  text = L["Leaves camping items and camp station recipes out of suggestions."],
+		  key = function() return L["Below it: %s, zones and materials never suggested."]:format(Pop(L["Farming Blacklist"])) end }),
+	},
+}
+ns.WhatsNewTour54 = TOUR_5_4_0   -- (for the tests)
+
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	{ version = "5.4.0", tour = TOUR_5_4_0, lines = {
+		function() return L["%s, in the options: no camping items or camp station recipes in suggestions."]:format(Pop(L["Ignore Camping Crafts"])) end,
+		function() return L["%s: zones and materials never suggested. Shift-click one on a gathering page."]:format(Pop(L["Farming Blacklist"])) end,
+	} },
 	{ version = "5.3.0", tour = TOUR_5_3_0, lines = {
 		function() return L["%s: %s beside the Auction House, or %s where dragged."]:format(Pop(L["Window Placement"]), Pop(L["Snap"]), Pop(L["Floating"])) end,
 		function() return L["%s: a drag ends when the button is let go anywhere."]:format(Pop(L["Recipes Window"])) end,

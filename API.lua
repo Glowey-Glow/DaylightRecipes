@@ -4,8 +4,8 @@
 -- Glowey's Recipes is All Rights Reserved, but addons of your own may call this API (LICENSE.md).
 -- Recipes() and the other data calls hand out Glowey's Recipes: Data's tables (GPL-3.0-only).
 --   major                     1 (a change that breaks a call raises it)
---   minor                     2 (5.3.0: the calls marked "minor 2" below; 1 since 5.1.0, nil before:
---                             check it)
+--   minor                     3 (Ignored; 2 since 5.3.0: the calls marked "minor 2" below; 1 since
+--                             5.1.0, nil before: check it)
 --   Price(itemID)             the Auction House price in use (the picked addon's, DaylightMogul's,
 --                             Daylight UI's or our own), copper or nil
 --   PriceAge(itemID)          how long ago that price was seen, seconds, or nil (not known)
@@ -26,6 +26,8 @@
 --   ItemInfo(itemID)          name, link, quality, icon, vendor sell price, bind type
 --   Recipes()                 the recipe data, spell -> { line, thresholds, materials, output,
 --                             recipe item } (ours: read it, never write to it)
+--   Ignored(spell)            whether the player leaves this recipe out of suggestions (Ignore Camping
+--                             Crafts). (minor 3)
 --   Cooldown(spell)           whether a recipe has a cooldown (Transmutes, Mooncloth, any the game
 --                             has reported one for), cooling down now or not
 --   ReadyIn(spell)            a recipe with a cooldown: seconds until it's ready (0: ready now) and
@@ -111,7 +113,7 @@
 local _, ns = ...
 if not ns.ok then return end
 
-local API = { major = 1, minor = 2 }
+local API = { major = 1, minor = 3 }
 
 local function Calc() return ns.Calc end
 
@@ -142,6 +144,7 @@ end
 function API.Output(spell) return Calc().Output(spell) end
 function API.ItemInfo(itemID) return Calc().ItemInfo(itemID) end
 function API.Recipes() return ns.Recipes or {} end
+function API.Ignored(spell) return ns.Ignore ~= nil and ns.Ignore.Craft(spell) end
 
 -- (Cooldowns.lua's list: the named ones and any the game has reported a cooldown for.)
 function API.Cooldown(spell)

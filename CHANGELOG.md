@@ -1,5 +1,10 @@
 # Glowey's Recipes
 
+## 5.4.0
+
+- Ignore Camping Crafts (Recipes options > Blacklist, off by default): routes, the Missing tab, make-or-buy costs, trainer reminders, vendor marks and Profit leave out camping items and every recipe made at a station only a camping item places (Fermenter, Tanning Rack, Spinning Wheel, Iron Oven, Molten Foundry, Master Forge, Sewing Machine, Loom, Arcane Forge, Anarchist's Workbench). Missing says how many it left out. Known ones stay in the Recipes list and the queue.
+- Farming Blacklist (Recipes options > Blacklist, or Blacklist on the Gathering page and each gathering profession's page): zones and materials never suggested, kept per character. Pick them from its lists, or Shift-click a zone or a material on those pages; a press on Remove brings one back. Farm In, leveling zones, the Leveling Guide, map loops, grind spots, the pages' material lists and Gather It Yourself routes follow it. In This Zone still lists the other materials of a blacklisted zone while standing in it. Editing the list needs Profession Window set to Recipes Window.
+
 ## 5.3.2
 
 - Map: on UnrealWorld's map, the gathering loop, recorded spots, Skinning grind spots and pattern vendors show on its world and continent views and on its Gamepad UI map, as well as on a zone.

@@ -217,7 +217,8 @@ local function Search(line, scope)
 	end
 	for spell, data in pairs(R.Recipes()) do
 		Slice()
-		if data[1] == line then
+		-- (Never what the player ignores: Recipes' API, minor 3.)
+		if data[1] == line and not (R.Ignored and R.Ignored(spell)) then
 			local variant = R.VariantFaction(spell)
 			local isKnown = (known[spell] or R.Automatic(spell)) and true or false
 			local learn, learnHow

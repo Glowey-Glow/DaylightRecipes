@@ -91,14 +91,16 @@ local function value(v) if type(v) == "function" then return v() end return v en
 
 -- ---- the note ---------------------------------------------------------------------------------------
 local tour
-T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
+T.case("after the update: 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
 	Guide.News(false)
 	local n = Note()
 	T.ok(n and n:IsShown(), "the What's New note shows")
 	local text = n.body:GetText()
 	T.ok(text:find("5.3.0", 1, true) and text:find("5.2.0", 1, true) and text:find("5.1.0", 1, true) and text:find("5.0.0", 1, true),
 		"it names 5.3.0, 5.2.0, 5.1.0 and 5.0.0")
-	T.ok(text:find("5.3.0", 1, true) < text:find("5.2.0", 1, true), "5.3.0 first")
+	T.ok(text:find("5.4.0", 1, true) < text:find("5.3.0", 1, true) and text:find("5.3.0", 1, true) < text:find("5.2.0", 1, true), "5.4.0 first, then 5.3.0")
+	T.ok(text:find("Ignore Camping Crafts|r, in the options: no camping items or camp station recipes in suggestions.", 1, true), "5.4.0: Ignore Camping Crafts")
+	T.ok(text:find("Farming Blacklist|r: zones and materials never suggested. Shift-click one on a gathering page.", 1, true), "5.4.0: Farming Blacklist")
 	-- 5.3.0 (2026-12-10): one line a part, each its keyword in the accent.
 	-- (Fix round 1, R5-WHATSNEW-ACCENT: the choice names in the accent too, as the dropdowns name them.)
 	T.ok(text:find("Window Placement|r: |c%x+Snap|r beside the Auction House, or |c%x+Floating|r where dragged."), "5.3.0: Window Placement, Snap and Floating accented")
@@ -129,15 +131,15 @@ T.case("after the update: 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 9 + 8 + 6 + 8, "nine lines, eight, six and eight")
+	T.eq(bullets, 2 + 9 + 8 + 6 + 8, "two lines, nine, eight, six and eight")
 	T.ok(text:find("farm loop, minimap pin", 1, true), "5.2.0: the gathering extras, one line")
 	T.ok(text:find("patterns from bank or mail", 1, true), "5.2.0: the route extras, one line")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
 	T.eq(n.main.text:GetText(), "Start Tour", "Start Tour: a step can run")
-	T.eq(DaylightRecipesDB.guide.newsSeen, "5.3.0", "read")
+	T.eq(DaylightRecipesDB.guide.newsSeen, "5.4.0", "read")
 	n:Hide()
 	tour = Guide.Tour(Guide.NEWS_TOUR)
-	T.ok(tour and tour.news and #tour.steps == 10, "the tour of 5.3.0, 5.1.0 and 5.0.0: three steps, two and five (" .. tostring(tour and #tour.steps) .. ")")
+	T.ok(tour and tour.news and #tour.steps == 11, "the tour of 5.4.0, 5.3.0, 5.1.0 and 5.0.0: one step, three, two and five (" .. tostring(tour and #tour.steps) .. ")")
 end)
 tour = tour or Guide.Tour(Guide.NEWS_TOUR)
 
