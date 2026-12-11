@@ -99,22 +99,45 @@ end
 local function RankName(cap) return ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(FISH, cap) or L["the next rank"] end
 
 -- Someone to go to (a trainer, a book's vendor, a quest giver) as a row: a click for a waypoint.
-local function WhoRow(d, who, place, indent)
+-- note: a line for its tooltip (what to buy from them, the quest they give).
+local function WhoRow(d, who, place, indent, note)
 	local located = place and place.mapID
 	d:Row({ left = who, leftInk = "TEXT", indent = indent,
 		sub = place and (located and ("%s (%d, %d)"):format(place.zone, place.x + 0.5, place.y + 0.5) or place.zone) or nil,
 		subInk = located and "ACCENT" or "OFF",
-		tip = located and function(tip)
+		tip = (located or note) and function(tip)
 			tip:SetText(who)
-			tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
+			if note then tip:AddLine(note, 1, 1, 1, true) end
+			if located then tip:AddLine(L["Click for a waypoint."], Color("LABEL")) end
 		end or nil,
 		onClick = located and function() ns.Where.Go(who, place) end or nil })
 end
 
--- Where Fishing's next rank comes from, with a click to set a waypoint to who has it.
-local function FishingRank(d, r, now)
+-- Where Fishing's next rank comes from, with a click to set a waypoint to who has it. short (the
+-- profession's own page, not yet at it): one line, "Expert at 125 · book, level 10", the book or the
+-- quest in the tooltip of who has it.
+local function FishingRank(d, r, now, short)
 	local name = RankName(r.rank)
 	local text
+	if short and not now then
+		local note
+		if r.item then
+			text = L["%s at %d · book, level %d"]:format(name, r.skill, r.level)
+			note = Doc.ItemName(r.item, d)
+		else
+			text = L["%s at %d · quest, level %d"]:format(name, r.skill, r.level)
+			local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(r.quest)
+			if type(title) ~= "string" or title == "" then
+				title = ns.PolestarNames and ns.PolestarNames.quest[r.quest] or L["Quest %d"]:format(r.quest)
+			end
+			note = title
+		end
+		d:Line(text, "small", "TEXT")
+		local who, place
+		if ns.Where then who, place = ns.Where.Npc(r.npc) end
+		if who then WhoRow(d, who, place, nil, note) end
+		return
+	end
 	if r.item then
 		text = L["%s is a book, not a trainer rank: buy %s and read it (skill %d, level %d)."]:format(name,
 			Doc.ItemName(r.item, d), r.skill, r.level)
@@ -156,12 +179,13 @@ end
 -- The next rank of a profession of yours (p: WindowMenu's MyProfessions entry) as Ranks.lua says it
 -- is learned: trained at the cap from a trainer of it (its nearest one where it names them: Mining),
 -- or a book or a quest (Cooking, First Aid: BookOrQuest); Fishing's Expert is a book and its Artisan
--- a quest (FISHING_RANKS).
-function GP.TrainStop(d, p)
+-- a quest (FISHING_RANKS). short (a gathering profession's page): the rank not yet due in one line,
+-- "Expert at 150 · trainer, level 20".
+function GP.TrainStop(d, p, short)
 	local skill, cap = p.skill or 0, p.max or 0
 	local book = p.game == FISH and GP.FISHING_RANKS[cap]
 	if book and cap < 300 then
-		FishingRank(d, book, skill >= cap)
+		FishingRank(d, book, skill >= cap, short)
 		if skill >= cap then d:Line(L["You're capped at %d until you do."]:format(cap), "small", "TEXT") end
 		return
 	end
@@ -177,6 +201,9 @@ function GP.TrainStop(d, p)
 			d:Line(level and L["Train %s at a %s trainer (it asks level %d)."]:format(name, p.name, level)
 				or L["Train %s at a %s trainer."]:format(name, p.name), "body", "WARN")
 			d:Line(L["You're capped at %d until you do."]:format(cap), "small", "TEXT")
+		elseif short then
+			d:Line(level and L["%s at %d · trainer, level %d"]:format(name, cap, level)
+				or L["%s at %d · trainer"]:format(name, cap), "small", "TEXT")
 		else
 			d:Line(level and L["At %d: train %s (level %d)."]:format(cap, name, level)
 				or L["At %d: train %s."]:format(cap, name), "small", "TEXT")
@@ -213,48 +240,63 @@ local function PinHint(tip)
 end
 GP.Press, GP.PinHint = Press, PinHint
 
--- Why a zone is picked to level in, in a few words: what gives the points there and the skill it
--- asks (Fishing: how sure a catch is), and what put it high (a guide's pick, your leveling path).
+-- Why a zone is picked to level in, in a few words. Two answers: the row's short line (what gives
+-- the points there; Fishing: how sure a catch is; a warning: the other faction's ground, a level to
+-- reach first), and the tooltip's whole one (also the skill it asks, and what put it high: a guide's
+-- pick, your leveling path), so what every row would repeat is said only on hover.
 function GP.ZoneWhy(z, line, d)
-	local parts = {}
+	local short, full = {}, {}
 	local best = z.best
-	if best and best.item then parts[#parts + 1] = PlainName(best.item, d) end
-	if line == FISH then
-		if z.rate then parts[#parts + 1] = L["catches %d%% of casts"]:format(z.rate * 100 + 0.5) end
-	elseif best and best.need then
-		parts[#parts + 1] = L["%s %d"]:format(LineName(line), best.need)
+	if best and best.item then
+		local name = PlainName(best.item, d)
+		short[#short + 1], full[#full + 1] = name, name
 	end
-	if z.lane then parts[#parts + 1] = L["on your leveling path"]
-	elseif z.band then parts[#parts + 1] = L["a gathering guide's pick"] end
-	if z.foe then parts[#parts + 1] = L["the other faction's"] end
-	if z.level then parts[#parts + 1] = L["Reach level %d first"]:format(z.level) end
-	return table.concat(parts, " · ")
+	if line == FISH then
+		if z.rate then
+			local rate = L["catches %d%% of casts"]:format(z.rate * 100 + 0.5)
+			short[#short + 1], full[#full + 1] = rate, rate
+		end
+	elseif best and best.need then
+		full[#full + 1] = L["%s %d"]:format(LineName(line), best.need)
+	end
+	if z.lane then full[#full + 1] = L["on your leveling path"]
+	elseif z.band then full[#full + 1] = L["a gathering guide's pick"] end
+	if z.foe then
+		short[#short + 1], full[#full + 1] = L["the other faction's"], L["the other faction's"]
+	end
+	if z.level then
+		local first = L["Reach level %d first"]:format(z.level)
+		short[#short + 1], full[#full + 1] = first, first
+	end
+	return table.concat(short, " · "), table.concat(full, " · ")
 end
 
--- A zone to gather in as a row: its name, its levels, why (sub); a click sets a waypoint on the
--- busiest spot of `item` there.
-function GP.ZoneRow(d, zone, item, sub, indent)
+-- A zone to gather in as a row: its name, its levels, the short why (sub), the whole why in its
+-- tooltip (full, else sub); a click sets a waypoint on the busiest spot of `item` there.
+function GP.ZoneRow(d, zone, item, sub, indent, full)
 	local G = ns.Gathering
 	local name = G.ZoneName(zone)
 	if not name then return nil end
 	local info = ns.GatherZones and ns.GatherZones[zone]
+	local why = full ~= nil and full ~= "" and full or sub
 	return d:Row({ left = name, leftInk = "VALUE",
 		right = info and info.lo and L["Levels %d to %d"]:format(info.lo, info.hi) or "", rightInk = "TEXT",
 		sub = sub ~= "" and sub or nil, subInk = "ACCENT", indent = indent,
 		tip = function(tip)
 			tip:SetText(name)
-			if sub and sub ~= "" then tip:AddLine(sub, 1, 1, 1, true) end
+			if why and why ~= "" then tip:AddLine(why, 1, 1, 1, true) end
 			tip:AddLine(L["Click for a waypoint."], Color("LABEL"))
 			PinHint(tip)
 		end,
 		rightClick = true, onClick = Press(zone, item) })
 end
 
--- Leveling: the next train stop, then the zones where your skill gives points now.
+-- Leveling: the next train stop (in one line while it isn't due yet), then the zones where your skill
+-- gives points now, a row each.
 function GP.Leveling(d, p)
 	local G = ns.Gathering
 	d:Heading(L["Leveling"])
-	GP.TrainStop(d, p)
+	GP.TrainStop(d, p, true)
 	if not (G and G.Has()) then return end
 	local skill, cap = p.skill or 0, p.max or 0
 	if cap >= 300 and skill >= cap then return end
@@ -264,9 +306,9 @@ function GP.Leveling(d, p)
 		return
 	end
 	d:Gap(2)
-	d:Line(L["Where to gather now, at skill %d:"]:format(skill), "small", "LABEL")
 	for _, z in ipairs(zones) do
-		GP.ZoneRow(d, z.zone, z.best and z.best.item, GP.ZoneWhy(z, p.game, d))
+		local sub, full = GP.ZoneWhy(z, p.game, d)
+		GP.ZoneRow(d, z.zone, z.best and z.best.item, sub, nil, full)
 	end
 	if ns.Pages and ns.Pages.PinButtons then ns.Pages.PinButtons(d) end
 end
@@ -447,13 +489,23 @@ function GP.Patterns(d)
 	end
 end
 
--- In This Zone: what you can gather where you are.
+-- How many of a zone's materials a page lists (GP.ZoneRows' rows): a folded heading's count.
+local function ItemCount(zone, lines)
+	local n = 0
+	for _, r in ipairs(ns.Gathering.ZoneList(zone)) do
+		if not lines or lines[r.line] then n = n + 1 end
+	end
+	return n > 0 and Plural(n, "%d item", "%d items"):format(n) or nil
+end
+
+-- In This Zone: what you can gather where you are. A heading that folds (open to start).
 function GP.Here(d, lines, skip)
 	local G = ns.Gathering
 	if not (G and G.Has()) then return end
-	d:Heading(L["In This Zone"])
 	local zone = G.Here()
 	local name = zone and G.ZoneName(zone)
+	if not d:Fold({ key = "here", title = L["In This Zone"], open = true, redraw = Redraw,
+		count = function() return name and ItemCount(zone, lines) or nil end }) then return end
 	if not name then
 		d:Line(L["Nothing to gather in this zone, or it isn't known."], "small", "OFF")
 		return
@@ -474,7 +526,9 @@ end
 function GP.Planner(d, lines, skip)
 	local G = ns.Gathering
 	if not (G and G.Has()) then return end
-	d:Heading(L["Plan Another Zone"])
+	-- (Folded to start: a heading that opens.)
+	if not d:Fold({ key = "plan", title = L["Plan Another Zone"], redraw = Redraw,
+		count = function() return planned and ItemCount(planned, lines) or nil end }) then return end
 	local keys, values = { "" }, { [""] = L["Pick a Zone"] }
 	for _, zone in ipairs(G.Zones()) do
 		local name = G.ZoneName(zone)
@@ -540,9 +594,14 @@ function GP.Guide(d, p)
 	if (p.max or 0) >= 300 and skill >= 300 then return end
 	local bands = G.Stretches(line, math.max(1, skill))
 	if #bands == 0 then return end
-	d:Heading(L["Leveling Guide"])
-	d:Line(L["Each skill band with the zones giving the most points at your level: from gathering guides, your faction's leveling path and what spawns there. Click a zone for a waypoint."], "small", "TEXT")
-	d:Line(L["Right-click a zone (Y on a controller) to pin it: the game's map pin, on the minimap, world map and navigation marker."], "small", "OFF")
+	-- (Folded to start: a heading that opens, with how it is made in its tooltip.)
+	if not d:Fold({ key = "guide", title = L["Leveling Guide"], redraw = Redraw,
+		count = Plural(#bands, "%d band", "%d bands"):format(#bands),
+		tip = function(tip)
+			tip:SetText(L["Leveling Guide"])
+			tip:AddLine(L["Each skill band with the zones giving the most points at your level: from gathering guides, your faction's leveling path and what spawns there. Click a zone for a waypoint."], 1, 1, 1, true)
+			tip:AddLine(L["Right-click a zone (Y on a controller) to pin it: the game's map pin, on the minimap, world map and navigation marker."], Color("LABEL"))
+		end }) then return end
 	local stops = GP.Stops(line, d)
 	local said = {}
 	for i, b in ipairs(bands) do
@@ -556,7 +615,8 @@ function GP.Guide(d, p)
 		d:Line(head, "body", here and "GOOD" or "VALUE")
 		if b.level then d:Line(L["Reach level %d first"]:format(b.level), "small", "WARN", 12) end
 		for _, z in ipairs(b.zones) do
-			GP.ZoneRow(d, z.zone, z.best and z.best.item, GP.ZoneWhy(z, line, d), 12)
+			local sub, full = GP.ZoneWhy(z, line, d)
+			GP.ZoneRow(d, z.zone, z.best and z.best.item, sub, 12, full)
 		end
 		if #b.zones == 0 then d:Line(L["No zone is known for this band."], "small", "OFF", 12) end
 		-- (A train stop in this stretch, under its zones.)
@@ -604,9 +664,11 @@ function GP.RouteNeeds(d)
 	if not (G and G.Has()) then return shown end
 	local rows = GP.RouteRows()
 	if #rows == 0 then return shown end
-	d:Heading(L["Route Needs"])
+	-- (Folded to start. Its items are still left out of Materials for the Queue: said here, once.)
+	for _, r in ipairs(rows) do shown[r.item] = true end
+	if not d:Fold({ key = "routes", title = L["Route Needs"], redraw = Redraw,
+		count = Plural(#rows, "%d item", "%d items"):format(#rows) }) then return shown end
 	for _, r in ipairs(rows) do
-		shown[r.item] = true
 		local name, icon = Doc.ItemName(r.item, d)
 		local parts, order = {}, {}
 		for line in pairs(r.lines) do order[#order + 1] = line end
@@ -713,9 +775,12 @@ function GP.PartPage(d)
 	GP.Planner(d, nil, shown)
 end
 
--- A gathering profession's sections (p: WindowMenu's MyProfessions entry).
-function GP.Sections(d, p)
+-- A gathering profession's sections under its card (p: WindowMenu's MyProfessions entry; Menu.GatherPage):
+-- Leveling, then middle(d) when given (its camping items, or how to open its recipes), then In This
+-- Zone (open), Plan Another Zone and the Leveling Guide (folded).
+function GP.Sections(d, p, middle)
 	GP.Leveling(d, p)
+	if middle then middle(d) end
 	local lines = { [p.game] = true }
 	GP.Here(d, lines)
 	GP.Planner(d, lines)

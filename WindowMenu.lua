@@ -1446,6 +1446,8 @@ end
 -- (OpenProfession) shows here too, with how to open it.
 
 local SMELTING = 2656
+-- (The Professions page's card, below: the page's header too.)
+local Card
 
 function Menu.GatherEntry()
 	for _, p in ipairs(MyProfessions()) do
@@ -1459,26 +1461,28 @@ function Menu.GatherPage(d)
 		d:Line(L["That profession is no longer known."], "body", "OFF")
 		return
 	end
-	local skill, cap = p.skill or 0, p.max or 0
-	d:Heading(L["Skill"])
-	local rank = cap > 0 and ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(p.game, cap)
-	if rank then
-		d:Line(L["%s: skill %d of %d."]:format(rank, skill, cap), "body", "VALUE")
-	elseif cap > 0 then
-		d:Line(L["Skill %d of %d."]:format(skill, cap), "body", "VALUE")
-	else
-		d:Line(L["Skill %d."]:format(skill), "body", "VALUE")
-	end
-	d:Bar(cap > 0 and skill / cap or 0)
+	-- Its card, as on the Professions page: icon, name, rank, skill / cap and the bar.
+	d:Gap(4)
+	Card(d, { key = p.game, icon = p.icon, name = p.name, skill = p.skill or 0, max = p.max or 0 })
 	-- The next rank (GatherPage.lua: trained at the cap; Fishing's Expert is a book and its Artisan
-	-- a quest), and for a gathering profession where to level it, what this zone gives and a planner.
+	-- a quest), and for a gathering profession where to level it, what this zone gives and a planner
+	-- (GP.Sections), with its camping items or how to open its recipes between them.
 	local GP = ns.GatherPage
 	local gathering = GP ~= nil and GP.GATHER[p.game] == true
-	if gathering then
-		GP.Leveling(d, p)
-	elseif GP then
-		GP.TrainStop(d, p)
+	local function Middle()
+		Menu.GatherMiddle(d, p, gathering)
 	end
+	if gathering then
+		GP.Sections(d, p, Middle)
+	else
+		if GP then GP.TrainStop(d, p) end
+		Middle()
+	end
+end
+
+-- What sits under a profession page's Leveling: how to open its recipes, its camping items (a
+-- gathering profession's only recipes: no recipe list or Missing tab), or that it has none.
+function Menu.GatherMiddle(d, p, gathering)
 	if p.crafts then
 		d:Heading(L["Recipes"])
 		-- (The game wouldn't open it from here: its own spell does.)
@@ -1492,19 +1496,11 @@ function Menu.GatherPage(d)
 				onClick = function() ns.Window.OpenProfession(p.line, p.game) end } })
 		end
 	elseif ns.Camp and ns.Camp.Has(p.game) then
-		-- (Its only recipes are its camping items: no recipe list or Missing tab.)
-		d:Line(L["%s's skill rises as you gather; its only recipes are its camping items, below."]:format(p.name), "small", "TEXT")
 		ns.Camp.Section(d, p.game, ns.Window.Render)
 	elseif not gathering then
 		d:Heading(L["Recipes"])
 		d:Line(L["%s has no recipes: its skill rises as you gather, so no recipe list or missing recipes."]:format(p.name),
 			"small", "TEXT")
-	end
-	if gathering then
-		local lines = { [p.game] = true }
-		GP.Here(d, lines)
-		GP.Planner(d, lines)
-		GP.Guide(d, p)
 	end
 end
 
@@ -1773,7 +1769,7 @@ end
 
 -- One card. o: key (the game's skill line), icon, name, skill, max, onClick(button, row), secure,
 -- tip, rightClick, unlearn (W.MyProfessions' entry: an X), spells (Castables), nobar.
-local function Card(d, o)
+function Card(d, o)
 	local rank = (o.max or 0) > 0 and ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(o.key, o.max) or nil
 	local row = d:Row({ icon = o.icon, left = o.name, leftInk = "VALUE",
 		right = (o.max or 0) > 0 and ("%d / %d"):format(o.skill or 0, o.max) or nil, rightInk = "TEXT",

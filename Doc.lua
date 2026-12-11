@@ -476,6 +476,41 @@ function D:Heading(text)
 	self:Gap(2)
 end
 
+-- A heading that folds its section away (Camp.lua's Show / Hide rows, as a heading): a row with
+-- the title, and on the right Hide while open, or while folded a short count (o.count: text, or a
+-- function asked only then) else Show; the mouse or a controller's cursor on it reads Show or Hide.
+-- A press flips it and draws the page again. Kept in the doc's state while the window lives (one
+-- key per section: the same section folds alike on every page of the doc). o: key, title, open
+-- (its state before any press: true = open), tip (text or function(tooltip)), redraw. Returns
+-- whether the section is open: the caller draws it only then.
+function D:Fold(o)
+	local st = self.state
+	st.fold = st.fold or {}
+	local open = st.fold[o.key]
+	if open == nil then open = o.open == true end
+	local right, ink = L["Hide"], "ACCENT"
+	if not open then
+		local count = o.count
+		if type(count) == "function" then count = count() end
+		if type(count) == "string" and count ~= "" then right, ink = count, "TEXT" else right = L["Show"] end
+	end
+	local note = o.tip
+	local redraw = o.redraw or self.redraw
+	self:Gap(8)
+	self:Row({ left = o.title, leftInk = "LABEL", right = right, rightInk = ink,
+		hover = { text = open and L["Hide"] or L["Show"], ink = "ACCENT" },
+		tip = note and function(tip)
+			if type(note) == "function" then return note(tip) end
+			tip:SetText(o.title)
+			tip:AddLine(note, 1, 1, 1, true)
+		end or nil,
+		onClick = function()
+			st.fold[o.key] = not open
+			if redraw then redraw() end
+		end })
+	return open
+end
+
 -- o: icon (a file) or atlas (the game's art by name), left, right, sub, leftInk, rightInk, subInk,
 -- indent, onClick(button), tip(tooltip), link (shift-click into chat), marked (a faint accent ground: the one picked), dim (a gray icon),
 -- rightClick (onClick hears right clicks too), onDouble(row) (a left double click),

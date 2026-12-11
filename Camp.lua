@@ -146,8 +146,8 @@ local function HowToMake(d, c, p)
 	end
 end
 
--- One camping item: a row (what it makes and does, known or the skill it needs); a click opens
--- what it takes, how to learn it and how to make it.
+-- One camping item: a single row (what it makes, known or the skill it needs), what it does in its
+-- tooltip; a click opens what it takes, how to learn it and how to make it.
 local function ItemRow(d, c, p, redraw)
 	local st = d.state
 	st.camp = st.camp or {}
@@ -163,8 +163,16 @@ local function ItemRow(d, c, p, redraw)
 		right, ink = L["Skill %d"]:format(c.skill), (p and skill >= c.skill) and "GOOD" or "OFF"
 	end
 	d:Row({ icon = icon, left = name, leftInk = "VALUE", right = right, rightInk = ink,
-		sub = Effect(c.item) or (c.teach and L["From a blueprint"] or L["From a trainer"]), subInk = "TEXT",
-		tip = ItemTip(c.item), marked = st.camp[c.spell] == true,
+		-- (What it does, in the game's words, asked as the tooltip shows: a description still
+		-- loading is there on the next hover.)
+		tip = function(tip)
+			tip:SetText(name)
+			local effect = Effect(c.item)
+			if effect then tip:AddLine(effect, 1, 1, 1, true) end
+			tip:AddLine(c.teach and L["From a blueprint"] or L["From a trainer"], Doc.Color("LABEL"))
+			tip:AddLine(L["Click: materials, how to learn and make it"], Doc.Color("LABEL"))
+		end,
+		marked = st.camp[c.spell] == true,
 		onClick = function()
 			st.camp[c.spell] = not st.camp[c.spell] or nil
 			redraw()
@@ -190,13 +198,13 @@ end
 
 local NOTE = L["Placed by a campfire, a camping item gives everyone at the camp its buff for an hour. All camping features share a one-hour cooldown."]
 
--- A profession's camping items, under a heading (a gathering profession's page).
+-- A profession's camping items, under a heading that folds (open to start; a gathering profession's
+-- page), the camping rules in its tooltip.
 function Camp.Section(d, line, redraw)
 	local list = Items(line)
 	if #list == 0 then return end
-	d:Heading(L["Camping"])
-	d:Line(NOTE, "small", "TEXT")
-	d:Gap(2)
+	if not d:Fold({ key = "camp", title = L["Camping"], open = true, tip = NOTE, redraw = redraw,
+		count = ns.Plural(#list, "%d item", "%d items"):format(#list) }) then return end
 	local p = Mine(line)
 	for _, c in ipairs(list) do ItemRow(d, c, p, redraw) end
 end

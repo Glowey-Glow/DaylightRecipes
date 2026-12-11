@@ -274,9 +274,26 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	load("GatherLoop.lua", ns)
 	load("GatherPage.lua", ns)
 	local GP = ns.GatherPage
-	local function NewDoc()
-		local d = { rows = {}, lines = {}, state = {}, waiting = {}, pickers = {} }
+	-- (state: a doc's memory kept from one drawing to the next, as the window's doc keeps it.)
+	local function NewDoc(state)
+		local d = { rows = {}, lines = {}, state = state or {}, waiting = {}, pickers = {}, folds = {} }
 		function d:Heading(t) self.lines[#self.lines + 1] = t end
+		-- (Doc.lua's D:Fold, as it decides: open from state.fold[key], else o.open; the title row says
+		-- Hide, or folded its count, else Show; a press flips it.)
+		function d:Fold(o)
+			local st = self.state
+			st.fold = st.fold or {}
+			local open = st.fold[o.key]
+			if open == nil then open = o.open == true end
+			local count = o.count
+			if not open and type(count) == "function" then count = count() end
+			local right = open and "Hide" or ((type(count) == "string" and count ~= "") and count or "Show")
+			self.lines[#self.lines + 1] = o.title
+			self.folds[o.key] = { title = o.title, open = open, right = right }
+			self.rows[#self.rows + 1] = { left = o.title, right = right, fold = o.key, tip = o.tip,
+				onClick = function() st.fold[o.key] = not open end }
+			return open
+		end
 		function d:Line(t) self.lines[#self.lines + 1] = t end
 		function d:Row(o)
 			self.rows[#self.rows + 1] = o
@@ -302,14 +319,19 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	GetProfessions = function() return 1 end
 	GetProfessionInfo = function() return "Herbalism", nil, 30, 75, 0, 0, 182 end
 	local p = { game = 182, line = 182, name = "Herbalism", skill = 30, max = 75 }
-	local d = NewDoc()
+	-- (Every folding section open: what each draws. Folded by default: the case below.)
+	local function AllOpen() return { fold = { here = true, plan = true, guide = true, routes = true, camp = true } } end
+	local d = NewDoc(AllOpen())
 	GP.Sections(d, p)
 	T.ok(has(d.lines, "Leveling"), "a Leveling section")
-	T.ok(has(d.lines, "At 75: train Journeyman (level 10)."), "its next train stop")
-	T.ok(has(d.lines, "Where to gather now, at skill 30:"), "where to gather now")
+	T.ok(has(d.lines, "Journeyman at 75 · trainer, level 10"), "its next train stop, in one line")
+	T.ok(not has(d.lines, "Where to gather now, at skill 30:"), "no label line over the zones (the card says the skill)")
 	local lw = row(d, "Littlewood")
 	T.ok(lw ~= nil, "Littlewood, the guide's pick on your path")
-	T.eq(lw.sub, "Item 1 · Herbalism 1 · on your leveling path", "what gives the points there, and why")
+	T.eq(lw.sub, "Item 1", "what gives the points there, only (no skill, no leveling path: said on hover)")
+	local lwTip = {}
+	lw.tip({ SetText = function() end, AddLine = function(_, t) lwTip[#lwTip + 1] = t end })
+	T.eq(lwTip[1], "Item 1 · Herbalism 1 · on your leveling path", "the skill it asks and why, in its tooltip")
 	lw.onClick()
 	T.ok(C_Map.pin and C_Map.pin.m == 100 and math.abs(C_Map.pin.x - 0.205) < 0.02, "a waypoint on Item 1's busiest spot there")
 	T.ok(has(d.lines, "In This Zone"), "In This Zone")
@@ -325,7 +347,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.ok(farm and farm.onClick, "the herb, Pick")
 	farm.onClick()
 	T.eq(ns.GatherLoop.Farm()[1], true, "picked")
-	local dFarm = NewDoc()
+	local dFarm = NewDoc(AllOpen())
 	GP.Sections(dFarm, p)
 	local picked
 	for _, r in ipairs(dFarm.rows) do if r.left == "Item 1" and r.right == "Picked" then picked = r end end
@@ -366,7 +388,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.eq(pick.values["300"], "Highrock (40 to 50)", "each with its levels")
 	pick.onPick("300")
 	T.eq(GP.Planned(), 300, "picked")
-	local d2 = NewDoc()
+	local d2 = NewDoc(AllOpen())
 	GP.Sections(d2, p)
 	T.eq(d2.pickers[1].current, "300", "shown as the choice")
 	local high = row(d2, "Item 2")
@@ -374,7 +396,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.eq(high.sub, "needs Herbalism 100 · 40 spawns", "red: it asks more than your skill")
 	-- A zone with nothing for you.
 	pick.onPick("500")
-	local d3 = NewDoc()
+	local d3 = NewDoc(AllOpen())
 	GP.Sections(d3, p)
 	T.ok(has(d3.lines, "Nothing here for your gathering professions."), "said, for a zone with nothing for you")
 	GP.Plan(nil)
@@ -444,10 +466,12 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 			[3] = { need = 2, have = 2, lines = { [165] = 2 } } }
 	end }
 	ns.Tips.LineName = function(line) return ({ [182] = "Herbalism", [197] = "Tailoring", [129] = "First Aid", [165] = "Leatherworking" })[line] end
-	local dr = NewDoc()
+	local dr = NewDoc(AllOpen())
 	GP.RouteNeeds(dr)
 	T.eq(askedCached, true, "the cached routes only: the page never starts a solve")
 	T.ok(has(dr.lines, "Route Needs"), "a Route Needs heading")
+	T.eq(dr.rows[1].fold, "routes", "a heading that folds")
+	table.remove(dr.rows, 1)
 	T.eq(#dr.rows, 1, "one row: item 1 (item 9 has no gathering source, item 3 is had)")
 	T.eq(dr.rows[1].left, "Item 1", "item 1")
 	T.eq(dr.rows[1].right, "6 / 40", "have / need on the right")
@@ -461,7 +485,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	-- route does); a queued item no route needs still is.
 	local winWas = rawget(ns, "Win")
 	ns.Win = { MyProfessions = function() return { p } end }
-	local dpp = NewDoc()
+	local dpp = NewDoc(AllOpen())
 	dpp.buttons = {}
 	function dpp:Buttons(list) for _, b in ipairs(list) do self.buttons[#self.buttons + 1] = b end end
 	-- 5.2.0: the route patterns a vendor here sells (RouteExtras.PatternsIn), a row a vendor.
@@ -499,6 +523,118 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	ns.Route = nil
 	ns.Get, TomTom, C_SuperTrack = getWas, nil, nil
 	UnitLevel, GetProfessions, GetProfessionInfo, C_Map, UiMapPoint = nil, nil, nil, nil, nil
+end)
+
+-- The profession page as drawn (GP.Sections, Herbalism 30 of 75) on a doc that records lines, rows
+-- and folding headings, its state kept between drawings: { Draw(), Fold(d, title) }.
+local function CompactWorld()
+	local Any
+	Any = setmetatable({}, { __index = function() return Any end, __call = function() return Any end })
+	local ns = Fresh(WORLD)
+	ns.Get = function() return nil end
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	ns.Plural = function(n, one, many) return n == 1 and one or many end
+	ns.Tips = { LineName = function(line) return ({ [182] = "Herbalism", [393] = "Skinning", [356] = "Fishing" })[line] end }
+	ns.ItemNameOf = function(id) return "Item " .. id end
+	ns.Calc = { ItemInfo = function(id) return "Item " .. id end }
+	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, ItemName = function(id) return "Item " .. id, "icon" end },
+		{ __index = function() return Any end })
+	ns.Queue = { Needs = function() return {} end }
+	ns.Store = { Char = function() return {} end, Count = function() return { mine = 0 } end }
+	ns.PolestarNames = { quest = {} }
+	ns.ProfLost = {}
+	ns.API, ns.me = Any, { On = function() end }
+	local names = { [100] = "Littlewood", [200] = "Hordeshire", [300] = "Highrock", [400] = "Bigpond", [500] = "Shallows" }
+	C_Map = { GetMapInfo = function(id) return names[id] and { name = names[id] } or nil end,
+		GetBestMapForUnit = function() return 100 end }
+	setmetatable(ns, { __index = function() return Any end })
+	rawset(ns, "ok", true)
+	load("Ranks.lua", ns)
+	load("GatherTips.lua", ns)
+	load("Where.lua", ns)
+	load("Pages.lua", ns)
+	load("GatherLoop.lua", ns)
+	load("GatherPage.lua", ns)
+	local GP = ns.GatherPage
+	UnitLevel = function() return 5 end
+	-- A doc that records lines, rows and folding headings, with its state kept between drawings.
+	local state = {}
+	local function Draw()
+		local d = { lines = {}, rows = {}, folds = {}, pickers = {}, state = state }
+		function d:Heading(t) self.lines[#self.lines + 1] = t end
+		function d:Line(t) self.lines[#self.lines + 1] = t end
+		function d:Row(o)
+			self.rows[#self.rows + 1] = o
+			return { left = { SetTextColor = function() end } }
+		end
+		function d:Pickers(list) for _, x in ipairs(list) do self.pickers[#self.pickers + 1] = x end end
+		function d.Buttons() end
+		function d.Gap() end
+		function d:Fold(o)
+			self.state.fold = self.state.fold or {}
+			local open = self.state.fold[o.key]
+			if open == nil then open = o.open == true end
+			local count = o.count
+			if not open and type(count) == "function" then count = count() end
+			self.folds[#self.folds + 1] = { key = o.key, title = o.title, open = open, count = count,
+				press = function() self.state.fold[o.key] = not open end }
+			return open
+		end
+		GP.Sections(d, { game = 182, line = 182, name = "Herbalism", skill = 30, max = 75 })
+		return d
+	end
+	local function Fold(d, title)
+		for _, f in ipairs(d.folds) do if f.title == title then return f end end
+	end
+	return Draw, Fold
+end
+local function Has(list, text)
+	for _, v in ipairs(list) do if v == text then return true end end
+	return false
+end
+
+T.case("the profession page is compact: zone rows don't repeat the profession's skill or the leveling path", function()
+	local Draw = CompactWorld()
+	local d = Draw()
+	-- Zone rows: the material only; nothing every row would repeat.
+	local zones = 0
+	for _, r in ipairs(d.rows) do
+		if r.right and tostring(r.right):find("^Levels ") then
+			zones = zones + 1
+			T.ok(not tostring(r.sub or ""):find("Herbalism", 1, true), "a zone row's line names no profession skill: " .. tostring(r.sub))
+			T.ok(not tostring(r.sub or ""):find("leveling path", 1, true), "nor the leveling path: " .. tostring(r.sub))
+		end
+	end
+	T.ok(zones >= 1, "zone rows drawn")
+	UnitLevel, C_Map = nil, nil
+end)
+
+T.case("the profession page's lower sections fold: In This Zone open, the rest folded; a press opens one", function()
+	local Draw, Fold = CompactWorld()
+	local d = Draw()
+	-- Folded by default: In This Zone open, Plan Another Zone and the Leveling Guide folded (with a count).
+	local here, plan, guide = Fold(d, "In This Zone"), Fold(d, "Plan Another Zone"), Fold(d, "Leveling Guide")
+	T.ok(here and here.open == true, "In This Zone: open")
+	T.ok(plan and plan.open == false, "Plan Another Zone: folded")
+	T.ok(guide and guide.open == false, "Leveling Guide: folded")
+	local count = guide and tonumber(tostring(guide.count):match("^(%d+) bands?$"))
+	T.ok(count ~= nil and count >= 1, "its folded heading counts its bands: " .. tostring(guide and guide.count))
+	T.eq(#d.pickers, 0, "folded: no zone picker drawn")
+	for _, l in ipairs(d.lines) do T.ok(not l:find("you're here", 1, true), "folded: no band of the guide drawn") end
+	-- A press on the Leveling Guide's heading: drawn again, open.
+	guide.press()
+	local d2 = Draw()
+	T.eq(Fold(d2, "Leveling Guide").open, true, "pressed: open")
+	local band, bands = nil, 0
+	for _, l in ipairs(d2.lines) do
+		if l:find("you're here", 1, true) then band = l end
+		if l:find("^Skill %d+ to %d+") then bands = bands + 1 end
+	end
+	T.ok(band ~= nil, "its bands drawn")
+	T.eq(bands, count, "as many as the folded heading said")
+	T.ok(Has(d2.lines, "At 50: train Journeyman (level 10)."), "with the train stop in them")
+	T.eq(Fold(d2, "Plan Another Zone").open, false, "the others stay as they were")
+	UnitLevel, C_Map = nil, nil
 end)
 
 T.case("without the gathering tables: the Gathering page says why (in a fight: loading after it)", function()

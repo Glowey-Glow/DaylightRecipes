@@ -880,12 +880,33 @@ do
 	DocRow("Herbalism").scripts.OnClick(DocRow("Herbalism"), "LeftButton")
 	Flush()
 	eq(W.gather, 182, "a press on it: Herbalism's own page")
-	-- (Its rank by name, from Ranks.lua: Plan.lua's rank names are gone.)
-	local rankLine
+	-- (Its card, as on the Professions page: its rank by name from Ranks.lua under it, skill / cap on
+	-- the right; no "Skill" heading or sentence.)
+	local card = DocRow("Herbalism")
+	ok(card ~= nil, "the page's header: Herbalism's card")
+	eq(card and strip(card.right.textValue), "96 / 150", "skill / cap on its right")
+	eq(card and strip(card.sub.textValue), "Journeyman", "its rank under it")
 	for _, o in ipairs(ALL) do
-		if o.kind == "FontString" and o:IsVisible() and strip(o.textValue or "") == "Journeyman: skill 96 of 150." then rankLine = o end
+		if o.kind == "FontString" and o:IsVisible() then
+			ok(strip(o.textValue or "") ~= "Journeyman: skill 96 of 150.", "no skill sentence")
+		end
 	end
-	ok(rankLine ~= nil, "the page names its rank: Journeyman: skill 96 of 150.")
+	-- (Plan Another Zone: a heading folded to start, on the real Doc; a press opens it, with its
+	-- zone picker, and Hide on its right.)
+	local plan = DocRow("Plan Another Zone")
+	ok(plan ~= nil, "Plan Another Zone: a heading row")
+	eq(plan and strip(plan.right.textValue), "Show", "folded to start: Show")
+	plan.scripts.OnClick(plan, "LeftButton")
+	Flush()
+	plan = DocRow("Plan Another Zone")
+	eq(plan and strip(plan.right.textValue), "Hide", "pressed: open, Hide")
+	local zoneWord
+	for _, o in ipairs(ALL) do
+		if o.kind == "FontString" and o:IsVisible() and strip(o.textValue or "") == "Pick a zone to see what your gathering professions find there." then zoneWord = o end
+	end
+	ok(zoneWord ~= nil, "its picker's line shows once open")
+	plan.scripts.OnClick(plan, "LeftButton")
+	Flush()
 	Hover("a gathering profession with its zones")
 	ns.Gathering, ns.GatherLoot, ns.GatherNodes, ns.GatherMobs, ns.GatherZones = was.Gathering, nil, nil, nil, nil
 	C_Map = was.C_Map

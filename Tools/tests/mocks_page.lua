@@ -71,9 +71,26 @@ end
 function Rec:Row(o)
 	local e = { kind = "row", left = PG.Plain(o.left), right = o.right and PG.Plain(o.right) or nil, sub = o.sub and PG.Plain(o.sub) or nil,
 		leftInk = o.leftInk, rightInk = o.rightInk, subInk = o.subInk, onClick = o.onClick, marked = o.marked, indent = o.indent,
-		secure = o.secure }
+		secure = o.secure, tip = o.tip }
 	self.items[#self.items + 1] = e
 	return { right = { SetTextColor = function() end } }
+end
+-- Doc.lua's D:Fold, as it decides: open from d.state.fold[key], else o.open; the title row with Hide,
+-- or folded its count (else Show); a press flips it (the page is drawn again by the caller).
+function Rec:Fold(o)
+	local st = self.state
+	st.fold = st.fold or {}
+	local open = st.fold[o.key]
+	if open == nil then open = o.open == true end
+	local right = "Hide"
+	if not open then
+		local count = o.count
+		if type(count) == "function" then count = count() end
+		right = (type(count) == "string" and count ~= "") and count or "Show"
+	end
+	self.items[#self.items + 1] = { kind = "fold", key = o.key, left = PG.Plain(o.title), right = right, open = open, tip = o.tip,
+		onClick = function() st.fold[o.key] = not open end }
+	return open
 end
 function Rec:Buttons(list)
 	for _, spec in ipairs(list) do
