@@ -284,6 +284,49 @@ local function Box(f)
 	return ("%d,%d %dx%d @%.2f"):format(l * s, b * s, w * s, h * s, s)
 end
 
+-- A press on the Recipes Window in a source-folder build (owner report 2026-12-10, the title bar's
+-- chips "still don't work" after the level-cap fix, cause not found offline): what the mouse was over
+-- as the button went down (GetMouseFoci, each with its level, stratum and whether it takes clicks),
+-- the window's level, and where the secure button was; then which handler took the press (kind
+-- "took": the chip's own OnClick, or the secure button's PostClick). DaylightRecipesDB.pressNotes,
+-- the last 12. A release writes nothing.
+local function Path(f)
+	if type(f) ~= "table" then return tostring(f) end
+	local okN, n = pcall(f.GetName, f)
+	if okN and n then return n end
+	local tag = (f.chip and "chip:" .. tostring(f.entry and f.entry.name)) or (f.tabKind and "tab") or nil
+	local okP, parent = pcall(f.GetParent, f)
+	local okT, t = pcall(f.GetObjectType, f)
+	return (okP and parent and Path(parent) or "?") .. ">" .. (tag or (okT and t or "?"))
+end
+function Menu.PressNote(kind, what)
+	if not DEV then return end
+	local db = rawget(_G, "DaylightRecipesDB")
+	if type(db) ~= "table" then return end
+	local notes = type(db.pressNotes) == "table" and db.pressNotes or {}
+	db.pressNotes = notes
+	local okT, at = pcall(time)
+	local n = { kind = kind, at = okT and at or nil, what = what }
+	if kind == "down" then
+		local foci = type(GetMouseFoci) == "function" and GetMouseFoci() or {}
+		n.foci = {}
+		for i, f in ipairs(type(foci) == "table" and foci or {}) do
+			if i > 6 then break end
+			local okL, lv = pcall(f.GetFrameLevel, f)
+			local okS, st = pcall(f.GetFrameStrata, f)
+			local okC, cl = pcall(f.IsMouseClickEnabled, f)
+			n.foci[#n.foci + 1] = ("%s %s/%s click=%s"):format(Path(f), okS and tostring(st) or "?", okL and tostring(lv) or "?", okC and tostring(cl) or "?")
+		end
+		local win = rawget(_G, "DaylightRecipesWindow")
+		n.win = win and (tostring(win:GetFrameStrata()) .. "/" .. tostring(win:GetFrameLevel())) or nil
+		local c = caster
+		n.caster = c and ("%s row=%s %s/%s over=%s spell=%s %s"):format(tostring(c:IsShown()), Path(c.row), tostring(c:GetFrameStrata()),
+			tostring(c:GetFrameLevel()), tostring(c:IsShown() and c:IsMouseOver()), tostring(c:GetAttribute("spell")), tostring(Box(c))) or "none"
+	end
+	notes[#notes + 1] = n
+	while #notes > 12 do table.remove(notes, 1) end
+end
+
 function Menu.CastNote(kind, r)
 	if not DEV then return end
 	local db = rawget(_G, "DaylightRecipesDB")
@@ -375,6 +418,7 @@ local function Caster()
 	caster:SetScript("PostClick", function(self, button)
 		local r = self.clicked
 		self.clicked = nil
+		Menu.PressNote("took", "secure " .. tostring(button) .. " " .. Path(r))
 		if not r then return end
 		if button == "RightButton" then
 			if r.onRight then r.onRight(r) end

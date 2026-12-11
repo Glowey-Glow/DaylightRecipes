@@ -133,6 +133,7 @@ local function Chip(i)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)
 	c:SetScript("OnClick", function(self, button)
+		Menu.PressNote("took", "chip " .. tostring(button) .. " " .. tostring(self.entry and self.entry.name))
 		if button == "RightButton" then
 			if self.onRight then self.onRight(self) end
 			return
@@ -286,8 +287,34 @@ function Chips.PaintReady()
 end
 
 -- The bar drawn in `room` (the width between its left edge and the window's buttons).
+-- Daylight UI's shell over the window: its corner caps lie in a frame of their own over everything
+-- in it (DaylightUI/Style.lua:1343-1348, the window's level + 10), made with the mouse off. Seen in
+-- game 2026-12-10 (the owner's /fstack over a chip: "DaylightRecipesWindow.<shell>.over" at level 11
+-- under the mouse, the chips at 4, the secure button at 5): something had turned its mouse on, and
+-- it took every press on the title bar. Its mouse goes off again whenever the bar is drawn; a
+-- source-folder build notes that it was on (Menu.PressNote), with which scripts it had.
+local function QuietCaps()
+	local shell = ns.ShellOf and W.win and ns.ShellOf(W.win)
+	local over = type(shell) == "table" and shell.over
+	if type(over) ~= "table" or type(over.IsMouseEnabled) ~= "function" then return end
+	local ok, on = pcall(over.IsMouseEnabled, over)
+	local okC, click = pcall(over.IsMouseClickEnabled, over)
+	if not ((ok and on) or (okC and click)) then return end
+	if Menu.PressNote then
+		local had = {}
+		for _, k in ipairs({ "OnEnter", "OnLeave", "OnMouseDown", "OnMouseUp", "OnClick", "OnMouseWheel" }) do
+			local okS, f = pcall(over.GetScript, over, k)
+			if okS and f then had[#had + 1] = k end
+		end
+		Menu.PressNote("caps", "mouse was on; scripts: " .. (#had > 0 and table.concat(had, ",") or "none"))
+	end
+	pcall(over.EnableMouse, over, false)
+end
+Chips.QuietCaps = QuietCaps
+
 function Chips.Paint(room)
 	if not bar then return end
+	QuietCaps()
 	-- (The chips are filled anew, maybe at other places: the secure button goes back over the one
 	-- under the mouse at the end, Menu.Recast. W11)
 	bar:Show()

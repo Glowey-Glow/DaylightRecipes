@@ -1113,10 +1113,18 @@ local function Build()
 	win:HookScript("OnShow", function()
 		Headroom()
 		C_Timer.After(0, Headroom)
+		if W.Chips and W.Chips.QuietCaps then W.Chips.QuietCaps() end
 	end)
 	win:RegisterEvent("GLOBAL_MOUSE_DOWN")
 	win:HookScript("OnEvent", function(self, event)
-		if event == "GLOBAL_MOUSE_DOWN" and self:IsShown() and self:IsMouseOver() then C_Timer.After(0, Headroom) end
+		if event == "GLOBAL_MOUSE_DOWN" and self:IsShown() and self:IsMouseOver() then
+			-- (A source-folder build notes what the press was over: Menu.PressNote.)
+			if Menu.PressNote then Menu.PressNote("down") end
+			C_Timer.After(0, function()
+				Headroom()
+				if W.Chips and W.Chips.QuietCaps then W.Chips.QuietCaps() end
+			end)
+		end
 	end)
 	win:HookScript("OnHide", function()
 		-- (Raised for a tour that is over (TourRaise, TourDone not reached): back to its own layer. W8)
