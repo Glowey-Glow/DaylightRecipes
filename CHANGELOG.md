@@ -1,5 +1,9 @@
 # Glowey's Recipes
 
+## 5.3.1
+
+- Map: the gathering loop, recorded spots, grind spots and pattern vendors show on OpenMap's map. Before, OpenMap's map art covered them.
+
 ## 5.3.0
 
 - Gathering page: one section per gathering profession, in the game's order. Each heading is the profession's row (icon, skill, where to level it); a click folds it, a right-click (Y on a controller) opens its page. Under it: only what it gathers In This Zone, in the planned zone and from Route Needs. Cloth, Cooking meat and the rest go under Other Materials. One zone picker serves every section. The first profession still gaining points starts open; the rest fold with a count.

@@ -8,7 +8,7 @@
 -- the data lacks still shows its spots. Recording: Cultivation counts, a corpse's Mining doesn't.
 -- luacheck: globals ADDON_ROOT C_Map C_Spell C_Item GetProfessions GetProfessionInfo WorldMapFrame
 -- luacheck: globals MapCanvasDataProviderMixin CreateFromMixins InCombatLockdown GameTooltip IsInInstance
--- luacheck: globals issecretvalue EVENTS
+-- luacheck: globals issecretvalue EVENTS OpenMapAPI
 -- luacheck: read globals T Fire UIParent
 -- luacheck: globals NewObj
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
@@ -503,6 +503,123 @@ T.case("M6: vendor and grind pins never merge, and sit over the spots' pins", fu
 		if p.name == "Grind Spot" then grind = p elseif p.name ~= "Vendor" then spot = p end
 	end
 	T.ok(grind and spot and grind:GetFrameLevel() > spot:GetFrameLevel(), "over the spot's pin")
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+-- OpenMap (2026-12-11, owner: "the routes from Recipes do not draw on the map when users are using
+-- other maps, such as OpenMap"). The game's own frame-level manager (the client's
+-- Blizzard_MapCanvas/MapCanvas_PinFrameLevelsManager.lua) with the world map's levels in
+-- Blizzard_WorldMap.lua's order, both read from the client's export; then OpenMap's Setup as its
+-- Map/WorldMap.lua does it (InsertFrameLevelAbove PIN_FRAME_LEVEL_OPENMAP_STITCH 80 over
+-- PIN_FRAME_LEVEL_MAP_EXPLORATION, its icons 6 over the highlight), run after our PLAYER_LOGIN as the
+-- load order has it (Recipes before OpenMap). The stitched art's top: its start + 80 (Stitch.lua
+-- BuildNow, S.artTop = artLevel + range). Before: our frame kept the dig-site level it read at
+-- install, 2014, inside the art (2003-2083): drawn under it.
+local GAMEDATA = ROOT .. "/../gamedata/1.60.1.71346/interface/addons/"
+local function ReadGame(rel)
+	local f = io.open(GAMEDATA .. rel, "rb")
+	if not f then return nil end
+	local src = f:read("*a")
+	f:close()
+	return src
+end
+
+local function GameLevels()
+	local mixinSrc = ReadGame("blizzard_mapcanvas/mapcanvas_pinframelevelsmanager.lua")
+	local mapSrc = ReadGame("blizzard_worldmap/blizzard_worldmap.lua")
+	if not (mixinSrc and mapSrc) then return nil end
+	local env = setmetatable({ Clamp = function(v, lo, hi) return math.min(math.max(v, lo), hi) end }, { __index = _G })
+	local chunk = assert(loadstring(mixinSrc, "@mapcanvas_pinframelevelsmanager.lua"))
+	setfenv(chunk, env)
+	chunk()
+	local fl = {}
+	for k, v in pairs(env.MapCanvasPinFrameLevelsManagerMixin) do fl[k] = v end
+	fl:Initialize()
+	-- (Blizzard's order as the file has it; a range that is not a number literal counts 1: only those
+	-- after the dig sites have one, so the levels up to them are the game's.)
+	local n = 0
+	for name, rest in mapSrc:gmatch('pinFrameLevelsManager:AddFrameLevel%("([%w_]+)"([^)]*)%)') do
+		fl:AddFrameLevel(name, tonumber(rest:match("%d+")) or nil)
+		n = n + 1
+	end
+	return fl, n
+end
+
+local function OpenMapSetup(fl)
+	fl:InsertFrameLevelAbove("PIN_FRAME_LEVEL_OPENMAP_STITCH", "PIN_FRAME_LEVEL_MAP_EXPLORATION", 80)
+	fl:InsertFrameLevelAbove("PIN_FRAME_LEVEL_OPENMAP_ICONS", "PIN_FRAME_LEVEL_MAP_HIGHLIGHT", 6)
+	return fl:GetValidFrameLevel("PIN_FRAME_LEVEL_OPENMAP_STITCH") + 80
+end
+
+T.case("OpenMap: the loop's frame and pins sit over its stitched art, added after ours", function()
+	local fl, count = GameLevels()
+	T.ok(fl and count > 30, "the client's levels manager and the world map's level order are read")
+	if not fl then return end
+	herb = 75
+	local ns = Fresh()
+	local map = FakeMap(WESTFALL)
+	map.GetPinFrameLevelsManager = function() return fl end
+	local before = fl:GetValidFrameLevel("PIN_FRAME_LEVEL_DIG_SITE")
+	Fire("PLAYER_LOGIN")
+	local artTop = OpenMapSetup(fl)
+	T.ok(fl:GetValidFrameLevel("PIN_FRAME_LEVEL_DIG_SITE") > artTop, "the game's dig sites moved over the art")
+	T.ok(before <= artTop, "the level read at install (" .. before .. ") is inside the art (to " .. artTop .. ")")
+	OpenMapAPI = { ArtTopLevel = function() return artTop end, IsStitched = function() return true end }
+	map.providers[1]:RefreshAllData(true)
+	local pins = Pins(ns)
+	T.ok(#pins == 2, "two pins")
+	for _, p in ipairs(pins) do
+		T.ok(p:GetFrameLevel() > artTop + 1, ("pin %s at %d, over the art's top %d"):format(p.name, p:GetFrameLevel(), artTop))
+	end
+	OpenMapAPI = nil
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("OpenMap: levels it never inserted still end over its art (ArtTopLevel)", function()
+	herb = 75
+	local ns = Fresh()
+	local map = FakeMap(WESTFALL)
+	OpenMapAPI = { ArtTopLevel = function() return 2083 end, IsStitched = function() return true end }
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local pin = ns.GatherMap.Pin(1)
+	T.ok(pin and pin:GetFrameLevel() > 2084, "over 2083 though the manager says 2000")
+	OpenMapAPI = nil
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+T.case("OpenMap: its pans regroup nothing, its zooms regroup on its ViewChanged callback", function()
+	herb = 75
+	local ns = Fresh()
+	local dx = 20 / 3500
+	db.finds[WESTFALL] = { [1621] = { ns.GatherFinds.Pack(0.5, 0.5) }, [1618] = { ns.GatherFinds.Pack(0.5 + dx, 0.5) } }
+	local map = FakeMap(WESTFALL)
+	local callbacks = {}
+	OpenMapAPI = { ArtTopLevel = function() return 2083 end, IsStitched = function() return true end,
+		RegisterCallback = function(_, event, fn) callbacks[event] = fn end }
+	Fire("PLAYER_LOGIN")
+	T.ok(type(callbacks.OpenMap_ViewChanged) == "function", "ViewChanged registered at install")
+	map.scale = 0.7
+	map.providers[1]:RefreshAllData(true)
+	T.eq(select(3, ns.GatherMap.Drawn()), 1, "zoomed out: one pin")
+	local first = ns.GatherMap.Pin(1)
+	first.marked = true
+	-- A pan: OpenMap's SetView calls OnCanvasScaleChanged with the scale unchanged.
+	map.providers[1]:OnCanvasScaleChanged()
+	T.ok(ns.GatherMap.Pin(1).marked and select(3, ns.GatherMap.Drawn()) == 1, "a pan: nothing regrouped")
+	-- A zoom's frames: sizes only; the callback groups them again.
+	map.scale = 3
+	map.providers[1]:OnCanvasScaleChanged()
+	T.eq(select(3, ns.GatherMap.Drawn()), 1, "mid-zoom on OpenMap: no regroup")
+	T.eq(ns.GatherMap.Pin(1).w * 3, 20, "but the size follows")
+	callbacks.OpenMap_ViewChanged("OpenMap_ViewChanged", 0.5, 0.5, 20)
+	T.eq(select(3, ns.GatherMap.Drawn()), 2, "its callback: two pins")
+	-- Not stitched (a dungeon's map under OpenMap): the game's own rule again.
+	OpenMapAPI.IsStitched = function() return false end
+	map.scale = 0.7
+	map.providers[1]:OnCanvasScaleChanged()
+	T.eq(select(3, ns.GatherMap.Drawn()), 1, "Blizzard's map: regrouped at once")
+	OpenMapAPI = nil
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 

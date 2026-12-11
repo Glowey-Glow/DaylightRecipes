@@ -6,16 +6,8 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.3.0
-- **Window Placement:** **Snap** beside the Auction House (the default) or **Floating** where dragged; **Reset** puts it back.
-- **Dragging:** the window's edge and title let go wherever the button is released.
-- **Cooking and First Aid:** open their recipes from the side tab, title bar and menu; the next rank names its book or quest.
-- **Favorites:** the game's own, at the top of the recipe list; categories in the game's order, armor by type and slot.
-- **Price Basis:** **Median** (14 days), **Lowest Posting** or **7-Day Average** for every cost and sale; amounts short on price days say so. Costs and profits change with this update.
-- **Route:** every tool and rod a step needs, bought or made before it; the station each step needs; quest ranks by name; **Patterns to N** total.
-- **Map:** **Draw on Maps** and a switch per layer, round pins, loops that follow the ground; **Loop on Minimap** never overwrites another addon's waypoint.
-- **Professions page:** the professions icon opens every profession in the game's order, tracking and other castables, Poisons for rogues, **Unlearn**, and a **Character** picker to see alts' professions.
-- **Gathering pages:** one folding section per profession, materials by category, an herb's other drops, a creature's skins and open-water catch chances in tooltips.
+## New in 5.3.1
+- **OpenMap:** gathering loops, recorded spots, grind spots and pattern vendors show on OpenMap's map.
 
 ---
 

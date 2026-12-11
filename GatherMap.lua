@@ -413,10 +413,15 @@ function Map.Group(spots, w, h, reach)
 	return groups
 end
 
+-- The canvas scale the spots were last grouped at (ScaleChanged: a scale call with the scale
+-- unchanged, as OpenMap's pans send, groups nothing again).
+local grouped
+
 -- The recorded spots of the zone the map shows, a pin each, close ones merged (nothing while
 -- "mapFinds" is off).
 local function DrawPins()
 	ClearPins()
+	grouped = Scale()
 	if not (frame and owner and Map.PinsOn()) then return DrawVendors(0) end
 	local zone = Call(owner, "GetMapID")
 	local F = ns.GatherFinds
@@ -499,7 +504,33 @@ end
 function Map.Settling() return settle ~= nil and settle:IsShown() end
 function Map.SettleFrame() return settle end
 
--- The zoom changed: sizes follow every frame of it; the spots are grouped again once it settles.
+-- OpenMap (its API.lua: OpenMapAPI, for other addons). Its stitched map is Blizzard's WorldMapFrame
+-- with its own art on the canvas, 80 frame levels inserted above PIN_FRAME_LEVEL_MAP_EXPLORATION
+-- (OpenMap Map/WorldMap.lua Setup, InsertFrameLevelAbove), and the map underneath switched to the
+-- zone in view (map:SetMapID: OnMapChanged here), so the canvas's 0-1 is still that zone's
+-- (API.CanvasFromWorldPos). It sets its view through map:OnCanvasScaleChanged on every frame of a pan
+-- or zoom with the scroll container's target the scale it has (SetView), so IsZoomingIn/Out never say
+-- yes; its "OpenMap_ViewChanged" callback comes a few times a second at most while the view moves,
+-- the last one always (API.lua SendView).
+local function OpenMap()
+	local api = rawget(_G, "OpenMapAPI")
+	return type(api) == "table" and api or nil
+end
+
+local function Stitched()
+	local api = OpenMap()
+	if not (api and type(api.IsStitched) == "function") then return false end
+	local ok, on = pcall(api.IsStitched)
+	return ok and on == true
+end
+
+local function SameScale()
+	return grouped ~= nil and math.abs(Scale() - grouped) <= grouped * 1e-4
+end
+
+-- The zoom changed: sizes follow every frame of it; the spots are grouped again once it settles
+-- (on OpenMap's stitched map: on its ViewChanged callback, Map.Install). The same scale again (a
+-- pan): sizes only.
 local function ScaleChanged()
 	if Call(owner, "IsZoomingIn") or Call(owner, "IsZoomingOut") then
 		Thickness()
@@ -510,9 +541,17 @@ local function ScaleChanged()
 		SettleAfterPad()
 		return
 	end
+	if SameScale() or Stitched() then return end
 	if frame and frame:IsVisible() then DrawPins() end
 end
 Map.ScaleChanged = ScaleChanged
+
+-- OpenMap's view moved (its ViewChanged callback): the spots grouped again at a new scale.
+local function ViewChanged()
+	if not (frame and frame:IsVisible()) or SameScale() then return end
+	DrawPins()
+end
+Map.ViewChanged = ViewChanged
 
 -- The zone the map shows: its loop and its recorded spots. The loop's stop count.
 -- ---------------------------------------------------------------------------------------------
@@ -574,8 +613,37 @@ local function BuildButton(map)
 	ButtonPaint()
 end
 
+-- The frame level of the game's dig sites (Blizzard_WorldMap.lua's AddFrameLevel order: over the
+-- map's highlight). Read anew each draw: an addon that inserts levels below it after ours was added
+-- moves every level above them up (MapCanvas_PinFrameLevelsManager.lua AddDefinition). OpenMap
+-- inserts its art's 80 at its PLAYER_LOGIN (Map/WorldMap.lua Setup); this file adds its provider at
+-- its own PLAYER_LOGIN, and Recipes loads before OpenMap: a level read once stayed under the art.
+local function Level()
+	local m = Call(owner, "GetPinFrameLevelsManager")
+	local level = m and Call(m, "GetValidFrameLevel", "PIN_FRAME_LEVEL_DIG_SITE")
+	return type(level) == "number" and level or nil
+end
+
+-- Our frame at that level, and always over OpenMap's stitched art (OpenMapAPI.ArtTopLevel: "a frame
+-- of yours at a fixed level on it needs to be above this"). Out of a fight only (OpenMap lifts canvas
+-- frames once combat ends, Map/Compat.lua); the draw after it puts it right (PLAYER_REGEN_ENABLED).
+local function Lift()
+	if not frame or Combat() then return end
+	local level = Level()
+	local api = OpenMap()
+	local top
+	if api and type(api.ArtTopLevel) == "function" then
+		local ok, t = pcall(api.ArtTopLevel)
+		if ok and type(t) == "number" then top = t end
+	end
+	if top and (not level or level <= top) then level = top + 1 end
+	if level and frame:GetFrameLevel() ~= level then frame:SetFrameLevel(level) end
+end
+Map.Lift = Lift
+
 function Map.Draw()
 	ButtonPaint()
+	Lift()
 	local n = DrawLoop()
 	DrawPins()
 	return n
@@ -614,12 +682,6 @@ if ns.me and ns.me.On then ns.me.On("Login", function() Map.Migrate() end) end
 -- The map's data provider
 -- ---------------------------------------------------------------------------------------------
 
-local function Level()
-	local m = Call(owner, "GetPinFrameLevelsManager")
-	local level = m and Call(m, "GetValidFrameLevel", "PIN_FRAME_LEVEL_DIG_SITE")
-	return type(level) == "number" and level or nil
-end
-
 local function Build(map)
 	if frame then return end
 	owner = map
@@ -629,8 +691,7 @@ local function Build(map)
 	frame = CreateFrame("Frame", nil, canvas)
 	frame:SetAllPoints(canvas)
 	if frame.EnableMouse then frame:EnableMouse(false) end
-	local level = Level()
-	if level then frame:SetFrameLevel(level) end
+	Lift()
 	BuildButton(map)
 end
 
@@ -669,6 +730,11 @@ function Map.Install()
 	provider = p
 	local ok = pcall(wm.AddDataProvider, wm, p)
 	if not ok then provider = nil end
+	local api = OpenMap()
+	if ok and api and type(api.RegisterCallback) == "function" then
+		-- (CallbackHandler-1.0: called with the event's name first; nothing else is read.)
+		pcall(api.RegisterCallback, Map, "OpenMap_ViewChanged", function() ViewChanged() end)
+	end
 	return ok
 end
 
