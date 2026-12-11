@@ -4,9 +4,11 @@
 -- plain one (Doc.lua's D:Buttons, spec.secure); its own click only says why nothing happened (in a
 -- fight). Used by the Disenchant page (Disenchant.lua).
 -- The rules are the ones Craft.lua's Stop and WindowMenu.lua's PlaceCaster keep (their source is
--- quoted there): the secure button is UIParent's child, anchored to the screen alone at the plain
--- button's place, and placed, sized, given its action, shown and hidden out of a fight only. So
--- nothing of ours is ever its parent or anchor, and our windows stay free to move in a fight. It is
+-- quoted there): out of a fight the secure button is the child of the plain button it covers
+-- (2026-12-10: parented to UIParent it never got the mouse over the raised Recipes Window; Place),
+-- placed, sized, given its action, shown and hidden out of a fight only, and back on UIParent when
+-- put away and as a fight starts. So nothing of ours is its parent or anchor in a fight, and our
+-- windows stay free to move there. It is
 -- placed when the mouse comes onto the plain button, put away when the mouse leaves it, and put away
 -- as a fight starts (PLAYER_REGEN_DISABLED, the last moment that is allowed). It never follows the
 -- button it covers, so it is also put away whenever that button could move or go from under it: the

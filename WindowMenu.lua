@@ -248,8 +248,9 @@ end)
 -- protected, so addon code can't do it from a click of its own: a secure button
 -- (SecureActionButtonTemplate, type1 "spell": SECURE_ACTIONS.spell casts it by ID,
 -- Blizzard_FrameXML/SecureTemplates.lua:396-405) lies over the row under the mouse and takes the
--- click. By the rules Craft.lua's Stop keeps: UIParent's child, anchored to the screen alone at
--- the row's place, and placed, sized, shown, hidden and given its spell out of a fight only. In a
+-- click. Out of a fight it is the row's (or chip's, tab's) child, one level over it, as Blizzard's
+-- windows hold their secure spell buttons (PlaceCaster, 2026-12-10); back on UIParent when put
+-- away and as a fight starts, and placed, sized, shown, hidden and given its spell out of a fight only. In a
 -- fight it is away (put away as the fight starts) and the row's own click asks by line, as
 -- before. A row whose profession is the one open has no spell to cast (casting it again would
 -- close it): its own click shows its recipes.
