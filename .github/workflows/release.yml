@@ -3,10 +3,19 @@ name: Package and release
 # A tag (v1.5.0) builds the addon's zip and uploads it to CurseForge and to a GitHub release
 # (with release.json, which WowUp reads). The game flavor (WoW: Forever) comes from the .toc's
 # Interface 16001.
+# The release notes are only the tag's own CHANGELOG.md section: the whole file passed GitHub's
+# 125,000-character limit on a release body (v5.3.0). CHANGELOG.md is never in the zip (.pkgmeta
+# ignore), so cutting it here changes nothing a player downloads.
+# Run by hand (workflow_dispatch) with a tag: the GitHub release only, never CurseForge again.
 on:
   push:
     tags:
       - "**"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish to GitHub only (e.g. v5.3.0)"
+        required: true
 
 permissions:
   contents: write
@@ -15,10 +24,21 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CF_API_TOKEN: ${{ github.event_name == 'push' && secrets.CF_API_TOKEN || '' }}
       GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - name: Release notes = this version's CHANGELOG section
+        run: |
+          python3 - <<'EOF'
+          s = open('CHANGELOG.md', encoding='utf-8').read().replace('\r\n', '\n')
+          lines = s.split('\n')
+          start = next(i for i, l in enumerate(lines) if l.startswith('## '))
+          end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')), len(lines))
+          open('CHANGELOG.md', 'w', encoding='utf-8').write('\n'.join(lines[:1] + [''] + lines[start:end]).rstrip() + '\n')
+          EOF
+          wc -c CHANGELOG.md
       - uses: BigWigsMods/packager@v2
