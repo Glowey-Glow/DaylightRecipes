@@ -2799,8 +2799,9 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	Window.SetTab("recipes")
 	Window.Render()
 	Flush()
-	-- The model: the menu's order (those with recipes first, by name), then Camping, then "more".
-	eq(Labels(), "icon:10 | icon:9 | icon:6 187 / 225* | icon:8 | icon:7 | icon:4 | ...", "a chip each, its icon, the open one lit with its skill")
+	-- The model: the game's order (GetProfessions' answer, as Blizzard's tabs: owner 2026-12-10), then
+	-- Camping, then the Professions chip.
+	eq(Labels(), "icon:6 187 / 225* | icon:7 | icon:9 | icon:8 | icon:10 | icon:4 | ...", "a chip each in the game's order, its icon, the open one lit with its skill")
 	ok(W.chipBar:IsShown() and not W.nameButton:IsShown(), "the chips stand where the name was")
 	ok(not W.iconHit:IsShown(), "and nothing unseen is left under them to take a press")
 	eq(Window.TourParts().menu, W.chipBar, "the tour's first step lights the row of chips")
@@ -3382,7 +3383,17 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	end
 	local side = Side()
 	local entries = Menu.Entries()
-	eq(#side, #entries + #Menu.Parts(), "a side tab per profession and Camping, then Alts, Cooldowns and Tracking each")
+	-- (Owner 2026-12-10: the Professions tab first, as the game's overview tab; then a tab per
+	-- profession in the game's order and Camping; no Alts, Cooldowns or Tracking tabs.)
+	eq(#side, #entries + 1, "the Professions tab, then a side tab per profession and Camping")
+	eq(side[1].tabKind, W.PROFS, "the Professions tab on top")
+	eq(side[1].icon.texture or side[1].icon.tex or (side[1].icon.GetTexture and side[1].icon:GetTexture()), Menu.BOOK_ICON, "with the game's professions icon")
+	side[1].onClick()
+	Flush()
+	eq(W.gather, W.PROFS, "a press shows the Professions page")
+	Window.OpenProfession(197, 197)
+	Flush()
+	side = Side()
 	for k, t in ipairs(side) do
 		local at = t.points[1]
 		eq(at[3], "TOPLEFT", "hung off the window's left edge")

@@ -128,10 +128,11 @@ function W.MyProfessions()
 			end
 		end
 	end
-	table.sort(out, function(a, b)
-		if a.crafts ~= b.crafts then return a.crafts end
-		return a.name < b.name
-	end)
+	-- (In the game's own order, owner 2026-12-10: GetProfessions' answer, the two primary ones and
+	-- then the secondary ones as this client lists them, as Blizzard's profession tabs are set up:
+	-- Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua:3-21 RefreshRightTabs, prim1, prim2,
+	-- sec1..sec5. Was: crafting ones first, by name, since 3.0.0.)
+	table.sort(out, function(a, b) return a.slot < b.slot end)
 	return out
 end
 local MyProfessions = W.MyProfessions
@@ -1662,7 +1663,10 @@ end
 
 -- The page's icon (title bar, portrait): the game's own for its professions book
 -- (Blizzard_ProfessionsBook.lua:222, SetPortraitToAsset).
-Menu.BOOK_ICON = "Interface\\Spellbook\\Spellbook-Icon"
+-- (The game's own for its professions overview: Blizzard_Professions/Camelot/
+-- Blizzard_ProfessionsFrame.lua:114 SelectBookPage's portrait, and its ProfessionsOverviewTab's icon,
+-- Blizzard_ProfessionsFrame.xml:13-17.)
+Menu.BOOK_ICON = "Interface/ICONS/INV_SideTab_Professions_c60"
 -- The secondary cards in the book's order (Camelot's Update: cook, fish, faid), by skill line, with
 -- the game's words for one not learned.
 local SECONDARIES = {

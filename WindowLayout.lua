@@ -755,6 +755,10 @@ local function SideTip(t)
 				tip.Line((x.sub or "") ~= "" and x.prof and ("%s  %s"):format(x.name, x.sub) or x.name, "TEXT")
 			end
 		end, "ANCHOR_LEFT")
+	elseif t.tabKind == W.PROFS then
+		ns.Host.TipLines(t, function(tip)
+			tip.Line(L["Professions"], "TITLE")
+		end, "ANCHOR_LEFT")
 	elseif t.tabKind == "alts" then
 		ns.Host.TipLines(t, function(tip)
 			tip.Line(L["Alts"], "TITLE")
@@ -920,7 +924,11 @@ end
 -- Cooldowns and Tracking, each its own tab (Menu.Parts).
 local function PaintSide(win, h, bz, outL, outT)
 	local entries = Menu.Entries()
-	local parts = Menu.Parts()
+	-- (Owner, 2026-12-10: as the title bar. First the Professions tab, as the game's own window has
+	-- its overview tab over the profession tabs (Blizzard_ProfessionsFrame.xml:13-27, Camelot); no
+	-- Alts, Cooldowns or Tracking tabs: the page has the alts in its Character picker, tracking on
+	-- the cards, Cooldowns a button.)
+	local parts = { { kind = W.PROFS, icon = Menu.BOOK_ICON } }
 	local size, tabH = SideSize(bz)
 	local picked
 	for i, e in ipairs(entries) do if e.picked then picked = i end end
@@ -933,6 +941,10 @@ local function PaintSide(win, h, bz, outL, outT)
 		t:SetPoint("TOPRIGHT", win, "TOPLEFT", -outL, -(Lay.SideY(k, tabH, Lay.SIDE_GAP) - outT))
 		t:Show()
 		return t
+	end
+	for _, part in ipairs(parts) do
+		DressSide(SideTab(k + 1), bz, size, tabH, part.kind, part)
+		Place(sideTabs[k + 1])
 	end
 	local on = {}
 	for _, index in ipairs(list) do
@@ -954,10 +966,6 @@ local function PaintSide(win, h, bz, outL, outT)
 		t.text:SetText(("+%d"):format(left))
 		t.set, t.left = set, rest
 		Place(t)
-	end
-	for _, part in ipairs(parts) do
-		DressSide(SideTab(k + 1), bz, size, tabH, part.kind, part)
-		Place(sideTabs[k + 1])
 	end
 	for i = k + 1, #sideTabs do
 		sideTabs[i]:Hide()
@@ -1729,7 +1737,7 @@ function Lay.Shape(P)
 	local foot = List.PaintCraftBar()
 	-- (Tall enough for every side tab: your professions, Camping, Alts, Cooldowns and Tracking.)
 	local _, sideH = SideSize(bz)
-	local least = Lay.SideNeed(#Menu.Entries() + #Menu.Parts(), sideH, Lay.SIDE_GAP, outT)
+	local least = Lay.SideNeed(#Menu.Entries() + 1, sideH, Lay.SIDE_GAP, outT)
 	-- (Kept for a drag of the bottom edge, which sets only the height until it ends: Lay.LiveHeight.)
 	Lay.least = least
 	local w, h = Lay.Size(P.Height(), least, Lay.Width(Lay.detailW))
