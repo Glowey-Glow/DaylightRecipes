@@ -1118,7 +1118,7 @@ local function Build()
 	win:HookScript("OnEvent", function(self, event)
 		if event == "GLOBAL_MOUSE_DOWN" and self:IsShown() and self:IsMouseOver() then C_Timer.After(0, Headroom) end
 	end)
-	win:HookScript("OnHide", function(self)
+	win:HookScript("OnHide", function()
 		-- (Raised for a tour that is over (TourRaise, TourDone not reached): back to its own layer. W8)
 		if not Window.tourRaised and win:GetFrameStrata() ~= "MEDIUM" then win:SetFrameStrata("MEDIUM") end
 		-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
