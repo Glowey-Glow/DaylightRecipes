@@ -389,15 +389,15 @@ local function BuildPortrait(win)
 	p.ring:Hide()
 	p.dot = p:CreateTexture(nil, "OVERLAY", nil, 2)
 	p.dot:SetSize(6, 6)
-	p:SetScript("OnClick", function(self)
+	p:SetScript("OnClick", function()
 		if IsModifiedClick("CHATLINK") then
 			if ns.Window then ns.Window.LinkOpen() end
 			return
 		end
-		Menu.Toggle(true, self)
+		Menu.TogglePage()
 	end)
 	p:SetScript("OnEnter", function(self)
-		ns.Host.Tip(self, Lay.TitleText(), L["Click: open the professions menu"],
+		ns.Host.Tip(self, Lay.TitleText(), L["Click: Professions"],
 			W.Own() and L["Shift-click: link to chat"] or nil, "ANCHOR_RIGHT")
 	end)
 	p:SetScript("OnLeave", function(self)

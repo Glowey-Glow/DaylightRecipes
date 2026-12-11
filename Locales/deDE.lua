@@ -338,9 +338,7 @@ L["Profession window: Glowey's Recipes' own opens in place of %s. The swap butto
 
 -- Tracking (Window.lua)
 L["Tracking"] = "Aufspüren"
-L["Click: turn on"] = "Klicken: einschalten"
 L["Drag: to an action bar"] = "Ziehen: auf eine Aktionsleiste"
-L["Click: turn off"] = "Klicken: ausschalten"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
 L["Cooldowns"] = "Abklingzeiten"
@@ -351,7 +349,6 @@ L["%dh %dm"] = "%dh %dm"
 L["%dm"] = "%dm"
 L["%dd"] = "%dT"
 L["%dh"] = "%dh"
-L["Click: show the recipe"] = "Klicken: Rezept anzeigen"
 
 -- What's new
 L["Tracking: Find Minerals and Find Herbs under the professions on the left. Click one to toggle it."] = "Aufspüren: Mineraliensuche und Kräutersuche unter den Berufen links. Klickt eines an, um es umzuschalten."
@@ -534,7 +531,6 @@ L["Blizzard Layout"] = "Blizzard-Layout"
 L["Laid out like the game's window, profession tabs on the left."] = "Wie das Fenster des Spiels angeordnet, Berufsreiter links."
 L["Filter"] = "Filter"
 L["Clear Filters"] = "Filter zurücksetzen"
-L["Click: open the professions menu"] = "Klick: das Berufsmenü öffnen"
 L["Create All [%d]"] = "Alle herstellen [%d]"
 L["Enchant All [%d]"] = "Alle verzaubern [%d]"
 L["Click: post to a channel or the open chat box"] = "Klick: in einem Kanal oder dem offenen Chatfenster posten"
@@ -701,7 +697,6 @@ L["One item per press: the game needs a click or key press per cast."] = "Ein Ge
 L["Bag gear you can disenchant, best first. Click one to pick it."] = "Taschenausrüstung, die Ihr entzaubern könnt, die beste zuerst. Klickt eine an, um sie zu wählen."
 L["You can't disenchant in a fight."] = "Im Kampf könnt Ihr nicht entzaubern."
 L["Disenchant not known: it comes with Enchanting."] = "Entzaubern nicht bekannt: Es kommt mit Verzauberkunst."
-L["Gear in Bags"] = "Ausrüstung in den Taschen"
 
 -- 2026-11-27 additions (Enchant Next and worn gear: Craft.lua, EnchantRow.lua, Core.lua, Bindings.xml)
 L["%s (Equipped)"] = "%s (angelegt)"
@@ -911,7 +906,7 @@ L["The %s tab ends with whose Auction House prices are in use, and how old."] = 
 L["At the Auction House, %s reads today's."] = "Im Auktionshaus liest %s die heutigen."
 L["Alt Pages"] = "Twink-Seiten"
 L["An alt's page shows its profession's icon and skill."] = "Die Seite eines Twinks zeigt Symbol und Fertigkeit seines Berufs."
-L["Press the name for the professions menu."] = "Drückt auf den Namen für das Berufsmenü."
+L["Press the name for the Professions page."] = "Drückt auf den Namen für die Berufsseite."
 L["The Strip's List"] = "Die Liste der Leiste"
 L["The strip lists what the queue needs. Each row: the amount on the right, what it covers under it."] = "Die Leiste listet, was die Warteschlange braucht. Jede Zeile: der Betrag rechts, darunter, wofür er gilt."
 L["%s casts the enchant picked in the window on the item in the enchant slot."] = "%s wirkt die im Fenster gewählte Verzauberung auf den Gegenstand im Verzauberungsplatz."
@@ -1273,3 +1268,11 @@ L["%s: every tool and rod a step needs, bought or made before it."] = "%s: jedes
 L["%s: one switch for everything on maps; loops follow the ground."] = "%s: ein Schalter für alles auf Karten; Runden folgen dem Gelände."
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "Kein Preis zum %s."
+
+-- The Professions page (WindowMenu.lua, 5.4.0)
+L["Character"] = "Charakter"
+L["Click: Professions"] = "Klick: Berufe"
+L["Click: show known recipes"] = "Klick: bekannte Rezepte anzeigen"
+L["Unlearn this profession."] = "Diesen Beruf verlernen."
+L["Type %s to confirm."] = "Zum Bestätigen %s eintippen."
+L["Press Again to Unlearn"] = "Zum Verlernen erneut drücken"

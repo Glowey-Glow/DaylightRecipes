@@ -338,9 +338,7 @@ L["Profession window: Glowey's Recipes' own opens in place of %s. The swap butto
 
 -- Tracking (Window.lua)
 L["Tracking"] = "追踪"
-L["Click: turn on"] = "点击：开启"
 L["Drag: to an action bar"] = "拖动：放到动作条上"
-L["Click: turn off"] = "点击：关闭"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
 L["Cooldowns"] = "冷却"
@@ -351,7 +349,6 @@ L["%dh %dm"] = "%d小时%d分"
 L["%dm"] = "%d分"
 L["%dd"] = "%d天"
 L["%dh"] = "%d小时"
-L["Click: show the recipe"] = "点击：显示配方"
 
 -- What's new
 L["Tracking: Find Minerals and Find Herbs under the professions on the left. Click one to toggle it."] = "追踪：寻找矿物和寻找草药位于左侧专业下方。点击一个即可开关。"
@@ -534,7 +531,6 @@ L["Blizzard Layout"] = "暴雪布局"
 L["Laid out like the game's window, profession tabs on the left."] = "按游戏窗口排布，专业标签在左侧。"
 L["Filter"] = "过滤"
 L["Clear Filters"] = "清除过滤"
-L["Click: open the professions menu"] = "点击：打开专业菜单"
 L["Create All [%d]"] = "全部制造 [%d]"
 L["Enchant All [%d]"] = "全部附魔 [%d]"
 L["Click: post to a channel or the open chat box"] = "点击：发到频道或已打开的聊天框"
@@ -701,7 +697,6 @@ L["One item per press: the game needs a click or key press per cast."] = "每按
 L["Bag gear you can disenchant, best first. Click one to pick it."] = "背包里可以分解的装备，最值得的排在前面。点击一件即可选中。"
 L["You can't disenchant in a fight."] = "战斗中无法分解。"
 L["Disenchant not known: it comes with Enchanting."] = "不会分解：学习附魔后即可获得。"
-L["Gear in Bags"] = "背包装备"
 
 -- 2026-11-27 additions (Enchant Next and worn gear: Craft.lua, EnchantRow.lua, Core.lua, Bindings.xml)
 L["%s (Equipped)"] = "%s（已装备）"
@@ -911,7 +906,7 @@ L["The %s tab ends with whose Auction House prices are in use, and how old."] = 
 L["At the Auction House, %s reads today's."] = "在拍卖行，“%s”会读取今日价格。"
 L["Alt Pages"] = "小号页面"
 L["An alt's page shows its profession's icon and skill."] = "小号页面显示其专业的图标和技能值。"
-L["Press the name for the professions menu."] = "按下名称可打开专业菜单。"
+L["Press the name for the Professions page."] = "按下名称可打开专业页面。"
 L["The Strip's List"] = "条栏列表"
 L["The strip lists what the queue needs. Each row: the amount on the right, what it covers under it."] = "条栏列出队列所需之物。每行：金额在右，下方写明涵盖什么。"
 L["%s casts the enchant picked in the window on the item in the enchant slot."] = "%s会把窗口中选中的附魔施加到附魔栏中的物品上。"
@@ -1273,3 +1268,11 @@ L["%s: every tool and rod a step needs, bought or made before it."] = "%s：每�
 L["%s: one switch for everything on maps; loops follow the ground."] = "%s：一个开关控制地图上的一切；环线沿地形而行。"
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "按%s无价格。"
+
+-- The Professions page (WindowMenu.lua, 5.4.0)
+L["Character"] = "人物"
+L["Click: Professions"] = "点击：专业"
+L["Click: show known recipes"] = "点击：显示已知配方"
+L["Unlearn this profession."] = "忘却这个专业技能"
+L["Type %s to confirm."] = "输入%s以确认。"
+L["Press Again to Unlearn"] = "再按一次以忘却"

@@ -84,7 +84,8 @@ local PROTECTED = { SetPoint = true, ClearAllPoints = true, SetSize = true, SetW
 -- first, then added here. (The tooltip's methods are the ones 2.5.2 already used. The Blizzard
 -- Layout's: CreateMaskTexture and SetClampRectInsets, SimpleFrameAPIDocumentation.lua:113, 1193;
 -- AddMaskTexture, SimpleTextureAPIDocumentation.lua:10. GetObjectType, the secure stand-in's page
--- rect: SimpleFrameScriptObjectAPIDocumentation.lua; GetName, the W11 cast notes, the same file:107.)
+-- rect: SimpleFrameScriptObjectAPIDocumentation.lua; GetName, the W11 cast notes, the same file:107. ClearFocus and
+-- SetFocus, the Unlearn box's word: SimpleEditBoxAPIDocumentation.lua:20, 668.)
 local VERIFIED = {}
 for name in ([[
 ClearAllPoints Click CreateTexture EnableMouse EnableMouseWheel GetBottom GetEffectiveScale
@@ -99,6 +100,7 @@ SetTexture SetToplevel SetUserPlaced SetValue SetVertexColor SetVerticalScroll S
 StartMoving StopMovingOrSizing UnregisterEvent
 CreateMaskTexture AddMaskTexture SetClampRectInsets
 GetObjectType GetName SetMouseClickEnabled IsMouseClickEnabled
+ClearFocus SetFocus
 ]]):gmatch("%S+") do VERIFIED[name] = true end
 local IMPL = {}
 local MT = {}
@@ -180,7 +182,8 @@ function IMPL.GetLeft(self)
 	if rawget(self, "secure") then return self.px end
 	local o = self
 	while o do
-		if rawget(o, "left") then return o.left end
+		-- (A number set by a test: a page's row has a "left" of its own, its left text.)
+		if type(rawget(o, "left")) == "number" then return o.left end
 		o = o.parent
 	end
 	return 0
@@ -393,6 +396,10 @@ function GetProfessionInfo(i)
 	if i == 2 then return "Herbalism", 7, 96, 150, 0, 0, 182 end
 	return "Fishing", 8, 120, 150, 0, 0, 356
 end
+-- (Who plays: the Professions page's Character picker and Poisons card, UnitDocumentation.lua.)
+local CLASS = "MAGE"
+function UnitName() return "Glowey" end
+function UnitClass() return "Class", CLASS end
 function UnitCastingInfo() return "x", "x", 1, NOW * 1000, (NOW + 3) * 1000 end
 
 -- ---- the plugin's other parts, stood in for ----------------------------------------------------
@@ -814,7 +821,7 @@ ok(Window.Shown() and Window.Mode() == "compact", "B closes the details first")
 eq(DaylightRecipesDB.win.details.recipes, false, "and that is remembered")
 
 -- ---- the professions menu --------------------------------------------------------------------------
-W.nameButton:Click()
+Menu.Open(true, W.nameButton)
 ok(Menu.Shown(), "the profession's name opens the menu")
 ok(W.menu.w >= 210 and W.menu.w <= W.col - 4, "the menu is 210 at least and inside the column")
 ok(W.menu.h <= win.h - State.HEADER, "and inside the window's height")
@@ -927,7 +934,7 @@ Flush()
 eq(#Window.TourParts().tabs, 4, "back on your profession: four tabs")
 -- The "more" menu on a profession: Link to Chat and Unlearn, neither only in a tooltip. It opens
 -- from the row's three-dot button, a right-click, or a controller's Y (the row's padMore).
-W.nameButton:Click()
+Menu.Open(true, W.nameButton)
 MENU = nil
 local row
 for _, o in ipairs(ALL) do
@@ -940,8 +947,9 @@ row.more:Click()
 ok(MENU and table.concat(MENU.keys, " ") == "link unlearn", "More offers Link to Chat and Unlearn")
 eq(MENU.values.link, "Link to Chat", "by name")
 MENU.onPick("unlearn")
-ok(type(ns.Shop.asked) == "function", "Unlearn asks first")
+ok(Menu.UnlearnBox() and Menu.UnlearnBox():IsShown(), "Unlearn asks first, in our own box")
 ok(not Menu.Shown(), "and the menu closes")
+Menu.UnlearnBox():Hide()
 
 -- ---- the Route tab: the step card, Queue This Step, the details and the list's light -------------
 do
@@ -1740,7 +1748,7 @@ Case("M7: the \"more\" menu opens wholly over the professions menu", function()
 		return false
 	end
 	local function Check(what)
-		W.nameButton:Click()
+		Menu.Open(true, W.nameButton)
 		ok(Menu.Shown(), what .. ": the professions menu is open")
 		local ours = W.menu.parent
 		local more
@@ -1766,7 +1774,7 @@ Case("M7: the \"more\" menu opens wholly over the professions menu", function()
 	Check("the window in its own layer")
 	-- A tour holds the window in FULLSCREEN: the menu still opens over it.
 	Window.ShowForTour()
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	ok(Over(W.menu.parent, win), "in a tour the menu is over the raised window")
 end, function()
 	if MENU and MENU.catcher then MENU.catcher:Hide() end
@@ -1776,7 +1784,7 @@ end)
 
 -- ---- L16: more rows than fit in the menu, and something says so -------------------------------------
 Case("L16: more rows than fit in the menu, and something says so", function()
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	ok(W.menuThumb ~= nil and W.menuList ~= nil, "the menu has a thumb for its list")
 	W.menuList.h = 60
 	Menu.Paint()
@@ -1802,7 +1810,7 @@ Case("L12: with the menu open, the window's own keys do nothing underneath", fun
 	ok(keyX.when() == true and keyY.when(nil) == true, "menu shut: X is Create, Y is Details")
 	local list = win.padTabs()
 	eq(#list, 4, "and LB / RB step the four tabs")
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	ok(keyX.when() == false, "menu open: X does not press Create under it")
 	ok(keyY.when(nil) == false, "nor Y open the details")
 	local made = #CRAFTED
@@ -2273,7 +2281,7 @@ Case("3.0.1: a profession's row opens it by its spell", function()
 		end
 		return found
 	end
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	ok(Menu.Shown(), "the menu is open")
 	local cooking, aid, tailoring, herbs = RowOf("Cooking"), RowOf("First Aid"), RowOf("Tailoring"), RowOf("Herbalism")
 	ok(cooking and aid and tailoring and herbs, "Cooking and First Aid are listed with the others")
@@ -2304,7 +2312,7 @@ Case("3.0.1: a profession's row opens it by its spell", function()
 	ok(not cast:IsShown(), "and puts the button away")
 	eq(#asked, 0, "the game was not asked by skill line")
 	-- A row scrolled half out of the list: only the part on show takes the click.
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	cooking = RowOf("Cooking")
 	cooking.left, cooking.bottom, cooking.w, cooking.h = 300, 190, 206, 34
 	cooking.scripts.OnEnter(cooking)
@@ -2338,7 +2346,7 @@ Case("3.0.1: a profession's row opens it by its spell", function()
 	ok(not Menu.Shown(), "the profession opening closes the menu")
 	eq(keyA.label(), "Stop", "menu shut: A is Stop's again")
 	-- A fight starts with the button out: it is put away at once, and never touched in the fight.
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	cooking = RowOf("Cooking")
 	cooking.left, cooking.bottom, cooking.w, cooking.h = 300, 500, 206, 34
 	cooking.scripts.OnEnter(cooking)
@@ -2369,56 +2377,249 @@ end, function()
 	Flush()
 end)
 
--- ---- 3.0.1: the menu carries everything the old sidebar did ------------------------------------------
--- Your professions, Camping, your alts, and at its foot the Cooldowns and Tracking tiles: all of
--- them, from the window as it stands and from a rolled-up one (it unrolls first, and the menu has
--- the unrolled window's room).
-Case("3.0.1: the menu carries everything the old sidebar did", function()
+-- ---- 5.4.0: the Professions page carries everything the "more" menu did --------------------------
+-- Your professions, and a button each to Alts, Cooldowns, Tracking and Camping: from the window as it
+-- stands and from a rolled-up one (the page unrolls it). (Was 3.0.1's "the menu carries everything
+-- the old sidebar did": the dropdown held them until 5.4.0.)
+local function PageButton(text)
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and rawget(o, "text") and o:IsVisible() and o.scripts.OnClick and not rawget(o, "left")
+			and strip(o.text.textValue or "") == text then return o end
+	end
+end
+Case("5.4.0: the Professions page carries everything the more menu did", function()
 	local function Look(what)
-		ok(Menu.Shown(), what .. ": the menu is open")
-		local names, titles, tiles = {}, {}, 0
-		for _, o in ipairs(ALL) do
-			if rawget(o, "more") and rawget(o, "name") and o:IsVisible() then names[strip(o.name.textValue)] = o end
-			local inMenu, up = false, o.parent
-			while up do
-				if up == W.menu then inMenu = true end
-				up = up.parent
-			end
-			if rawget(o, "title") and o.kind == "Frame" and o:IsVisible() and inMenu then
-				titles[strip(o.title.textValue)] = o
-			end
-			if rawget(o, "ring") and o.kind == "Button" and o:IsVisible() and inMenu then
-				tiles = tiles + 1
-			end
+		eq(W.gather, W.PROFS, what .. ": the Professions page is on show")
+		ok(not Menu.Shown(), what .. ": and no dropdown")
+		ok(DocRow("Tailoring") and DocRow("Herbalism") and DocRow("Fishing"), what .. ": your professions, a card each")
+		for _, word in ipairs({ "Alts", "Cooldowns", "Tracking", "Camping" }) do
+			ok(PageButton(word), what .. ": a button to " .. word)
 		end
-		ok(names["Professions"] and names["Tailoring"] and names["Herbalism"] and names["Fishing"], what .. ": your professions")
-		ok(names["Camping"], what .. ": Camping")
-		ok(names["Camping"].onClick ~= nil, what .. ": which opens its page")
-		ok(names["Alts"] and names["Mira"], what .. ": your alts")
-		ok(titles["Cooldowns"], what .. ": the Cooldowns tiles")
-		ok(titles["Tracking"], what .. ": the Tracking tiles")
-		eq(tiles, 3, what .. ": two cooldown tiles and one tracking tile")
-		local foot = titles["Cooldowns"].h + titles["Tracking"].h
-		ok(foot > 0 and W.menu.h >= foot + 34 * 5, what .. ": the menu has room for its rows over the foot: " .. W.menu.h)
-		ok(W.menu.h <= win.h - State.HEADER, what .. ": inside the window")
-		-- Camping's row opens the camping page.
-		names["Camping"]:Click()
-		ok(not Menu.Shown() and W.gather == W.CAMP, what .. ": a press on Camping shows the camping page")
+		-- Camping's button opens the camping page.
+		PageButton("Camping"):Click()
+		ok(W.gather == W.CAMP, what .. ": a press on Camping shows the camping page")
 		Window.OpenProfession(197, 197)
 		Flush()
 	end
-	W.nameButton:Click()
+	W.chipMore:Click()
 	Look("the window open")
 	Window.SetTab("recipes")
 	Window.SetRolled(true)
 	Flush()
 	eq(Window.Mode(), "rolled", "rolled up")
-	W.nameButton:Click()
-	ok(Window.Mode() ~= "rolled", "the menu unrolls the window")
+	W.chipMore:Click()
+	ok(Window.Mode() ~= "rolled", "the page unrolls the window")
 	Look("from a rolled-up window")
 end, function()
 	Menu.Close()
 	Window.SetRolled(false)
+	Window.OpenProfession(197, 197)
+	Flush()
+end)
+
+-- ---- 5.4.0: the Professions page: the game's professions book as a page ------------------------------
+-- (Owner, 2026-12-10.) The cards come from GetProfessions / GetProfessionInfo in the book's order
+-- (Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBook.lua:20-27: the two primary ones, then
+-- Cooking, Fishing, First Aid; one not learned shows the game's own words for it), each rank from
+-- C_TradeSkillUI.GetProfessionInfoBySkillLineID with GetProfessionInfo's when that says 0 / 0
+-- (:29-41). A card's spells are its spellbook items after spellOffset, passive ones left out, each
+-- cast by the secure button over its row ({ type = "spell", spell = its ID }); none in a fight.
+-- A primary card has the X that unlearns it. The Character picker shows an alt's cards, read-only,
+-- and a press on one shows that alt's recipes (Window.ShowAlt).
+local function TextShown(text)
+	for _, o in ipairs(ALL) do
+		if o.kind == "FontString" and o:IsVisible() and strip(o.textValue or "") == text then return o end
+	end
+end
+local function RowY(r) return -(r.points[1] and r.points[1][5] or 0) end
+Case("5.4.0: the Professions page: the game's professions book as a page", function()
+	PROFESSIONS_SECOND_PROFESSION, PROFESSIONS_MISSING_PROFESSION = "Second Profession", "Visit a profession trainer."
+	PROFESSIONS_COOKING, PROFESSIONS_COOKING_MISSING = "Cooking", "Visit a trainer to learn cooking."
+	PROFESSIONS_FISHING, PROFESSIONS_FISHING_MISSING = "Fishing", "Visit a trainer to learn fishing."
+	PROFESSIONS_FIRST_AID, PROFESSIONS_FIRST_AID_MISSING = "First Aid", "Visit a trainer to learn first aid."
+	-- Tailoring (open), Herbalism with two spells after its offset 20 (Find Herbs, and a passive one),
+	-- Fishing, Cooking with its spell at offset 40; no First Aid.
+	GetProfessions = function() return 1, 2, nil, 3, 5 end
+	GetProfessionInfo = function(i)
+		if i == 2 then return "Herbalism", 7, 96, 150, 2, 20, 182 end
+		if i == 5 then return "Cooking", 10, 153, 225, 1, 40, 185 end
+		return realProfessionInfo(i)
+	end
+	ns.LINES[185] = true
+	Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1, FutureSpell = 2 } }
+	C_SpellBook = { GetSpellBookItemInfo = function(slot, bank)
+		if bank ~= 0 then error("the player's spell bank") end
+		if slot == 21 then return { spellID = 2383, name = "Find Herbs", iconID = 11, itemType = 1, isPassive = false } end
+		if slot == 22 then return { spellID = 5022, name = "Lifeblood", iconID = 12, itemType = 1, isPassive = true } end
+		return { spellID = 5000 + slot, name = "Spell " .. (5000 + slot), iconID = 13, itemType = 1, isPassive = false }
+	end, IsSpellKnown = function() return false end }
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = function(spell) return spell ~= 2383 and spell ~= 5022 and spell ~= 5031 end
+	-- (The book's rank call answers for Tailoring; 0 / 0 for the rest, which then read GetProfessionInfo.)
+	C_TradeSkillUI.GetProfessionInfoBySkillLineID = function(line)
+		if line == 197 then return { skillLevel = 190, maxSkillLevel = 225 } end
+		return { skillLevel = 0, maxSkillLevel = 0 }
+	end
+	local realTrack, realSet = C_Minimap.GetTrackingInfo, C_Minimap.SetTracking
+	local turned = {}
+	C_Minimap.GetTrackingInfo = function() return { name = "Find Herbs", texture = 11, active = false, spellID = 2383 } end
+	C_Minimap.SetTracking = function(index, on) turned[#turned + 1] = { index, on } end
+	Menu.Fresh()
+	W.chipMore:Click()
+	Flush()
+	eq(W.gather, W.PROFS, "the more chip opens the Professions page")
+	ok(not Menu.Shown(), "not a dropdown")
+	-- The cards, top to bottom, as the book lays them out.
+	local cards = {}
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and rawget(o, "profKey") and o:IsVisible() then cards[#cards + 1] = o end
+	end
+	table.sort(cards, function(x, y) return RowY(x) < RowY(y) end)
+	local names = {}
+	for _, c in ipairs(cards) do names[#names + 1] = strip(c.left.textValue) end
+	eq(table.concat(names, " | "), "Tailoring | Herbalism | Cooking | Fishing", "a card per profession: the primary ones, then Cooking, Fishing")
+	ok(TextShown("First Aid") and TextShown("Visit a trainer to learn first aid."), "First Aid not learned: the game's words for it")
+	ok(not TextShown("Visit a trainer to learn cooking."), "Cooking learned: no such words for it")
+	eq(strip(DocRow("Tailoring").right.textValue), "190 / 225", "Tailoring's rank from the book's call")
+	eq(strip(DocRow("Herbalism").right.textValue), "96 / 150", "Herbalism's from GetProfessionInfo, the call saying 0 / 0")
+	-- Its spells: Find Herbs, cast by the secure button; the passive one is not a row.
+	local herbs = DocRow("Find Herbs")
+	ok(herbs ~= nil, "Herbalism's card has Find Herbs")
+	ok(DocRow("Lifeblood") == nil, "and no row for its passive spell")
+	eq(strip(herbs.right.textValue), "Off", "its tracking, off")
+	local act = herbs.padSecure and herbs.padSecure()
+	ok(act and act.type == "spell" and act.spell == 2383, "its secure action casts Find Herbs (2383)")
+	local o = herbs.parent
+	while o and o.kind ~= "ScrollFrame" do o = o.parent end
+	if o then o.h = 600 end
+	herbs.scripts.OnEnter(herbs)
+	local s = ns.SecureOver.Frame()
+	ok(ns.SecureOver.Over(herbs), "the mouse on it: the secure button over it")
+	ok(s and rawget(s, "secure") and s.parent == herbs, "the game's own kind, the row's child")
+	eq(s.attrs.type1, "spell", "a left click casts a spell")
+	eq(s.attrs.spell1, 2383, "Find Herbs")
+	herbs.scripts.OnLeave(herbs)
+	-- A card opens its profession by its spell (as its title bar chip), the open one by its own click.
+	local cook = DocRow("Cooking")
+	act = cook.padSecure and cook.padSecure()
+	ok(act and act.type == "spell" and act.spell == 5041, "Cooking's card casts Cooking (its first spell, 5041)")
+	eq(DocRow("Tailoring").padSecure(), nil, "the open profession's card casts nothing (it would close it)")
+	eq(DocRow("Herbalism").padSecure(), nil, "a gathering one has no spell to open it")
+	-- The X: a primary card's, never a secondary one's.
+	ok(DocRow("Tailoring").unlearnX and DocRow("Tailoring").unlearnX:IsVisible(), "Tailoring has an Unlearn X")
+	ok(DocRow("Herbalism").unlearnX ~= nil, "so does Herbalism")
+	eq(cook.unlearnX, nil, "Cooking has none")
+	local realPadOn = ns.Pad.On
+	ns.Pad.On = function() return false end
+	DocRow("Tailoring").unlearnX:Click()
+	ok(Menu.UnlearnBox():IsShown(), "the X asks in our box")
+	ok(Menu.UnlearnBox().yes.off == true, "with Unlearn off until the word is typed")
+	Menu.UnlearnBox():Hide()
+	ns.Pad.On = realPadOn
+	-- A fight: nothing secure moves, the rows' secure actions are none, a tracking spell's own click
+	-- turns it as the Tracking page does.
+	herbs.scripts.OnEnter(herbs)
+	ok(ns.SecureOver.Over(herbs), "out again")
+	Fire("PLAYER_REGEN_DISABLED")
+	ok(not s:IsShown() and s.parent == UIParent, "a fight starts: put away, back on UIParent")
+	FIGHT = true
+	Window.Render()
+	herbs = DocRow("Find Herbs")
+	herbs.scripts.OnEnter(herbs)       -- (the strict stand-in raises on any protected call now)
+	ok(not s:IsShown(), "in a fight it stays away")
+	eq(herbs.padSecure(), nil, "and the row has no secure action")
+	eq(DocRow("Cooking").padSecure(), nil, "nor a card")
+	herbs.scripts.OnClick(herbs, "LeftButton")
+	ok(#turned == 1 and turned[1][2] == true, "Find Herbs' own click turns its tracking on (C_Minimap.SetTracking)")
+	FIGHT = false
+	Fire("PLAYER_REGEN_ENABLED")
+	-- The Character picker: this character and the alt; the alt's cards as last seen.
+	local picker
+	for _, f in ipairs(ALL) do
+		if rawget(f, "label") and rawget(f, "button") and f:IsVisible() and strip(f.label.textValue or "") == "Character" then picker = f end
+	end
+	ok(picker ~= nil, "a Character picker on the page")
+	eq(strip(picker.button.text.textValue), "Glowey", "on this character")
+	MENU = nil
+	picker.button:Click()
+	ok(MENU and table.concat(MENU.keys, " ") == "me Player-1" and MENU.values["Player-1"] == "Mira", "it lists this character and Mira")
+	MENU.onPick("Player-1")
+	Flush()
+	local alch = DocRow("Alchemy")
+	ok(alch ~= nil and alch:IsVisible(), "Mira's Alchemy card")
+	eq(strip(alch.right.textValue), "140 / 150", "her rank as last seen")
+	ok(DocRow("Tailoring") == nil and DocRow("Find Herbs") == nil, "none of this character's cards or spells")
+	eq(alch.unlearnX, nil, "no Unlearn")
+	eq(alch.padSecure, nil, "nothing to cast")
+	alch.scripts.OnClick(alch, "LeftButton")
+	Flush()
+	ok(W.alt and W.alt.guid == "Player-1" and W.alt.line == 171, "a press on it shows Mira's Alchemy recipes (Window.ShowAlt)")
+	-- The name on her page opens the Professions page too (it was the professions menu).
+	W.nameButton:Click()
+	eq(W.gather, W.PROFS, "the name opens the Professions page")
+	ok(not Menu.Shown(), "not the dropdown")
+	MENU.onPick("me")
+	Flush()
+	ok(DocRow("Tailoring") ~= nil, "back on this character's cards")
+	C_Minimap.GetTrackingInfo, C_Minimap.SetTracking = realTrack, realSet
+end, function()
+	FIGHT = false
+	Menu.profsWho = nil
+	if Menu.UnlearnBox() then Menu.UnlearnBox():Hide() end
+	if MENU and MENU.catcher then MENU.catcher:Hide() end
+	GetProfessions, GetProfessionInfo = realProfessions, realProfessionInfo
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = nil
+	C_TradeSkillUI.GetProfessionInfoBySkillLineID = nil
+	C_SpellBook, Enum = nil, nil
+	ns.LINES[185] = nil
+	ns.SecureOver.Hide()
+	Window.OpenProfession(197, 197)
+	Flush()
+end)
+
+-- ---- 5.4.0: a rogue's Poisons card ---------------------------------------------------------------------
+-- (Owner, 2026-12-10.) Poisons is a class skill (not in GetProfessions): a rogue who knows its spell
+-- (2842) gets a card, its press casting 2842, which opens its recipes; its rank the open trade skill's,
+-- else the saved one (Store.SaveProfession); none known: no rank. Never for another class.
+local realLineName = ns.Tips.LineName
+Case("5.4.0: a rogue's Poisons card", function()
+	local realName = realLineName
+	ns.Tips.LineName = function(line) if line == 40 then return "Poisons" end return realName(line) end
+	Enum = { SpellBookSpellBank = { Player = 0 } }
+	C_SpellBook = { GetSpellBookItemInfo = function() return nil end, IsSpellKnown = function(id) return id == 2842 end }
+	CHAR.prof[40] = { skill = 120, max = 150 }
+	Window.ShowGather(W.PROFS)
+	Flush()
+	eq(DocRow("Poisons"), nil, "a mage: no Poisons card")
+	CLASS = "ROGUE"
+	Window.Render()
+	local card = DocRow("Poisons")
+	ok(card ~= nil, "a rogue who knows Poisons: its card")
+	eq(strip(card.right.textValue), "120 / 150", "its rank as last saved")
+	local act = card.padSecure and card.padSecure()
+	ok(act and act.type == "spell" and act.spell == 2842, "its press casts Poisons (2842)")
+	eq(card.unlearnX, nil, "no Unlearn: a class skill")
+	-- Poisons open now: its live rank, and no cast (it would close it).
+	S.line, S.skill, S.max = 40, 125, 150
+	Window.Render()
+	card = DocRow("Poisons")
+	eq(strip(card.right.textValue), "125 / 150", "open: the trade skill's own rank")
+	eq(card.padSecure(), nil, "open: nothing to cast")
+	S.line, S.skill, S.max = 197, 187, 225
+	-- No rank anywhere: the card without one.
+	CHAR.prof[40] = nil
+	Window.Render()
+	card = DocRow("Poisons")
+	eq(strip(card.right.textValue or ""), "", "no rank known: none shown")
+	-- The spell not known: no card.
+	C_SpellBook.IsSpellKnown = function() return false end
+	Window.Render()
+	eq(DocRow("Poisons"), nil, "a rogue without Poisons: no card")
+end, function()
+	ns.Tips.LineName = realLineName
+	CLASS = "MAGE"
+	S.line, S.skill, S.max = 197, 187, 225
+	CHAR.prof[40] = nil
+	C_SpellBook, Enum = nil, nil
 	Window.OpenProfession(197, 197)
 	Flush()
 end)
@@ -2475,7 +2676,7 @@ Case("3.0.2: the professions menu is a solid box", function()
 	end
 	-- Whatever the opacity settings say.
 	SETTINGS.duiOpacity, SETTINGS.opacity = false, 0.1
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	Look("window opacity at its lowest")
 	Menu.Restyle()
 	Look("dressed again (a theme or opacity change)")
@@ -2485,7 +2686,7 @@ Case("3.0.2: the professions menu is a solid box", function()
 	local shell = rawget(W.menu, "shell")
 	shell:SetFrameStrata("MEDIUM")
 	shell:SetFrameLevel(0)
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	Look("after its background was left in the window's layer")
 	-- The secure button over a cook: over the cook, in the menu's layer, never over its More button,
 	-- and under Daylight UI's dropdown (the More menu) in every case.
@@ -2531,7 +2732,7 @@ Case("3.0.2: the professions menu is a solid box", function()
 	Menu.Close()
 	-- In a tour the window is one layer up, and the menu with its background over it.
 	Window.ShowForTour()
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	Look("in a tour")
 end, function()
 	SETTINGS.duiOpacity, SETTINGS.opacity = nil, nil
@@ -2653,7 +2854,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	-- W11 menu path (fix round 1, 2026-12-10): the professions menu open, a press on the chip closes
 	-- it (its catcher's GLOBAL_MOUSE_DOWN, Menu.Close). The secure button under that press stays:
 	-- hiding it lost the press, and the next one showed First Aid's spellbook page.
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	ok(Menu.Shown(), "W11 menu: the professions menu is open")
 	fa.scripts.OnEnter(fa)
 	ok(cast:IsShown() and cast.row == fa, "W11 menu: the secure button over First Aid's chip, menu open")
@@ -2661,7 +2862,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	ok(not Menu.Shown(), "W11 menu: the press outside closed the menu")
 	ok(cast:IsShown() and cast.row == fa and cast.attrs.spell == 5061, "W11 menu: the secure button is still over First Aid's chip, set to its spell")
 	-- (Over one of the menu's own rows it goes with them.)
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	local menuRow
 	for _, o in ipairs(ALL) do
 		if rawget(o, "castClip") == W.menuList and o:IsVisible() and o.cast then menuRow = o end
@@ -2822,10 +3023,8 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	eq(keyA.label(cook), nil, "its hint is Daylight UI's Select")
 	eq(keyA.secure(ChipOf("Herbalism")), nil, "A on a gathering chip is the chip's own press")
 	eq(#(win.padTabs()), 4, "LB / RB still step the window's four tabs")
-	-- The "more" chip: the rest of the menu, none of your professions as rows.
-	W.chipMore:Click()
-	ok(Menu.Shown(), "the more chip opens the menu")
-	-- No row and no line anywhere in a menu reads Unlearn or Link to Chat.
+	-- The "more" chip: the Professions page (5.4.0), never a dropdown; again: back off it.
+	-- (A menu's rows never read Unlearn or Link to Chat: the "+N" and name menus, Rows below.)
 	local function Rows(what)
 		local rows, heads = {}, {}
 		for _, o in ipairs(ALL) do
@@ -2841,30 +3040,22 @@ Case("3.0.2: your professions are chips across the title bar", function()
 		end
 		return table.concat(rows, " | "), heads
 	end
-	local all, heads = Rows("the more chip's menu")
-	eq(all, "Alts | Mira", "it holds your alts, and none of your professions")
-	MENU = nil
-	local tiles = 0
-	for _, o in ipairs(ALL) do
-		if rawget(o, "ring") and o.kind == "Button" and o:IsVisible() then tiles = tiles + 1 end
-	end
-	eq(tiles, 3, "the Cooldowns and Tracking tiles are there")
+	W.chipMore:Click()
+	ok(not Menu.Shown(), "the more chip opens no menu")
+	eq(W.gather, W.PROFS, "it opens the Professions page")
 	ok(W.chipMore.ready:IsShown(), "and the more chip carries the dot of a ready cooldown")
-	Menu.Close()
-	local _ = heads
-	-- The more chip shows only when its menu has something: alts, a cooldown recipe, a tracking spell.
+	W.chipMore:Click()
+	ok(W.gather == nil, "pressed again: back to the profession")
+	-- (It shows whatever there is: the page always has your professions.)
 	local realAlts, realList, realTypes = ns.Store.Alts, ns.Cooldowns.List, C_Minimap.GetNumTrackingTypes
 	ns.Store.Alts = function() return {} end
-	Window.Render()
-	ok(W.chipMore:IsShown(), "no alts, but cooldowns and tracking: it shows")
 	C_Minimap.GetNumTrackingTypes = function() return 0 end
-	Window.Render()
-	ok(W.chipMore:IsShown() and W.chipMore.ready:IsShown(), "a cooldown recipe alone: it shows, with the ready dot")
 	ns.Cooldowns.List = function() return {} end
 	Window.Render()
-	ok(not W.chipMore:IsShown(), "nothing for its menu (Link to Chat and Unlearn do not count): no more chip")
-	local lastChip = Chips.Shown()[#Chips.Shown()]
-	ok(lastChip and lastChip.entry and lastChip.entry.camp == true and lastChip.icon:IsShown(), "the row ends with Camping, its icon: " .. Labels())
+	ok(W.chipMore:IsShown(), "no alts, cooldowns or tracking: it still shows, for the Professions page")
+	eq(Chips.Shown()[#Chips.Shown()], W.chipMore, "the row ends with the more chip")
+	local lastChip = Chips.Shown()[#Chips.Shown() - 1]
+	ok(lastChip and lastChip.entry and lastChip.entry.camp == true and lastChip.icon:IsShown(), "before it Camping, its icon: " .. Labels())
 	ns.Store.Alts, ns.Cooldowns.List, C_Minimap.GetNumTrackingTypes = realAlts, realList, realTypes
 	Window.Render()
 	-- The tooltip: name, skill, two hints at most, each thing once, Unlearn never named.
@@ -2882,25 +3073,63 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	eq(Tip("Herbalism"), "Herbalism | 96 / 150 | Click: show its page | Right-click: more", "a primary gathering profession")
 	eq(Tip("Fishing"), "Fishing | 120 / 150 | Click: show its page", "Fishing: nothing more")
 	eq(Tip("Camping"), "Camping | All professions | Click: show its page", "Camping")
-	-- Unlearn, chosen in a chip's More, asks first in a box that names the profession and the skill.
-	local abandoned = 0
+	-- Unlearn, chosen in a chip's More, asks first in our own box (never the game's popup) that names
+	-- the profession and the skill, and unlearns only once the game's word is typed, as the game's own
+	-- UNLEARN_SKILL does (5.4.0; before, a single Yes did it).
+	local abandoned = {}
 	local realAbandon = C_SkillInfo.AbandonSkill
-	C_SkillInfo.AbandonSkill = function() abandoned = abandoned + 1 end
-	local realConfirm = ns.Shop.Confirm
-	local box
-	ns.Shop.Confirm = function(_, text, _, yes, opts) box = { text = text, yes = yes, opts = opts } end
+	C_SkillInfo.AbandonSkill = function(line) abandoned[#abandoned + 1] = line end
+	local realShow = StaticPopup_Show
+	local popups = 0
+	StaticPopup_Show = function() popups = popups + 1 end
+	local realPadOn = ns.Pad.On
+	ns.Pad.On = function() return false end
+	UNLEARN_SKILL_CONFIRMATION = "UNLEARN"
 	MENU = nil
 	local tailChip = ChipOf("Tailoring")
 	tailChip.scripts.OnClick(tailChip, "RightButton")
-	eq(abandoned, 0, "opening More unlearns nothing")
+	eq(#abandoned, 0, "opening More unlearns nothing")
 	MENU.onPick("unlearn")
 	MENU.catcher:Hide()
-	eq(abandoned, 0, "choosing Unlearn unlearns nothing yet")
-	ok(box and box.opts.title == "Unlearn Tailoring (187 / 225)", "it asks, naming the profession and the skill that would be lost: " .. tostring(box and box.opts.title))
-	ok(box.text:find("Tailoring", 1, true) and box.opts.warn == true and box.opts.yes == "Unlearn", "in a warning box whose button says what it does")
-	box.yes()
-	eq(abandoned, 1, "only its Unlearn button unlearns")
-	C_SkillInfo.AbandonSkill, ns.Shop.Confirm = realAbandon, realConfirm
+	eq(#abandoned, 0, "choosing Unlearn unlearns nothing yet")
+	eq(popups, 0, "and shows none of the game's popups")
+	local box = Menu.UnlearnBox()
+	ok(box and box:IsShown(), "our own box asks")
+	eq(strip(box.title.textValue), "Unlearn Tailoring (187 / 225)", "naming the profession and the skill that would be lost")
+	ok(strip(box.ask.textValue):find("UNLEARN", 1, true), "and the word to type: " .. strip(box.ask.textValue))
+	eq(strip(box.yes.text.textValue), "Unlearn", "its button says what it does")
+	ok(box.yes.off == true, "and is off until the word is typed")
+	box.yes.scripts.OnClick(box.yes)
+	eq(#abandoned, 0, "pressed anyway: nothing unlearned")
+	box.word:SetText("unlearm")
+	box.yes.scripts.OnClick(box.yes)
+	eq(#abandoned, 0, "a word that is not it: nothing unlearned")
+	box.word:SetText("unlearn")
+	box.Check()
+	ok(not box.yes.off, "the word typed (any case, as the game compares it): Unlearn is on")
+	box.yes.scripts.OnClick(box.yes)
+	eq(#abandoned, 1, "its Unlearn unlearns")
+	eq(abandoned[1], 197, "by the game's skill line, C_SkillInfo.AbandonSkill(197)")
+	ok(not box:IsShown(), "and the box closes")
+	-- With the controller interface on (no keyboard to type with): Unlearn twice.
+	ns.Pad.On = function() return true end
+	Menu.Unlearn(Window.Prof(197))
+	ok(box:IsShown() and not box.yes.off, "controller: Unlearn is on")
+	box.yes.scripts.OnClick(box.yes)
+	eq(#abandoned, 1, "its first press unlearns nothing")
+	eq(strip(box.yes.text.textValue), "Press Again to Unlearn", "and asks for a second")
+	box.yes.scripts.OnClick(box.yes)
+	eq(#abandoned, 2, "the second unlearns")
+	-- Cancel leaves everything as it is.
+	Menu.Unlearn(Window.Prof(197))
+	box.no:Click()
+	ok(not box:IsShown(), "Cancel closes it")
+	eq(#abandoned, 2, "and unlearns nothing")
+	-- (A secondary one has no Unlearn: the game's book offers none.)
+	Menu.Unlearn(Window.Prof(185))
+	ok(not box:IsShown(), "Cooking: no box")
+	C_SkillInfo.AbandonSkill, StaticPopup_Show, ns.Pad.On = realAbandon, realShow, realPadOn
+	UNLEARN_SKILL_CONFIRMATION = nil
 	-- Overflow: long words (German), ten professions. Whole chips, the rest behind "+N", the
 	-- open one always on show.
 	local long = { [197] = "Schneiderei", [185] = "Kochkunst", [129] = "Erste Hilfe" }
@@ -2974,7 +3203,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	Flush()
 	ok(W.nameButton:IsShown() and not W.chipBar:IsShown(), "an alt's page: the name, not the chips")
 	eq(Window.TourParts().menu, W.nameButton, "and the tour would light the name there")
-	W.nameButton:Click()
+	Menu.Open(true, W.nameButton)
 	_, rows = Rows("the name's menu")
 	ok(rows["Tailoring"] and rows["Cooking"] and rows["Herbalism"] and rows["Camping"], "its menu lists all your professions")
 	Menu.Close()

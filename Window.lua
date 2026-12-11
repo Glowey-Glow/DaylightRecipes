@@ -490,7 +490,7 @@ local function BuildHeader()
 	local iconHit = CreateFrame("Button", nil, header)
 	iconHit:SetAllPoints(headIcon)
 	iconHit:SetScript("OnClick", function()
-		if IsModifiedClick("CHATLINK") then Window.LinkOpen() else Menu.Toggle(true, nameButton) end
+		if IsModifiedClick("CHATLINK") then Window.LinkOpen() else Menu.TogglePage() end
 	end)
 	iconHit:SetScript("OnEnter", function(self)
 		if not headIcon:IsShown() or not W.Own() then return end
@@ -502,8 +502,8 @@ local function BuildHeader()
 	Pad.Skip(iconHit)   -- (the name beside it is the stop)
 	W.iconHit = iconHit
 
-	-- The name (on an alt's page and on someone's recipes: PaintHead): the professions menu's
-	-- button, the menu listing all of yours.
+	-- The name (on an alt's page and on someone's recipes: PaintHead): the Professions page's
+	-- button (5.4.0; it was the professions menu, listing all of yours).
 	nameButton = CreateFrame("Button", nil, header)
 	nameButton:SetHeight(24)
 	nameButton:SetPoint("LEFT", header, "LEFT", 38, 0)
@@ -528,7 +528,7 @@ local function BuildHeader()
 		self.wash:Hide()
 		self.chevron.Paint("LABEL")
 	end)
-	nameButton:SetScript("OnClick", function() Menu.Toggle(true, nameButton) end)
+	nameButton:SetScript("OnClick", function() Menu.TogglePage() end)
 	W.nameButton = nameButton
 	-- Your professions as chips (every other page).
 	W.Chips.Build(header)
@@ -1135,7 +1135,6 @@ local function Build()
 		-- (Also with the menu shut: the caster a Blizzard Layout side tab put under the mouse is
 		-- see-through, and would take a click where the window was.)
 		Menu.HideCaster()
-		Menu.StopTicker()
 		-- (A secure Stop a fight keeps out shows its own face where it is: WindowList's SyncStop.)
 		List.SyncStop(false)
 		if ns.Take and ns.Take.OursNow() then ns.Take.Close() end

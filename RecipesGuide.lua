@@ -156,10 +156,10 @@ local TOUR_5_0_0 = {
 			if scan and Inside(scan, p.body) then return { tab, scan } end
 			return { tab, p.body }
 		  end },
-		-- An alt's page: its profession's icon before the name, the name's arrow opening the menu.
+		-- An alt's page: its profession's icon before the name, the name's arrow opening the Professions page.
 		{ title = L["Alt Pages"],
 		  text = L["An alt's page shows its profession's icon and skill."],
-		  key = L["Press the name for the professions menu."],
+		  key = L["Press the name for the Professions page."],
 		  when = function() return OwnWindow() and not Layout() and FirstAlt() ~= nil end,
 		  open = function()
 			local a = FirstAlt()

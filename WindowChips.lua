@@ -9,9 +9,9 @@
 -- When they do not all fit between the bar's left edge and the window's buttons, the last ones go
 -- behind a "+N" chip that opens the menu with those listed (WindowState.ChipFit: whole chips only,
 -- nothing is cut, and the one on show is never among those left out). At the end a "more" chip
--- (three dots) opens the rest of what the menu held: your alts and the Cooldowns and Tracking
--- tiles. It shows only when there is one of those, and carries the dot that says a cooldown is
--- ready (a cooldown recipe is itself a reason for it to show).
+-- (three dots) opens the Professions page (5.4.0: WindowMenu.lua's Menu.ProfessionsPage), which holds
+-- what its menu held (your alts, the Cooldowns and Tracking); it always shows, carries the dot that
+-- says a cooldown is ready, and is lit while that page is on show.
 -- A profession with no abbreviation here (one this client adds) shows its icon alone.
 local _, ns = ...
 if not ns.ok then return end
@@ -245,7 +245,8 @@ function Chips.Build(header)
 		more.dots[i] = dot
 	end
 	function more.Paint(over)
-		Lit(more, false, over)
+		-- (Lit while the Professions page it opens is on show.)
+		Lit(more, W.gather == W.PROFS, over)
 		local cr, cg, cb
 		if over then cr, cg, cb = API.Accent() else cr, cg, cb = Color("LABEL") end
 		for _, dot in ipairs(more.dots) do dot:SetColorTexture(cr, cg, cb, 1) end
@@ -259,7 +260,8 @@ function Chips.Build(header)
 		self.Paint(true)
 		local ready = self.ready:IsShown()
 		ns.Host.TipLines(self, function(t)
-			t.Line(L["Alts"], "TITLE")
+			t.Line(L["Professions"], "TITLE")
+			t.Line(L["Alts"], "TEXT")
 			t.Line(L["Cooldowns"], "TEXT")
 			t.Line(L["Tracking"], "TEXT")
 			if ready then t.Line(L["Ready to craft"], "GOOD") end
@@ -269,7 +271,8 @@ function Chips.Build(header)
 		self.Paint(false)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	end)
-	more:SetScript("OnClick", function(self) Menu.Toggle(nil, self) end)
+	-- (The Professions page since 5.4.0: what this chip's menu held is there.)
+	more:SetScript("OnClick", function() Menu.TogglePage() end)
 	more.Paint(false)
 	more:Hide()
 	W.chipMore = more
@@ -330,7 +333,8 @@ function Chips.Paint(room)
 		if e.picked then open = i end
 	end
 	for i = #entries + 1, #chips do chips[i]:Hide() end
-	local hasMore = Menu.HasMore()
+	-- (Always there since 5.4.0: it opens the Professions page.)
+	local hasMore = true
 	local moreW = MORE_W
 	if W.Blz then
 		-- (Blizzard Style: the "more" chip a tab too, and the bar's room the column's.)

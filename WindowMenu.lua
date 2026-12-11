@@ -1,15 +1,13 @@
--- The professions menu: what was the window's sidebar (design\facelift.md 3.1, "Where every
--- feature goes"). Since 3.0.2 your professions are chips across the title bar (WindowChips.lua),
--- and this menu is what the bar's "more" chip opens: your alts and the Cooldowns and Tracking
--- tiles, nothing else. Link to Chat and Unlearn are behind a right-click on a profession's chip
--- (or on its row here; a controller's Y), where the player asks for them on purpose: no row and
--- no line of this menu is ever one of them. It lists your professions themselves only when
--- asked to (Menu.Open's `which`): the ones the bar had no room for (its "+N" chip), or all of them
--- (from the name, on a page whose title bar spells a name out: an alt's or someone's recipes).
+-- The professions menu and the Professions page.
+-- Since 3.0.2 your professions are chips across the title bar (WindowChips.lua). Since 5.4.0 (owner,
+-- 2026-12-10) the bar's "more" chip, the header's name and the Blizzard Layout's portrait open the
+-- Professions page (Menu.ProfessionsPage, below: the game's own professions book as a page of the
+-- window), which holds what the "more" menu held (alts, cooldowns, tracking, Camping, Gathering,
+-- Disenchant). The dropdown here is left only for the "+N" chip: the professions the title bar had
+-- no room for (Menu.Open's `which`, a set). Link to Chat and Unlearn are behind a right-click on a
+-- profession's chip (or on its row here; a controller's Y), and Unlearn also on the page's X.
 -- The chips and the rows are the same entries (Menu.Entries) and open a profession the same way
--- (PlaceCaster). It opens over the window, under the header and inside the window's bounds:
---   your professions (a press opens one; a gathering one shows its own page), Camping, your alts'
---   professions on this realm, and at its foot your craft cooldowns and the tracking spells.
+-- (PlaceCaster). It opens over the window, under the header and inside the window's bounds.
 --   A profession opens by its own spell, cast through a secure button laid over its row, as the
 --   game's own profession tabs do it ("Opening a profession", below).
 --   Each of your professions has a "more" button (and a right-click, and a controller's Y) with
@@ -38,13 +36,10 @@ local Menu = {}
 ns.WinMenu = Menu
 
 local ENTRY = 34          -- a two-line row (the grid's)
-local TILE, TILE_GAP = 32, 8
 local CAMP_ICON = 279981  -- the Basic Campfire Kit's icon, for the camping page
 Menu.CAMP_ICON = CAMP_ICON
 
-local catcher, menu, body, list, track, cool, thumb
-local only                      -- the one part the open menu shows: "alts", "cooldowns" or
-                                -- "tracking" (the Blizzard Layout's side tab for it), or nil (all)
+local catcher, menu, body, list, thumb
 local listed                    -- which of your professions the open menu lists: true (all), a set
                                 -- by the game's skill line (and W.CAMP), or nil (none)
 -- The menu's look: DaylightUI's shell, its background fully solid. It lies over the window's page,
@@ -56,7 +51,7 @@ local scroll, tall = 0, 0       -- how far the list is scrolled, how tall it is 
 local widest = 0                -- the longest line drawn, for the menu's width
 local menuPad                   -- its stand-in scroll frame for a controller's right stick
 local stickMoving = false
-local Paint, PaintTrack, PaintCooldowns, PlaceFoot
+local Paint
 
 -- The list as the thumb's grip sees it (Host.Grip): dragged or its track clicked, it scrolls the
 -- rows as the wheel does.
@@ -122,12 +117,14 @@ function W.MyProfessions()
 	for i = 1, 7 do
 		local index = all[i]
 		if index then
-			local ok, name, icon, skill, max, _, spellOffset, line = pcall(GetProfessionInfo, index)
+			local ok, name, icon, skill, max, numSpells, spellOffset, line = pcall(GetProfessionInfo, index)
 			if ok and name then
 				local data = ns.DataLine(line, name)
+				-- (slot: its place in GetProfessions' answer, 1 and 2 the primary ones; spells: how many
+				-- spellbook items it has after spellOffset, the Professions page's castables.)
 				out[#out + 1] = { name = name, icon = icon, skill = skill or 0, max = max or 0, line = data or line,
 					game = line, crafts = data ~= nil, offset = spellOffset, index = index, primary = i <= 2,
-					spell = OpenSpell(spellOffset) }
+					slot = i, spells = tonumber(numSpells) or 0, spell = OpenSpell(spellOffset) }
 			end
 		end
 	end
@@ -142,10 +139,20 @@ local MyProfessions = W.MyProfessions
 -- ---------------------------------------------------------------------------------------------
 -- Unlearning a primary profession
 -- ---------------------------------------------------------------------------------------------
--- As the game's professions book does it (its Unlearn button: StaticPopup "UNLEARN_SKILL", whose
--- yes calls AbandonSkill(skillLine)), from the profession's "more" menu, behind our "Are you
--- sure?" box. Only the two primary professions: the book offers none for Cooking, First Aid and
--- Fishing. Once the game drops it, what we kept of it goes too (Forgotten).
+-- As the game's professions book does it: its Unlearn button (the red X on a primary profession's
+-- card, Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBook.lua:63-68) shows StaticPopup
+-- "UNLEARN_SKILL", whose Unlearn calls AbandonSkill(skillLine) and stays off until the player types
+-- the word UNLEARN_SKILL_CONFIRMATION ("UNLEARN", compared upper-cased: Blizzard_StaticPopup_Game/
+-- Mainline/GameDialogDefs.lua:1106-1142, StaticPopup.lua:140-144, Blizzard_SharedXML/StringUtil.lua:
+-- 1-7). We ask in a box of our own (owner, 2026-12-10: an addon showing a game popup spreads taint to
+-- it), with the same safety: Unlearn is off until the word is typed. With the game's controller
+-- interface on, where the game asks for a button sequence instead (UNLEARN_SKILL_GAMEPAD, :1144-1163,
+-- picked by InputUtil.IsGamepadUIEnabled() at Blizzard_ProfessionsBook.lua:66), Unlearn is pressed
+-- twice. The call: C_SkillInfo.AbandonSkill(skillLineID) (SkillInfoDocumentation.lua:11-19: no
+-- restriction but AllowedWhenUntainted arguments, not protected; the game's own popup calls it with
+-- no fight check, so neither do we). Only the two primary professions: the book offers none for
+-- Cooking, First Aid and Fishing. Once the game drops it (SKILL_LINES_CHANGED, below; never the
+-- game's "Professions.SkillAbandoned" event), what we kept of it goes too (Forgotten).
 
 local unlearning        -- the profession just unlearned, until the game says it's gone
 
@@ -169,33 +176,141 @@ local function Forgotten(p)
 	ns.Changed()
 end
 
+-- The game's word to type (its own string, so it is the word of the client's language), else the
+-- English one.
+local function UnlearnWord()
+	local w = rawget(_G, "UNLEARN_SKILL_CONFIRMATION")
+	return type(w) == "string" and w ~= "" and w or "UNLEARN"
+end
+Menu.UnlearnWord = UnlearnWord
+
+-- Whether the box's text is the word, as the game compares it (strupper on both: StringUtil.lua:1-3).
+function Menu.WordMatches(text, word)
+	return type(text) == "string" and text:upper() == (word or UnlearnWord()):upper()
+end
+
+local box
+local function UnlearnBox()
+	if box then return box end
+	local f = CreateFrame("Frame", "DaylightRecipesUnlearn", UIParent)
+	f:SetSize(300, 200)
+	f:SetFrameStrata("DIALOG")
+	f:SetToplevel(true)
+	f:EnableMouse(true)
+	f:SetClampedToScreen(true)
+	f:Hide()
+	-- (Solid whatever the window opacity, dressed again after a look change: Host.Skin.)
+	ns.Host.Skin(f, { bgAlpha = 1 })
+	f.title = Text(f, "head")
+	f.title:SetPoint("TOP", f, "TOP", 0, -18)
+	f.title:SetWidth(268)
+	f.title:SetWordWrap(true)
+	f.what = Text(f, "body")
+	f.what:SetPoint("TOP", f.title, "BOTTOM", 0, -12)
+	f.what:SetWidth(268)
+	f.what:SetWordWrap(true)
+	f.what:SetJustifyH("CENTER")
+	f.ask = Text(f, "small")
+	f.ask:SetPoint("TOP", f.what, "BOTTOM", 0, -10)
+	f.ask:SetWidth(268)
+	f.ask:SetWordWrap(true)
+	f.ask:SetJustifyH("CENTER")
+	f.word = API.Input(f, { maxLetters = 32, onChange = function() if f.Check then f.Check() end end })
+	f.word:SetSize(160, 24)
+	f.word:SetPoint("TOP", f.ask, "BOTTOM", 0, -8)
+	f.yes = API.Button(f, L["Unlearn"], 26)
+	f.yes:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 18)
+	f.no = API.Button(f, L["Cancel"], 26)
+	f.no:SetWidth(110)
+	f.no:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 18)
+	f.no:SetScript("OnClick", function() f:Hide() end)
+	-- (Enter in the box presses Unlearn when it is on, Escape closes the box: the game's popup's
+	-- EditBoxOnEnterPressed / EditBoxOnEscapePressed, GameDialogDefs.lua:1121-1134.)
+	f.word:SetScript("OnEnterPressed", function() if f.matched then f.yes:Click() end end)
+	f.word:SetScript("OnEscapePressed", function() f:Hide() end)
+	f:SetScript("OnHide", function()
+		f.word:SetText("")
+		f.word:ClearFocus()
+		f.go, f.armed, f.matched = nil, nil, nil
+	end)
+	if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DaylightRecipesUnlearn") end
+	-- A controller: the cursor starts on Cancel (the safe answer), B is Cancel (Guide.lua's Pad).
+	f.padFirst = function() return f.no end
+	Pad.Follow(f, function() f:Hide() end)
+	box = f
+	return f
+end
+
+-- The Unlearn button's state: on once the word is typed; with the controller interface on, also
+-- before it, its first press asking for a second.
+local function CheckBox(f)
+	f.matched = Menu.WordMatches(f.word:GetText(), UnlearnWord())
+	local pad = Pad.On()
+	f.yes.text:SetText(f.armed and not f.matched and L["Press Again to Unlearn"] or L["Unlearn"])
+	f.yes:SetWidth(math.max(110, math.ceil(f.yes.text:GetStringWidth() or 0) + 24))
+	-- (Unlearn ends 6 left of the middle and keeps 16 clear of the edge: longer words for it widen
+	-- the box rather than run out of it.)
+	f:SetWidth(math.max(300, 2 * (f.yes:GetWidth() + 6) + 32))
+	f.yes.SetOff(not (f.matched or pad))
+end
+
+-- Unlearn profession p (W.MyProfessions' entry): our box, and AbandonSkill on its Unlearn. Opens
+-- nothing for a profession that isn't a primary one or a client without the call.
 function Menu.Unlearn(p)
 	local abandon = Abandon()
-	if not p or type(abandon) ~= "function" then return end
+	if not (p and p.primary) or type(abandon) ~= "function" then return end
+	local f = UnlearnBox()
 	local function Go()
+		f:Hide()
 		-- (Its trade skill open: closed first, as the game's book is when it unlearns.)
 		if S.mode == "win" and S.line == p.line and ns.Take then ns.Take.Close() end
 		unlearning = p
 		local ok = pcall(abandon, p.game)
 		if not ok then unlearning = nil end
 	end
-	local text = L["Unlearn %s? Its skill and every %s recipe you know are lost. Relearning starts at skill 1."]:format(p.name, p.name)
-	local owner = W.win and W.win:IsShown() and W.win or nil
-	-- (The box's title names the profession and the skill that would be lost: "Unlearn Skinning
-	-- (225 / 225)". Nothing is unlearned until its Unlearn button is pressed; No, Escape and a
-	-- press elsewhere leave everything as it is.)
+	f.Check = function() CheckBox(f) end
+	f.go, f.armed = Go, nil
+	-- (The title names the profession and the skill that would be lost: "Unlearn Skinning (225 /
+	-- 225)". Nothing is unlearned until Unlearn is pressed with the word typed; Cancel, Escape and B
+	-- leave everything as it is.)
 	local named = (p.max or 0) > 0 and ("%s (%d / %d)"):format(p.name, p.skill or 0, p.max) or p.name
-	if ns.Shop and type(ns.Shop.Confirm) == "function" then
-		ns.Shop.Confirm(owner, text, nil, Go, { title = L["Unlearn %s"]:format(named), yes = L["Unlearn"], warn = true })
-		return
+	f.title:SetText(L["Unlearn %s"]:format(named))
+	ns.Host.Ink(f.title, "VALUE")
+	f.what:SetText(L["Unlearn %s? Its skill and every %s recipe you know are lost. Relearning starts at skill 1."]:format(p.name, p.name))
+	ns.Host.Ink(f.what, "WARN")
+	local word = UnlearnWord()
+	f.ask:SetText(L["Type %s to confirm."]:format(Doc.Hex(API.Accent()) .. word .. "|r"))
+	ns.Host.Ink(f.ask, "TEXT")
+	f.yes:SetScript("OnClick", function()
+		-- (The word read again as the press comes: nothing unlearns on a state left from before.)
+		CheckBox(f)
+		if f.matched then return Go() end
+		-- (Controller: the first press asks for the second.)
+		if Pad.On() then
+			if f.armed then return Go() end
+			f.armed = true
+			CheckBox(f)
+		end
+	end)
+	f.word:SetText("")
+	CheckBox(f)
+	local h = 18 + math.ceil(f.title:GetStringHeight()) + 12 + math.ceil(f.what:GetStringHeight()) + 10
+		+ math.ceil(f.ask:GetStringHeight()) + 8 + 24 + 20 + 26 + 18
+	f:SetHeight(h)
+	local owner = W.win and W.win:IsVisible() and W.win or nil
+	f:ClearAllPoints()
+	if owner then
+		f:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
+		f:SetPoint("CENTER", owner, "CENTER", 0, 0)
+	else
+		f:SetScale(1)
+		f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
 	end
-	-- (No confirm box of ours: the game's own, as Swap.lua asks its questions.)
-	StaticPopupDialogs.DAYLIGHTRECIPES_UNLEARN = {
-		text = text, button1 = L["Unlearn"], button2 = L["No"], OnAccept = Go,
-		timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3, showAlert = true,
-	}
-	StaticPopup_Show("DAYLIGHTRECIPES_UNLEARN")
+	f:Show()
+	-- (The keyboard goes to the box, as the game's popup focuses its own: GameDialogDefs.lua:1116.)
+	if not Pad.On() then f.word:SetFocus() end
 end
+Menu.UnlearnBox = function() return box end
 
 -- A profession's "more" menu: Link to Chat (one with recipes), Unlearn (a primary one).
 local function MoreMenu(owner, p)
@@ -807,7 +922,6 @@ end
 -- and DaylightUI's glow, in the style the player picked for its main buttons.
 
 local TRACK_SPELLS = { [2580] = true, [2383] = true, [43308] = true }
-local trackTiles = {}
 
 -- Their names in the game's language, so one Forever lists under another spell ID still counts.
 local trackNames
@@ -853,233 +967,9 @@ local function PickupTracking(spell, name)
 	if spell then pcall(CS.PickupSpell, spell) elseif type(name) == "string" then pcall(CS.PickupSpell, name) end
 end
 
--- The glow style for a tile that's on: the player's main-button style, none when that's None or
--- this DaylightUI has no GlowAround (the ring still shows it's on).
-local function TrackGlowStyle()
-	if type(API.GlowAround) ~= "function" then return false end
-	local ok, style = pcall(API.GetSetting, "general", "buttonGlow")
-	if not ok or style == "none" then return false end
-	return type(style) == "string" and style or "circle"
-end
-
--- A tile of the two strips: a ring, the icon, a wash under the mouse.
-local function Tile(parent)
-	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(TILE, TILE)
-	b.ring = b:CreateTexture(nil, "BACKGROUND")
-	b.ring:SetPoint("TOPLEFT", -2, 2)
-	b.ring:SetPoint("BOTTOMRIGHT", 2, -2)
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetAllPoints()
-	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	b.wash = Wash(b, "OVERLAY", 0.12)
-	b.wash:SetAllPoints()
-	b.wash:Hide()
-	return b
-end
-
-local function TrackTile(i)
-	local b = trackTiles[i]
-	if b then return b end
-	b = Tile(track)
-	b:SetScript("OnEnter", function(self)
-		self.wash:Show()
-		GameTooltip:SetOwner(self, "ANCHOR_NONE")
-		if not (self.spell and pcall(GameTooltip.SetSpellByID, GameTooltip, self.spell)) then
-			GameTooltip:SetText(self.name or "")
-		end
-		GameTooltip:AddLine(self.on and L["Click: turn off"] or L["Click: turn on"], Color("LABEL"))
-		GameTooltip:AddLine(L["Drag: to an action bar"], Color("LABEL"))
-		GameTooltip:Show()
-		if ns.Tips and ns.Tips.Place then ns.Tips.Place(GameTooltip, self) end
-	end)
-	b:SetScript("OnLeave", function(self)
-		self.wash:Hide()
-		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-	end)
-	b:SetScript("OnClick", function(self)
-		if not self.index then return end
-		pcall(C_Minimap.SetTracking, self.index, not self.on)
-	end)
-	b:RegisterForDrag("LeftButton")
-	b:SetScript("OnDragStart", function(self) PickupTracking(self.spell, self.name) end)
-	trackTiles[i] = b
-	return b
-end
-
--- A strip's title and the line over it, made once.
-local function StripTitle(strip, text)
-	if not strip.title then
-		strip.title = Text(strip, "small")
-		strip.title:SetJustifyH("LEFT")
-		strip.title:SetPoint("TOPLEFT", strip, "TOPLEFT", 14, -8)
-		strip.line = strip:CreateTexture(nil, "ARTWORK")
-		strip.line:SetHeight(1)
-		strip.line:SetPoint("TOPLEFT", strip, "TOPLEFT", 12, 0)
-		strip.line:SetPoint("TOPRIGHT", strip, "TOPRIGHT", -12, 0)
-		strip.line:SetColorTexture(1, 1, 1, 0.06)
-	end
-	strip.title:SetText(text)
-	strip.title:SetTextColor(Color("LABEL"))
-	Note(strip.title)
-	return 8 + math.ceil(strip.title:GetStringHeight()) + 6
-end
-
-local function Across()
-	local w = menu and menu:GetWidth() or 210
-	return math.max(1, math.floor((w - 28 + TILE_GAP) / (TILE + TILE_GAP)))
-end
-
-PaintTrack = function()
-	if not track then return end
-	local all = (only and only ~= "tracking") and {} or TrackingList()
-	for i = #all + 1, #trackTiles do
-		local b = trackTiles[i]
-		b:Hide()
-		if b.glow then API.GlowAround(b, false); b.glow = nil end
-	end
-	if #all == 0 then
-		track:Hide()
-		PlaceFoot()
-		return
-	end
-	local top = StripTitle(track, L["Tracking"])
-	-- (Tiles in rows across the strip, as many as fit.)
-	local across = Across()
-	local ar, ag, ab = API.Accent()
-	local style = TrackGlowStyle()
-	for i, t in ipairs(all) do
-		local b = TrackTile(i)
-		local col, row = (i - 1) % across, math.floor((i - 1) / across)
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", track, "TOPLEFT", 14 + col * (TILE + TILE_GAP), -(top + row * (TILE + TILE_GAP)))
-		b.index, b.name, b.spell, b.on = t.index, t.name, t.spell, t.on
-		b.icon:SetTexture(t.icon)
-		b.icon:SetDesaturated(not t.on)
-		b.icon:SetAlpha(t.on and 1 or 0.6)
-		if t.on then b.ring:SetColorTexture(ar, ag, ab, 1) else b.ring:SetColorTexture(1, 1, 1, 0.08) end
-		-- (Started again only when it changes, so a repaint doesn't start its light over.)
-		local want = t.on and style or false
-		if (b.glow or false) ~= want then
-			if b.glow then API.GlowAround(b, false) end
-			if want then API.GlowAround(b, true, { style = want, inset = -2 }) end
-			b.glow = want or nil
-		end
-		b:Show()
-	end
-	local n = math.ceil(#all / across)
-	track:SetHeight(top + n * TILE + (n - 1) * TILE_GAP + 12)
-	track:Show()
-	PlaceFoot()
-end
-
--- ---------------------------------------------------------------------------------------------
--- Craft cooldowns: above the tracking strip
--- ---------------------------------------------------------------------------------------------
--- Your recipes that can only be made once in a while (Cooldowns.lua), one tile each: the item
--- gray with the time left on it while it's cooling down, in full color with a green ring once it's
--- ready. Hover for which recipes and when; click to open the recipe. While a tile is cooling down
--- and the menu shows, it's drawn again every half minute (nothing runs while it's hidden).
--- A ready one also shows as a dot on the header's icon (Menu.CooldownReady), so it's seen with the
--- menu shut.
-
-local coolTiles = {}
-local coolTicker
+-- Craft cooldowns (Cooldowns.lua): their page is drawn again every COOL_TICK seconds while one is
+-- cooling down and the page shows (CooldownsPage).
 local COOL_TICK = 30
-
-local function StopCoolTicker()
-	if coolTicker then
-		coolTicker:Cancel()
-		coolTicker = nil
-	end
-end
-Menu.StopTicker = StopCoolTicker
-
-local function CoolTile(index)
-	local b = coolTiles[index]
-	if b then return b end
-	b = Tile(cool)
-	b.time = Text(b, "tiny")
-	b.time:SetPoint("BOTTOM", b, "BOTTOM", 0, 1)
-	b:SetScript("OnEnter", function(self)
-		self.wash:Show()
-		local t = self.tile
-		if not t then return end
-		-- (Host.TipLines: the look's roles, the click hint in the accent.)
-		ns.Host.TipLines(self, function(tip)
-			for i, name in ipairs(t.names) do tip.Line(name, i == 1 and "TITLE" or "TEXT") end
-			if t.readyAt == 0 then
-				tip.Line(L["Ready to craft"], "GOOD")
-			else
-				tip.Line(L["Ready in %s"]:format(ns.Cooldowns.Left(t.readyAt)), "WARN")
-			end
-			tip.Line(L["Click: show the recipe"], "pop")
-		end, "ANCHOR_RIGHT")
-	end)
-	b:SetScript("OnLeave", function(self)
-		self.wash:Hide()
-		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-	end)
-	b:SetScript("OnClick", function(self)
-		local t = self.tile
-		if t and t.line and t.spells[1] then
-			Menu.Close()
-			ns.Window.OpenRecipe(t.line, t.spells[1])
-		end
-	end)
-	coolTiles[index] = b
-	return b
-end
-
-PaintCooldowns = function()
-	if not cool then return end
-	local all = (only and only ~= "cooldowns") and {} or (ns.Cooldowns and ns.Cooldowns.List() or {})
-	for i = #all + 1, #coolTiles do coolTiles[i]:Hide() end
-	if #all == 0 then
-		StopCoolTicker()
-		cool:Hide()
-		PlaceFoot()
-		return
-	end
-	local top = StripTitle(cool, L["Cooldowns"])
-	local across = Across()
-	local gr, gg, gb = Color("GOOD")
-	local cooling = false
-	for i, t in ipairs(all) do
-		local b = CoolTile(i)
-		local col, row = (i - 1) % across, math.floor((i - 1) / across)
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", cool, "TOPLEFT", 14 + col * (TILE + TILE_GAP), -(top + row * (TILE + TILE_GAP)))
-		b.tile = t
-		b.icon:SetTexture(t.icon or 134400)
-		local ready = t.readyAt == 0
-		b.icon:SetDesaturated(not ready)
-		b.icon:SetAlpha(ready and 1 or 0.55)
-		if ready then
-			b.ring:SetColorTexture(gr, gg, gb, 1)
-			b.time:SetText("")
-		else
-			cooling = true
-			b.ring:SetColorTexture(1, 1, 1, 0.08)
-			-- (One unit on the tile, so it fits its width; the tooltip has the whole time.)
-			b.time:SetText(ns.Cooldowns.Short(t.readyAt))
-			b.time:SetTextColor(Color("VALUE"))
-		end
-		b:Show()
-	end
-	local n = math.ceil(#all / across)
-	cool:SetHeight(top + n * TILE + (n - 1) * TILE_GAP + 12)
-	cool:Show()
-	PlaceFoot()
-	-- The countdown: only while something is cooling down and the menu is on screen.
-	if not cooling then
-		StopCoolTicker()
-	elseif not coolTicker then
-		coolTicker = C_Timer.NewTicker(COOL_TICK, function()
-			if cool and cool:IsVisible() then Menu.Paint() else StopCoolTicker() end
-		end)
-	end
-end
 
 -- Whether one of your cooldown recipes is ready to make now (the dot on the header's icon).
 function Menu.CooldownReady()
@@ -1088,31 +978,6 @@ function Menu.CooldownReady()
 		if t.readyAt == 0 then return true end
 	end
 	return false
-end
-
--- The foot of the menu, bottom up: tracking, then cooldowns, then the list above them.
-PlaceFoot = function()
-	local below, point = menu, "BOTTOM"
-	if track and track:IsShown() then
-		track:ClearAllPoints()
-		track:SetPoint("BOTTOMLEFT", menu, "BOTTOMLEFT", 0, 0)
-		track:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
-		below, point = track, "TOP"
-	end
-	if cool and cool:IsShown() then
-		cool:ClearAllPoints()
-		cool:SetPoint("BOTTOMLEFT", below, point == "TOP" and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
-		cool:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
-		below, point = cool, "TOP"
-	end
-	list:SetPoint("BOTTOM", below, point, 0, 0)
-end
-
-local function FootHeight()
-	local h = 0
-	if track and track:IsShown() then h = h + track:GetHeight() end
-	if cool and cool:IsShown() then h = h + cool:GetHeight() end
-	return h
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -1208,15 +1073,6 @@ local function AltRows()
 	return alts
 end
 
--- Whether the menu has anything to show with none of your professions listed (the title bar's
--- "more" chip shows only then).
-function Menu.HasMore()
-	if #AltRows() > 0 then return true end
-	if ns.Disenchant and ns.Disenchant.Known() then return true end
-	if #TrackingList() > 0 then return true end
-	return #(ns.Cooldowns and ns.Cooldowns.List() or {}) > 0
-end
-
 -- The menu's parts one at a time, for the Blizzard Layout's side tabs (one tab each): the ones
 -- with something in them, in the menu's order, each { kind, icon, count }. Its icon is the first
 -- entry's own (a tracking spell's, a cooldown recipe's), the alts' a group's.
@@ -1243,15 +1099,12 @@ local function ReadParts()
 end
 function Menu.Parts() return Drawn("parts", "", ReadParts) end
 
--- The part the open menu shows alone (Menu.Parts' kind), or nil.
-function Menu.Only() return Menu.Shown() and only or nil end
-
 local function PaintRows()
 	for i = 1, #rows do rows[i]:Hide() end
 	used, y = 0, 6 - scroll
-	local alt = W.alt
 	local entries = Menu.Entries()
-	-- Your professions as rows: all of them, or the ones the title bar had no room for.
+	-- Your professions as rows: all of them, or the ones the title bar had no room for. (What the
+	-- "more" menu held is on the Professions page since 5.4.0.)
 	if listed then
 		Heading(L["Professions"])
 		local n = 0
@@ -1263,44 +1116,6 @@ local function PaintRows()
 			end
 		end
 		if n == 0 then Heading(L["No profession yet."]) end
-	end
-	-- Disenchant (Disenchant.lua's page): what your bags' gear disenchants into, for a character who
-	-- knows it.
-	local DE = ns.Disenchant
-	if not only and DE and DE.Known() then
-		Heading(L["Enchanting"])
-		Entry({ icon = DE.ICON, name = L["Disenchant"], sub = L["Gear in Bags"], picked = not alt and W.gather == W.DISENCHANT,
-			onClick = function()
-				Menu.Close()
-				ns.Window.ShowGather(W.DISENCHANT)
-			end })
-	end
-	-- (Nothing here for the professions that are chips in the title bar: their Link to Chat and
-	-- Unlearn are behind a right-click on the chip, never a row or a line of this menu.)
-	-- Your alts' professions on this server, from the last time each opened them (the "Show Your
-	-- Alts' Professions" option; off: none are listed).
-	local alts = (only and only ~= "alts") and {} or AltRows()
-	if #alts > 0 then
-		table.sort(alts, function(a, b)
-			if (a.c.name or "") ~= (b.c.name or "") then return (a.c.name or "") < (b.c.name or "") end
-			return a.line < b.line
-		end)
-		Heading(L["Alts"])
-		for _, a in ipairs(alts) do
-			local color
-			if a.c.class and API.ClassColor then
-				local ok, r, g, b = pcall(API.ClassColor, a.c.class)
-				if ok and r then color = { r, g, b } end
-			end
-			Entry({ name = a.c.name or "?", nameColor = color,
-				sub = ("%s %d"):format(ns.Tips and ns.Tips.LineName(a.line) or "", a.skill),
-				value = a.max > 0 and a.skill / a.max or nil,
-				picked = alt and alt.guid == a.guid and alt.line == a.line,
-				onClick = function()
-					Menu.Close()
-					ns.Window.ShowAlt(a.guid, a.line)
-				end })
-		end
 	end
 	tall = y + scroll
 end
@@ -1319,12 +1134,10 @@ Paint = function()
 	local room = math.max(120, win:GetHeight() - top - 4)
 	for _ = 1, 2 do
 		widest = 0
-		PaintTrack()
-		PaintCooldowns()
 		PaintRows()
 		-- (22 more than the longest words: a row's "more" button takes that off its name's room.)
 		local w = State.MenuWidth(widest + 22, W.col)
-		local h = math.min(room, tall + 8 + FootHeight())
+		local h = math.min(room, tall + 8)
 		local same = math.abs(menu:GetWidth() - w) < 1 and math.abs(menu:GetHeight() - h) < 1
 		menu:SetSize(w, h)
 		-- (Drawn at another size than it now has: once more at this one.)
@@ -1436,10 +1249,6 @@ local function Build()
 	list:SetPoint("RIGHT", menu, "RIGHT", 0, 0)
 	list:SetPoint("BOTTOM", menu, "BOTTOM", 0, 0)
 	list:SetClipsChildren(true)
-	track = CreateFrame("Frame", nil, body)
-	track:Hide()
-	cool = CreateFrame("Frame", nil, body)
-	cool:Hide()
 	-- The list's thumb: a frame of its own above the rows (they are frames, and would cover a
 	-- texture of the list's), taking no clicks itself (Host.Grip's strip over it does).
 	thumb = CreateFrame("Frame", nil, body)
@@ -1479,11 +1288,16 @@ local function SettleShell()
 end
 
 -- which: the professions of yours it lists as rows (see `listed`, above); from: what opened it,
--- where a controller's cursor goes back to when it closes; part: the one part to show (`only`).
-function Menu.Open(which, from, part)
+-- where a controller's cursor goes back to when it closes. With none to list: the Professions page
+-- (what the "more" menu was, 5.4.0).
+function Menu.Open(which, from)
 	if not W.win or not W.win:IsShown() then return end
-	listed = which or nil
-	only = part or nil
+	if not which then
+		Menu.Close()
+		ns.Window.ShowGather(W.PROFS)
+		return
+	end
+	listed = which
 	W.menuFrom = from
 	-- (Rolled up there is no room under the header for it: the window unrolls first.)
 	if W.Rolled() then ns.Window.SetRolled(false) end
@@ -1515,7 +1329,6 @@ function Menu.Close()
 	if not Menu.Shown() then return end
 	-- (The catcher first: nothing below can leave it up.)
 	catcher:Hide()
-	StopCoolTicker()
 	GameTooltip:Hide()
 	-- (The secure button goes only when it is over one of the menu's own rows, which close with it.
 	-- Over a side tab or a title bar chip it stays: a press there is what closed the menu
@@ -1528,9 +1341,8 @@ function Menu.Close()
 	if W.win and W.win:IsShown() and Pad.On() then Pad.Settle(from) end
 end
 
-function Menu.Toggle(which, from, part)
-	-- (Open on another part, from another side tab: that part instead.)
-	if Menu.Shown() and (part or nil) == only then Menu.Close() else Menu.Open(which, from, part) end
+function Menu.Toggle(which, from)
+	if Menu.Shown() then Menu.Close() else Menu.Open(which, from) end
 end
 
 function Menu.Restyle()
@@ -1541,14 +1353,17 @@ function Menu.Restyle()
 	if Menu.Shown() then Paint() end
 end
 
--- Tracking turned on or off (here or from the minimap), a tracking spell learned, or the
--- cooldowns read again: the menu while it's open, and the header's dot.
+-- Tracking turned on or off (here or from the minimap), a spell learned, a profession learned or
+-- unlearned: the Tracking and Professions pages while they show, drawn again (as the game's own book
+-- does on SKILL_LINES_CHANGED and SPELLS_CHANGED: Blizzard_ProfessionsBook.lua:21-30). Events only:
+-- MINIMAP_UPDATE_TRACKING (MinimapDocumentation.lua:274), SPELLS_CHANGED (SpellBookDocumentation.lua:
+-- 968), SKILL_LINES_CHANGED (SkillInfoDocumentation.lua:105).
 local trackEvents = CreateFrame("Frame")
 trackEvents:RegisterEvent("MINIMAP_UPDATE_TRACKING")
 trackEvents:RegisterEvent("SPELLS_CHANGED")
+trackEvents:RegisterEvent("SKILL_LINES_CHANGED")
 trackEvents:SetScript("OnEvent", function()
-	if Menu.Shown() then Paint() end
-	if W.gather == "tracking" and W.win and W.win:IsVisible() then ns.Window.Render() end
+	if (W.gather == W.TRACK or W.gather == W.PROFS) and W.win and W.win:IsVisible() then ns.Window.Render() end
 end)
 
 -- ---------------------------------------------------------------------------------------------
@@ -1692,20 +1507,24 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 W.ALTS, W.COOLS, W.TRACK, W.GATHERING, W.DISENCHANT = "alts", "cooldowns", "tracking", "gathering", "disenchant"
+-- (Professions: the Professions page, Menu.ProfessionsPage; the title bar's "more" chip, the
+-- header's name and the Blizzard Layout's portrait open it.)
+W.PROFS = "professions"
 -- (Gathering: every gathering profession of yours together, GatherPage.lua; opened from its entry
 -- beside Camping, not from a side tab.)
 -- (Disenchant: Disenchant.lua's page, for a character who knows Disenchant: from the professions
 -- menu and a Blizzard Layout side tab.)
-local PART_PAGE = { alts = true, cooldowns = true, tracking = true, gathering = true, disenchant = true }
+local PART_PAGE = { alts = true, cooldowns = true, tracking = true, gathering = true, disenchant = true, professions = true }
 function Menu.IsPartPage(gather) return gather ~= nil and PART_PAGE[gather] == true end
 
 -- The page's name and icon (the title bar and the portrait).
 function Menu.PartTitle(kind)
 	local words = { alts = L["Alts"], cooldowns = L["Cooldowns"], tracking = L["Tracking"], gathering = L["Gathering"],
-		disenchant = L["Disenchant"] }
+		disenchant = L["Disenchant"], professions = L["Professions"] }
 	local icon
 	for _, part in ipairs(Menu.Parts()) do if part.kind == kind then icon = part.icon end end
 	if kind == W.GATHERING and ns.GatherPage then icon = ns.GatherPage.Icon() end
+	if kind == W.PROFS then icon = Menu.BOOK_ICON end
 	return words[kind] or "", icon
 end
 
@@ -1806,8 +1625,378 @@ local function TrackingPage(d)
 	end
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- The Professions page (5.4.0, owner 2026-12-10)
+-- ---------------------------------------------------------------------------------------------
+-- The game's professions book (ProfessionsFrame.BookPage) as a page of the window: a card for each
+-- profession, as its Update / FormatProfession draw them (Blizzard_ProfessionsBook/Camelot/
+-- Blizzard_ProfessionsBook.lua:20-137): the two primary ones first (GetProfessions' first two),
+-- then Cooking, Fishing and First Aid; one not learned shows the game's own words for it
+-- (PROFESSIONS_FIRST_PROFESSION / _SECOND_PROFESSION with PROFESSIONS_MISSING_PROFESSION, and
+-- PROFESSIONS_COOKING / _FISHING / _FIRST_AID with their _MISSING text: Blizzard_ProfessionsBook
+-- Templates.xml:26-32, 240-276). A card: the profession's icon and name, its rank's name and skill,
+-- its rank bar, its spells (the castables: spellbook items spellOffset + 1 .. spellOffset + numSpells,
+-- C_SpellBook.GetSpellBookItemInfo(slot, Enum.SpellBookSpellBank.Player), SpellBookDocumentation.lua:
+-- 290-306, as the book's buttons read them, Blizzard_ProfessionsBook.lua:317-351), and for a primary
+-- one an X that unlearns it (Menu.Unlearn). A rogue's Poisons (not in GetProfessions: a class skill,
+-- Tips.lua's Learned) gets a card of its own after them (owner, 2026-12-10).
+-- A press on a card opens the profession (its spell, through the secure button over it:
+-- SecureOver.lua, Doc's spec.secure; the same entry and click as its title bar chip, Menu.Entries);
+-- a press on a spell casts it (a tracking spell turns its tracking on or off, Find Herbs / Find
+-- Minerals, its On / Off read from C_Minimap.GetTrackingInfo as the Tracking page does). Casting is
+-- protected: out of a fight only, through the secure button; in one, a card's press is its plain
+-- click (OpenProfession) and a spell's does nothing but a tracking one (C_Minimap.SetTracking, which
+-- the Tracking page and the game's minimap menu call from a plain click).
+-- Above the cards, a Character picker (with alts on this server, Store.Alts): an alt's cards as last
+-- seen, read-only (no spells, no X); a press on one shows that alt's recipes (Window.ShowAlt). Under
+-- them, buttons to what the title bar's "more" menu held: Alts, Cooldowns, Tracking, Disenchant
+-- (Menu.Parts), Camping and Gathering.
+-- Drawn again on SKILL_LINES_CHANGED, SPELLS_CHANGED and MINIMAP_UPDATE_TRACKING (trackEvents, above).
+
+-- The page's icon (title bar, portrait): the game's own for its professions book
+-- (Blizzard_ProfessionsBook.lua:222, SetPortraitToAsset).
+Menu.BOOK_ICON = "Interface\\Spellbook\\Spellbook-Icon"
+-- The secondary cards in the book's order (Camelot's Update: cook, fish, faid), by skill line, with
+-- the game's words for one not learned.
+local SECONDARIES = {
+	{ line = 185, head = "PROFESSIONS_COOKING", text = "PROFESSIONS_COOKING_MISSING" },
+	{ line = 356, head = "PROFESSIONS_FISHING", text = "PROFESSIONS_FISHING_MISSING" },
+	{ line = 129, head = "PROFESSIONS_FIRST_AID", text = "PROFESSIONS_FIRST_AID_MISSING" },
+}
+-- Poisons: skill line 40 (SkillLine 40 "Poisons"), its spell 2842 "Poisons" (Spell 2842: effect 47,
+-- the trade skill effect Cooking's 2550 and First Aid's 3273 carry too, and effect 118 on line 40).
+local POISONS, POISONS_SPELL = 40, 2842
+Menu.POISONS, Menu.POISONS_SPELL = POISONS, POISONS_SPELL
+local ORDER = { [185] = 1, [356] = 2, [129] = 3, [POISONS] = 4 }
+
+Menu.profsWho = nil       -- the alt the page shows (a GUID), nil for this character
+
+-- A game string, or nil where this client has none.
+local function G(name)
+	local v = rawget(_G, name)
+	return type(v) == "string" and v ~= "" and v or nil
+end
+
+-- A profession's rank as the book reads it: C_TradeSkillUI.GetProfessionInfoBySkillLineID
+-- (TradeSkillUIDocumentation.lua:488-500), with GetProfessionInfo's rank and maxRank when it answers
+-- 0 / 0 (Blizzard_ProfessionsBook.lua:29-41, UpdateRankBar).
+local function Rank(line, rank, max)
+	local info = ns.Ask and ns.Ask("GetProfessionInfoBySkillLineID", line)
+	if type(info) == "table" and (tonumber(info.skillLevel) or 0) + (tonumber(info.maxSkillLevel) or 0) > 0 then
+		return tonumber(info.skillLevel) or 0, tonumber(info.maxSkillLevel) or 0
+	end
+	return rank or 0, max or 0
+end
+
+-- Poisons' rank: the open trade skill's own when Poisons is open (Core.lua ReadProfession,
+-- GetBaseProfessionInfo), else the book's call for line 40 when it answers, else what was saved the
+-- last time it was open (Store.SaveProfession, Core.lua:354). Nil when none says: no bar then.
+function Menu.PoisonsRank()
+	if S.line == POISONS and not S.linked and (S.max or 0) > 0 then return S.skill or 0, S.max end
+	local info = ns.Ask and ns.Ask("GetProfessionInfoBySkillLineID", POISONS)
+	if type(info) == "table" and (tonumber(info.maxSkillLevel) or 0) > 0 then
+		return tonumber(info.skillLevel) or 0, tonumber(info.maxSkillLevel)
+	end
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	local p = c and type(c.prof) == "table" and c.prof[POISONS]
+	if type(p) == "table" and (tonumber(p.max) or 0) > 0 then return tonumber(p.skill) or 0, tonumber(p.max) end
+	return nil
+end
+
+-- Whether this character has Poisons: a rogue (UnitClass, UnitDocumentation.lua:911) who knows its
+-- spell (C_SpellBook.IsSpellKnown, SpellBookDocumentation.lua:738-752).
+function Menu.HasPoisons()
+	local _, class = UnitClass("player")
+	if class ~= "ROGUE" then return false end
+	local SB = C_SpellBook
+	if not (SB and SB.IsSpellKnown) then return true end
+	local ok, known = pcall(SB.IsSpellKnown, POISONS_SPELL)
+	return ok and known == true
+end
+
+-- Profession p's spells to cast from its card: { spell, name, icon }, the book's buttons less the
+-- passive ones and the one that opens its recipes (the card's own press does that).
+local function Castables(p)
+	local out = {}
+	local SB = C_SpellBook
+	local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+	if not (SB and SB.GetSpellBookItemInfo and bank ~= nil and type(p.offset) == "number") then return out end
+	local SPELL = Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
+	for i = 1, p.spells or 0 do
+		local ok, info = pcall(SB.GetSpellBookItemInfo, p.offset + i, bank)
+		local id = ok and type(info) == "table" and info.spellID or nil
+		if type(id) == "number" and info.isPassive ~= true and (SPELL == nil or info.itemType == nil or info.itemType == SPELL)
+			and id ~= p.spell then
+			local icon = info.iconID
+			if not icon and C_Spell and C_Spell.GetSpellTexture then
+				local got, tex = pcall(C_Spell.GetSpellTexture, id)
+				icon = got and tex or nil
+			end
+			out[#out + 1] = { spell = id, name = type(info.name) == "string" and info.name ~= "" and info.name or ns.SpellName(id), icon = icon }
+		end
+	end
+	return out
+end
+Menu.Castables = Castables
+
+-- The tracking entry a spell turns on or off (TrackingList: by its spell, else its name), or nil.
+local function TrackingOf(spell, name)
+	for _, t in ipairs(TrackingList()) do
+		if (t.spell and t.spell == spell) or (name and t.name == name) then return t end
+	end
+end
+
+-- The X beside a primary card's title row: Unlearn (Menu.Unlearn). API.Close's X (the game's red X
+-- in Blizzard Style, Host's PaintClose), its words in its tooltip and the box it opens.
+local function UnlearnX(d, row, p)
+	local x = d:Take("unlearn", function()
+		local b = API.Close(d.child, function(self) if self.prof then Menu.Unlearn(self.prof) end end, 14)
+		b:HookScript("OnEnter", function(self) ns.Host.Tip(self, L["Unlearn this profession."], nil, nil, "ANCHOR_RIGHT") end)
+		b:HookScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+		return b
+	end)
+	x.prof = p
+	x:SetPoint("TOPLEFT", row, "TOPRIGHT", 6, -4)
+	return x
+end
+
+-- One card. o: key (the game's skill line), icon, name, skill, max, onClick(button, row), secure,
+-- tip, rightClick, unlearn (W.MyProfessions' entry: an X), spells (Castables), nobar.
+local function Card(d, o)
+	local rank = (o.max or 0) > 0 and ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(o.key, o.max) or nil
+	local row = d:Row({ icon = o.icon, left = o.name, leftInk = "VALUE",
+		right = (o.max or 0) > 0 and ("%d / %d"):format(o.skill or 0, o.max) or nil, rightInk = "TEXT",
+		sub = rank, subInk = "LABEL", onClick = o.onClick, rightClick = o.rightClick, secure = o.secure, tip = o.tip,
+		trail = o.unlearn and 22 or nil })
+	row.profKey = o.key
+	if o.unlearn then row.unlearnX = UnlearnX(d, row, o.unlearn) else row.unlearnX = nil end
+	if (o.max or 0) > 0 and not o.nobar then d:Bar(math.min(1, (o.skill or 0) / o.max)) end
+	for _, c in ipairs(o.spells or {}) do
+		local t = TrackingOf(c.spell, c.name)
+		local spell = c.spell
+		local r = d:Row({ icon = c.icon, left = c.name, leftInk = "TEXT", indent = 22,
+			right = t and (t.on and L["On"] or L["Off"]) or nil, rightInk = t and (t.on and "GOOD" or "OFF") or nil,
+			tip = function(tip)
+				if not pcall(tip.SetSpellByID, tip, spell) then tip:SetText(c.name or "") end
+				tip:AddLine(L["Drag: to an action bar"], Color("LABEL"))
+			end,
+			drag = function() PickupTracking(spell, c.name) end,
+			-- (The spell, cast through the secure button over the row; none in a fight.)
+			secure = function()
+				if InCombatLockdown() then return nil end
+				return { type = "spell", spell = spell }
+			end,
+			-- (Its own click: what is left in a fight. A tracking one is turned as the Tracking page
+			-- turns it; any other casts nothing from a plain click.)
+			onClick = function()
+				if t and C_Minimap and C_Minimap.SetTracking then
+					pcall(C_Minimap.SetTracking, t.index, not t.on)
+					ns.Window.Render()
+				end
+			end })
+		-- (A pooled row: none of a card's marks left from another drawing.)
+		r.castSpell, r.profKey, r.unlearnX = spell, nil, nil
+	end
+	d:Gap(6)
+	return row
+end
+
+-- The game's words for a profession not learned: its title, and what to do.
+local function Missing(d, head, text)
+	if not head then return end
+	d:Line(head, "body", "OFF")
+	if text then d:Line(text, "small", "LABEL") end
+	d:Gap(6)
+end
+
+-- This character's cards.
+local function MyCards(d)
+	local mine = MyProfessions()
+	local entries = Menu.Entries()
+	local function EntryOf(p)
+		for _, e in ipairs(entries) do if e.prof and e.prof.game == p.game then return e end end
+	end
+	local function Draw(p)
+		local e = EntryOf(p)
+		local skill, max = Rank(p.game, p.skill, p.max)
+		Card(d, { key = p.game, icon = p.icon, name = p.name, skill = skill, max = max,
+			unlearn = p.primary and p or nil, spells = Castables(p),
+			tip = function(tip)
+				tip:SetText(p.name)
+				tip:AddLine(L["Click: open"], API.Accent())
+			end,
+			-- (Its spell, unless it is the one open now: Menu.Entries' cast. None in a fight.)
+			secure = function()
+				local now = EntryOf(p)
+				if InCombatLockdown() or not (now and now.cast) then return nil end
+				return { type = "spell", spell = now.cast }
+			end,
+			rightClick = e and e.onRight ~= nil or nil,
+			onClick = function(button, row)
+				if button == "RightButton" then
+					if e and e.onRight then e.onRight(row) end
+					return
+				end
+				if e then e.onClick(row) end
+			end })
+	end
+	local primary, other = {}, {}
+	for _, p in ipairs(mine) do
+		if p.primary then primary[p.slot] = p else other[#other + 1] = p end
+	end
+	local missingSaid = false
+	for slot = 1, 2 do
+		if primary[slot] then
+			Draw(primary[slot])
+		else
+			-- (The game's help text once, under the first one missing.)
+			Missing(d, G(slot == 1 and "PROFESSIONS_FIRST_PROFESSION" or "PROFESSIONS_SECOND_PROFESSION"),
+				not missingSaid and G("PROFESSIONS_MISSING_PROFESSION") or nil)
+			missingSaid = true
+		end
+	end
+	table.sort(other, function(a, b)
+		local oa, ob = ORDER[a.game] or 9, ORDER[b.game] or 9
+		if oa ~= ob then return oa < ob end
+		return a.name < b.name
+	end)
+	local have = {}
+	for _, p in ipairs(other) do have[p.game] = p end
+	for _, s in ipairs(SECONDARIES) do
+		if have[s.line] then Draw(have[s.line]) else Missing(d, G(s.head), G(s.text)) end
+	end
+	-- (Any other one this client lists after them.)
+	for _, p in ipairs(other) do
+		if not ORDER[p.game] then Draw(p) end
+	end
+	-- Poisons, for a rogue: its spell opens its recipes (the window's own Poisons page while open).
+	if Menu.HasPoisons() then
+		local name = ns.Tips and ns.Tips.LineName(POISONS) or ns.SpellName(POISONS_SPELL)
+		local skill, max = Menu.PoisonsRank()
+		local function OpenNow() return S.mode == "win" and S.line == POISONS and not W.Linked() end
+		Card(d, { key = POISONS, icon = ns.Tips and ns.Tips.LineIcon and ns.Tips.LineIcon(POISONS) or nil, name = name,
+			skill = skill, max = max,
+			tip = function(tip)
+				tip:SetText(name)
+				tip:AddLine(L["Click: open"], API.Accent())
+			end,
+			secure = function()
+				if InCombatLockdown() or OpenNow() then return nil end
+				return { type = "spell", spell = POISONS_SPELL }
+			end,
+			onClick = function()
+				if OpenNow() then
+					W.alt, W.gather = nil, nil
+					ns.Window.Render()
+				elseif InCombatLockdown() then
+					ns.Print(L["%s opens with a click once the fight ends."]:format(name))
+				end
+			end })
+	end
+end
+
+-- Alts on this server with a profession seen (the "Show Alts' Professions" option on): guid -> record.
+local function AltsWithProfs()
+	local out = {}
+	if ns.Get("altProfs") == false or not ns.Store then return out end
+	for guid, c in pairs(ns.Store.Alts()) do
+		if type(c) == "table" and type(c.prof) == "table" then
+			for line in pairs(c.prof) do
+				if ns.LINES[line] then out[guid] = c break end
+			end
+		end
+	end
+	return out
+end
+
+-- An alt's cards, as last seen: no spells, no X; a press shows that profession's recipes they know.
+local function AltCards(d, guid, c)
+	d:Line(L["As of their last visit"], "tiny", "OFF")
+	d:Gap(4)
+	local lines = {}
+	for line, p in pairs(c.prof) do
+		if ns.LINES[line] and type(p) == "table" then lines[#lines + 1] = line end
+	end
+	table.sort(lines, function(a, b)
+		local oa, ob = ORDER[a] or 0, ORDER[b] or 0
+		if oa ~= ob then return oa < ob end
+		return a < b
+	end)
+	for _, line in ipairs(lines) do
+		local p = c.prof[line]
+		local name = ns.Tips and ns.Tips.LineName(line) or tostring(line)
+		Card(d, { key = line, icon = ns.Tips and ns.Tips.LineIcon and ns.Tips.LineIcon(line) or nil, name = name,
+			skill = tonumber(p.skill) or 0, max = tonumber(p.max) or 0,
+			tip = function(tip)
+				tip:SetText(name)
+				tip:AddLine(L["Click: show known recipes"], API.Accent())
+			end,
+			onClick = function() ns.Window.ShowAlt(guid, line) end })
+	end
+end
+
+function Menu.ProfessionsPage(d)
+	local alts = AltsWithProfs()
+	if Menu.profsWho and not alts[Menu.profsWho] then Menu.profsWho = nil end
+	-- The Character picker: this character, then the alts by name (Doc's D:Pickers, Daylight UI's
+	-- own dropdown: a controller reaches it as any button).
+	if next(alts) then
+		local keys, values = { "me" }, { me = UnitName("player") or L["Character"] }
+		local guids = {}
+		for guid in pairs(alts) do guids[#guids + 1] = guid end
+		table.sort(guids, function(a, b) return ns.NameLess(alts[a].name or "", alts[b].name or "") end)
+		for _, guid in ipairs(guids) do
+			keys[#keys + 1] = guid
+			values[guid] = alts[guid].name or "?"
+		end
+		d:Pickers({ { label = L["Character"], keys = keys, values = values, current = Menu.profsWho or "me",
+			onPick = function(key)
+				Menu.profsWho = key ~= "me" and key or nil
+				if d.Top then d:Top() end
+				ns.Window.Render()
+			end } })
+		d:Gap(4)
+	end
+	if Menu.profsWho then
+		AltCards(d, Menu.profsWho, alts[Menu.profsWho])
+		return
+	end
+	MyCards(d)
+	-- What the title bar's "more" menu held, a button each.
+	local more = {}
+	for _, part in ipairs(Menu.Parts()) do
+		local kind = part.kind
+		more[#more + 1] = { text = (Menu.PartTitle(kind)), onClick = function() ns.Window.ShowGather(kind) end }
+	end
+	if ns.Camp and ns.Camping and #ns.Camping > 0 then
+		more[#more + 1] = { text = L["Camping"], onClick = function() ns.Window.ShowGather(W.CAMP) end }
+	end
+	local GP = ns.GatherPage
+	if GP and GP.Has() then
+		more[#more + 1] = { text = L["Gathering"], onClick = function() ns.Window.ShowGather(W.GATHERING) end }
+	end
+	if #more > 0 then
+		d:Gap(4)
+		d:Buttons(more)
+	end
+end
+
+-- The title bar's "more" chip: the Professions page, or off it again (back to the profession open).
+function Menu.TogglePage()
+	if W.gather == W.PROFS and W.win and W.win:IsVisible() then
+		W.gather = nil
+		local last = ns.Window.Last and ns.Window.Last()
+		if last and last.gather == W.PROFS then last.gather = nil end
+		ns.Window.Render()
+		return
+	end
+	Menu.Close()
+	ns.Window.ShowGather(W.PROFS)
+end
+
 -- The page for W.gather when it is one of these, else nil.
 function Menu.PartPage(gather)
+	if gather == W.PROFS then return Menu.ProfessionsPage end
 	if gather == W.ALTS then return AltsPage end
 	if gather == W.COOLS then return CooldownsPage end
 	if gather == W.TRACK then return TrackingPage end

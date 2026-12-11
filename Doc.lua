@@ -487,7 +487,9 @@ function D:Row(o)
 	local child = self.child
 	local r = self:Take("row", function() return MakeRow(child) end)
 	local indent = o.indent or 0
-	local w = self.width - self.pad * 2 + 8 - indent
+	-- (o.trail: room kept free right of the row, for a control of the caller's beside it: the
+	-- Professions page's Unlearn X.)
+	local w = self.width - self.pad * 2 + 8 - indent - (tonumber(o.trail) or 0)
 	r:SetPoint("TOPLEFT", child, "TOPLEFT", self.pad - 4 + indent, -self.y)
 	r.onClick, r.tip, r.link, r.rightClick, r.onDouble = o.onClick, o.tip, o.link, o.rightClick, o.onDouble
 	r.shift = type(o.shift) == "table" and o.shift or nil

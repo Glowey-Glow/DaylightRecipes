@@ -338,9 +338,7 @@ L["Profession window: Glowey's Recipes' own opens in place of %s. The swap butto
 
 -- Tracking (Window.lua)
 L["Tracking"] = "Pistage"
-L["Click: turn on"] = "Clic : activer"
 L["Drag: to an action bar"] = "Glisser : vers une barre d'action"
-L["Click: turn off"] = "Clic : désactiver"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
 L["Cooldowns"] = "Temps de recharge"
@@ -351,7 +349,6 @@ L["%dh %dm"] = "%dh %dm"
 L["%dm"] = "%dm"
 L["%dd"] = "%dj"
 L["%dh"] = "%dh"
-L["Click: show the recipe"] = "Clic : afficher la recette"
 
 -- What's new
 L["Tracking: Find Minerals and Find Herbs under the professions on the left. Click one to toggle it."] = "Pistage : Découverte de gisements et Découverte d'herbes sous les métiers à gauche. Cliquez sur l'un pour l'activer ou le désactiver."
@@ -534,7 +531,6 @@ L["Blizzard Layout"] = "Disposition Blizzard"
 L["Laid out like the game's window, profession tabs on the left."] = "Disposée comme la fenêtre du jeu, onglets des métiers à gauche."
 L["Filter"] = "Filtrer"
 L["Clear Filters"] = "Effacer les filtres"
-L["Click: open the professions menu"] = "Clic : ouvrir le menu des métiers"
 L["Create All [%d]"] = "Tout créer [%d]"
 L["Enchant All [%d]"] = "Tout enchanter [%d]"
 L["Click: post to a channel or the open chat box"] = "Clic : publier dans un canal ou la discussion ouverte"
@@ -701,7 +697,6 @@ L["One item per press: the game needs a click or key press per cast."] = "Un obj
 L["Bag gear you can disenchant, best first. Click one to pick it."] = "L'équipement des sacs que vous pouvez désenchanter, le meilleur d'abord. Cliquez pour en choisir un."
 L["You can't disenchant in a fight."] = "Vous ne pouvez pas désenchanter en combat."
 L["Disenchant not known: it comes with Enchanting."] = "Désenchanter inconnu : il vient avec l'Enchantement."
-L["Gear in Bags"] = "Équipement des sacs"
 
 -- 2026-11-27 additions (Enchant Next and worn gear: Craft.lua, EnchantRow.lua, Core.lua, Bindings.xml)
 L["%s (Equipped)"] = "%s (équipé)"
@@ -911,7 +906,7 @@ L["The %s tab ends with whose Auction House prices are in use, and how old."] = 
 L["At the Auction House, %s reads today's."] = "À l'hôtel des ventes, %s lit ceux du jour."
 L["Alt Pages"] = "Pages des rerolls"
 L["An alt's page shows its profession's icon and skill."] = "La page d'un reroll affiche l'icône et la compétence de son métier."
-L["Press the name for the professions menu."] = "Appuyez sur le nom pour le menu des métiers."
+L["Press the name for the Professions page."] = "Appuyez sur le nom pour la page des métiers."
 L["The Strip's List"] = "La liste du bandeau"
 L["The strip lists what the queue needs. Each row: the amount on the right, what it covers under it."] = "Le bandeau liste ce dont la file a besoin. Chaque ligne : le montant à droite, ce qu'il couvre en dessous."
 L["%s casts the enchant picked in the window on the item in the enchant slot."] = "%s lance l'enchantement choisi dans la fenêtre sur l'objet de l'emplacement d'enchantement."
@@ -1273,3 +1268,11 @@ L["%s: every tool and rod a step needs, bought or made before it."] = "%s : chaq
 L["%s: one switch for everything on maps; loops follow the ground."] = "%s : un interrupteur pour tout sur les cartes ; les boucles suivent le terrain."
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "Aucun prix pour la base « %s »."
+
+-- The Professions page (WindowMenu.lua, 5.4.0)
+L["Character"] = "Personnage"
+L["Click: Professions"] = "Clic : Métiers"
+L["Click: show known recipes"] = "Clic : afficher les recettes connues"
+L["Unlearn this profession."] = "Oublier ce métier."
+L["Type %s to confirm."] = "Saisissez %s pour confirmer."
+L["Press Again to Unlearn"] = "Appuyez encore pour oublier"

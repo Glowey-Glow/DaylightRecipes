@@ -338,9 +338,7 @@ L["Profession window: Glowey's Recipes' own opens in place of %s. The swap butto
 
 -- Tracking (Window.lua)
 L["Tracking"] = "추적"
-L["Click: turn on"] = "클릭: 켜기"
 L["Drag: to an action bar"] = "끌기: 행동 단축바로"
-L["Click: turn off"] = "클릭: 끄기"
 
 -- Craft cooldowns (Window.lua, Cooldowns.lua)
 L["Cooldowns"] = "재사용 대기시간"
@@ -351,7 +349,6 @@ L["%dh %dm"] = "%d시간 %d분"
 L["%dm"] = "%d분"
 L["%dd"] = "%d일"
 L["%dh"] = "%d시간"
-L["Click: show the recipe"] = "클릭: 제조법 보기"
 
 -- What's new
 L["Tracking: Find Minerals and Find Herbs under the professions on the left. Click one to toggle it."] = "추적: 광물 찾기와 약초 찾기가 왼쪽 전문 기술 아래에 있습니다. 클릭하면 켜거나 끕니다."
@@ -534,7 +531,6 @@ L["Blizzard Layout"] = "블리자드 배치"
 L["Laid out like the game's window, profession tabs on the left."] = "게임 기본 창처럼 배치, 전문 기술 탭은 왼쪽."
 L["Filter"] = "필터"
 L["Clear Filters"] = "필터 초기화"
-L["Click: open the professions menu"] = "클릭: 전문 기술 메뉴 열기"
 L["Create All [%d]"] = "모두 제작 [%d]"
 L["Enchant All [%d]"] = "모두 마법부여 [%d]"
 L["Click: post to a channel or the open chat box"] = "클릭: 채널이나 열린 대화창에 올리기"
@@ -701,7 +697,6 @@ L["One item per press: the game needs a click or key press per cast."] = "누를
 L["Bag gear you can disenchant, best first. Click one to pick it."] = "마력 추출할 수 있는 가방 속 장비, 좋은 것부터. 클릭해서 고르세요."
 L["You can't disenchant in a fight."] = "전투 중에는 마력 추출을 할 수 없습니다."
 L["Disenchant not known: it comes with Enchanting."] = "마력 추출을 모릅니다: 마법부여와 함께 배웁니다."
-L["Gear in Bags"] = "가방 속 장비"
 
 -- 2026-11-27 additions (Enchant Next and worn gear: Craft.lua, EnchantRow.lua, Core.lua, Bindings.xml)
 L["%s (Equipped)"] = "%s (착용 중)"
@@ -911,7 +906,7 @@ L["The %s tab ends with whose Auction House prices are in use, and how old."] = 
 L["At the Auction House, %s reads today's."] = "경매장에서 %s 버튼을 누르면 오늘 가격을 읽습니다."
 L["Alt Pages"] = "부캐릭터 페이지"
 L["An alt's page shows its profession's icon and skill."] = "부캐릭터 페이지에 그 전문 기술의 아이콘과 숙련도가 나옵니다."
-L["Press the name for the professions menu."] = "이름을 누르면 전문 기술 메뉴가 열립니다."
+L["Press the name for the Professions page."] = "이름을 누르면 전문 기술 페이지가 열립니다."
 L["The Strip's List"] = "띠 목록"
 L["The strip lists what the queue needs. Each row: the amount on the right, what it covers under it."] = "띠에 대기열에 필요한 것이 나옵니다. 각 줄: 금액은 오른쪽, 그 아래에 무엇에 대한 금액인지."
 L["%s casts the enchant picked in the window on the item in the enchant slot."] = "%s: 창에서 고른 마법부여를 마법부여 칸의 아이템에 시전합니다."
@@ -1273,3 +1268,11 @@ L["%s: every tool and rod a step needs, bought or made before it."] = "%s: 단�
 L["%s: one switch for everything on maps; loops follow the ground."] = "%s: 지도에 그리는 모든 것을 끄는 스위치 하나; 순환로가 지형을 따름."
 -- 2026-12-10 Glowey's Recipes 5.3.0 round 6: a price known, none at Price Basis (Pages.Worth)
 L["No price at the %s."] = "%s 기준 가격이 없습니다."
+
+-- The Professions page (WindowMenu.lua, 5.4.0)
+L["Character"] = "캐릭터"
+L["Click: Professions"] = "클릭: 전문 기술"
+L["Click: show known recipes"] = "클릭: 아는 제조법 보기"
+L["Unlearn this profession."] = "전문 기술 습득 취소"
+L["Type %s to confirm."] = "확인하려면 %s 입력"
+L["Press Again to Unlearn"] = "한 번 더 눌러 습득 취소"
