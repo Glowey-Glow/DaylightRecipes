@@ -1048,6 +1048,24 @@ local function BuildBody()
 	W.side = side
 end
 
+-- Frame levels stop at 10000 (SetFrameLevel: 0-10000), and a Toplevel window is raised one over the
+-- highest frame of its stratum when shown or pressed: one frame anywhere in MEDIUM at 10000
+-- (ForeverDungeonJournal's world-map markers, Systems/MapMarkers.lua:336) takes the window and
+-- everything in it to 10000, level with one another. At one level which takes a press isn't
+-- documented, and the window could take the presses meant for its title bar's chips (owner report
+-- 2026-12-10: "these buttons do not work, at all"). So the window stays LEVEL_ROOM under the cap
+-- after any raise: its own frames keep their order over it, and the secure button stays one over
+-- what it covers. Looked at when it shows and a moment after a press on it (GLOBAL_MOUSE_DOWN);
+-- nothing runs otherwise.
+local LEVEL_ROOM = 200
+local function Headroom()
+	if not win then return end
+	local level = win:GetFrameLevel()
+	if type(level) == "number" and level > 10000 - LEVEL_ROOM then win:SetFrameLevel(10000 - LEVEL_ROOM) end
+end
+W.Headroom = Headroom
+W.LEVEL_ROOM = LEVEL_ROOM
+
 local function Build()
 	win = CreateFrame("Frame", "DaylightRecipesWindow", UIParent)
 	W.win = win
@@ -1092,7 +1110,15 @@ local function Build()
 	-- Esc closes it like any window (and ends the trade skill with it): Host.Window (BuildPad); the
 	-- game's own list only without Host (the offline tests).
 	if not (ns.Host and ns.Host.Window) and type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DaylightRecipesWindow") end
-	win:HookScript("OnHide", function()
+	win:HookScript("OnShow", function()
+		Headroom()
+		C_Timer.After(0, Headroom)
+	end)
+	win:RegisterEvent("GLOBAL_MOUSE_DOWN")
+	win:HookScript("OnEvent", function(self, event)
+		if event == "GLOBAL_MOUSE_DOWN" and self:IsShown() and self:IsMouseOver() then C_Timer.After(0, Headroom) end
+	end)
+	win:HookScript("OnHide", function(self)
 		-- (Raised for a tour that is over (TourRaise, TourDone not reached): back to its own layer. W8)
 		if not Window.tourRaised and win:GetFrameStrata() ~= "MEDIUM" then win:SetFrameStrata("MEDIUM") end
 		-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)

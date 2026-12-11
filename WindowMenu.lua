@@ -423,6 +423,11 @@ end
 -- frame it may be scrolled half out of: the menu's list).
 Menu.PlaceCaster = function(r) PlaceCaster(r) end
 PlaceCaster = function(r)
+	-- (The mouse came onto a chip or side tab of a window raised to the level cap since it last
+	-- looked (a raise by code): the window goes back under the cap first, so the control takes the
+	-- press over its window, and the secure button can be one over it. Window.lua's Headroom; also in
+	-- a fight, the window being no secure frame.)
+	if type(r) == "table" and r.GetFrameLevel and W.Headroom and (r:GetFrameLevel() or 0) >= 10000 then W.Headroom() end
 	if InCombatLockdown() then return end
 	if not (r and r.cast and r:IsVisible()) then
 		HideCaster()
