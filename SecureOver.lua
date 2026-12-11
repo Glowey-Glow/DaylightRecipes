@@ -115,6 +115,10 @@ function SecureOver.Hide()
 	over.button = nil
 	Clear(over)
 	if over:IsShown() then over:Hide() end
+	if over:GetParent() ~= UIParent then
+		over:ClearAllPoints()
+		over:SetParent(UIParent)
+	end
 	Shield(nil)
 	if b then Covered(b, false) end
 end
@@ -217,6 +221,9 @@ local function Make()
 		self.afterFight = b
 		Clear(self)
 		self:Hide()
+		-- (Off the window before the fight locks it: no protected child in combat.)
+		self:ClearAllPoints()
+		self:SetParent(UIParent)
 		Shield(nil)
 		if b then Covered(b, false) end
 	end)
@@ -247,12 +254,14 @@ function SecureOver.Place(b, attrs)
 	end
 	if s.button and s.button ~= b then Covered(s.button, false) end
 	Clear(s)
-	local scale = b:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	-- (A child of the button it covers, five levels over it, as Blizzard's own Forever windows hold
+	-- their secure spell buttons: parented to UIParent the menu's secure button never got the mouse
+	-- over a control of the raised Recipes Window (the owner's press notes, 2026-12-10; WindowMenu.lua
+	-- PlaceCaster). Back on UIParent when put away and before a fight. Out of a fight only.)
+	if s:GetParent() ~= b then s:SetParent(b) end
 	s:ClearAllPoints()
-	s:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
-	s:SetSize((right - left) * scale, (top - bottom) * scale)
-	-- (Over the button in its own layer, as the menu's caster is over its row: five levels over it,
-	-- or level with it at the top level, 10000, where Shield gives it the press.)
+	s:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", left - b:GetLeft(), bottom - b:GetBottom())
+	s:SetSize(right - left, top - bottom)
 	s:SetFrameStrata(b:GetFrameStrata())
 	s:SetFrameLevel(math.min(b:GetFrameLevel() + 5, 10000))
 	local a = Left(attrs)

@@ -393,8 +393,10 @@ T.case("the secure stand-in: placed over its button out of a fight, with its act
 		for _, o in ipairs(ALL) do if o.name == "DaylightRecipesSecureAction" then return o end end
 	end)()
 	T.ok(s ~= nil, "(the secure button)")
-	T.eq(s.parent, UIParent, "UIParent's child")
+	-- (A child of the button it covers while over it, as Blizzard's windows hold theirs: 2026-12-10.)
+	T.eq(s.parent, b, "the covered button's child while over it")
 	SO.Hide()
+	T.eq(s.parent, UIParent, "put away: UIParent's child again")
 	T.eq(SO.Over(b), false, "the mouse gone: away")
 	G.fight = true
 	b.scripts.OnEnter(b)

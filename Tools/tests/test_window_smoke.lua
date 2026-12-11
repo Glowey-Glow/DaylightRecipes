@@ -140,7 +140,13 @@ function IMPL.GetObjectType(self) return self.kind end
 function IMPL.IsObjectType(self, kind) return self.kind == kind end
 function IMPL.GetParent(self) return self.parent end
 function IMPL.SetParent(self, p)
-	if rawget(self, "secure") and p ~= UIParent then error("the secure Stop given a parent that isn't UIParent") end
+	-- (A secure button of ours: UIParent's child, or out of a fight the child of the control it
+	-- covers (WindowMenu.lua PlaceCaster, SecureOver.Place, 2026-12-10). Never re-parented in a
+	-- fight, and the Stop never to anything but UIParent.)
+	if rawget(self, "secure") and p ~= UIParent then
+		if FIGHT then error("a secure button re-parented in a fight") end
+		if self.name == "DaylightRecipesStop" then error("the secure Stop given a parent that isn't UIParent") end
+	end
 	rawset(self, "parent", p)
 end
 function IMPL.Show(self)
@@ -197,9 +203,17 @@ function IMPL.SetPoint(self, point, rel, relPoint, x, y)
 	rawset(self, "points", points)
 	points[#points + 1] = { point, rel, relPoint, x, y }
 	if rawget(self, "secure") then
-		if rel ~= UIParent then error("the secure Stop anchored to something that isn't UIParent") end
-		rawset(self, "px", x)
-		rawset(self, "py", y)
+		-- (To UIParent, or out of a fight to its own parent, the control it covers: 2026-12-10.
+		-- px / py stay screen coordinates.)
+		if rel == UIParent then
+			rawset(self, "px", x)
+			rawset(self, "py", y)
+		elseif rel == rawget(self, "parent") and not FIGHT and self.name ~= "DaylightRecipesStop" then
+			rawset(self, "px", (rel:GetLeft() or 0) + (x or 0))
+			rawset(self, "py", (rel:GetBottom() or 0) + (y or 0))
+		else
+			error("a secure button anchored to something other than UIParent or its parent out of a fight")
+		end
 	end
 	if rel == rawget(_G, "DaylightRecipesStop") and rel ~= nil and self ~= rel.face then
 		error("something other than its own face is anchored to the secure Stop")
@@ -2274,7 +2288,7 @@ Case("3.0.1: a profession's row opens it by its spell", function()
 	cooking.scripts.OnEnter(cooking)
 	local cast = _G.DaylightRecipesMenuCast
 	ok(cast and cast:IsShown(), "a secure button is over the row")
-	ok(rawget(cast, "secure") and cast.parent == UIParent, "the game's own kind, on the screen alone")
+	ok(rawget(cast, "secure") and cast.parent == cooking, "the game's own kind, the row's child while over it (2026-12-10)")
 	eq(cast.attrs.type1, "spell", "a left click casts a spell")
 	eq(cast.attrs.spell, 5041, "Cooking's")
 	eq(cast.px, 300, "at the row's left")
@@ -2722,6 +2736,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	rawset(cast, "IsMouseOver", nil)
 	-- A fight starts: away, and the control's own (plain) click is what's left, so its clicks are on.
 	cast.scripts.OnEvent(cast, "PLAYER_REGEN_DISABLED")
+	eq(cast.parent, UIParent, "a fight starts: back on UIParent, so no window of ours holds a protected child in it")
 	ok(not cast:IsShown() and plain:IsMouseClickEnabled() == true, "W11: a fight starts: away, the control's clicks back")
 	cast.scripts.OnEvent(cast, "PLAYER_REGEN_ENABLED")
 	Menu.HideCaster()

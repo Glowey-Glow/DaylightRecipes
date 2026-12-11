@@ -392,6 +392,11 @@ local function HideCaster()
 	local r = caster.row
 	caster.row = nil
 	if caster:IsShown() then caster:Hide() end
+	-- (Off the control it covered: back on UIParent, PlaceCaster.)
+	if caster:GetParent() ~= UIParent then
+		caster:ClearAllPoints()
+		caster:SetParent(UIParent)
+	end
 	Shield(nil)
 	Hover(r, false)
 end
@@ -469,6 +474,9 @@ local function Caster()
 		self.row = nil
 		self.afterFight = r
 		self:Hide()
+		-- (Off the window before the fight locks it: no protected child in combat. PlaceCaster.)
+		self:ClearAllPoints()
+		self:SetParent(UIParent)
 		-- (Its control takes its own clicks again: in the fight its plain click is what's left.)
 		Shield(nil)
 		Hover(r, false)
@@ -518,15 +526,19 @@ PlaceCaster = function(r)
 		HideCaster()
 		return
 	end
-	local scale = r:GetEffectiveScale() / UIParent:GetEffectiveScale()
 	if b.row and b.row ~= r then Hover(b.row, false) end
+	-- (A child of the control it covers, one level over it: the way Blizzard's own Forever windows
+	-- hold their secure spell buttons (the professions book's, inside its frame). Parented to
+	-- UIParent it never got the mouse over a chip of the raised Recipes Window: the owner's press
+	-- notes, 2026-12-10 (shown, mouse/click/motion on, level 5 over the chip's 4, never entered).
+	-- Inside the window a frame one level up does take it: the owner's /fstack the same day, Daylight
+	-- UI's corner frame (a child of the window, level 11) over the chips (4). Back on UIParent when
+	-- put away and before a fight (PLAYER_REGEN_DISABLED, below), so the window is never a protected
+	-- frame's parent in combat. Out of a fight only, like every change here.)
+	if b:GetParent() ~= r then b:SetParent(r) end
 	b:ClearAllPoints()
-	b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
-	b:SetSize((right - left) * scale, (top - bottom) * scale)
-	-- (Over the row or chip, in its own layer: a row's is the menu's, under Daylight UI's
-	-- dropdown as the rows are; a chip's is the window's. One level over it, or level with it at
-	-- the top level, 10000: the control takes no clicks while covered (Shield), so the press is
-	-- the secure button's either way.)
+	b:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", left - r:GetLeft(), bottom - r:GetBottom())
+	b:SetSize(right - left, top - bottom)
 	b:SetFrameStrata(r:GetFrameStrata())
 	b:SetFrameLevel(math.min(r:GetFrameLevel() + 1, 10000))
 	b:SetAttribute("type1", "spell")
