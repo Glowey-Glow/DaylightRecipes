@@ -122,6 +122,9 @@ local function Chip(i)
 	c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	c:SetScript("OnEnter", function(self)
+		self.enteredAt = GetTime()
+		local cs = _G.DaylightRecipesMenuCast
+		if cs then cs.shows = 0 end
 		Lit(self, self.lit, true)
 		Tip(self)
 		-- (The secure button over it, for one a spell opens: Menu.PlaceCaster.)

@@ -323,6 +323,17 @@ function Menu.PressNote(kind, what)
 		n.caster = c and ("%s row=%s %s/%s over=%s spell=%s %s mouse=%s click=%s motion=%s"):format(tostring(c:IsShown()), Path(c.row), tostring(c:GetFrameStrata()),
 			tostring(c:GetFrameLevel()), tostring(c:IsShown() and c:IsMouseOver()), tostring(c:GetAttribute("spell")), tostring(Box(c)),
 			tostring(c:IsMouseEnabled()), tostring(c:IsMouseClickEnabled()), tostring(c:IsMouseMotionEnabled())) or "none"
+		-- (When it was last shown, when it last got the mouse, when the chip under it did, and when the
+		-- times it was shown again since: shown again later than the chip got the mouse, under a mouse
+		-- at rest, the game may never give it the mouse. Seconds before the press.)
+		local now = GetTime()
+		local function ago(t) return t and ("%.2f"):format(now - t) or "never" end
+		if c then
+			local okF, focus = pcall(c.IsMouseMotionFocus, c)
+			n.timing = ("shown %s ago (%s shows since the chip got the mouse), entered %s ago, chip entered %s ago, focus=%s, alpha=%s, visible=%s, protected=%s"):format(
+				ago(c.shownAt), tostring(c.shows or 0), ago(c.enteredAt), ago(c.row and c.row.enteredAt), okF and tostring(focus) or "?",
+				tostring(c:GetEffectiveAlpha()), tostring(c:IsVisible()), tostring(c:IsProtected()))
+		end
 	end
 	notes[#notes + 1] = n
 	while #notes > 12 do table.remove(notes, 1) end
@@ -408,7 +419,9 @@ local function Caster()
 	caster:EnableMouse(true)
 	caster:SetAttribute("useOnKeyDown", false)
 	caster:Hide()
+	caster:HookScript("OnShow", function(self) self.shownAt = GetTime() self.shows = (self.shows or 0) + 1 end)
 	caster:SetScript("OnEnter", function(self)
+		self.enteredAt = GetTime()
 		local r = self.row
 		if r and r:IsShown() then Hover(r, true) end
 	end)
