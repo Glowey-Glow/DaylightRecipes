@@ -195,15 +195,15 @@ zone's own ground, or, for a zone with no known ground (Silithus, Mount Hyjal, Z
 that stands inside another gathered zone's map rectangle: 52 points in 20 zones in this import. Recipes'
 loop (GatherLoop.lua) also leaves out data points that near the edge; the player's own spots stay.
 
-Re-imported from Professionally Lost 1.11.1 (data build 1.60.1.71309, 2026-12-07). Its "t<zone>" rows
-(open-water catches ItemTree's players recorded) are left out like the "i<entry>" ones: those zones keep the
-classic CMaNGOS catch the previous import had (21 zones). Professionally Lost's `Data/Guides` are never read
-(ItemTree rows).
+Re-imported from Professionally Lost 1.11.1 (data build 1.60.1.71309), 2026-12-10, keeping its ItemTree
+rows (owner decision 2026-12-10, "used until proven false"; ItemTree states no license): 34 "i<entry>"
+skinning tables and 21 "t<zone>" open-water fishing tables (those 21 zones now use ItemTree's recorded
+catch, not the classic CMaNGOS one). Recipes' tooltips mark their chances "Chances recorded by players".
+`Tools/proflost.py`'s KEEP_ITEMTREE = False puts back the 2026-12-07 rule that left them out.
+Professionally Lost's `Data/Guides` are never read.
 
-What is left out, and why (Tools/proflost.py's header has the whole list): the "i<entry>" skinning rows
-Professionally Lost has from ItemTree (no license stated: treated as All Rights Reserved; 34 rows, and the 35
-creatures that have nothing else, with their 394 spawn points), a creature and five quest objects that give
-nothing, open-water fishing points, trainers, and every English creature name.
+What is left out, and why (Tools/proflost.py's header has the whole list): a creature and five quest
+objects that give nothing, open-water fishing points, trainers, and every English creature name.
 
 **The GatherLite positions** (Forever's new zones: Mount Hyjal 2482, Zephras Isle 2521, Riverglades 2548,
 Shen'dralas 2652) were checked before they were taken in (2026-11-27):

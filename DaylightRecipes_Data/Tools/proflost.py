@@ -12,18 +12,15 @@ Professionally Lost's generated data files are GPL-3.0 under its LICENSE.txt (de
 classic-db, GPL-3.0): Data/Gather.lua, Data/Disenchant.lua and Data/Guides/*.lua. Only its
 Data/Gather.lua is read, and only as text: it is parsed here as Lua table literals, never run (its
 1.11 "packed" part, a table constructor string per entry, is parsed the same way). Its Data/Guides
-are never read: their rows come from ItemTree (All Rights Reserved; owner decision 2026-12-07).
+are never read.
 
 What is taken, and what is left out (the owner's rules: nothing with no stated license; see
 LICENSE.md):
 - Data/Gather.lua: gathering nodes, skinnable creatures and what each gives (CMaNGOS classic-db),
   every zone's spawn points for them, its fishing and its cloth droppers. Left out:
-  * the rows it marks "i<entry>" (skinning loot ItemTree's players recorded: ItemTree states no
-    license, so it counts as All Rights Reserved), and every creature left with no loot without
-    them (and its spawn points);
-  * the rows it marks "t<zone>" (open-water fishing loot ItemTree's players recorded, same reason):
-    such a zone keeps the classic fishing table the previous import had for it (CMaNGOS, read
-    back from the Gather.lua this script wrote before), else has no open-water fishing;
+  * (with KEEP_ITEMTREE False only: the rule before 2026-12-10) the rows it marks "i<entry>" and
+    "t<zone>" (skinning and open-water fishing loot ItemTree's players recorded; ItemTree states no
+    license); KEEP_ITEMTREE True (owner decision 2026-12-10) ships them;
   * "x393", a creature with no loot in any input;
   * "water" (open-water fishing points Professionally Lost itself says it doesn't read), the
     trainers and rank NPCs (Recipes' own Ranks.lua has them), "smelt" (Recipes' own recipe data has
@@ -533,7 +530,15 @@ def previous():
 	return found.get('GatherLoot', {}), found.get('GatherZones', {})
 
 
+# Owner decision 2026-12-10 ("ship it anyway"): ItemTree's rows (i<entry> skinning, t<zone> open-water
+# fishing) are kept and shipped, used until proven false; they replace the 2026-12-07 rule that left
+# them out. False puts the old rule back.
+KEEP_ITEMTREE = True
+
+
 def itemtree_key(k):
+	if KEEP_ITEMTREE:
+		return False
 	return isinstance(k, str) and (k.startswith('i') or k.startswith('t'))
 
 
@@ -551,7 +556,7 @@ def gather():
 	kept_fish = 0
 	empty = {k for k, v in loot.items() if not v}
 	say('Gather.lua: %d loot rows, %d creatures, %d nodes, %d zones' % (len(loot), len(mobs), len(nodes), len(zones)))
-	say('  left out: %d ItemTree loot rows (i<entry>, t<zone>), %d rows with no loot (%s)' % (len(itemtree), len(empty), ', '.join(sorted(empty))))
+	say('  ItemTree loot rows (i<entry>, t<zone>) %s; left out: %d ItemTree rows, %d rows with no loot (%s)' % ('kept' if KEEP_ITEMTREE else 'left out', len(itemtree), len(empty), ', '.join(sorted(empty))))
 	out_mobs, dropped_mobs = {}, set()
 	for entry, (name, lo, hi, keys) in mobs.items():
 		row = [lo, hi]

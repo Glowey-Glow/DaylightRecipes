@@ -82,8 +82,12 @@ What is in it, and whose it is:
     herb and ore positions in Forever's new zones (Mount Hyjal, Zephras Isle, Riverglades,
     Shen'dralas), which GatherLite takes from Wowhead (https://www.wowhead.com/forever). Checked
     before use (README.md, "Gathering data").
-  Left out, as having no stated license (treated as All Rights Reserved): everything Professionally
-  Lost has from ItemTree (its "i<entry>" skinning rows), and its Data/Lanes.lua and
+  Included by the owner's decision of 2026-12-10, though ItemTree states no license: the rows
+  Professionally Lost has from ItemTree (ItemTree 1.2.8, data build 1.60.1.71037, by its players'
+  records): "i<entry>" skinning loot and "t<zone>" open-water fishing loot, each item's chance its
+  share of the recorded loot. They ship inside Professionally Lost's GPL-3.0 Data/Gather.lua.
+  Left out, as having no stated license (treated as All Rights Reserved): Professionally Lost's
+  Data/Lanes.lua and
   Data/SiteZones.lua (its own, All Rights Reserved: their facts are used by Glowey's Recipes itself,
   with its author's permission, in Recipes' own GatherLanes.lua, never in this folder).
 - Export.lua (here and in DaylightRecipes_GatherData), README.md and Tools/ (client.py, polestar.py,

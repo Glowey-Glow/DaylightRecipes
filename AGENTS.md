@@ -111,8 +111,9 @@ The rules:
   author's permission (2026-11-27), through Recipes' own `Tools/lanes.py`, which writes
   `GatherLanes.lua` in the root (not GPL; its header names the source and the permission). Run
   `python -I Tools/lanes.py "<ProfessionallyLost folder>"` after a Professionally Lost update;
-  don't hand-edit `GatherLanes.lua`. Nothing derived from ItemTree (no license stated) goes in: the script leaves out its marked
-  rows in Gather.lua. Keep the "-- Data: ForeverDB.net" lines (GPL-3.0 section 7(b)) and the
+  don't hand-edit `GatherLanes.lua`. Gather.lua's marked ItemTree rows ("i<entry>" skinning, "t<zone>" open-water fishing) DO ship
+  (owner decision 2026-12-10, "used until proven false", though ItemTree states no license;
+  proflost.py KEEP_ITEMTREE); the unmarked ItemTree rows in PL's Data/Guides still never do. Keep the "-- Data: ForeverDB.net" lines (GPL-3.0 section 7(b)) and the
   GatherLite notice.
   Don't hand-edit them: run `python -I Tools/proflost.py "<ProfessionallyLost folder>"
   [--gatherlite <GatherLite>/plugins/database/data/forever.lua] [--report FILE]` again (from

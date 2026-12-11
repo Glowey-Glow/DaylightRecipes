@@ -106,11 +106,11 @@ T.case("GatherItems: every item the gathering tables give, and no other", functi
 	T.ok(n > 150, "about 200 items: " .. n)
 end)
 
-T.case("GatherLoot: flat triples of item, chance and count; nothing of ItemTree's", function()
+T.case("GatherLoot: flat triples of item, chance and count", function()
 	local rows = 0
 	for key, row in pairs(ns.GatherLoot) do
 		rows = rows + 1
-		T.ok(type(key) == "string" and key:find("^[cfgs]%d+$") ~= nil, "a loot key of a kept kind: " .. tostring(key))
+		T.ok(type(key) == "string" and key:find("^[cfgsit]%d+$") ~= nil, "a loot key of a kept kind: " .. tostring(key))
 		T.ok(type(row) == "table" and #row > 0 and #row % 3 == 0, key .. ": item, chance, count, ...")
 		for i = 1, #row, 3 do
 			T.ok(int(row[i]) and row[i] > 0, key .. ": an item id")
@@ -181,15 +181,17 @@ T.case("GatherZones: sizes, levels, spawns and points", function()
 	T.ok(ns.GatherZones[1429].nodes[1731] ~= nil, "Elwynn Forest has Copper Veins")
 end)
 
-T.case("nothing of ItemTree's, nor of the creature with no loot", function()
-	for key in pairs(ns.GatherLoot) do T.ok(key:sub(1, 1) ~= "i" and key ~= "x393", "no ItemTree row: " .. key) end
-	T.ok(not gather:find('"i%d+"'), "no i<entry> key anywhere in the file")
-	T.eq(ns.GatherMobs[69], nil, "Timber Wolf (only ItemTree's skins) is left out")
+T.case("ItemTree's rows ship (owner, 2026-12-10); the creature with no loot doesn't", function()
+	for key in pairs(ns.GatherLoot) do T.ok(key ~= "x393", "no x393: " .. key) end
+	local i, t = 0, 0
+	for key in pairs(ns.GatherLoot) do
+		if key:sub(1, 1) == "i" then i = i + 1 elseif key:sub(1, 1) == "t" then t = t + 1 end
+	end
+	T.eq(i, 34, "ItemTree's 34 skinning tables")
+	T.eq(t, 21, "ItemTree's 21 open-water catches")
+	T.ok(ns.GatherMobs[69] ~= nil, "Timber Wolf (only ItemTree's skins) is in")
 	T.eq(ns.GatherMobs[256492], nil, "Fernfeather (no loot) is left out")
-	-- (Professionally Lost 1.11.1's t<zone> rows: ItemTree's open-water catches.)
-	for key in pairs(ns.GatherLoot) do T.ok(key:sub(1, 1) ~= "t", "no ItemTree catch row: " .. key) end
-	T.ok(not gather:find('"t%d+"'), "no t<zone> key anywhere in the file")
-	T.eq(ns.GatherZones[1411].fish[2]:sub(1, 1), "f", "Durotar's open water keeps the classic catch, not ItemTree's")
+	T.eq(ns.GatherZones[1411].fish[2]:sub(1, 1), "t", "Durotar's open water is ItemTree's recorded catch")
 	T.ok(#ns.GatherLoot[ns.GatherZones[1411].fish[2]] > 0, "and that catch is there")
 end)
 
