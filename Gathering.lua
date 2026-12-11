@@ -1311,7 +1311,8 @@ end
 
 -- What your gathering professions can take in a zone, a row a material: { { line, item, kind ("node",
 -- "mob", "water"), need (the least skill it asks; nil for a fishing pool or open water), needHi (the
--- most, for creatures), difficulty (at your skill), spawns, base (open water's fishing level) }, ... },
+-- most, for creatures), difficulty (at your skill), spawns, base (open water's fishing level), keys
+-- (a node's or open water's loot keys: { [key] = true }, for G.Drops) }, ... },
 -- by profession, then skill. have: { [line] = rank } (yours when left out; kept until they change).
 local LINE_ORDER = { [HERB] = 1, [MINE] = 2, [SKIN] = 3, [FISH] = 4 }
 function G.ZoneList(zone, have)
@@ -1321,15 +1322,16 @@ function G.ZoneList(zone, have)
 	have = have or G.Skills()
 	if mine and listed[zone] then return listed[zone] end
 	local byKey, out = {}, {}
-	local function Row(line, item, kind, need, spawns)
+	local function Row(line, item, kind, need, spawns, lootKey)
 		if not item then return nil end
 		local key = line .. ":" .. item .. ":" .. kind
 		local r = byKey[key]
 		if not r then
-			r = { line = line, item = item, kind = kind, spawns = 0 }
+			r = { line = line, item = item, kind = kind, spawns = 0, keys = {} }
 			byKey[key] = r
 			out[#out + 1] = r
 		end
+		if lootKey then r.keys[lootKey] = true end
 		r.spawns = r.spawns + (spawns or 0)
 		if need then
 			if not r.need or need < r.need then r.need = need end
@@ -1339,7 +1341,7 @@ function G.ZoneList(zone, have)
 	end
 	for entry, e in pairs(z.nodes or {}) do
 		local node = ns.GatherNodes and ns.GatherNodes[entry]
-		if node and have[node[3]] then Row(node[3], MainItem(node[2]), "node", node[1] or nil, e[1]) end
+		if node and have[node[3]] then Row(node[3], MainItem(node[2]), "node", node[1] or nil, e[1], node[2]) end
 	end
 	for entry, e in pairs(z.mobs or {}) do
 		local mob = ns.GatherMobs and ns.GatherMobs[entry]
@@ -1349,7 +1351,7 @@ function G.ZoneList(zone, have)
 		end
 	end
 	if z.fish and have[FISH] then
-		local r = Row(FISH, MainItem(z.fish[2]), "water", nil, 0)
+		local r = Row(FISH, MainItem(z.fish[2]), "water", nil, 0, z.fish[2])
 		if r then r.base = z.fish[1] end
 	end
 	for _, r in ipairs(out) do
@@ -1431,4 +1433,119 @@ function G.SkillKey()
 		if have[line] then parts[#parts + 1] = line .. "=" .. have[line] end
 	end
 	return table.concat(parts, ",")
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- What else a node or open water gives, and a material's category
+-- ---------------------------------------------------------------------------------------------
+
+-- Where a loot key's chances come from (Gather.lua's header; DaylightRecipes_Data/README.md,
+-- "Gathering data"): "c", "f", "g" and "s" keys are CMaNGOS classic-db's creature, fishing, game
+-- object and skinning loot (GPL-3.0, through Professionally Lost); "t<zone>" (a zone's open-water
+-- catch) and "i<entry>" (a creature's skins) are what ItemTree's players recorded in Forever.
+-- Every one is shown (owner decision 2026-12-10: ItemTree's numbers are used until proven false);
+-- an ItemTree one carries a short note (GP.ChanceLines). As of the 2026-12-07 import proflost.py
+-- leaves the t/i rows out of Gather.lua, so none ships yet.
+function G.LootSource(key)
+	if type(key) ~= "string" then return nil end
+	if key:match("^[it]%d+$") then return "players" end
+	if key:match("^[cfgs]%d+$") then return "db" end
+	return nil
+end
+
+-- What the loot keys give besides `item`: { { item, lo, hi }, ... } (its chance % at the key that
+-- gives least and most of it), most likely first; and `item`'s own { lo, hi }; and whether any of
+-- the keys is players' records (G.LootSource). keys: { [key] = true } (a G.ZoneList row's).
+function G.Drops(item, keys)
+	local loot = G.Has() and ns.GatherLoot
+	local by, own, list, players = {}, nil, {}, false
+	if not loot then return list, own, players end
+	for key in pairs(keys or {}) do
+		local rows = loot[key]
+		if rows and G.LootSource(key) == "players" then players = true end
+		for i = 1, #(rows or {}), 3 do
+			local id, pct = rows[i], rows[i + 1]
+			if type(pct) == "number" then
+				local e
+				if id == item then
+					own = own or { item = id }
+					e = own
+				else
+					e = by[id]
+					if not e then
+						e = { item = id }
+						by[id] = e
+						list[#list + 1] = e
+					end
+				end
+				e.lo = math.min(e.lo or pct, pct)
+				e.hi = math.max(e.hi or pct, pct)
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.hi ~= b.hi then return a.hi > b.hi end
+		return a.item < b.item
+	end)
+	return list, own, players
+end
+
+-- The other nodes and pools that give `item` (not those of keys): { { key, main (the item that node
+-- gives most of: its name), line, chance, players (G.LootSource) }, ... }, one a loot key, most likely first.
+function G.AlsoFrom(item, keys)
+	local out, seen = {}, {}
+	if not G.Has() then return out end
+	for _, src in ipairs(Sources(item) or {}) do
+		local node = src.kind == "node" and ns.GatherNodes[src.entry]
+		local key = node and node[2]
+		if key and not seen[key] and not (keys and keys[key]) and type(src.chance) == "number" then
+			seen[key] = true
+			out[#out + 1] = { key = key, main = MainItem(key), line = node[3], chance = src.chance,
+				players = G.LootSource(key) == "players" }
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.chance ~= b.chance then return a.chance > b.chance end
+		return a.key < b.key
+	end)
+	return out
+end
+
+-- A material's category, from facts only (never its name):
+--   1. its own item class (C_Item.GetItemInfoInstant, the client's Item table: ClassID 7 Trade Goods,
+--      SubclassID 9 Herb, 7 Metal & Stone, 6 Leather, 5 Cloth): herb, ore, leather, cloth;
+--   2. else what gives it in the gathering data: fishing (a pool or open water) fish, a mining node
+--      ore, an herb node herb, Skinning leather, a zone's cloth droppers cloth (never for junk,
+--      class 15 subclass 0: a fished-up trunk stays Other);
+--   3. else Trade Goods: Cooking (meat a kill drops) cook; else other.
+-- (GetItemInfoInstant reads the client's own tables: ItemDocumentation.lua; Blizzard's Forever
+-- HostileTargetingActionBar.lua:109 reads classID and subclassID from it the same way.)
+G.CATEGORIES = { "herb", "ore", "leather", "fish", "cloth", "cook", "other" }
+G.CATEGORY_LINE = { herb = HERB, ore = MINE, leather = SKIN, fish = FISH }
+local CLASS = { [5] = "cloth", [6] = "leather", [7] = "ore", [9] = "herb" }
+local BY_LINE = { [FISH] = "fish", [MINE] = "ore", [HERB] = "herb", [SKIN] = "leather" }
+local SOURCE_ORDER = { fish = 1, ore = 2, herb = 3, leather = 4, cloth = 5 }
+local category = {}
+local function ItemClass(item)
+	local C = rawget(_G, "C_Item")
+	if type(C) ~= "table" or type(C.GetItemInfoInstant) ~= "function" then return nil end
+	local ok, _, _, _, _, _, class, sub = pcall(C.GetItemInfoInstant, item)
+	if not ok then return nil end
+	return plain(class), plain(sub)
+end
+function G.Category(item)
+	if category[item] then return category[item] end
+	local class, sub = ItemClass(item)
+	local c = class == 7 and CLASS[sub] or nil
+	if not c and not (class == 15 and sub == 0) then
+		for _, src in ipairs(G.Has() and Sources(item) or {}) do
+			local by = src.kind == "fish" and "fish" or src.kind == "cloth" and "cloth"
+				or (src.kind == "node" or src.kind == "mob") and BY_LINE[src.line] or nil
+			if by and (not c or SOURCE_ORDER[by] < SOURCE_ORDER[c]) then c = by end
+		end
+	end
+	if not c then c = class == 7 and sub == 8 and "cook" or "other" end
+	-- (Kept only once the game named its class: an item's class never changes.)
+	if class then category[item] = c end
+	return c
 end

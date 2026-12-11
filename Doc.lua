@@ -481,7 +481,8 @@ end
 -- function asked only then) else Show; the mouse or a controller's cursor on it reads Show or Hide.
 -- A press flips it and draws the page again. Kept in the doc's state while the window lives (one
 -- key per section: the same section folds alike on every page of the doc). o: key, title, open
--- (its state before any press: true = open), tip (text or function(tooltip)), redraw. Returns
+-- (its state before any press: true = open), tip (text or function(tooltip)), redraw, indent (a
+-- heading inside a section: GatherPage's categories), gap (room above it; 8 when left out). Returns
 -- whether the section is open: the caller draws it only then.
 function D:Fold(o)
 	local st = self.state
@@ -496,8 +497,8 @@ function D:Fold(o)
 	end
 	local note = o.tip
 	local redraw = o.redraw or self.redraw
-	self:Gap(8)
-	self:Row({ left = o.title, leftInk = "LABEL", right = right, rightInk = ink,
+	self:Gap(tonumber(o.gap) or 8)
+	self:Row({ left = o.title, leftInk = "LABEL", right = right, rightInk = ink, indent = o.indent,
 		hover = { text = open and L["Hide"] or L["Show"], ink = "ACCENT" },
 		tip = note and function(tip)
 			if type(note) == "function" then return note(tip) end

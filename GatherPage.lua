@@ -317,8 +317,85 @@ end
 -- What a zone gives
 -- ---------------------------------------------------------------------------------------------
 
+-- A chance in percent, as a tooltip says it: "12%", "<1%" under 1; lo to hi when they differ.
+function GP.Pct(pct)
+	if type(pct) ~= "number" then return nil end
+	if pct < 1 then return L["<1%"] end
+	return L["%d%%"]:format(math.floor(pct + 0.5))
+end
+function GP.PctRange(lo, hi)
+	local a, b = GP.Pct(lo), GP.Pct(hi or lo)
+	if a == b then return a end
+	return L["%s to %s"]:format(a, b)
+end
+
+-- A row's chances in its tooltip (G.Drops, G.AlsoFrom: every loot table, G.LootSource says whose;
+-- chances from players' records end with a short note):
+-- open water, every catch with its chance, the row's own first; a node or pool, what else it gives
+-- (Other Drops), then the other nodes and pools that give the row's item (Also From, each named by
+-- what it gives most of).
+local POOL_LINE = FISH
+local ALSO_MAX = 5
+function GP.ChanceLines(tip, r)
+	local G = ns.Gathering
+	if not (G and G.Drops and type(r.keys) == "table" and next(r.keys)) then return end
+	local others, own, players = G.Drops(r.item, r.keys)
+	local tr, tg, tb = Color("TEXT")
+	local function Note()
+		if players then tip:AddLine(L["Chances recorded by players"], Color("OFF")) end
+	end
+	local function Pair(left, right, white)
+		if white then tip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1) else tip:AddDoubleLine(left, right, tr, tg, tb, tr, tg, tb) end
+	end
+	if r.kind == "water" then
+		if not own then return end
+		tip:AddLine(L["Open Water Catches"], Color("LABEL"))
+		Pair(PlainName(r.item), GP.PctRange(own.lo, own.hi), true)
+		for _, e in ipairs(others) do Pair(PlainName(e.item), GP.PctRange(e.lo, e.hi)) end
+		Note()
+		return
+	end
+	if r.kind ~= "node" then return end
+	if #others > 0 then
+		tip:AddLine(L["Other Drops"], Color("LABEL"))
+		for _, e in ipairs(others) do Pair(PlainName(e.item), GP.PctRange(e.lo, e.hi)) end
+		Note()
+	end
+	local also = G.AlsoFrom(r.item, r.keys)
+	if #also > 0 then
+		tip:AddLine(L["Also From"], Color("LABEL"))
+		for i, e in ipairs(also) do
+			if i > ALSO_MAX then
+				tip:AddLine(L["+%d more"]:format(#also - ALSO_MAX), tr, tg, tb)
+				break
+			end
+			local main = PlainName(e.main)
+			Pair((e.line == POOL_LINE and L["%s Pool"] or L["%s Node"]):format(main), GP.Pct(e.chance))
+		end
+	end
+end
+
+-- The nodes and pools that give an item, wherever they are (Route Needs' rows), with its chance at
+-- each: Gathered From.
+function GP.FromLines(tip, item)
+	local G = ns.Gathering
+	local list = G and G.AlsoFrom and G.AlsoFrom(item) or {}
+	if #list == 0 then return end
+	local tr, tg, tb = Color("TEXT")
+	tip:AddLine(L["Gathered From"], Color("LABEL"))
+	for i, e in ipairs(list) do
+		if i > ALSO_MAX then
+			tip:AddLine(L["+%d more"]:format(#list - ALSO_MAX), tr, tg, tb)
+			break
+		end
+		tip:AddDoubleLine((e.line == POOL_LINE and L["%s Pool"] or L["%s Node"]):format(PlainName(e.main)), GP.Pct(e.chance),
+			tr, tg, tb, tr, tg, tb)
+	end
+end
+
 -- A material your gathering professions take in a zone (G.ZoneList's row), in the game's gathering
--- color for your skill; a click sets a waypoint on its busiest spot there.
+-- color for your skill; a click sets a waypoint on its busiest spot there. Open water says the
+-- item's chance there (the zone's open-water table: G.Drops).
 local function MaterialRow(d, zone, r, indent)
 	local GT = ns.GatherTips
 	local name = PlainName(r.item, d)
@@ -334,7 +411,8 @@ local function MaterialRow(d, zone, r, indent)
 	local parts = {}
 	if r.difficulty == 0 then parts[#parts + 1] = L["needs %s"]:format(skill) else parts[#parts + 1] = skill end
 	if r.kind == "water" then
-		parts[#parts + 1] = L["open water"]
+		local _, own = ns.Gathering.Drops(r.item, r.keys)
+		parts[#parts + 1] = own and L["open water %s"]:format(GP.PctRange(own.lo, own.hi)) or L["open water"]
 	elseif r.kind == "mob" then
 		parts[#parts + 1] = Plural(r.spawns, "%d creature", "%d creatures"):format(r.spawns)
 	elseif r.line == FISH then
@@ -348,6 +426,7 @@ local function MaterialRow(d, zone, r, indent)
 		tip = function(tip)
 			if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
 			tip:AddLine(sub, 1, 1, 1, true)
+			GP.ChanceLines(tip, r)
 			tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
 			PinHint(tip)
 		end,
@@ -416,17 +495,54 @@ function GP.ForQueue(d, zone, skip)
 	end
 end
 
--- A zone's list for some of your gathering professions (lines: { [line] = true }, all of yours when
--- left out), then what your queue needs from it (skip: GP.ForQueue's).
-function GP.ZoneRows(d, zone, lines, skip)
+-- A list of materials by category (Gathering.lua's G.Category: the item's own class, else what gives
+-- it), each category a heading that folds (D:Fold, key "<section>/<category>", its count while
+-- folded), in G.CATEGORIES' order. Open to start: the categories of your own gathering professions,
+-- and Cloth (anyone takes it). A list of one category is drawn as it is, with no heading.
+-- rows: { { item, ... } }; draw(d, row, indent) draws one.
+local CATEGORY_TITLE = { herb = L["Herbs"], ore = L["Ore & Stone"], leather = L["Leather & Hides"], fish = L["Fish"],
+	cloth = L["Cloth"], cook = L["Cooking"], other = L["Other"] }
+GP.CATEGORY_TITLE = CATEGORY_TITLE
+function GP.Grouped(d, section, rows, draw)
 	local G = ns.Gathering
-	local shown = 0
-	for _, r in ipairs(G.ZoneList(zone)) do
-		if not lines or lines[r.line] then
-			MaterialRow(d, zone, r)
-			shown = shown + 1
+	local by, kinds = {}, 0
+	for _, r in ipairs(rows) do
+		local c = G.Category(r.item)
+		if not by[c] then
+			by[c] = {}
+			kinds = kinds + 1
+		end
+		table.insert(by[c], r)
+	end
+	if kinds <= 1 then
+		for _, r in ipairs(rows) do draw(d, r) end
+		return
+	end
+	local have = G.Skills()
+	for _, c in ipairs(G.CATEGORIES) do
+		local list = by[c]
+		if list then
+			local line = G.CATEGORY_LINE[c]
+			local open = c == "cloth" or (line ~= nil and have[line] ~= nil)
+			if d:Fold({ key = section .. "/" .. c, title = CATEGORY_TITLE[c], open = open, redraw = Redraw, indent = 8, gap = 2,
+				count = Plural(#list, "%d item", "%d items"):format(#list) }) then
+				for _, r in ipairs(list) do draw(d, r, 16) end
+			end
 		end
 	end
+end
+
+-- A zone's list for some of your gathering professions (lines: { [line] = true }, all of yours when
+-- left out), by category (GP.Grouped; section: the fold keys' first part), then what your queue
+-- needs from it (skip: GP.ForQueue's).
+function GP.ZoneRows(d, zone, lines, skip, section)
+	local G = ns.Gathering
+	local rows = {}
+	for _, r in ipairs(G.ZoneList(zone)) do
+		if not lines or lines[r.line] then rows[#rows + 1] = r end
+	end
+	local shown = #rows
+	GP.Grouped(d, section or "zone", rows, function(doc, r, indent) MaterialRow(doc, zone, r, indent) end)
 	if shown == 0 then
 		d:Line(L["Nothing here for your gathering professions."], "small", "OFF")
 	end
@@ -511,7 +627,7 @@ function GP.Here(d, lines, skip)
 		return
 	end
 	d:Line(name, "body", "VALUE")
-	GP.ZoneRows(d, zone, lines, skip)
+	GP.ZoneRows(d, zone, lines, skip, "here")
 	GP.Farm(d, zone, lines)
 end
 
@@ -546,7 +662,7 @@ function GP.Planner(d, lines, skip)
 		d:Line(L["Pick a zone to see what your gathering professions find there."], "small", "TEXT")
 		return
 	end
-	GP.ZoneRows(d, planned, lines, skip)
+	GP.ZoneRows(d, planned, lines, skip, "plan")
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -668,24 +784,25 @@ function GP.RouteNeeds(d)
 	for _, r in ipairs(rows) do shown[r.item] = true end
 	if not d:Fold({ key = "routes", title = L["Route Needs"], redraw = Redraw,
 		count = Plural(#rows, "%d item", "%d items"):format(#rows) }) then return shown end
-	for _, r in ipairs(rows) do
-		local name, icon = Doc.ItemName(r.item, d)
+	GP.Grouped(d, "routes", rows, function(doc, r, indent)
+		local name, icon = Doc.ItemName(r.item, doc)
 		local parts, order = {}, {}
 		for line in pairs(r.lines) do order[#order + 1] = line end
 		table.sort(order)
 		for _, line in ipairs(order) do parts[#parts + 1] = L["%s %d"]:format(LineName(line), r.lines[line]) end
 		local sub = table.concat(parts, " · ")
 		local best = (G.Farm(r.item) or {})[1]
-		d:Row({ icon = icon, left = name, right = ("%d / %d"):format(r.have, r.need), rightInk = "WARN",
-			sub = sub ~= "" and sub or nil, subInk = "TEXT",
+		doc:Row({ icon = icon, left = name, right = ("%d / %d"):format(r.have, r.need), rightInk = "WARN",
+			sub = sub ~= "" and sub or nil, subInk = "TEXT", indent = indent,
 			tip = function(tip)
 				if not pcall(tip.SetItemByID, tip, r.item) then tip:SetText(name) end
 				if best and G.ZoneName(best.zone) then tip:AddLine(G.ZoneName(best.zone), 1, 1, 1) end
+				GP.FromLines(tip, r.item)
 				tip:AddLine(L["Click for a waypoint on its busiest spot."], Color("LABEL"))
 				PinHint(tip)
 			end,
 			rightClick = best ~= nil or nil, onClick = best and Press(best.zone, r.item) or nil })
-	end
+	end)
 	return shown
 end
 
