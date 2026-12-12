@@ -32,6 +32,20 @@ end
 -- Recipe
 -- ---------------------------------------------------------------------------------------------
 
+-- A recipe's colors as they can happen, from the skill it is learned at: { { color (1 orange, 2 yellow,
+-- 3 green, 4 gray), from }, ... }. One already past a color when it is learned never has it (Shadoweave
+-- Pants: yellow at 190, taught at 200: yellow 200, green 205, gray 220).
+function Pages.SkillMarks(spell)
+	local t = Calc.Thresholds(spell)
+	if not t then return nil end
+	local start, out = math.max(1, Where.Required(spell) or t[1]), {}
+	for i = 1, 4 do
+		local from = i == 1 and start or math.max(t[i], start)
+		if i == 4 or t[i + 1] > from then out[#out + 1] = { i, from } end
+	end
+	return out
+end
+
 function Pages.Skill(d, spell)
 	d:Heading(L["Skill-up"])
 	local chance, base, state = Calc.Chance(spell, S.skill or 0, S.max)
@@ -39,18 +53,18 @@ function Pages.Skill(d, spell)
 		d:Line(L["Its skill-up range isn't known."], "small", "OFF")
 		return chance
 	end
-	local t = Calc.Thresholds(spell)
+	local bands = Pages.SkillMarks(spell)
 	-- (The percent and its bar in the chance's own color: red when it's unlikely, green when sure.)
 	local r, g, b = Doc.ChanceColor(chance)
 	local row = d:Row({ left = L["Chance of Skill Up"], right = Pct(chance) })
 	row.right:SetTextColor(r, g, b)
 	d:Bar(chance, r, g, b)
-	if t then
+	if bands then
 		local marks = {}
 		local words = { L["orange %d"], L["yellow %d"], L["green %d"], L["gray %d"] }
-		for i = 1, 4 do
-			local cr, cg, cb = DiffColor(i)
-			marks[#marks + 1] = Hex(cr, cg, cb) .. words[i]:format(t[i]) .. "|r"
+		for _, band in ipairs(bands) do
+			local cr, cg, cb = DiffColor(band[1])
+			marks[#marks + 1] = Hex(cr, cg, cb) .. words[band[1]]:format(band[2]) .. "|r"
 		end
 		d:Line(table.concat(marks, "  "), "small", "TEXT")
 	end

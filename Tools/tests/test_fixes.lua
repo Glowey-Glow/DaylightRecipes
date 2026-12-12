@@ -94,7 +94,7 @@ T.case("learn skills: warcraftdb's, the Blacksmithing rule's, the guide's", func
 	Every(Named("Guardian Gloves"), 3, 165, "Guardian Gloves learned at 165 (warcraftdb; was 190)")
 	T.eq(Where.Required(Named("Guardian Gloves")), 165, "Where.Required: 165")
 	Every(Named("Green Iron Bracers"), 3, 140, "Green Iron Bracers at 140 (pattern -25; was 165)")
-	Every(Named("Mithril Plate Pants"), 3, 195, "Mithril Plate Pants at 195 (the guide crafts it from 195; was 205)")
+	Every(Named("Mithril Plate Pants"), 3, 185, "Mithril Plate Pants at 185 (Wowhead Forever; was 205)")
 end)
 
 T.case("ours kept where it is right: the Forever dyes", function()
@@ -147,6 +147,122 @@ T.case("Basic Campfire: learned at Cooking 1 (a character knows it at 4), orange
 	T.ok(type(t) == "table" and t[1] == 1 and t[2] == 1 and t[3] == 3 and t[4] == 5,
 		"thresholds 1 / 1 / 3 / 5 (was orange 20 above yellow 1): " .. table.concat(t or {}, "/"))
 	T.eq(ns.OrangeFixes, nil, "Data/Fixes.lua set its orange rows and left")
+end)
+
+T.case("orange starts at the skill a trainer teaches it at", function()
+	local function Marks(spell) return table.concat(ns.Calc.Thresholds(spell), "/") end
+	T.eq(Marks(Named("Runecloth Belt")), "210/225/240/255", "Runecloth Belt (was 225 orange)")
+	T.eq(Marks(Named("Fine Leather Tunic")), "60/90/105/120", "Fine Leather Tunic (was 85 orange)")
+	T.eq(Marks(Named("Gilded Slippers")), "150/145/145/145", "Gilded Slippers: taught at 150, past gray")
+	T.eq(Where.Required(Named("Enchant Bracer - Minor Deflect")), 1, "Minor Deflect: learned at 1 (was 20)")
+	local bad, seen = {}, 0
+	for spell, list in pairs(ns.Trainers) do
+		local t = ns.Recipes[spell] and ns.Calc.Thresholds(spell)
+		for _, rec in ipairs(t and list or {}) do
+			seen = seen + 1
+			if rec[3] and rec[3] > 0 and t[1] > rec[3] then bad[#bad + 1] = spell end
+		end
+	end
+	T.ok(seen > 1000 and #bad == 0, "no recipe orange above a trainer's skill: " .. #bad .. " of " .. seen)
+end)
+
+-- (The colors as Wowhead's Forever pages list them, read there by the owner, 2026-12-11.)
+T.case("the colors shown are the ones a recipe can have", function()
+	local was = ns.Doc
+	ns.Doc = setmetatable({}, { __index = function() return function() end end })
+	if not ns.Pages or not ns.Pages.SkillMarks then assert(loadfile(ROOT .. "/Pages.lua"))("DaylightRecipes", ns) end
+	ns.Doc = was
+	local function Shown(name)
+		local out = {}
+		for _, b in ipairs(ns.Pages.SkillMarks(Named(name))) do out[#out + 1] = ("oygG"):sub(b[1], b[1]) .. b[2] end
+		return table.concat(out, " ")
+	end
+	T.eq(Shown("Runecloth Belt"), "o210 y225 g240 G255", "Runecloth Belt")
+	T.eq(Shown("Shadoweave Pants"), "y200 g205 G220", "Shadoweave Pants: never orange")
+	T.eq(Shown("Shadoweave Robe"), "y200 g210 G225", "Shadoweave Robe: never orange")
+	T.eq(Shown("Shadoweave Gloves"), "o200 y205 g220 G235", "Shadoweave Gloves")
+	T.eq(Shown("Shadoweave Shoulders"), "o200 y210 g225 G240", "Shadoweave Shoulders")
+	T.eq(Shown("Wolfshead Helm"), "o200 y220 g230 G240", "Wolfshead Helm")
+	T.eq(Shown("Gilded Slippers"), "G150", "Gilded Slippers: gray as it is taught")
+end)
+
+T.case("learn skills read on Wowhead, flagged by the client or calculated", function()
+	local want = { ["Linen Bag"] = 5, ["Wolfshead Helm"] = 200, ["Shadoweave Boots"] = 200, ["Cured Thick Hide"] = 175,
+		["Rugged Leather"] = 225, ["Feathered Breastplate"] = 225, ["Dragonscale Gauntlets"] = 200,
+		["Gauntlets of the Sea"] = 205, ["Helm of Fire"] = 225, ["Dragonscale Breastplate"] = 230,
+		["Green Dragonscale Gauntlets"] = 255 }
+	for name, skill in pairs(want) do T.eq(Where.Required(Named(name)), skill, name) end
+	Every(Named("Wolfshead Helm"), 2, 10000, "Wolfshead Helm costs 1g at both trainers")
+	Every(Named("Feathered Breastplate"), 2, 10000, "Feathered Breastplate costs 1g at every trainer")
+end)
+
+T.case("every trainer asks what Forever's trainer windows show (EG Link)", function()
+	for name, want in pairs({ ["Red Linen Shirt"] = { 25 }, ["Barbaric Linen Vest"] = { 40 }, ["Woolen Bag"] = { 50 },
+		["Embossed Leather Cloak"] = { 40 }, ["Big Bronze Knife"] = { 80, 600 }, ["Cured Thick Hide"] = { 175, 2000 },
+		["Rugged Leather"] = { 225, 5000 }, ["Novice Arcanist's Sash"] = { 35, 500 }, ["Novice Ardent's Sash"] = { 35, 500 },
+		["Linen Bag"] = { 5 }, ["Gilded Slippers"] = { 150 } }) do
+		Every(Named(name), 3, want[1], name)
+		if want[2] then Every(Named(name), 2, want[2], name .. "'s fee") end
+	end
+end)
+
+-- Data/EGLink.lua (Tools/eglink.py): sources players' own windows show that the other files lack.
+T.case("sources players' windows show are on the page (EG Link)", function()
+	ns.ItemNameOf = ns.ItemNameOf or function(id) return "Item " .. id end
+	local side = ns.Faction
+	local function Lines(name, faction, kind)
+		ns.Faction = function() return faction end
+		Where.ForgetPrices()
+		local out = {}
+		for _, g in ipairs(Where.Sources(type(name) == "number" and name or Named(name))) do
+			if g.kind == kind then
+				for _, l in ipairs(g.lines) do out[#out + 1] = l out[l.name] = l end
+			end
+		end
+		ns.Faction = side
+		return out
+	end
+	local l = Lines("Sandpaper", "H", "trainer")
+	T.ok(l["Kaylaena Springwhisper"], "Sandpaper: its trainer")
+	T.eq(l["Kaylaena Springwhisper"].place.mapID, 2482, "on Mount Hyjal's map")
+	T.eq(Where.Required(Named("Sandpaper")), 120, "Sandpaper: learned at 120")
+	T.eq(Where.Required(Named("Viridian Dye")), 215, "Viridian Dye: learned at 215")
+	-- (A trainer doesn't hide where its recipe item comes from.)
+	T.ok(#Lines("Elixir of Lesser Fortitude", "A", "trainer") > 0, "Elixir of Lesser Fortitude: trainers")
+	T.ok(#Lines("Elixir of Lesser Fortitude", "A", "drop") > 0, "Elixir of Lesser Fortitude: its drops still shown")
+	local bag
+	for spell, n in pairs(ns.RecipeNames) do if n == "Silk Reagent Bag" then bag = spell end end
+	l = Lines(bag, "H", "vendor")
+	T.eq(l["Molkar"] and l["Molkar"].note, ns.Calc.CostText("15 Merchant's Favor", 253140), "Silk Reagent Bag: Molkar's price")
+	-- Quests: your side's only, one line for the zones' versions of one quest, with who gives it.
+	for faction in pairs({ A = true, H = true }) do
+		local q = Lines(1230161, faction, "quest")
+		T.eq(#q, 1, "Lodestone: one Camping 101 line, " .. faction)
+		T.eq(q[1].name, "Camping 101: Mining", "its title")
+		T.ok(q[1].place and q[1].place.mapID, "with a place")
+	end
+	T.eq(#Lines(9957, "H", "quest"), 1, "Orcish War Leggings: The Old Ways")
+	T.eq(#Lines(9957, "A", "quest"), 0, "not the Alliance's quest")
+	T.eq(#Lines(19435, "A", "quest"), 1, "Mooncloth Boots: Sacred Cloth")
+	for _, name in ipairs({ "Enchant Bracer - Minor Deflect", "Brown Linen Shirt", "Simple Linen Pants" }) do
+		T.eq(API.Automatic(Named(name)), true, name .. " comes with the profession")
+	end
+	-- Every NPC a source names is one the pages can show to a side.
+	local bad, seen = {}, 0
+	local function Check(id)
+		seen = seen + 1
+		if not (ns.Npcs[id] or ns.PolestarNpcs[id] or (ns.CorrectionNpcs and ns.CorrectionNpcs[id])) then bad[#bad + 1] = id end
+	end
+	for _, rows in pairs(ns.Trainers) do
+		local twice = {}
+		for _, r in ipairs(rows) do
+			Check(r[1])
+			T.ok(not twice[r[1]], "a trainer listed once: " .. r[1])
+			twice[r[1]] = true
+		end
+	end
+	for _, id in pairs(ns.QuestGivers) do Check(id) end
+	T.ok(seen > 5000 and #bad == 0, ("%d NPCs without a record of %d: %s"):format(#bad, seen, table.concat(bad, " ", 1, math.min(#bad, 9))))
 end)
 
 T.case("materials as the client has them (build 71309)", function()
@@ -230,11 +346,11 @@ T.case("Honored: the fee and price this character pays are 10% less; Friendly: t
 	ns.Faction = function() return "H" end
 	REP.reaction = 5
 	T.eq(API.TrainerCost(mana), 5000, "Friendly: Mana Potion 50s, the full fee")
-	T.eq(Note(mana, "trainer"), ns.Calc.Money(5000), "Friendly: the recipe page's Trainer line 50s")
+	T.eq(Note(mana, "trainer", "Doctor Herbert Halsey"), ns.Calc.Money(5000), "Friendly: the recipe page's Trainer line 50s")
 	T.eq(Note(7256, "vendor", "Christoph Jeffcoat"), ns.Calc.Money(900), "Friendly: Christoph Jeffcoat's pattern 9s")
 	REP.reaction = 6
 	T.eq(API.TrainerCost(mana), 4500, "Honored: Mana Potion 45s")
-	T.eq(Note(mana, "trainer"), ns.Calc.Money(4500), "Honored: the recipe page's Trainer line 45s")
+	T.eq(Note(mana, "trainer", "Doctor Herbert Halsey"), ns.Calc.Money(4500), "Honored: the recipe page's Trainer line 45s")
 	Every(mana, 2, 5000, "the data's fee stays the full 5000")
 	T.eq(Note(7256, "vendor", "Christoph Jeffcoat"), ns.Calc.Money(810), "Honored: his pattern 8s 10c")
 	T.eq((ns.Calc.Paid(25, 3009)), 23, "a part copper rounds up: 25 -> 23")

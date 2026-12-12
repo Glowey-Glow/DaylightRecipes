@@ -1,5 +1,16 @@
 # Glowey's Recipes
 
+## 5.4.1
+
+- Fixed: the orange number under Chance of Skill Up was too high on 110 recipes, 93 of them gear (Tailoring, Leatherworking, Blacksmithing). It now starts at the skill a trainer teaches the recipe at: Runecloth Belt reads orange 210, not 225.
+- Fixed: trainer skills and prices now match what Forever's trainers ask, from players' own trainer windows (EG Link's open data). 29 recipes listed two skills depending on the trainer: one now (Red Linen Shirt 25, Woolen Bag 50). Rogue poisons, Cured Thick Hide, Rugged Leather, Thick Armor Kit and the two Novice sashes have the right price. Enchant Bracer - Minor Deflect is learned at Enchanting 1, not 20. Shadoweave Pants, Robe, Gloves, Shoulders and Boots are taught at Tailoring 200, not 210 to 240. Leatherworking trainer skills are 25 lower for Wolfshead Helm (200, for 1g), Cured Thick Hide, Rugged Leather, Feathered Breastplate (225, for 1g), Helm of Fire, Gauntlets of the Sea, Dragonscale Gauntlets, Dragonscale Breastplate and Green Dragonscale Gauntlets. Mithril Plate Pants is taught at Blacksmithing 185, not 195. Routes and Missing follow.
+- Recipe sources: 381 recipes show more of where they come from, from players' own game windows (EG Link's open data): 873 more places to train, vendors (Molkar's Merchant's Favor patterns, Vendor-Tron 1000), enemies and bosses seen dropping a pattern, and quests that teach a recipe (Camping 101, The Old Ways, Sacred Cloth).
+- Quest rewards show where the quest is (click for a waypoint), and only quests the character's faction can take.
+- Elixir of Lesser Fortitude, Viridian Dye, Sandpaper and seven leather belts list their trainers.
+- Fixed: a recipe with a trainer left out where its recipe item comes from (Goblin Rocket Boots, Goblin Mining Helmet).
+- Enchant Bracer - Minor Deflect, Brown Linen Shirt and Simple Linen Pants say they come with the profession.
+- Chance of Skill Up leaves out colors a recipe never has: Shadoweave Pants, taught at 200 and yellow since 190, reads yellow 200, green 205, gray 220.
+
 ## 5.4.0
 
 - Ignore Camping Crafts (Recipes options > Blacklist, off by default): routes, the Missing tab, make-or-buy costs, trainer reminders, vendor marks and Profit leave out camping items and every recipe made at a station only a camping item places (Fermenter, Tanning Rack, Spinning Wheel, Iron Oven, Molten Foundry, Master Forge, Sewing Machine, Loom, Arcane Forge, Anarchist's Workbench). Missing says how many it left out. Known ones stay in the Recipes list and the queue.

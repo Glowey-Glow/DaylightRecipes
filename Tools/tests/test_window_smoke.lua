@@ -590,6 +590,7 @@ local MISSING = {
 	{ spell = 8793, name = "Pattern: Shadoweave Mask", required = 245, reachable = false, summary = "Vendor", unknown = true, groups = {} },
 }
 ns.Where = {
+	Required = function() return nil end,
 	Missing = function() return MISSING end,
 	Rep = function() return nil end,
 	StandingName = function() return "Honored" end,

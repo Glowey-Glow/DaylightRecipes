@@ -18,8 +18,9 @@ Every value is a fact one of these sources states, or follows from the stated ru
                           for 11 Leatherworking rows): that / 0.9. Where only Una and Hahrana
                           Ironhide list it (11 more), their price, which may be an Honored one
                           too: in-game check pending.
-  "wow-professions guide" a step of wow-professions.com's Forever leveling guide that crafts the
-                          recipe from skill N: it is learnable at N or lower.
+  "Wowhead"               the "Requires" line of the recipe's Wowhead Forever page, read by the owner.
+                          (wow-professions.com's Forever guides only check: a recipe crafted from
+                          skill N is learnable at N or lower.)
   "pattern -25"           Blacksmithing recipes neither site lists, of the tier where every covered
                           row (warcraftdb and the guides) is 25 below ours: ours - 25. Checked against
                           every guide step that covers one.
@@ -37,7 +38,7 @@ Every value is a fact one of these sources states, or follows from the stated ru
                           two sources that agree. Ours was the Honored price (0.9 x) for 16 of them.
                           (Pinno, Professionally Lost's author, gave permission to use its data,
                           2026-12-04; its value is only read as the second source, never alone.)
-  LEARN_SEEN              a recipe's learn skill (and the orange threshold it shows) the game's own
+  LEARN_SEEN              a recipe's learn skill the game's own
                           record backs: a character's SavedVariables know it below ours, and
                           ForeverDB.net's spell page (orange at, from the Forever client) agrees.
 The evidence files (the owner's research, 2026-11-28; the 2026-12-08 facts check):
@@ -69,17 +70,14 @@ PATTERN = 'PL lower by 25'
 PATTERN_STEP = 25
 # A per-trainer split of exactly this size: the lower value, at every trainer ("split -25: the lower").
 SPLIT_STEP = 25
-# Recipes whose only fact is a guide step's skill (no site lists them, no rule covers them): set to
-# that skill, the highest it can be learned at. Mithril Plate Pants: crafted from 195; ours, 205, is
-# ruled out, and its exact skill (185 or 195) waits for the trainer's "Requires" line. A skill
-# known not to be too low is what Where.Required wants: it never names a recipe as learnable
-# before it is.
-GUIDE_CAP = {9931}
+# Recipes no site we can read lists and no rule covers: the "Requires" line of the recipe's Wowhead
+# Forever page, read by the owner. Mithril Plate Pants: 185, fee 50s (wow-professions crafts it from 195).
+WOWHEAD = {9931: 185}
 # Una (Thunder Bluff) and Hahrana Ironhide (Feralas): trainers whose warcraftdb price is the Honored
 # one in most rows.
 UNA_HAHRANA = {3007, 11098}
-# Learn skills the game's own record backs (recipe -> (skill, why)). Set at every trainer, and as the
-# recipe's orange threshold when that is higher (a recipe can't be orange above where it is learned).
+# Learn skills the game's own record, or every other source, backs (recipe -> (skill, why)). Set at
+# every trainer; orange follows the trainers (write()).
 # A full trainer fee is a round price: a multiple of this many copper.
 ROUND = 50
 # NPCs ForeverRecipes lists as trainers that teach nothing (npc -> why): their rows are taken out.
@@ -90,7 +88,30 @@ TRAINER_DROP = {
 }
 LEARN_SEEN = {
 	1229737: (1, 'Basic Campfire: SavedVariables know it at Cooking 4 and 16; ForeverDB.net spell page: orange at 1'),
+	7428: (1, 'Enchant Bracer - Minor Deflect: learned with the profession (SkillLineAbility AcquireMethod 1)'),
+	12052: (200, 'Shadoweave Pants: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11)'),
+	12055: (200, 'Shadoweave Robe: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11)'),
+	12071: (200, 'Shadoweave Gloves: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11)'),
+	12076: (200, 'Shadoweave Shoulders: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11)'),
+	10621: (200, 'Wolfshead Helm: Requires Leatherworking (200), Training cost 1g on its Wowhead Forever page (the owner, 2026-12-11)', 10000),
+	10647: (225, 'Feathered Breastplate: Requires Leatherworking (225), Training cost 1g on its Wowhead Forever page (the owner, 2026-12-11)', 10000),
 }
+# Calculated, not read anywhere: Classic's trainer skill + how far Forever moved the recipe's yellow
+# (SkillLineAbility of both games). Right for 129 of the 134 proven non-specialist recipes, and for
+# Wolfshead Helm, a specialist's; E:/daylight/skillups-2026-12-11/model/FINDINGS.md. Shadoweave Boots:
+# the same 200 its trainers ask for the other four.
+CALCULATED = {
+	10482: (175, 'Cured Thick Hide'), 22331: (225, 'Rugged Leather'),
+	10619: (200, 'Dragonscale Gauntlets'), 10630: (205, 'Gauntlets of the Sea'), 10632: (225, 'Helm of Fire'),
+	10650: (230, 'Dragonscale Breastplate'), 24655: (255, 'Green Dragonscale Gauntlets'),
+	12082: (200, 'Shadoweave Boots'),
+}
+# eglink-trainers.csv in the learn-levels folder: the skill and full fee (Neutral / Friendly; an Honored
+# price / 0.9) in trainer windows players opened on Forever, from EG Link's open data (Efficient Games, CC BY
+# 4.0; made by skillups-2026-12-11/model/egtrainers.py). It has 143 of the 143 proven skills it covers right
+# and one value per recipe over 19 builds, so it goes over every other source here. Not for Basic Campfire:
+# trainers list it at 20, yet characters know it at Cooking 4 and 16.
+EGLINK_SKIP = {1229737}
 
 
 def foreverdb_fees(folder):
@@ -160,9 +181,9 @@ def build(folder, fdb_folder):
 					raise SystemExit('%s: our skill differs between trainers (%s), no one value to lower' % (r['name'], skills))
 				learn, lnote = skills[0] - PATTERN_STEP, 'learn pattern -25'
 				counts['learn: pattern -25'] += 1
-			elif sid in GUIDE_CAP:
-				learn, lnote = guide[sid], 'learn wow-professions guide (crafted from %d)' % guide[sid]
-				counts['learn: wow-professions guide'] += 1
+			elif sid in WOWHEAD:
+				learn, lnote = WOWHEAD[sid], 'learn Wowhead Forever page (the owner, 2026-12-11)'
+				counts['learn: Wowhead'] += 1
 		if learn is not None:
 			# (No value above what a guide step crafts the recipe from.)
 			if sid in guide and learn > guide[sid]:
@@ -246,14 +267,34 @@ def build(folder, fdb_folder):
 			notes[sid] = (notes[sid] + '; ' + why) if sid in notes else 'spell %d: %s' % (sid, why)
 			counts['fee: foreverdb, ours Honored'] += 1
 	# Learn skills the game's own record backs.
-	for sid, (learn, why) in sorted(LEARN_SEEN.items()):
+	seen = {sid: (v[0], v[1] + ' (learn seen)', v[2] if len(v) > 2 else None) for sid, v in LEARN_SEEN.items()}
+	for sid, (learn, name) in CALCULATED.items():
+		if sid in seen:
+			raise SystemExit('spell %d: calculated and seen' % sid)
+		seen[sid] = (learn, '%s: learn calculated (Classic + the shift of yellow)' % name, None)
+	for sid, (learn, why, fee) in sorted(seen.items()):
 		if sid not in ours:
 			raise SystemExit('spell %d: no trainer rows of ours' % sid)
 		if sid in fixes:
 			raise SystemExit('spell %d: fixed twice' % sid)
-		fixes[sid] = (learn, None)
-		notes[sid] = '%s (learn seen)' % why
-		counts['learn: seen in the game'] += 1
+		fixes[sid] = (learn, fee)
+		notes[sid] = why
+		counts['learn: calculated' if sid in CALCULATED else 'learn: seen in the game'] += 1
+	with open(os.path.join(folder, 'eglink-trainers.csv'), encoding='utf-8') as fh:
+		for r in csv.DictReader(fh):
+			sid = int(r['spell'])
+			if sid not in ours or sid in EGLINK_SKIP:
+				continue
+			old = fixes.pop(sid, (None, None))
+			notes.pop(sid, None)
+			learn, fee = int(r['skill']), int(r['fee']) if r['fee'] else old[1]
+			rows = ours[sid]
+			learn = learn if {k for _, _, k in rows} != {learn} else None
+			fee = fee if fee is not None and {c for _, c, _ in rows} != {fee} else None
+			if learn is not None or fee is not None:
+				fixes[sid] = (learn, fee)
+				notes[sid] = "%s: trainer windows (EG Link)" % r['name']
+				counts['trainer windows (EG Link)'] += 1
 	return fixes, notes, counts, ours
 
 
@@ -267,13 +308,16 @@ def write(fixes, notes, ours):
 		'-- Learn skills and trainer fees put right for WoW Forever, over ForeverRecipes\' trainer rows',
 		'-- (Data/Sources.lua) and Data/Client.lua\'s. Facts from forever.warcraftdb.com ("warcraftdb": its',
 		'-- trainers\' required skill, and its highest price, the full one, before reputation discounts)',
-		'-- and wow-professions.com\'s Forever leveling guides ("wow-professions guide"); "pattern -25":',
+		'-- and wow-professions.com\'s Forever leveling guides; "Wowhead": its page, read by hand; "pattern -25":',
 		'-- Blacksmithing recipes neither site lists, of the tier where every one they cover is 25 below',
 		'-- ForeverRecipes\' skill; "split -25, the lower": recipes whose trainers disagree by exactly 25,',
 		'-- set to the lower at every trainer (warcraftdb\'s value for the one it covers; checked in game).',
 		'-- "foreverdb": fees ForeverDB.net saw at a Forever trainer, where Professionally Lost has the same;',
 		'-- "learn seen": learn skills a character\'s SavedVariables know the recipe below, ForeverDB.net agreeing.',
 		'-- Fees are full prices: what a trainer asks at Neutral.',
+		'-- "trainer windows (EG Link)": what Forever trainers asked in players\' own windows. Data from Efficient Games',
+		'-- (https://efficient.games), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); changed:',
+		'-- one skill and one full fee per recipe, only where the rows differ.',
 		'-- Data: ForeverDB.net (https://foreverdb.net). Reuse requires this credit (GPL-3.0 section 7(b)).',
 		'local _, ns = ...',
 		'',
@@ -322,21 +366,21 @@ def write(fixes, notes, ours):
 		'end',
 		'ns.TrainerDrop = nil',
 		'',
-		'-- Recipe -> its orange threshold, where the data\'s is above the learn skill the game backs.',
-		'ns.OrangeFixes = {',
-	]
-	for sid, (learn, _) in sorted(LEARN_SEEN.items()):
-		out.append('[%d]=%d,' % (sid, learn))
-	out += [
-		'}',
-		'if type(ns.Recipes) == "table" then',
-		'\tfor spell, orange in pairs(ns.OrangeFixes) do',
+		'-- Orange starts at the skill a trainer teaches the recipe at. The data capped it at yellow from',
+		"-- trainer skills that were too high for Forever (Runecloth Belt: 225, trainers 210), so it is set",
+		'-- from the trainer rows as they now are: the lowest, where that is below it.',
+		'if type(ns.Recipes) == "table" and type(ns.Trainers) == "table" then',
+		'\tfor spell, list in pairs(ns.Trainers) do',
 		'\t\tlocal row = ns.Recipes[spell]',
 		'\t\tlocal t = type(row) == "table" and row[2]',
-		'\t\tif type(t) == "table" and type(t[1]) == "number" and t[1] > orange then t[1] = orange end',
+		'\t\tif type(t) == "table" and type(t[1]) == "number" and type(list) == "table" then',
+		'\t\t\tfor _, rec in ipairs(list) do',
+		'\t\t\t\tlocal learn = type(rec) == "table" and rec[3]',
+		'\t\t\t\tif type(learn) == "number" and learn > 0 and learn < t[1] then t[1] = learn end',
+		'\t\t\tend',
+		'\t\tend',
 		'\tend',
 		'end',
-		'ns.OrangeFixes = nil',
 		'',
 	]
 	with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:

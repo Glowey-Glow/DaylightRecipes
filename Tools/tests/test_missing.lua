@@ -164,13 +164,15 @@ local READ = {
 	"SpecTrainers",
 	-- Data/NpcFactions.lua
 	"NpcFactions",
+	-- Data/EGLink.lua
+	"QuestSides", "QuestGivers",
 	-- Data/Shelves.lua
 	"ShelfOrder", "ShelfCats", "ShelfSpells", "ShelfSpellCats",
 	-- DaylightRecipes_GatherData/Gather.lua
 	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones", "GatherTerritory", "GatherSides",
 }
 -- (Written empty by their generators today: nothing of the kind is in the sources.)
-local MAY_BE_EMPTY = { AutomaticQuests = true, OtherDrops = true }
+local MAY_BE_EMPTY = { OtherDrops = true }
 T.case("the generated data carries every table the plugin reads", function()
 	local listed = {}
 	for _, name in ipairs(READ) do

@@ -6,9 +6,10 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.4.0
-- **Ignore Camping Crafts** (off until turned on: Recipes options > Blacklist): leaves camping items and recipes made at camp stations out of routes, Missing, costs, reminders and Profit.
-- **Farming Blacklist:** zones and materials never suggested for farming, kept per character. Shift-click one on a gathering page, or pick it from the lists.
+## New in 5.4.1
+- **More Recipe Sources:** 381 recipes show more of where they come from: trainers, vendors, drops and the quests that teach them.
+- **Trainer Skills and Prices:** now what Forever's trainers ask, from players' own trainer windows. The orange number under Chance of Skill Up was too high on 110 recipes.
+- **Quest Rewards** show where the quest is (click for a waypoint), and only quests the character's faction can take.
 
 ---
 
@@ -62,4 +63,4 @@ Daylight UI options > **Plugins > Recipes**. Help there has the tours, What's Ne
 
 ---
 
-*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms); gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead); routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04). Keep all three folders, DaylightRecipes, DaylightRecipes_Data and DaylightRecipes_GatherData. Glowey's Recipes: Profit (a fourth folder, DaylightRecipesProfit): All rights reserved (its 1.0.0 beta zips were GPL-3.0 and stay so).*
+*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms); gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead); routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04). Keep all three folders, DaylightRecipes, DaylightRecipes_Data and DaylightRecipes_GatherData. Glowey's Recipes: Profit (a fourth folder, DaylightRecipesProfit): All rights reserved (its 1.0.0 beta zips were GPL-3.0 and stay so).*

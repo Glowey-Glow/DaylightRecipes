@@ -444,16 +444,22 @@ function Where.Rep(item)
 	return { name = tip.name, standing = tip.standing, mine = StandingByName(tip.name) }
 end
 
+-- Whether ForeverRecipes' tables have a source for a recipe item (else Polestar's are read).
+local function ItemSource(teach)
+	for _, t in ipairs({ ns.Sellers or {}, ns.Drops or {}, ns.OtherDrops or {}, ns.QuestRewards or {} }) do
+		local list = t[teach]
+		if list and #list > 0 then return true end
+	end
+	return false
+end
+
 -- Whether the data has any source at all for a recipe (any faction's).
 local function AnySource(spell, teach)
 	if ns.Trainers and ns.Trainers[spell] and #ns.Trainers[spell] > 0 then return true end
 	if ns.AutomaticRecipes and ns.AutomaticRecipes[spell] then return true end
 	if ns.AutomaticQuests and ns.AutomaticQuests[spell] then return true end
 	if teach then
-		for _, t in ipairs({ ns.Sellers, ns.Drops, ns.OtherDrops, ns.QuestRewards }) do
-			local list = t and t[teach]
-			if list and #list > 0 then return true end
-		end
+		if ItemSource(teach) then return true end
 	end
 	return false
 end
@@ -514,6 +520,29 @@ local function QuestName(id)
 	return (q and q[1]) or (meta and meta.name) or other or L["Quest %d"]:format(id)
 end
 Where.QuestName = QuestName
+
+-- The quests a recipe comes from, as one group's lines: those your side can take, with the place of
+-- the NPC that gives each; of the quests with one name (each starting zone has its own), the nearest.
+local function QuestGroup(groups, quests)
+	local lines, at = {}, {}
+	for _, id in ipairs(quests or {}) do
+		local side, giver = ns.QuestSides and ns.QuestSides[id], ns.QuestGivers and ns.QuestGivers[id]
+		local who, place
+		if giver then who, place = Where.Npc(giver) end
+		if (not side or side == ns.Faction()) and (who or not giver) then
+			local rank, dist = Near(place)
+			local line = { name = QuestName(id), quest = id, place = place, rank = rank, dist = dist }
+			local i = at[line.name]
+			if not i then
+				lines[#lines + 1] = line
+				at[line.name] = #lines
+			elseif rank < lines[i].rank or (rank == lines[i].rank and dist < lines[i].dist) then
+				lines[i] = line
+			end
+		end
+	end
+	if #lines > 0 then groups[#groups + 1] = { kind = "quest", title = L["Quest Reward"], lines = lines, more = 0 } end
+end
 
 -- The places a recipe comes from, in groups:
 -- { { kind, title, lines = { { name, place, note, chance } }, more = n }, ... }
@@ -630,11 +659,7 @@ local function AddPolestar(item, groups)
 		local lines = { { name = L["Enemies of level %d to %d"]:format(world[2], world[3]) } }
 		groups[#groups + 1] = { kind = "drop", title = L["World Drop"], lines = lines, more = 0 }
 	end
-	if #quests > 0 then
-		local lines = {}
-		for _, id in ipairs(quests) do lines[#lines + 1] = { name = QuestName(id), quest = id } end
-		groups[#groups + 1] = { kind = "quest", title = L["Quest Reward"], lines = lines, more = 0 }
-	end
+	QuestGroup(groups, quests)
 	-- The reputation itself: first, as the condition the rest is under. (Your standing is read as
 	-- the page is drawn: Where.Rep.)
 	if rep then
@@ -757,9 +782,9 @@ local function BuildSources(spell)
 		groups[#groups + 1] = { kind = "auto", title = L["Learned with the Profession"], lines = {}, more = 0 }
 	end
 
-	local teach = data[5]
+	local teach = Where.Teach(spell)
 	-- (QuestieDB's corrections go on ForeverRecipes' sources when it has any; else on Polestar's.)
-	local fixed = AnySource(spell, teach) and teach
+	local fixed = teach and ItemSource(teach) and teach
 	if teach then
 		local costs = ns.RecipeVendorCosts and ns.RecipeVendorCosts[teach]
 		group("vendor", L["Sold By"], Fixed(ns.Sellers and ns.Sellers[teach], "v", fixed), function(_, id)
@@ -782,15 +807,11 @@ local function BuildSources(spell)
 
 	local quests = (teach and ns.QuestRewards and ns.QuestRewards[teach]) or (ns.AutomaticQuests and ns.AutomaticQuests[spell])
 	quests = Fixed(quests, "q", fixed)
-	if quests and #quests > 0 then
-		local lines = {}
-		for _, id in ipairs(quests) do lines[#lines + 1] = { name = QuestName(id), quest = id } end
-		groups[#groups + 1] = { kind = "quest", title = L["Quest Reward"], lines = lines, more = 0 }
-	end
+	QuestGroup(groups, quests)
 
-	-- Nothing in ForeverRecipes' tables: Polestar's (for Forever's own recipes, reputation ones).
-	teach = Where.Teach(spell)
-	if teach and not AnySource(spell, data[5]) then
+	-- Its item has no source in ForeverRecipes' tables: Polestar's (Forever's own recipes, reputation
+	-- ones), a trainer's recipe too (Elixir of Lesser Fortitude: trainers and a world drop).
+	if teach and not ItemSource(teach) then
 		AddPolestar(teach, groups)
 	elseif teach and ns.PolestarRep and ns.PolestarRep[teach] then
 		-- (Sold by a faction's vendor the tables know: the reputation it asks for, on top.)
@@ -852,7 +873,7 @@ local function Base()
 				local teach = Where.Teach(spell)
 				-- Only the other faction can get it: not a recipe for you. Nothing in the data at
 				-- all (ForeverRecipes' or Polestar's): listed, saying so, rather than left out.
-				local unknown = #groups == 0 and not AnySource(spell, data[5])
+				local unknown = #groups == 0 and not AnySource(spell, teach)
 					and not (teach and ns.PolestarSources and ns.PolestarSources[teach]) and not (Fix(teach) and Fix(teach).add)
 				if #groups > 0 or unknown then
 					out[#out + 1] = { spell = spell, name = name, lower = ns.Fold(name),

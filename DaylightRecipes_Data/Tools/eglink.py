@@ -1,0 +1,415 @@
+"""Builds Data/EGLink.lua: the recipe sources players' own game windows show on WoW Forever that our tables
+lack: trainers, vendors (with their price), drops, quest rewards, quests that teach a recipe, containers,
+objects. Only adds; never takes a source away or changes one we have (skills and fees we have: fixes.py).
+
+Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0:
+https://github.com/JIVESCORP/eg-link-output-wowf (data/wowf/<build>/*.json, every build read).
+
+Into the table each reader already takes the item's sources from: ForeverRecipes' (Sellers, Drops,
+QuestRewards) when it has the item, else Polestar's (PolestarSources), which Where.lua reads only then.
+
+NPCs we have no record of: name, side and place from EG Link; for one only looted, the name and spawns of
+TrinityCore's Forever world database (ForeverCore, GPL-2.0-or-later), in the zone players recorded NPCs around it in (checked on 797 NPCs
+we place already: 788 in the same zone).
+Left out: what a summoned bot sells (SUMMONED: it is nowhere), and an NPC with no English name.
+
+Run from the DaylightRecipes_Data folder:
+
+	py -I Tools/eglink.py <eg-link-output-wowf folder> --tdb <TDB_full_world_forever_*.sql> --db2 <client CSV folder>
+"""
+import collections, csv, glob, json, os, re, sys
+import lupa.lua51 as l51
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'Data', 'EGLink.lua')
+SUMMONED = ('Reagent Bot', 'Repair Bot', 'Field Repair Bot', 'Portable Repair Bot', 'Jeeves')
+NEAR = 400                           # yards: how far a recorded place tells a spawn's zone
+FAVOR = 254432                       # the Merchant's Favor item a price names (RecipeVendorCosts' words)
+SIDE = {'Alliance': 'A', 'Horde': 'H'}
+MASK = {'55155555b1354c4d': 'A', 'aa2aaaaa4e0ab3b2': 'H'}   # a quest's raceMask: one side's races
+# Learned with the profession (SkillLineAbility AcquireMethod 1), in no trainer window though their
+# trainers were opened, and known by characters with the profession: our data listed trainers only.
+AUTOMATIC = (3915, 7428, 12044)
+
+
+def plain(v):
+	if l51.lua_type(v) != 'table':
+		return v
+	d = {k: plain(x) for k, x in v.items()}
+	n = len(d)
+	return [d[i] for i in range(1, n + 1)] if n and set(d) == set(range(1, n + 1)) else d
+
+
+def ours():
+	"""Our tables as the data addon leaves them, without EGLink.lua."""
+	L = l51.LuaRuntime(unpack_returned_tuples=True)
+	run = L.eval('function(src, name, ns) local f, e = loadstring(src, name) if not f then error(e) end f("D", ns) end')
+	ns = L.table()
+	toc = open(os.path.join(ROOT, 'DaylightRecipes_Data.toc'), encoding='utf-8').read()
+	for f in re.findall(r'^(Data\\\S+\.lua)', toc, re.M):
+		if not f.endswith('EGLink.lua'):
+			run(open(os.path.join(ROOT, f.replace('\\', '/')), encoding='utf-8').read(), f, ns)
+	out = {}
+	for k in ('Recipes', 'Trainers', 'Sellers', 'Drops', 'OtherDrops', 'QuestRewards', 'RecipeVendorCosts', 'PolestarTeach',
+			'PolestarSources', 'CorrectionSources', 'Npcs', 'PolestarNpcs', 'CorrectionNpcs', 'Quests', 'PolestarNames',
+			'CorrectionNames', 'NpcFactions'):
+		v = plain(ns[k]) if ns[k] is not None else {}
+		out[k] = {i + 1: x for i, x in enumerate(v)} if isinstance(v, list) else v
+	return out
+
+
+def lua(v):
+	if v is None:
+		return 'nil'
+	if isinstance(v, bool):
+		return 'true' if v else 'false'
+	if isinstance(v, str):
+		return '"%s"' % v.replace('\\', '\\\\').replace('"', '\\"')
+	if isinstance(v, (list, tuple)):
+		return '{%s}' % ','.join(lua(x) for x in v)
+	return '%g' % v if isinstance(v, float) else str(v)
+
+
+def rows(path, table):
+	"""The VALUES tuples of a table in a mysqldump, as lists of strings."""
+	head = 'INSERT INTO `%s` VALUES ' % table
+	cell = re.compile(r"'((?:[^'\\]|\\.)*)'|([^,()']+)")
+	with open(path, encoding='utf-8', errors='replace') as fh:
+		for line in fh:
+			if line.startswith(head):
+				for m in re.finditer(r"\(((?:'(?:[^'\\]|\\.)*'|[^'()])*)\)", line[len(head):]):
+					yield [re.sub(r'\\(.)', r'\1', a) if a or not b else b for a, b in cell.findall(m.group(1))]
+
+
+def recorded(base):
+	"""world map -> [(x, y, uiMapID, npc)]: every place players recorded an NPC at."""
+	out = collections.defaultdict(set)
+	for f, key in (('npcs', 'npcs'), ('trainers', 'trainers'), ('vendors', 'vendors')):
+		for p in glob.glob(os.path.join(base, '*', f + '.json')):
+			for n, v in json.load(open(p, encoding='utf-8'))[key].items():
+				for a in v.get('positions') or []:
+					if a.get('uiMap') and a.get('worldX') is not None:
+						out[str(a['instance'])].add((a['worldX'], a['worldY'], a['uiMap'], int(n)))
+	return out
+
+
+def places(tdb, db2, want, spots):
+	"""npc -> (name, { zone, uiMapID, x, y } or { instance } or None), from the world database."""
+	num = lambda r, k: float(r[k])
+	maps = {r['ID']: r for r in csv.DictReader(open(os.path.join(db2, 'uimap.csv'), encoding='utf-8'))}
+	world = {r['ID']: r for r in csv.DictReader(open(os.path.join(db2, 'map.csv'), encoding='utf-8'))}
+	boxes = {int(r['UiMapID']): r for r in csv.DictReader(open(os.path.join(db2, 'uimapassignment.csv'), encoding='utf-8'))
+		if maps.get(r['UiMapID'], {}).get('Type') == '3'}
+	names = {int(r[0]): r[3] for r in rows(tdb, 'creature_template') if int(r[0]) in want}
+	spawns = collections.defaultdict(list)
+	for r in rows(tdb, 'creature'):
+		if int(r[1]) in want:
+			spawns[int(r[1])].append((r[2], float(r[12]), float(r[13])))
+	out = {}
+	for n in want:
+		best = collections.defaultdict(list)
+		for mp, x, y in spawns[n]:
+			if world.get(mp, {}).get('InstanceType', '0') != '0':
+				best[(world[mp]['MapName_lang'],)].append(None)
+				continue
+			# (Zones' boxes overlap, so a spawn's zone is the one players' recorded places around it are in.)
+			near = sorted(((x - a) ** 2 + (y - b) ** 2, m) for a, b, m, who in spots.get(mp, ()) if who != n and m in boxes
+				and abs(x - a) < NEAR and abs(y - b) < NEAR)[:3]
+			z = near and len({m for _, m in near}) == 1 and boxes[near[0][1]]
+			if z and num(z, 'Region[0]') <= x <= num(z, 'Region[3]') and num(z, 'Region[1]') <= y <= num(z, 'Region[4]'):
+				best[(maps[z['UiMapID']]['Name_lang'], int(z['UiMapID']))].append((
+					100 * (num(z, 'Region[4]') - y) / (num(z, 'Region[4]') - num(z, 'Region[1]')),
+					100 * (num(z, 'Region[3]') - x) / (num(z, 'Region[3]') - num(z, 'Region[0]'))))
+		at = None
+		if best:
+			key = max(best, key=lambda k: len(best[k]))
+			at = list(key)
+			if len(key) == 2:
+				pts = best[key]
+				mx, my = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+				x, y = min(pts, key=lambda p: (p[0] - mx) ** 2 + (p[1] - my) ** 2)
+				at += [round(x, 1), round(y, 1)]
+		out[n] = (names.get(n), at)
+	return out
+
+
+def main(argv):
+	def arg(name):
+		i = argv.index(name)
+		v = argv[i + 1]
+		del argv[i:i + 2]
+		return v
+	tdb, db2 = arg('--tdb'), arg('--db2')
+	base = os.path.join(argv[0], 'data', 'wowf')
+	build = lambda p: int(re.search(r'1\.60\.1\.(\d+)', p).group(1))
+	files = lambda n: [json.load(open(p, encoding='utf-8')) for p in sorted(glob.glob(os.path.join(base, '*', n)), key=build)]
+	N = ours()
+	uimap = {int(r['ID']): r['Name_lang'] for r in csv.DictReader(open(os.path.join(db2, 'uimap.csv'), encoding='utf-8'))}
+	teach = {}
+	for s, r in N['Recipes'].items():
+		t = (r[4] if len(r) > 4 else None) if isinstance(r, list) else r.get(5)
+		t = t or N['PolestarTeach'].get(s)
+		if t:
+			teach.setdefault(int(t), []).append(s)
+	latin = lambda t: bool(t) and all(ord(c) < 0x250 for c in t)
+
+	who = {}
+
+	def seen(n, v):
+		r = who.setdefault(int(n), {'side': None, 'pos': None, 'name': None})
+		r['side'] = SIDE.get(v.get('side')) or r['side']
+		r['pos'] = (v.get('positions') or [r['pos']])[0]
+		if latin(v.get('name')):
+			r['name'] = v['name']
+
+	# What the windows show: the newest build last, over the older.
+	trains, sells, loot = collections.defaultdict(dict), collections.defaultdict(dict), collections.defaultdict(set)
+	rewards, taught, title, sideOf = collections.defaultdict(set), collections.defaultdict(set), {}, {}
+	boss, giver = {}, {}
+	full = lambda c: next((c[k] for k in ('4', '5') if k in c), round(c['6'] / 0.9) if c.get('6') else None)
+	for d in files('creatures.json'):
+		for n, v in d['creatures'].items():
+			seen(n, v)
+	for d in files('npcs.json'):
+		for n, v in d['npcs'].items():
+			seen(n, v)
+			for k in ('takes', 'offers'):
+				for q in v.get(k) or {}:
+					if k == 'offers' or giver.get(int(q), ('',))[0] != 'offers':
+						giver[int(q)] = (k, int(n))
+	for d in files('trainers.json'):
+		for n, v in d['trainers'].items():
+			seen(n, v)
+			for s, e in (v.get('services') or {}).items():
+				if int(s) in N['Recipes']:
+					old = trains[int(s)].get(int(n), (None, None))
+					fee = full(e.get('costs') or {})
+					trains[int(s)][int(n)] = (fee if fee is not None else old[0], e['skillRank'])
+	for d in files('vendors.json'):
+		for n, v in d['vendors'].items():
+			seen(n, v)
+			for e in (v.get('entries') or {}).values():
+				if e.get('itemId') in teach:
+					c, old = full(e.get('costs') or {}), sells[e['itemId']].get(int(n))
+					favor = [x['amount'] for x in e.get('costItems') or [] if x.get('itemId') == FAVOR]
+					sells[e['itemId']][int(n)] = "%d Merchant's Favor" % favor[0] if favor else '%d copper' % c if c else old
+	for d in files('loot.json'):
+		for part in ('sources', 'rolls'):
+			for k, v in (d.get(part) or {}).items():
+				k = k.split('|')[0]
+				for i in v.get('items') or {}:
+					if int(i) in teach:
+						loot[int(i)].add(k)
+				if latin((v.get('names') or {}).get('enUS')):
+					boss[k] = v['names']['enUS']
+	for d in files('quests.enUS.json'):
+		for q, v in d['quests'].items():
+			q, r = int(q), v.get('rewards') or {}
+			if v.get('title'):
+				title[q] = v['title']
+			if v.get('raceMask') in MASK:
+				sideOf[q] = MASK[v['raceMask']]
+			for x in (r.get('items') or []) + (r.get('choices') or []):
+				if x.get('itemId') in teach:
+					rewards[x['itemId']].add(q)
+			for x in r.get('displaySpells') or []:
+				if x.get('spellId') in N['Recipes']:
+					taught[x['spellId']].add(q)
+	for s in list(taught):        # (one with a recipe item: shown with the item's other sources)
+		for i in (i for i, l in teach.items() if s in l):
+			rewards[i] |= taught.pop(s, set())
+
+	# What ours lack.
+	rec = lambda n: N['CorrectionNpcs'].get(n) or N['Npcs'].get(n) or N['PolestarNpcs'].get(n)
+	name = lambda n: (rec(n)[0] if isinstance(rec(n), list) else rec(n).get(1)) if rec(n) else who.get(n, {}).get('name')
+	byName = collections.defaultdict(list)
+	for t in ('Npcs', 'PolestarNpcs', 'CorrectionNpcs'):
+		for n in N[t]:
+			if n not in byName[name(n)]:
+				byName[name(n)].append(n)
+	stats = collections.Counter()
+	first = lambda r: r[0] if isinstance(r, list) else r
+	addT, addC, need = {}, collections.defaultdict(dict), set()
+	into = {'Sellers': {}, 'Drops': {}, 'QuestRewards': {}, 'PolestarSources': {}, 'Extra': {}}
+	for s, at in sorted(trains.items()):
+		have = {r[0] for r in N['Trainers'].get(s, [])}
+		fee = next((f for f, _ in at.values() if f is not None), None)
+		new = [[n, fee or 0, k] for n, (_, k) in sorted(at.items()) if n not in have]
+		if new:
+			addT[s] = new
+			need |= {r[0] for r in new}
+	for i in sorted(teach):
+		src = N['PolestarSources'].get(i) or []
+		fix = (N['CorrectionSources'].get(i) or {}).get('add') or []
+		own = any(N[t].get(i) for t in ('Sellers', 'Drops', 'OtherDrops', 'QuestRewards'))
+		have = {(x[0], x[1]) for x in src + fix if len(x) > 1}
+		for kind, t in (('v', 'Sellers'), ('d', 'Drops'), ('q', 'QuestRewards')):
+			have |= {(kind, first(x)) for x in N[t].get(i) or []}
+
+		def put(kind, id, price=None):
+			if (kind, id) in have:
+				return
+			have.add((kind, id))
+			stats[kind] += 1
+			if kind in 'on':
+				into['Extra'].setdefault(i, []).append([kind, id])
+			elif own or not src:
+				t = {'v': 'Sellers', 'd': 'Drops', 'q': 'QuestRewards'}[kind]
+				into[t].setdefault(i, []).append([id] if kind == 'd' else id)
+			else:
+				into['PolestarSources'].setdefault(i, []).append([kind, id])
+			if kind in 'vd':
+				need.add(id)
+			if price:
+				addC[i][id] = price
+		for n, price in sorted(sells.get(i, {}).items()):
+			if name(n) not in SUMMONED:
+				put('v', n, price)
+		for q in sorted(rewards.get(i, ())):
+			put('q', q)
+		for k in sorted(loot.get(i, ())):
+			kind, id = k.split(':')
+			if kind == 'npc':
+				put('d', int(id))
+			elif kind == 'encounter':
+				npc = byName.get(boss.get(k), [])
+				if len(npc) == 1:
+					put('d', npc[0])
+				else:
+					stats['boss with no one NPC, left out'] += 1
+					print('boss left out', boss.get(k), npc, i)
+			elif kind in ('item', 'object'):
+				put(kind[0] if kind == 'object' else 'n', int(id))
+
+	quests = {q for l in into['QuestRewards'].values() for q in l} | {q for l in taught.values() for q in l} \
+		| {x[1] for l in into['PolestarSources'].values() for x in l if x[0] == 'q'}
+	shown = quests | {q for l in N['QuestRewards'].values() for q in l} \
+		| {x[1] for l in N['PolestarSources'].values() for x in l if x[0] == 'q'}
+	givers = {q: giver[q][1] for q in sorted(shown) if q in giver and name(giver[q][1])}
+	need |= set(givers.values())
+
+	npcs, lost = {}, {n for n in need if not rec(n)}
+	# (A place on a zone's map, not on a continent's: a dungeon's way in has no zone of its own.)
+	zone = {int(r['ID']) for r in csv.DictReader(open(os.path.join(db2, 'uimap.csv'), encoding='utf-8')) if r['Type'] == '3'}
+	spot = lambda n: (who.get(n, {}).get('pos') or {}).get('uiMap') in zone
+	far = places(tdb, db2, {n for n in lost if not (who.get(n, {}).get('name') and spot(n))}, recorded(base))
+	for n in sorted(lost):
+		w = who.get(n) or {'side': None, 'pos': None, 'name': None}
+		nm, at = w['name'] or far.get(n, (None,))[0], None
+		p = w['pos']
+		if spot(n):
+			at = [uimap[p['uiMap']], p['uiMap'], round(100 * p['mapX'], 1), round(100 * p['mapY'], 1)]
+		else:
+			at = far.get(n, (None, None))[1]
+		if nm:
+			npcs[n] = [nm, w['side'] or False] + ([at] if at else [])
+		else:
+			stats['NPC with no English name, left out'] += 1
+			print('no name', n)
+	gone = lost - set(npcs)
+	for s in list(addT):
+		addT[s] = [r for r in addT[s] if r[0] not in gone]
+	for t in ('Sellers', 'Drops'):
+		for i in list(into[t]):
+			into[t][i] = [r for r in into[t][i] if first(r) not in gone]
+	for i in list(into['PolestarSources']):
+		into['PolestarSources'][i] = [r for r in into['PolestarSources'][i] if r[0] == 'q' or r[1] not in gone]
+
+	have = set(N['Quests']) | set((N['PolestarNames'] or {}).get('quest') or {}) | set((N['CorrectionNames'] or {}).get('quest') or {})
+	out = ['-- Generated by Tools/eglink.py; do not edit.',
+		'-- Recipe sources players\' own trainer, vendor, loot and quest windows show on WoW Forever that the other',
+		'-- files lack. Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0',
+		'-- (https://creativecommons.org/licenses/by/4.0/; https://github.com/JIVESCORP/eg-link-output-wowf). Changed: only',
+		'-- what our tables lack, in their form. Names and places of some enemies: TrinityCore\'s Forever world',
+		'-- database (GPL-2.0-or-later) through the client\'s map tables.',
+		'local _, ns = ...', '']
+
+	def table(var, note, data):
+		out.append('-- ' + note)
+		out.append('local %s = {' % var)
+		out.extend('[%d]=%s,' % (k, lua(v)) for k, v in sorted(data.items()) if v not in ([], {}))
+		out.extend(['}', ''])
+	table('npcs', 'NPC -> its record, in ns.Npcs\' form.', npcs)
+	table('trainers', 'Recipe -> { { npc, full fee, skill }, ... }', addT)
+	# The reputation faction of a trainer or vendor Data/NpcFactions.lua lacks (the game's 10% off from Honored),
+	# from the world database through the client's tables: it agrees with 837 of the 842 both have.
+	temp = {r['ID']: int(r['Faction']) for r in csv.DictReader(open(os.path.join(db2, 'factiontemplate.csv'), encoding='utf-8'))}
+	gains = {int(r['ID']) for r in csv.DictReader(open(os.path.join(db2, 'faction.csv'), encoding='utf-8')) if int(r['ReputationIndex']) >= 0}
+	asks = {r[0] for l in list(N['Trainers'].values()) + list(addT.values()) for r in l} | {n for v in addC.values() for n in v}
+	rep = {int(r[0]): temp.get(r[10]) for r in rows(tdb, 'creature_template') if int(r[0]) in asks}
+	table('factions', 'Trainer or vendor -> its reputation faction, as ns.NpcFactions.',
+		{n: f for n, f in rep.items() if f in gains and n not in N['NpcFactions']})
+	table('sellers', 'Recipe item -> { vendor npc, ... }', into['Sellers'])
+	table('drops', 'Recipe item -> { { npc }, ... } (seen to drop it: no chance known)', into['Drops'])
+	table('rewards', 'Recipe item -> { quest, ... }', into['QuestRewards'])
+	table('polestar', 'Recipe item -> rows in ns.PolestarSources\' form.', into['PolestarSources'])
+	table('found', 'Recipe item -> { "n", container item } or { "o", object }, as ns.CorrectionSources\' add.', into['Extra'])
+	table('taught', 'Recipe -> { quest that teaches it, ... }', {s: sorted(q) for s, q in taught.items()})
+	table('quests', 'Quest -> its English title.', {q: title[q] for q in quests if q not in have and q in title})
+	out.append('-- Recipe item -> { [vendor npc] = price text }, as ns.RecipeVendorCosts.')
+	out.append('local costs = {')
+	out.extend('[%d]={%s},' % (i, ','.join('[%d]=%s' % (n, lua(c)) for n, c in sorted(v.items()))) for i, v in sorted(addC.items()))
+	out.extend(['}', ''])
+	out.append('-- Quest -> the side whose races can take it, and the NPC it starts at (else the one it ends at).')
+	out.append('ns.QuestSides = {%s}' % ','.join('[%d]="%s"' % (q, sideOf[q]) for q in sorted(shown) if q in sideOf))
+	out.append('ns.QuestGivers = {%s}' % ','.join('[%d]=%d' % x for x in givers.items()))
+	out.append('')
+	out.append('-- Learned with the profession.')
+	out.append('for _, spell in ipairs({ %s }) do ns.AutomaticRecipes[spell] = true end' % ', '.join(map(str, AUTOMATIC)))
+	out.append('''
+-- Into the data's own tables: after the rows there, never twice.
+local function Add(into, from)
+	for key, rows in pairs(from) do
+		local list, have = into[key], {}
+		if type(list) ~= "table" then list = {} into[key] = list end
+		local function Id(row)
+			if type(row) ~= "table" then return row end
+			return type(row[1]) == "string" and row[1] .. ":" .. tostring(row[2]) or row[1]
+		end
+		for _, row in ipairs(list) do have[Id(row)] = true end
+		for _, row in ipairs(rows) do
+			if not have[Id(row)] then list[#list + 1] = row end
+		end
+	end
+end
+Add(ns.Trainers, trainers)
+Add(ns.Sellers, sellers)
+Add(ns.Drops, drops)
+Add(ns.QuestRewards, rewards)
+Add(ns.PolestarSources, polestar)
+Add(ns.AutomaticQuests, taught)
+for item, rows in pairs(found) do
+	local fix = ns.CorrectionSources[item] or {}
+	ns.CorrectionSources[item] = fix
+	fix.add = fix.add or {}
+	Add(fix, { add = rows })
+end
+for item, rows in pairs(costs) do
+	local t = ns.RecipeVendorCosts[item] or {}
+	ns.RecipeVendorCosts[item] = t
+	for npc, text in pairs(rows) do t[npc] = t[npc] or text end
+end
+for id, rec in pairs(npcs) do ns.Npcs[id] = ns.Npcs[id] or rec end
+for id, faction in pairs(factions) do ns.NpcFactions[id] = ns.NpcFactions[id] or faction end
+for id, name in pairs(quests) do ns.Quests[id] = ns.Quests[id] or { name } end
+-- (Orange starts at the skill a trainer teaches it at, as Data/Fixes.lua does for the rows it had.)
+for spell, rows in pairs(trainers) do
+	local t = ns.Recipes[spell] and ns.Recipes[spell][2]
+	for _, row in ipairs(rows) do
+		if type(t) == "table" and type(t[1]) == "number" and row[3] > 0 and row[3] < t[1] then t[1] = row[3] end
+	end
+end
+''')
+	with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
+		fh.write('\n'.join(out))
+	stats['trainer rows'] = sum(map(len, addT.values()))
+	stats['recipes given trainers'] = len(addT)
+	stats['recipes quests teach'] = len(taught)
+	stats['NPC records'] = len(npcs)
+	stats['quest givers'] = len(givers)
+	print(dict(stats))
+	print('no place:', [v[0] for v in npcs.values() if len(v) < 3])
+
+
+if __name__ == '__main__':
+	main(sys.argv[1:])

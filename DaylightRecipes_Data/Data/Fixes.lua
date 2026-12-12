@@ -2,239 +2,306 @@
 -- Learn skills and trainer fees put right for WoW Forever, over ForeverRecipes' trainer rows
 -- (Data/Sources.lua) and Data/Client.lua's. Facts from forever.warcraftdb.com ("warcraftdb": its
 -- trainers' required skill, and its highest price, the full one, before reputation discounts)
--- and wow-professions.com's Forever leveling guides ("wow-professions guide"); "pattern -25":
+-- and wow-professions.com's Forever leveling guides; "Wowhead": its page, read by hand; "pattern -25":
 -- Blacksmithing recipes neither site lists, of the tier where every one they cover is 25 below
 -- ForeverRecipes' skill; "split -25, the lower": recipes whose trainers disagree by exactly 25,
 -- set to the lower at every trainer (warcraftdb's value for the one it covers; checked in game).
 -- "foreverdb": fees ForeverDB.net saw at a Forever trainer, where Professionally Lost has the same;
 -- "learn seen": learn skills a character's SavedVariables know the recipe below, ForeverDB.net agreeing.
 -- Fees are full prices: what a trainer asks at Neutral.
+-- "trainer windows (EG Link)": what Forever trainers asked in players' own windows. Data from Efficient Games
+-- (https://efficient.games), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); changed:
+-- one skill and one full fee per recipe, only where the rows differ.
 -- Data: ForeverDB.net (https://foreverdb.net). Reuse requires this credit (GPL-3.0 section 7(b)).
 local _, ns = ...
 
 -- Recipe -> { learn skill or false, fee in copper or false }: set at every trainer of the recipe.
 ns.TrainerFixes = {
-[2159]={50,false}, -- Fine Leather Cloak: learn warcraftdb
-[2165]={75,false}, -- Medium Armor Kit: learn warcraftdb
-[2166]={95,false}, -- Toughened Leather Armor: learn warcraftdb
-[2167]={75,false}, -- Gray Leather Boots: learn warcraftdb
-[2168]={85,false}, -- Dark Leather Cloak: learn warcraftdb
-[2386]={40,false}, -- spell 2386: learn split -25, the lower (40 / 65)
-[2397]={35,false}, -- spell 2397: learn split -25, the lower (35 / 60)
-[2399]={60,false}, -- spell 2399: learn split -25, the lower (60 / 85)
-[2401]={70,false}, -- spell 2401: learn split -25, the lower (70 / 95)
-[2662]={15,false}, -- Copper Chain Pants: learn warcraftdb
-[2664]={65,false}, -- spell 2664: learn split -25, the lower (65 / 90)
-[2665]={40,false}, -- spell 2665: learn split -25, the lower (40 / 65)
-[2666]={45,false}, -- spell 2666: learn split -25, the lower (45 / 70)
-[2668]={80,false}, -- spell 2668: learn split -25, the lower (80 / 105)
-[2670]={80,false}, -- spell 2670: learn split -25, the lower (80 / 105)
-[2672]={95,false}, -- spell 2672: learn split -25, the lower (95 / 120)
-[2674]={100,false}, -- spell 2674: learn split -25, the lower (100 / 125)
-[2675]={120,false}, -- spell 2675: learn split -25, the lower (120 / 145)
-[2740]={85,false}, -- spell 2740: learn split -25, the lower (85 / 110)
-[2741]={90,false}, -- spell 2741: learn split -25, the lower (90 / 115)
-[2742]={95,false}, -- spell 2742: learn split -25, the lower (95 / 120)
-[3116]={40,false}, -- spell 3116: learn split -25, the lower (40 / 65)
-[3117]={100,false}, -- spell 3117: learn split -25, the lower (100 / 125)
-[3294]={45,false}, -- spell 3294: learn split -25, the lower (45 / 70)
-[3296]={105,false}, -- spell 3296: learn split -25, the lower (105 / 130)
-[3326]={50,false}, -- spell 3326: learn split -25, the lower (50 / 75)
-[3328]={85,false}, -- spell 3328: learn split -25, the lower (85 / 110)
-[3331]={105,false}, -- spell 3331: learn split -25, the lower (105 / 130)
-[3333]={110,false}, -- spell 3333: learn split -25, the lower (110 / 135)
-[3337]={100,false}, -- spell 3337: learn split -25, the lower (100 / 125)
-[3448]={false,5000}, -- Lesser Invisibility Potion: fee warcraftdb (full price)
-[3452]={false,5000}, -- Mana Potion: fee warcraftdb (full price)
-[3501]={140,1000}, -- Green Iron Bracers: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[3502]={145,1250}, -- Green Iron Helm: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[3506]={130,5000}, -- Green Iron Leggings: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[3508]={155,7500}, -- Green Iron Hauberk: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[3759]={50,false}, -- spell 3759: learn split -25, the lower (50 / 75)
-[3760]={125,false}, -- Hillman's Cloak: learn warcraftdb
-[3761]={60,false}, -- Fine Leather Tunic: learn warcraftdb
-[3763]={55,false}, -- Fine Leather Belt: learn warcraftdb
-[3764]={120,false}, -- Hillman's Leather Gloves: learn warcraftdb
-[3766]={100,false}, -- Dark Leather Belt: learn warcraftdb
-[3768]={105,false}, -- Hillman's Shoulders: learn warcraftdb
-[3770]={110,false}, -- Toughened Leather Gloves: learn warcraftdb
-[3774]={135,false}, -- Green Leather Belt: learn warcraftdb
-[3776]={155,1200}, -- Green Leather Bracers: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[3780]={125,false}, -- Heavy Armor Kit: learn warcraftdb
-[3813]={125,false}, -- spell 3813: learn split -25, the lower (125 / 150)
-[3817]={75,false}, -- Cured Medium Hide: learn warcraftdb
-[3818]={125,false}, -- Cured Heavy Hide: learn warcraftdb
-[3839]={100,false}, -- spell 3839: learn split -25, the lower (100 / 125)
-[3841]={35,false}, -- spell 3841: learn split -25, the lower (35 / 60)
-[3842]={45,false}, -- spell 3842: learn split -25, the lower (45 / 70)
-[3843]={60,false}, -- spell 3843: learn split -25, the lower (60 / 85)
-[3845]={55,false}, -- spell 3845: learn split -25, the lower (55 / 80)
-[3848]={85,false}, -- spell 3848: learn split -25, the lower (85 / 110)
-[3850]={85,false}, -- spell 3850: learn split -25, the lower (85 / 110)
-[3852]={105,false}, -- spell 3852: learn split -25, the lower (105 / 130)
-[3855]={100,false}, -- spell 3855: learn split -25, the lower (100 / 125)
-[3859]={125,false}, -- spell 3859: learn split -25, the lower (125 / 150)
-[3861]={150,1000}, -- Long Silken Cloak: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[3865]={140,1000}, -- Bolt of Mageweave: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[3866]={85,false}, -- spell 3866: learn split -25, the lower (85 / 110)
-[3871]={135,500}, -- Formal White Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[3958]={false,800}, -- Iron Strut: fee warcraftdb (full price)
-[3961]={false,900}, -- Gyrochronatom: fee warcraftdb (full price)
-[3962]={false,1000}, -- Iron Grenade: fee warcraftdb (full price)
-[3963]={false,1000}, -- Compact Harvest Reaper Kit: fee warcraftdb (full price)
-[3965]={false,1200}, -- Advanced Target Dummy: fee warcraftdb (full price)
-[3967]={false,1400}, -- Big Iron Bomb: fee warcraftdb (full price)
-[6517]={85,false}, -- spell 6517: learn split -25, the lower (85 / 110)
-[6661]={165,2000}, -- Barbaric Harness: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[6690]={110,false}, -- spell 6690: learn split -25, the lower (110 / 135)
-[7135]={90,false}, -- Dark Leather Pants: learn warcraftdb
-[7147]={135,false}, -- Guardian Pants: learn warcraftdb
-[7151]={150,1200}, -- Barbaric Shoulders: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[7156]={165,2400}, -- Guardian Gloves: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[7223]={160,1000}, -- Golden Scale Bracers: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[7408]={40,false}, -- spell 7408: learn split -25, the lower (40 / 65)
-[7817]={70,false}, -- spell 7817: learn split -25, the lower (70 / 95)
-[7818]={75,false}, -- spell 7818: learn split -25, the lower (75 / 100)
-[8467]={85,false}, -- spell 8467: learn split -25, the lower (85 / 110)
-[8483]={125,500}, -- White Swashbuckler's Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8489]={140,750}, -- Red Swashbuckler's Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8758]={115,false}, -- spell 8758: learn split -25, the lower (115 / 140)
-[8760]={120,false}, -- spell 8760: learn split -25, the lower (120 / 145)
-[8762]={125,750}, -- Silk Headband: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8764]={135,900}, -- Earthen Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8766]={140,1000}, -- Azure Silk Belt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8768]={125,false}, -- spell 8768: learn split -25, the lower (125 / 150)
-[8770]={155,1000}, -- Robe of Power: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8772]={140,1000}, -- Crimson Silk Belt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8774]={145,1000}, -- Green Silken Shoulders: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8776]={15,false}, -- Linen Belt: learn warcraftdb
-[8791]={150,2500}, -- Crimson Silk Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8799]={160,3000}, -- Crimson Silk Pantaloons: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[8804]={175,5000}, -- Crimson Silk Gloves: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[9065]={45,false}, -- spell 9065: learn split -25, the lower (45 / 70)
-[9068]={70,false}, -- Light Leather Pants: learn warcraftdb
-[9074]={95,false}, -- Nimble Leather Gloves: learn warcraftdb
-[9145]={100,false}, -- Fletcher's Gloves: learn warcraftdb
-[9193]={125,false}, -- Heavy Quiver: learn warcraftdb
-[9194]={125,false}, -- Heavy Leather Ammo Pouch: learn warcraftdb
-[9196]={150,1500}, -- Dusky Leather Armor: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[9198]={155,2000}, -- Frost Leather Cloak: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[9201]={160,2000}, -- Dusky Bracers: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[9206]={170,2500}, -- Dusky Belt: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[9916]={175,2500}, -- Steel Breastplate: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[9918]={175,2500}, -- Solid Sharpening Stone: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[9920]={175,2500}, -- Solid Grinding Stone: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[9921]={175,2500}, -- Solid Weightstone: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[9926]={180,5000}, -- Heavy Mithril Shoulder: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[9928]={180,5000}, -- Heavy Mithril Gauntlet: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[9931]={195,5000}, -- Mithril Plate Pants: learn wow-professions guide (crafted from 195); fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[9935]={190,5000}, -- Steel Plate Helm: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
+[2159]={50,false}, -- Fine Leather Cloak: trainer windows (EG Link)
+[2160]={35,false}, -- Embossed Leather Vest: trainer windows (EG Link)
+[2161]={50,false}, -- Embossed Leather Boots: trainer windows (EG Link)
+[2162]={40,false}, -- Embossed Leather Cloak: trainer windows (EG Link)
+[2165]={75,false}, -- Medium Armor Kit: trainer windows (EG Link)
+[2166]={95,false}, -- Toughened Leather Armor: trainer windows (EG Link)
+[2167]={75,false}, -- Gray Leather Boots: trainer windows (EG Link)
+[2168]={85,false}, -- Dark Leather Cloak: trainer windows (EG Link)
+[2386]={40,false}, -- Linen Boots: trainer windows (EG Link)
+[2392]={25,false}, -- Red Linen Shirt: trainer windows (EG Link)
+[2394]={25,false}, -- Blue Linen Shirt: trainer windows (EG Link)
+[2395]={40,false}, -- Barbaric Linen Vest: trainer windows (EG Link)
+[2396]={40,false}, -- Green Linen Shirt: trainer windows (EG Link)
+[2397]={35,false}, -- Reinforced Linen Cape: trainer windows (EG Link)
+[2399]={60,false}, -- Green Woolen Vest: trainer windows (EG Link)
+[2401]={70,false}, -- Woolen Boots: trainer windows (EG Link)
+[2402]={55,false}, -- Woolen Cape: trainer windows (EG Link)
+[2406]={80,false}, -- Gray Woolen Shirt: trainer windows (EG Link)
+[2661]={30,false}, -- Copper Chain Belt: trainer windows (EG Link)
+[2662]={15,false}, -- Copper Chain Pants: trainer windows (EG Link)
+[2664]={65,false}, -- Runed Copper Bracers: trainer windows (EG Link)
+[2665]={40,false}, -- Coarse Sharpening Stone: trainer windows (EG Link)
+[2666]={45,false}, -- Runed Copper Belt: trainer windows (EG Link)
+[2668]={80,false}, -- Rough Bronze Leggings: trainer windows (EG Link)
+[2670]={80,false}, -- Rough Bronze Cuirass: trainer windows (EG Link)
+[2672]={95,false}, -- Patterned Bronze Bracers: trainer windows (EG Link)
+[2674]={100,false}, -- Heavy Sharpening Stone: trainer windows (EG Link)
+[2675]={120,false}, -- Shining Silver Breastplate: trainer windows (EG Link)
+[2740]={85,false}, -- Bronze Mace: trainer windows (EG Link)
+[2741]={90,false}, -- Bronze Axe: trainer windows (EG Link)
+[2742]={95,false}, -- Bronze Shortsword: trainer windows (EG Link)
+[2835]={false,9000}, -- Deadly Poison: trainer windows (EG Link)
+[2837]={false,16000}, -- Deadly Poison II: trainer windows (EG Link)
+[2964]={55,false}, -- Bolt of Woolen Cloth: trainer windows (EG Link)
+[3116]={40,false}, -- Coarse Weightstone: trainer windows (EG Link)
+[3117]={100,false}, -- Heavy Weightstone: trainer windows (EG Link)
+[3292]={70,false}, -- Heavy Copper Broadsword: trainer windows (EG Link)
+[3293]={30,false}, -- Copper Battle Axe: trainer windows (EG Link)
+[3294]={45,false}, -- Thick War Axe: trainer windows (EG Link)
+[3296]={105,false}, -- Heavy Bronze Mace: trainer windows (EG Link)
+[3323]={35,false}, -- Runed Copper Gauntlets: trainer windows (EG Link)
+[3324]={35,false}, -- Runed Copper Pants: trainer windows (EG Link)
+[3326]={50,false}, -- Coarse Grinding Stone: trainer windows (EG Link)
+[3328]={85,false}, -- Rough Bronze Shoulders: trainer windows (EG Link)
+[3331]={105,false}, -- Silvered Bronze Boots: trainer windows (EG Link)
+[3333]={110,false}, -- Silvered Bronze Gauntlets: trainer windows (EG Link)
+[3337]={100,false}, -- Heavy Grinding Stone: trainer windows (EG Link)
+[3420]={false,4300}, -- Crippling Poison: trainer windows (EG Link)
+[3421]={false,44000}, -- Crippling Poison II: trainer windows (EG Link)
+[3448]={false,5000}, -- Lesser Invisibility Potion: trainer windows (EG Link)
+[3452]={false,5000}, -- Mana Potion: trainer windows (EG Link)
+[3491]={80,false}, -- Big Bronze Knife: trainer windows (EG Link)
+[3501]={140,1000}, -- Green Iron Bracers: trainer windows (EG Link)
+[3502]={145,1250}, -- Green Iron Helm: trainer windows (EG Link)
+[3506]={130,5000}, -- Green Iron Leggings: trainer windows (EG Link)
+[3508]={155,7500}, -- Green Iron Hauberk: trainer windows (EG Link)
+[3755]={5,false}, -- Linen Bag: trainer windows (EG Link)
+[3756]={40,false}, -- Embossed Leather Gloves: trainer windows (EG Link)
+[3757]={50,false}, -- Woolen Bag: trainer windows (EG Link)
+[3759]={50,false}, -- Embossed Leather Pants: trainer windows (EG Link)
+[3760]={125,false}, -- Hillman's Cloak: trainer windows (EG Link)
+[3761]={60,false}, -- Fine Leather Tunic: trainer windows (EG Link)
+[3763]={55,false}, -- Fine Leather Belt: trainer windows (EG Link)
+[3764]={120,false}, -- Hillman's Leather Gloves: trainer windows (EG Link)
+[3766]={100,false}, -- Dark Leather Belt: trainer windows (EG Link)
+[3768]={105,false}, -- Hillman's Shoulders: trainer windows (EG Link)
+[3770]={110,false}, -- Toughened Leather Gloves: trainer windows (EG Link)
+[3774]={135,false}, -- Green Leather Belt: trainer windows (EG Link)
+[3776]={155,1200}, -- Green Leather Bracers: trainer windows (EG Link)
+[3780]={125,false}, -- Heavy Armor Kit: trainer windows (EG Link)
+[3813]={125,false}, -- Small Silk Pack: trainer windows (EG Link)
+[3816]={30,false}, -- Cured Light Hide: trainer windows (EG Link)
+[3817]={75,false}, -- Cured Medium Hide: trainer windows (EG Link)
+[3818]={125,false}, -- Cured Heavy Hide: trainer windows (EG Link)
+[3839]={100,false}, -- Bolt of Silk Cloth: trainer windows (EG Link)
+[3840]={25,false}, -- Heavy Linen Gloves: trainer windows (EG Link)
+[3841]={35,false}, -- Green Linen Bracers: trainer windows (EG Link)
+[3842]={45,false}, -- Handstitched Linen Britches: trainer windows (EG Link)
+[3843]={60,false}, -- Heavy Woolen Gloves: trainer windows (EG Link)
+[3845]={55,false}, -- Soft-soled Linen Boots: trainer windows (EG Link)
+[3848]={85,false}, -- Double-stitched Woolen Shoulders: trainer windows (EG Link)
+[3850]={85,false}, -- Heavy Woolen Pants: trainer windows (EG Link)
+[3852]={105,false}, -- Gloves of Meditation: trainer windows (EG Link)
+[3855]={100,false}, -- Spidersilk Boots: trainer windows (EG Link)
+[3859]={125,false}, -- Azure Silk Vest: trainer windows (EG Link)
+[3861]={150,1000}, -- Long Silken Cloak: trainer windows (EG Link)
+[3865]={140,1000}, -- Bolt of Mageweave: trainer windows (EG Link)
+[3866]={85,false}, -- Stylish Red Shirt: trainer windows (EG Link)
+[3871]={135,500}, -- Formal White Shirt: trainer windows (EG Link)
+[3914]={25,false}, -- Brown Linen Pants: trainer windows (EG Link)
+[3958]={false,800}, -- Iron Strut: trainer windows (EG Link)
+[3961]={false,900}, -- Gyrochronatom: trainer windows (EG Link)
+[3962]={false,1000}, -- Iron Grenade: trainer windows (EG Link)
+[3963]={false,1000}, -- Compact Harvest Reaper Kit: trainer windows (EG Link)
+[3965]={false,1200}, -- Advanced Target Dummy: trainer windows (EG Link)
+[3967]={false,1400}, -- Big Iron Bomb: trainer windows (EG Link)
+[5763]={false,6000}, -- Mind-numbing Poison: trainer windows (EG Link)
+[6517]={85,false}, -- Pearl-handled Dagger: trainer windows (EG Link)
+[6521]={70,false}, -- Pearl-clasped Cloak: trainer windows (EG Link)
+[6661]={165,2000}, -- Barbaric Harness: trainer windows (EG Link)
+[6690]={110,false}, -- Lesser Wizard's Robe: trainer windows (EG Link)
+[7135]={90,false}, -- Dark Leather Pants: trainer windows (EG Link)
+[7147]={135,false}, -- Guardian Pants: trainer windows (EG Link)
+[7151]={150,1200}, -- Barbaric Shoulders: trainer windows (EG Link)
+[7156]={165,2400}, -- Guardian Gloves: trainer windows (EG Link)
+[7223]={160,1000}, -- Golden Scale Bracers: trainer windows (EG Link)
+[7408]={40,false}, -- Heavy Copper Maul: trainer windows (EG Link)
+[7428]={1,false}, -- Enchant Bracer - Minor Deflect: learned with the profession (SkillLineAbility AcquireMethod 1) (learn seen)
+[7623]={25,false}, -- Brown Linen Robe: trainer windows (EG Link)
+[7624]={25,false}, -- White Linen Robe: trainer windows (EG Link)
+[7817]={70,false}, -- Rough Bronze Boots: trainer windows (EG Link)
+[7818]={75,false}, -- Silver Rod: trainer windows (EG Link)
+[8465]={25,false}, -- Simple Dress: trainer windows (EG Link)
+[8467]={85,false}, -- White Woolen Dress: trainer windows (EG Link)
+[8483]={125,500}, -- White Swashbuckler's Shirt: trainer windows (EG Link)
+[8489]={140,750}, -- Red Swashbuckler's Shirt: trainer windows (EG Link)
+[8691]={false,15000}, -- Instant Poison III: trainer windows (EG Link)
+[8694]={false,16000}, -- Mind-numbing Poison II: trainer windows (EG Link)
+[8758]={115,false}, -- Azure Silk Pants: trainer windows (EG Link)
+[8760]={120,false}, -- Azure Silk Hood: trainer windows (EG Link)
+[8762]={125,750}, -- Silk Headband: trainer windows (EG Link)
+[8764]={135,900}, -- Earthen Vest: trainer windows (EG Link)
+[8766]={140,1000}, -- Azure Silk Belt: trainer windows (EG Link)
+[8768]={125,false}, -- Iron Buckle: trainer windows (EG Link)
+[8770]={155,1000}, -- Robe of Power: trainer windows (EG Link)
+[8772]={140,1000}, -- Crimson Silk Belt: trainer windows (EG Link)
+[8774]={145,1000}, -- Green Silken Shoulders: trainer windows (EG Link)
+[8776]={15,false}, -- Linen Belt: trainer windows (EG Link)
+[8791]={150,2500}, -- Crimson Silk Vest: trainer windows (EG Link)
+[8799]={160,3000}, -- Crimson Silk Pantaloons: trainer windows (EG Link)
+[8804]={175,5000}, -- Crimson Silk Gloves: trainer windows (EG Link)
+[8880]={25,false}, -- Copper Dagger: trainer windows (EG Link)
+[9060]={25,false}, -- Light Leather Quiver: trainer windows (EG Link)
+[9062]={25,false}, -- Small Leather Ammo Pouch: trainer windows (EG Link)
+[9065]={45,false}, -- Light Leather Bracers: trainer windows (EG Link)
+[9068]={70,false}, -- Light Leather Pants: trainer windows (EG Link)
+[9074]={95,false}, -- Nimble Leather Gloves: trainer windows (EG Link)
+[9145]={100,false}, -- Fletcher's Gloves: trainer windows (EG Link)
+[9193]={125,false}, -- Heavy Quiver: trainer windows (EG Link)
+[9194]={125,false}, -- Heavy Leather Ammo Pouch: trainer windows (EG Link)
+[9196]={150,1500}, -- Dusky Leather Armor: trainer windows (EG Link)
+[9198]={155,2000}, -- Frost Leather Cloak: trainer windows (EG Link)
+[9201]={160,2000}, -- Dusky Bracers: trainer windows (EG Link)
+[9206]={170,2500}, -- Dusky Belt: trainer windows (EG Link)
+[9916]={175,2500}, -- Steel Breastplate: trainer windows (EG Link)
+[9918]={175,2500}, -- Solid Sharpening Stone: trainer windows (EG Link)
+[9920]={175,2500}, -- Solid Grinding Stone: trainer windows (EG Link)
+[9921]={175,2500}, -- Solid Weightstone: trainer windows (EG Link)
+[9926]={180,5000}, -- Heavy Mithril Shoulder: trainer windows (EG Link)
+[9928]={180,5000}, -- Heavy Mithril Gauntlet: trainer windows (EG Link)
+[9931]={185,5000}, -- Mithril Plate Pants: trainer windows (EG Link)
+[9935]={190,5000}, -- Steel Plate Helm: trainer windows (EG Link)
 [9954]={200,false}, -- Truesilver Gauntlets: learn pattern -25
-[9959]={205,false}, -- Heavy Mithril Breastplate: learn pattern -25
-[9961]={205,false}, -- Mithril Coif: learn pattern -25
-[9968]={210,false}, -- Heavy Mithril Boots: learn pattern -25
+[9959]={205,false}, -- Heavy Mithril Breastplate: trainer windows (EG Link)
+[9961]={205,false}, -- Mithril Coif: trainer windows (EG Link)
+[9968]={210,false}, -- Heavy Mithril Boots: trainer windows (EG Link)
 [9974]={220,false}, -- Truesilver Breastplate: learn pattern -25
-[9985]={100,false}, -- Bronze Warhammer: learn warcraftdb
-[9986]={105,false}, -- spell 9986: learn split -25, the lower (105 / 130)
-[9987]={110,false}, -- spell 9987: learn split -25, the lower (110 / 135)
-[9993]={185,10000}, -- Heavy Mithril Axe: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[10001]={205,false}, -- Big Black Mace: learn pattern -25
-[10003]={210,false}, -- The Shatterer: learn pattern -25
-[10007]={220,false}, -- Phantom Blade: learn pattern -25
-[10011]={225,false}, -- Blight: learn pattern -25
-[10015]={235,false}, -- Truesilver Champion: learn pattern -25
-[10487]={175,1800}, -- Thick Armor Kit: learn warcraftdb; fee warcraftdb (Una/Hahrana) = ForeverDB.net
-[10499]={180,3000}, -- Nightscape Tunic: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[10507]={180,3000}, -- Nightscape Headband: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[10511]={185,3000}, -- Turtle Scale Breastplate: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[10518]={185,3500}, -- Turtle Scale Bracers: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[10548]={205,4000}, -- Nightscape Pants: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[10552]={205,4000}, -- Turtle Scale Helm: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[10556]={210,4500}, -- Turtle Scale Leggings: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[10558]={210,4500}, -- Nightscape Boots: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[11448]={false,9000}, -- Greater Mana Potion: fee warcraftdb (full price)
-[11449]={false,6500}, -- Elixir of Agility: fee warcraftdb (full price)
-[11450]={false,7500}, -- Elixir of Defense: fee warcraftdb (full price)
-[11451]={false,8000}, -- Oil of Immolation: fee warcraftdb (full price)
-[11460]={false,5000}, -- Draught of Detect Undead: fee warcraftdb (full price)
-[11461]={false,10000}, -- Arcane Elixir: fee warcraftdb (full price)
-[11465]={false,12000}, -- Elixir of Greater Intellect: fee warcraftdb (full price)
-[11467]={false,12000}, -- Elixir of Greater Agility: fee warcraftdb (full price)
-[12046]={50,false}, -- spell 12046: learn split -25, the lower (50 / 75)
-[12048]={170,4000}, -- Black Mageweave Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12049]={170,4000}, -- Black Mageweave Leggings: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12050]={175,4000}, -- Black Mageweave Robe: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12053]={180,5000}, -- Black Mageweave Gloves: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12061]={180,2500}, -- Orange Mageweave Shirt: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12065]={190,5000}, -- Mageweave Bag: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12067]={190,5000}, -- Dreamweave Gloves: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12069]={190,5000}, -- Cindercloth Robe: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12070]={190,5000}, -- Dreamweave Vest: learn warcraftdb; fee ForeverDB.net (seen at a Forever trainer) = warcraftdb highest, ours its Honored price
-[12072]={190,false}, -- Black Mageweave Headband: learn warcraftdb
-[12073]={190,6000}, -- Black Mageweave Boots: learn warcraftdb; fee warcraftdb (full price)
-[12074]={190,6000}, -- Black Mageweave Shoulders: learn warcraftdb; fee warcraftdb (full price)
-[12077]={195,5000}, -- Simple Black Dress: learn warcraftdb; fee warcraftdb (full price)
-[12079]={195,6500}, -- Red Mageweave Bag: learn warcraftdb; fee warcraftdb (full price)
-[12088]={200,7500}, -- Cindercloth Boots: learn warcraftdb; fee warcraftdb (full price)
-[12092]={205,7500}, -- Dreamweave Circlet: learn warcraftdb; fee warcraftdb (full price)
-[12585]={false,1000}, -- Solid Blasting Powder: fee warcraftdb (full price)
-[12586]={false,1000}, -- Solid Dynamite: fee warcraftdb (full price)
-[12589]={false,1300}, -- Mithril Tube: fee warcraftdb (full price)
-[12590]={false,1000}, -- Gyromatic Micro-Adjustor: fee warcraftdb (full price)
-[12591]={false,1500}, -- Unstable Trigger: fee warcraftdb (full price)
-[12594]={false,1600}, -- Fire Goggles: fee warcraftdb (full price)
-[12595]={false,1600}, -- Mithril Blunderbuss: fee warcraftdb (full price)
-[12596]={false,1700}, -- Hi-Impact Mithril Slugs: fee warcraftdb (full price)
-[12599]={false,1800}, -- Mithril Casing: fee warcraftdb (full price)
-[12603]={false,1800}, -- Mithril Frag Bomb: fee warcraftdb (full price)
-[12609]={false,8000}, -- Catseye Draught: fee warcraftdb (full price)
-[12618]={false,2200}, -- Rose Colored Goggles: fee warcraftdb (full price)
-[12619]={false,2400}, -- Hi-Explosive Bomb: fee warcraftdb (full price)
+[9983]={25,false}, -- Copper Claymore: trainer windows (EG Link)
+[9985]={100,false}, -- Bronze Warhammer: trainer windows (EG Link)
+[9986]={105,false}, -- Bronze Greatsword: trainer windows (EG Link)
+[9987]={110,false}, -- Bronze Battle Axe: trainer windows (EG Link)
+[9993]={185,10000}, -- Heavy Mithril Axe: trainer windows (EG Link)
+[10001]={205,false}, -- Big Black Mace: trainer windows (EG Link)
+[10003]={210,false}, -- The Shatterer: trainer windows (EG Link)
+[10007]={220,false}, -- Phantom Blade: trainer windows (EG Link)
+[10011]={225,15000}, -- Blight: trainer windows (EG Link)
+[10015]={235,15000}, -- Truesilver Champion: trainer windows (EG Link)
+[10482]={175,2000}, -- Cured Thick Hide: trainer windows (EG Link)
+[10487]={175,2000}, -- Thick Armor Kit: trainer windows (EG Link)
+[10499]={180,3000}, -- Nightscape Tunic: trainer windows (EG Link)
+[10507]={180,3000}, -- Nightscape Headband: trainer windows (EG Link)
+[10511]={185,3000}, -- Turtle Scale Breastplate: trainer windows (EG Link)
+[10518]={185,3500}, -- Turtle Scale Bracers: trainer windows (EG Link)
+[10548]={205,4000}, -- Nightscape Pants: trainer windows (EG Link)
+[10552]={205,4000}, -- Turtle Scale Helm: trainer windows (EG Link)
+[10556]={210,4500}, -- Turtle Scale Leggings: trainer windows (EG Link)
+[10558]={210,4500}, -- Nightscape Boots: trainer windows (EG Link)
+[10619]={200,false}, -- Dragonscale Gauntlets: learn calculated (Classic + the shift of yellow)
+[10621]={200,10000}, -- Wolfshead Helm: Requires Leatherworking (200), Training cost 1g on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
+[10630]={205,false}, -- Gauntlets of the Sea: learn calculated (Classic + the shift of yellow)
+[10632]={225,false}, -- Helm of Fire: learn calculated (Classic + the shift of yellow)
+[10647]={225,10000}, -- Feathered Breastplate: Requires Leatherworking (225), Training cost 1g on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
+[10650]={230,false}, -- Dragonscale Breastplate: learn calculated (Classic + the shift of yellow)
+[11341]={false,23000}, -- Instant Poison IV: trainer windows (EG Link)
+[11342]={false,45000}, -- Instant Poison V: trainer windows (EG Link)
+[11343]={false,51000}, -- Instant Poison VI: trainer windows (EG Link)
+[11357]={false,25000}, -- Deadly Poison III: trainer windows (EG Link)
+[11358]={false,46000}, -- Deadly Poison IV: trainer windows (EG Link)
+[11400]={false,45000}, -- Mind-numbing Poison III: trainer windows (EG Link)
+[11448]={false,9000}, -- Greater Mana Potion: trainer windows (EG Link)
+[11449]={false,6500}, -- Elixir of Agility: trainer windows (EG Link)
+[11450]={false,7500}, -- Elixir of Defense: trainer windows (EG Link)
+[11451]={false,8000}, -- Oil of Immolation: trainer windows (EG Link)
+[11460]={false,5000}, -- Draught of Detect Undead: trainer windows (EG Link)
+[11461]={false,10000}, -- Arcane Elixir: trainer windows (EG Link)
+[11465]={false,12000}, -- Elixir of Greater Intellect: trainer windows (EG Link)
+[11467]={false,12000}, -- Elixir of Greater Agility: trainer windows (EG Link)
+[12046]={50,false}, -- Simple Kilt: trainer windows (EG Link)
+[12048]={170,4000}, -- Black Mageweave Vest: trainer windows (EG Link)
+[12049]={170,4000}, -- Black Mageweave Leggings: trainer windows (EG Link)
+[12050]={175,4000}, -- Black Mageweave Robe: trainer windows (EG Link)
+[12052]={200,false}, -- Shadoweave Pants: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
+[12053]={180,5000}, -- Black Mageweave Gloves: trainer windows (EG Link)
+[12055]={200,false}, -- Shadoweave Robe: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
+[12061]={180,2500}, -- Orange Mageweave Shirt: trainer windows (EG Link)
+[12065]={190,5000}, -- Mageweave Bag: trainer windows (EG Link)
+[12067]={190,5000}, -- Dreamweave Gloves: trainer windows (EG Link)
+[12069]={190,5000}, -- Cindercloth Robe: trainer windows (EG Link)
+[12070]={190,5000}, -- Dreamweave Vest: trainer windows (EG Link)
+[12071]={200,false}, -- Shadoweave Gloves: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
+[12072]={190,false}, -- Black Mageweave Headband: trainer windows (EG Link)
+[12073]={190,6000}, -- Black Mageweave Boots: trainer windows (EG Link)
+[12074]={190,6000}, -- Black Mageweave Shoulders: trainer windows (EG Link)
+[12076]={200,false}, -- Shadoweave Shoulders: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
+[12077]={195,5000}, -- Simple Black Dress: trainer windows (EG Link)
+[12079]={195,6500}, -- Red Mageweave Bag: trainer windows (EG Link)
+[12082]={200,false}, -- Shadoweave Boots: learn calculated (Classic + the shift of yellow)
+[12088]={200,7500}, -- Cindercloth Boots: trainer windows (EG Link)
+[12092]={205,7500}, -- Dreamweave Circlet: trainer windows (EG Link)
+[12585]={false,1000}, -- Solid Blasting Powder: trainer windows (EG Link)
+[12586]={false,1000}, -- Solid Dynamite: trainer windows (EG Link)
+[12589]={false,1300}, -- Mithril Tube: trainer windows (EG Link)
+[12590]={false,1000}, -- Gyromatic Micro-Adjustor: trainer windows (EG Link)
+[12591]={false,1500}, -- Unstable Trigger: trainer windows (EG Link)
+[12594]={false,1600}, -- Fire Goggles: trainer windows (EG Link)
+[12595]={false,1600}, -- Mithril Blunderbuss: trainer windows (EG Link)
+[12596]={false,1700}, -- Hi-Impact Mithril Slugs: trainer windows (EG Link)
+[12599]={false,1800}, -- Mithril Casing: trainer windows (EG Link)
+[12603]={false,1800}, -- Mithril Frag Bomb: trainer windows (EG Link)
+[12609]={false,8000}, -- Catseye Draught: trainer windows (EG Link)
+[12618]={false,2200}, -- Rose Colored Goggles: trainer windows (EG Link)
+[12619]={false,2400}, -- Hi-Explosive Bomb: trainer windows (EG Link)
 [12895]={false,1500}, -- spell 12895: fee ForeverDB.net (seen at a Forever trainer), ours its Honored price
-[13640]={false,2700}, -- Enchant Chest - Greater Stamina: fee warcraftdb (full price)
-[13642]={false,2800}, -- Enchant Bracer - Spirit: fee warcraftdb (full price)
-[13648]={false,2800}, -- Enchant Bracer - Stamina: fee warcraftdb (full price)
-[13657]={false,3000}, -- Enchant Cloak - Fire Resistance: fee warcraftdb (full price)
-[13659]={false,3200}, -- Enchant Shield - Spirit: fee warcraftdb (full price)
-[13661]={false,3600}, -- Enchant Bracer - Strength: fee warcraftdb (full price)
-[13663]={false,3800}, -- Enchant Chest - Greater Intellect: fee warcraftdb (full price)
-[13693]={false,4000}, -- Enchant Weapon - Striking: fee warcraftdb (full price)
-[13695]={false,4000}, -- Enchant 2H Weapon - Impact: fee warcraftdb (full price)
-[13700]={false,4000}, -- Enchant Chest - Lesser Stats: fee warcraftdb (full price)
-[13702]={false,4000}, -- Runed Truesilver Rod: fee warcraftdb (full price)
-[13746]={false,4200}, -- Enchant Cloak - Greater Defense: fee warcraftdb (full price)
-[13794]={false,4200}, -- Enchant Cloak - Resistance: fee warcraftdb (full price)
-[13815]={false,4400}, -- Enchant Gloves - Agility: fee warcraftdb (full price)
-[13822]={false,4400}, -- Enchant Bracer - Intellect: fee warcraftdb (full price)
-[13836]={false,4600}, -- Enchant Boots - Stamina: fee warcraftdb (full price)
-[13858]={false,4800}, -- Enchant Chest - Superior Stamina: fee warcraftdb (full price)
-[13887]={false,5000}, -- Enchant Gloves - Strength: fee warcraftdb (full price)
-[13890]={false,5000}, -- Enchant Boots - Minor Speed: fee warcraftdb (full price)
-[14379]={125,false}, -- spell 14379: learn split -25, the lower (125 / 150)
-[14380]={175,2500}, -- Truesilver Rod: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[14930]={200,3600}, -- Quickdraw Quiver: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[14932]={200,3600}, -- Thick Leather Ammo Pouch: learn warcraftdb; fee warcraftdb Una/Hahrana Honored price / 0.9 = ForeverDB.net
-[15255]={false,1500}, -- Mechanical Repair Kit: fee warcraftdb (full price)
-[15833]={false,10000}, -- Dreamless Sleep Potion: fee warcraftdb (full price)
-[15972]={155,7500}, -- Glinting Steel Dagger: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[16639]={225,false}, -- Dense Grinding Stone: learn pattern -25
-[16640]={225,false}, -- Dense Weightstone: learn pattern -25
-[16641]={225,false}, -- Dense Sharpening Stone: learn pattern -25
-[17551]={false,15000}, -- Stonescale Oil: fee warcraftdb (full price)
-[18401]={205,false}, -- Bolt of Runecloth: learn warcraftdb
-[18402]={210,false}, -- Runecloth Belt: learn warcraftdb
-[19047]={225,5000}, -- Cured Rugged Hide: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[19058]={225,5000}, -- Rugged Armor Kit: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[19666]={75,false}, -- spell 19666: learn split -25, the lower (75 / 100)
-[19667]={125,false}, -- spell 19667: learn split -25, the lower (125 / 150)
-[19668]={175,2500}, -- Truesilver Skeleton Key: learn pattern -25; fee ForeverDB.net (seen at a Forever trainer) = Professionally Lost
-[19669]={250,false}, -- Arcanite Skeleton Key: learn pattern -25
-[20201]={250,false}, -- Arcanite Rod: learn pattern -25
-[20648]={75,false}, -- Medium Leather: learn warcraftdb
-[20649]={125,false}, -- Heavy Leather: learn warcraftdb
-[20650]={175,4000}, -- Thick Leather: learn warcraftdb; fee warcraftdb Honored price / 0.9
-[22808]={false,10000}, -- Draught of Greater Water Breathing: fee warcraftdb (full price)
+[13220]={false,13000}, -- Wound Poison: trainer windows (EG Link)
+[13228]={false,19000}, -- Wound Poison II: trainer windows (EG Link)
+[13229]={false,43000}, -- Wound Poison III: trainer windows (EG Link)
+[13230]={false,48000}, -- Wound Poison IV: trainer windows (EG Link)
+[13640]={false,2700}, -- Enchant Chest - Greater Stamina: trainer windows (EG Link)
+[13642]={false,2800}, -- Enchant Bracer - Spirit: trainer windows (EG Link)
+[13648]={false,2800}, -- Enchant Bracer - Stamina: trainer windows (EG Link)
+[13657]={false,3000}, -- Enchant Cloak - Fire Resistance: trainer windows (EG Link)
+[13659]={false,3200}, -- Enchant Shield - Spirit: trainer windows (EG Link)
+[13661]={false,3600}, -- Enchant Bracer - Strength: trainer windows (EG Link)
+[13663]={false,3800}, -- Enchant Chest - Greater Intellect: trainer windows (EG Link)
+[13693]={false,4000}, -- Enchant Weapon - Striking: trainer windows (EG Link)
+[13695]={false,4000}, -- Enchant 2H Weapon - Impact: trainer windows (EG Link)
+[13700]={false,4000}, -- Enchant Chest - Lesser Stats: trainer windows (EG Link)
+[13702]={false,4000}, -- Runed Truesilver Rod: trainer windows (EG Link)
+[13746]={false,4200}, -- Enchant Cloak - Greater Defense: trainer windows (EG Link)
+[13794]={false,4200}, -- Enchant Cloak - Resistance: trainer windows (EG Link)
+[13815]={false,4400}, -- Enchant Gloves - Agility: trainer windows (EG Link)
+[13822]={false,4400}, -- Enchant Bracer - Intellect: trainer windows (EG Link)
+[13836]={false,4600}, -- Enchant Boots - Stamina: trainer windows (EG Link)
+[13858]={false,4800}, -- Enchant Chest - Superior Stamina: trainer windows (EG Link)
+[13887]={false,5000}, -- Enchant Gloves - Strength: trainer windows (EG Link)
+[13890]={false,5000}, -- Enchant Boots - Minor Speed: trainer windows (EG Link)
+[14379]={125,false}, -- Golden Rod: trainer windows (EG Link)
+[14380]={175,2500}, -- Truesilver Rod: trainer windows (EG Link)
+[14930]={200,3600}, -- Quickdraw Quiver: trainer windows (EG Link)
+[14932]={200,3600}, -- Thick Leather Ammo Pouch: trainer windows (EG Link)
+[15255]={false,1500}, -- Mechanical Repair Kit: trainer windows (EG Link)
+[15833]={false,10000}, -- Dreamless Sleep Potion: trainer windows (EG Link)
+[15972]={155,7500}, -- Glinting Steel Dagger: trainer windows (EG Link)
+[16639]={225,false}, -- Dense Grinding Stone: trainer windows (EG Link)
+[16640]={225,false}, -- Dense Weightstone: trainer windows (EG Link)
+[16641]={225,false}, -- Dense Sharpening Stone: trainer windows (EG Link)
+[17551]={false,15000}, -- Stonescale Oil: trainer windows (EG Link)
+[18401]={205,false}, -- Bolt of Runecloth: trainer windows (EG Link)
+[18402]={210,false}, -- Runecloth Belt: trainer windows (EG Link)
+[19047]={225,5000}, -- Cured Rugged Hide: trainer windows (EG Link)
+[19058]={225,5000}, -- Rugged Armor Kit: trainer windows (EG Link)
+[19666]={75,false}, -- Silver Skeleton Key: trainer windows (EG Link)
+[19667]={125,false}, -- Golden Skeleton Key: trainer windows (EG Link)
+[19668]={175,2500}, -- Truesilver Skeleton Key: trainer windows (EG Link)
+[19669]={250,false}, -- Arcanite Skeleton Key: trainer windows (EG Link)
+[20201]={250,false}, -- Arcanite Rod: trainer windows (EG Link)
+[20648]={75,false}, -- Medium Leather: trainer windows (EG Link)
+[20649]={125,false}, -- Heavy Leather: trainer windows (EG Link)
+[20650]={175,4000}, -- Thick Leather: trainer windows (EG Link)
+[22331]={225,5000}, -- Rugged Leather: trainer windows (EG Link)
+[22808]={false,10000}, -- Draught of Greater Water Breathing: trainer windows (EG Link)
+[24655]={255,false}, -- Green Dragonscale Gauntlets: learn calculated (Classic + the shift of yellow)
 [1229737]={1,false}, -- Basic Campfire: SavedVariables know it at Cooking 4 and 16; ForeverDB.net spell page: orange at 1 (learn seen)
+[1257368]={false,500}, -- Novice Arcanist's Sash: trainer windows (EG Link)
+[1257369]={false,500}, -- Novice Ardent's Sash: trainer windows (EG Link)
 }
 
 -- Into the trainer rows, as the data loads (after Data/Client.lua has merged its own in).
@@ -270,15 +337,18 @@ if type(ns.Trainers) == "table" then
 end
 ns.TrainerDrop = nil
 
--- Recipe -> its orange threshold, where the data's is above the learn skill the game backs.
-ns.OrangeFixes = {
-[1229737]=1,
-}
-if type(ns.Recipes) == "table" then
-	for spell, orange in pairs(ns.OrangeFixes) do
+-- Orange starts at the skill a trainer teaches the recipe at. The data capped it at yellow from
+-- trainer skills that were too high for Forever (Runecloth Belt: 225, trainers 210), so it is set
+-- from the trainer rows as they now are: the lowest, where that is below it.
+if type(ns.Recipes) == "table" and type(ns.Trainers) == "table" then
+	for spell, list in pairs(ns.Trainers) do
 		local row = ns.Recipes[spell]
 		local t = type(row) == "table" and row[2]
-		if type(t) == "table" and type(t[1]) == "number" and t[1] > orange then t[1] = orange end
+		if type(t) == "table" and type(t[1]) == "number" and type(list) == "table" then
+			for _, rec in ipairs(list) do
+				local learn = type(rec) == "table" and rec[3]
+				if type(learn) == "number" and learn > 0 and learn < t[1] then t[1] = learn end
+			end
+		end
 	end
 end
-ns.OrangeFixes = nil

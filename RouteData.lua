@@ -70,6 +70,15 @@ local function Mine(npc, side)
 	return s == "N" or s == side
 end
 
+-- Whether one of `quests` is for your side (Data/EGLink.lua: its races, the NPC that gives it).
+local function QuestMine(quests, side)
+	for _, id in ipairs(quests or {}) do
+		local s, giver = ns.QuestSides and ns.QuestSides[id], ns.QuestGivers and ns.QuestGivers[id]
+		if (not s or s == side) and (not giver or Mine(giver, side)) then return true end
+	end
+	return false
+end
+
 local excluded = {}
 local function Excluded(spell)
 	local v = excluded[spell]
@@ -116,7 +125,7 @@ local function PatternSource(pattern, side)
 			how = how or "reputation"
 			if type(s[4]) == "number" and Mine(s[4], side) then sellers[#sellers + 1] = s[4] end
 		elseif kind == "q" then
-			how = how or "quest"
+			if QuestMine({ id }, side) then how = how or "quest" end
 		elseif kind == "d" or kind == "o" or kind == "n" or kind == "w" then
 			how = how or "pattern"
 		end
@@ -125,7 +134,7 @@ local function PatternSource(pattern, side)
 	if #sellers > 0 then return rep and "reputation" or "vendor", sellers, rep end
 	if rep then return "reputation", sellers, rep end
 	if how then return how, sellers, nil end
-	if ns.QuestRewards and ns.QuestRewards[pattern] and #ns.QuestRewards[pattern] > 0 then return "quest", sellers end
+	if ns.QuestRewards and QuestMine(ns.QuestRewards[pattern], side) then return "quest", sellers end
 	if ns.Drops and ns.Drops[pattern] and #ns.Drops[pattern] > 0 then return "pattern", sellers end
 	if ns.OtherDrops and ns.OtherDrops[pattern] and #ns.OtherDrops[pattern] > 0 then return "pattern", sellers end
 	return nil, sellers
@@ -276,7 +285,7 @@ local function Build(line, side)
 					if f ~= low then differ = true end
 				end
 				if differ then r.fees = fees end
-			elseif ns.AutomaticQuests and ns.AutomaticQuests[spell] then
+			elseif ns.AutomaticQuests and QuestMine(ns.AutomaticQuests[spell], side) then
 				r.src = "quest"
 			elseif r.pattern then
 				local how, sellers, rep = PatternSource(r.pattern, side)

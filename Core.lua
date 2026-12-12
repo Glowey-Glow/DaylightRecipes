@@ -833,6 +833,8 @@ if pages[1] then
 			-- (ForeverDB.net's attribution, its license's section 7(b) term: word for word, in English,
 			-- whatever the language.)
 			.. " Data from ForeverDB.net (https://foreverdb.net)."
+			-- (CC BY 4.0's attribution, in the words its owner asks for.)
+			.. " Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0."
 		text = text .. " " .. L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead)."]
 		-- (Professionally Lost's own code and art, with its author's permission: LICENSE.md "Portions".)
 		text = text .. " " .. L["Routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04)."]

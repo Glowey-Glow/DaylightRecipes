@@ -6,7 +6,7 @@
 ## Notes: The recipe, source, NPC, camping and disenchant data Glowey's Recipes reads: which recipes there are, what they take and make, where each is taught, sold, dropped or given. Loaded by Glowey's Recipes itself as it loads. Data only, no code of Glowey's Recipes. Without it Glowey's Recipes still crafts, but has no Missing recipes or sources.
 ## Author: Glowey
 ## X-License: GPL-3.0-only
-## X-Credits: Recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB. Data from ForeverDB.net (https://foreverdb.net): with ForeverRecipes, and the fee, vendor, NPC and price corrections in Data/Fixes.lua and Data/ForeverDB.lua, and the tool vendors in Data/ToolVendors.lua. Recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0). Source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers). Which items have a place to farm them, from Professionally Lost's GPL-3.0 data files by PinnoWasHere, derived from CMaNGOS classic-db (GPL-3.0) (the gathering data itself is Glowey's Recipes: Gathering Data, DaylightRecipes_GatherData). Limited vendor stock from CMaNGOS classic-db (GPL-3.0). Specialization-only trainers from ForeverRecipes (GPL-3.0). NPC reputation factions from CMaNGOS classic-db (GPL-3.0) through the game client's faction tables.
+## X-Credits: Recipe, source and disenchant data from ForeverRecipes by Ismail (GPL-3.0), built from ForeverDB.app and CMaNGOS Classic DB. Data from ForeverDB.net (https://foreverdb.net): with ForeverRecipes, and the fee, vendor, NPC and price corrections in Data/Fixes.lua and Data/ForeverDB.lua, and the tool vendors in Data/ToolVendors.lua. Recipe sources, reputation and camping data from Polestar by the Polestar authors (GPL-3.0). Source corrections and NPC places from QuestieDB by the Questie team (used under the GPLv3 terms the Questie team offers). Which items have a place to farm them, from Professionally Lost's GPL-3.0 data files by PinnoWasHere, derived from CMaNGOS classic-db (GPL-3.0) (the gathering data itself is Glowey's Recipes: Gathering Data, DaylightRecipes_GatherData). Limited vendor stock from CMaNGOS classic-db (GPL-3.0). Trainer skills, fees and recipe sources in Data/Fixes.lua and Data/EGLink.lua: Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0. Specialization-only trainers from ForeverRecipes (GPL-3.0). NPC reputation factions from CMaNGOS classic-db (GPL-3.0) through the game client's faction tables.
 ## Version: @project-version@
 ## LoadOnDemand: 1
 
@@ -24,5 +24,6 @@ Data\Specs.lua
 Data\ForeverDB.lua
 Data\ToolVendors.lua
 Data\NpcFactions.lua
+Data\EGLink.lua
 Data\Shelves.lua
 Export.lua

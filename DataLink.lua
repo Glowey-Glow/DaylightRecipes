@@ -38,6 +38,8 @@ ns.DATA_TABLES = {
 	"Trainers", "AutomaticRecipes", "AutomaticQuests", "Sellers", "Drops", "OtherDrops", "QuestRewards",
 	"VendorSellers", "RecipeVendorCosts", "RecipeItemBinding",
 	"Npcs", "Quests", "QuestMeta",
+	-- The side a quest is for and who gives it (Data/EGLink.lua: Efficient Games' EG Link, CC BY 4.0)
+	"QuestSides", "QuestGivers",
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- From the game client (Data/Client.lua)
 	"ClientRanges", "RecipeTools", "ToolItems", "RecipeFocus", "FocusNames",
