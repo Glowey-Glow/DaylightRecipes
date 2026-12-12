@@ -436,6 +436,22 @@ T.case("Cheaper Route Saves, positive, with Switch", function()
 	T.ok(not w.Draw():Find("Cheaper Route Saves"), "none without a cheaper route")
 end)
 
+T.case("why some crafts give no point, and what Auction House patterns would save", function()
+	local plan = PG.Plan()
+	plan.offer = { saves = 270000, price = 12000, spells = { 3915, 2385 } }
+	plan.steps[1].perPoint, plan.steps[1].other = 2500, { spell = 3915, each = 4200 }
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	local row = d:Find("Some Crafts Give No Point")
+	T.ok(row and row.sub:find("Sure recipe: ", 1, true) and row.sub:find(w.Money(4200) .. " per point", 1, true), "the sure recipe, its cost a point")
+	row = d:Find("Auction House Patterns Save")
+	T.ok(row and row.right == w.Money(270000) and row.sub:find("Patterns for " .. w.Money(12000) .. ": ", 1, true), "the saving, the patterns and their price")
+	plan.steps[1].other, plan.offer = { none = true }, nil
+	d = w.Draw()
+	T.eq(d:Find("Some Crafts Give No Point").sub, "No sure recipe at this skill.", "none")
+	T.ok(not d:Find("Auction House Patterns Save"), "nothing offered, nothing said")
+end)
+
 T.case("Queue This Step and Queue to Skill", function()
 	local w = World({ [197] = PG.Plan() })
 	local d = w.Draw()

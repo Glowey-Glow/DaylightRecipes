@@ -2,7 +2,9 @@
 -- Added from the Recipes tab (and Glowey's Recipes: Profit's plan); "Craft next" in the Queue tab
 -- makes the first one of the open profession. Every cast of a queued recipe takes one off it,
 -- however it was started. What the queue needs is on the strips at vendors and the Auction House.
--- Its count is on the window's Queue tab ("Queue (3)") and, rolled up, on its craft bar.
+-- The Queue tab shows one profession's entries at a time (Queue.View: the open one unless another, or
+-- all of them, is picked on it); the tab's count ("Queue (3)"), its materials and its Clear are that
+-- view's. The strips, the bag marks and the Gathering page go on reading the whole queue.
 -- The Route tab's Queue This Step and Queue to Skill N add entries tagged with the step
 -- (`route = { line, to }`): once the skill reaches the step's end the entry goes, and the current
 -- step's count follows the route (Queue.Trim). Entries the player added are never touched by that.
@@ -37,6 +39,76 @@ function Queue.List() return List() or {} end
 function Queue.Count()
 	local q = List()
 	return q and #q or 0
+end
+
+-- An entry's profession: its recipe's own by the data, else the one it was queued under. (A route's
+-- entries too: each lands under its recipe's profession, whichever route queued it.)
+local function LineOf(e)
+	local data = ns.Recipes and ns.Recipes[e.spell]
+	return data and data[1] or e.line
+end
+Queue.LineOf = LineOf
+
+local function OpenLine()
+	local S = ns.state
+	return not S.linked and S.line or nil
+end
+
+-- The entries of a profession (nil: every one), in order: { { entry, its place in the queue }, ... }.
+function Queue.Of(line)
+	local out = {}
+	for i, e in ipairs(Queue.List()) do
+		if not line or LineOf(e) == line then out[#out + 1] = { e, i } end
+	end
+	return out
+end
+
+-- The professions with something queued, in the queue's order, and how many entries each has:
+-- { line, ... }, { [line] = entries }.
+function Queue.Lines()
+	local order, count = {}, {}
+	for _, e in ipairs(Queue.List()) do
+		local line = LineOf(e)
+		if line then
+			if not count[line] then order[#order + 1] = line end
+			count[line] = (count[line] or 0) + 1
+		end
+	end
+	return order, count
+end
+
+-- What the Queue tab shows: a profession's line, or nil for all of them. The open profession's,
+-- unless another was picked on the tab (until the open profession changes) or All Professions was
+-- (until something else is picked). With none open: all.
+local view, viewAt
+function Queue.View()
+	if view == "all" then return nil end
+	local open = OpenLine()
+	if view and viewAt ~= open then view = nil end
+	return view or open
+end
+
+-- Picks it: a line, or "all".
+function Queue.SetView(key)
+	view, viewAt = key, OpenLine()
+	if view == viewAt then view = nil end
+end
+
+-- An entry's place now, or nil once it's gone. (Entries are told apart by their own table: places
+-- move as crafts finish.)
+function Queue.Place(entry)
+	for i, e in ipairs(Queue.List()) do
+		if e == entry then return i end
+	end
+end
+
+-- The entry a craft of this recipe counts on: the one asked for while it is still queued, else the
+-- recipe's first.
+function Queue.Entry(spell, entry)
+	if entry and entry.spell == spell and Queue.Place(entry) then return entry end
+	for _, e in ipairs(Queue.List()) do
+		if e.spell == spell then return e end
+	end
 end
 
 -- Whether two route tags are the same step: the same end, or skill ranges that overlap (the step
@@ -124,19 +196,25 @@ end
 -- the game's list updates on every bag change too).
 function Queue.SkillMoved() dirty = true end
 
-function Queue.Remove(i)
+-- (entry: the entry's own table, or its place.)
+function Queue.Remove(entry)
 	local q = List()
+	local i = type(entry) == "table" and Queue.Place(entry) or entry
 	if q and q[i] then
 		table.remove(q, i)
 		Changed()
 	end
 end
 
--- Moves an entry up (-1) or down (1).
-function Queue.Move(i, by)
+-- Moves an entry (its table, or its place) up (-1) or down (1). line: past the next entry of that
+-- profession (the ones between aren't on show, and stay where they are).
+function Queue.Move(entry, by, line)
 	local q = List()
+	local i = type(entry) == "table" and Queue.Place(entry) or entry
+	if not q or not q[i] then return end
 	local j = i + by
-	if not q or not q[i] or not q[j] then return end
+	while line and q[j] and LineOf(q[j]) ~= line do j = j + by end
+	if not q[j] then return end
 	q[i], q[j] = q[j], q[i]
 	Changed()
 end
@@ -147,7 +225,7 @@ function Queue.ForgetLine(line)
 	if not q or not line then return end
 	local gone = false
 	for i = #q, 1, -1 do
-		if q[i].line == line then
+		if LineOf(q[i]) == line then
 			table.remove(q, i)
 			gone = true
 		end
@@ -155,7 +233,9 @@ function Queue.ForgetLine(line)
 	if gone then Changed() end
 end
 
-function Queue.Clear()
+-- Empties the queue, or takes one profession's entries out of it (line).
+function Queue.Clear(line)
+	if line then return Queue.ForgetLine(line) end
 	local q = List()
 	if q and #q > 0 then
 		wipe(q)
@@ -163,26 +243,23 @@ function Queue.Clear()
 	end
 end
 
--- One of a queued recipe made: one off its entry, gone at none.
-function Queue.Made(spell)
+-- One of a queued recipe made: one off its entry (the one the craft was started for, else the
+-- recipe's first), gone at none.
+function Queue.Made(spell, entry)
 	local q = List()
-	if not q then return end
-	for i, e in ipairs(q) do
-		if e.spell == spell then
-			e.count = e.count - 1
-			if e.count <= 0 then table.remove(q, i) end
-			Changed()
-			return
-		end
-	end
+	local e = q and Queue.Entry(spell, entry)
+	if not e then return end
+	e.count = e.count - 1
+	if e.count <= 0 then table.remove(q, Queue.Place(e)) end
+	Changed()
 end
 
 -- The first entry of the open profession (your own): the entry and its place, or nil.
 function Queue.NextHere()
-	local S = ns.state
-	if not S.line or S.linked then return nil end
+	local open = OpenLine()
+	if not open then return nil end
 	for i, e in ipairs(Queue.List()) do
-		if e.line == S.line then return e, i end
+		if LineOf(e) == open then return e, i end
 	end
 end
 
@@ -204,12 +281,13 @@ end
 
 -- What the queue takes, profession by profession: line -> { itemID -> count } (the profession of
 -- each queued recipe; for the strips' profession tags, Shop.lua). Together they are Queue.Needs().
--- What the queue makes itself is taken off (Made), from the first lines that need it.
+-- What the queue makes itself is taken off (Made), from the first lines that need it (in the queue's
+-- order, so the same one every time).
 function Queue.NeedsByLine()
 	local out = {}
+	local order = Queue.Lines()
 	for _, e in ipairs(Queue.List()) do
-		local data = ns.Recipes and ns.Recipes[e.spell]
-		local line = data and data[1] or e.line
+		local line = LineOf(e)
 		if line then
 			out[line] = out[line] or {}
 			for _, m in ipairs(ns.Calc.Materials(e.spell)) do
@@ -218,7 +296,8 @@ function Queue.NeedsByLine()
 		end
 	end
 	local made = Made()
-	for _, items in pairs(out) do
+	for _, line in ipairs(order) do
+		local items = out[line]
 		for itemID, n in pairs(items) do
 			local have = made[itemID]
 			if have and have > 0 then

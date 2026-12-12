@@ -43,7 +43,7 @@ T.case("routes: no camping craft with the setting on, and each still reaches as 
 	local before = 0
 	for _, line in ipairs({ 197, 165, 164, 171, 185, 202, 333, 129 }) do
 		local w = RW.World{ line = line, skill = 1, max = 300 }
-		w.PriceAll(10)
+		w.PriceAll(1000)
 		local I = w.ns.Ignore
 		local function Camps(plan)
 			local n = 0
@@ -71,7 +71,7 @@ T.case("a route kept from before the setting: its camping crafts are not offered
 	local offered, marked = 0, 0
 	for _, line in ipairs({ 197, 165, 164, 171, 185, 202, 333 }) do
 		local w = RW.World{ line = line, skill = 1, max = 300 }
-		w.PriceAll(10)
+		w.PriceAll(1000)
 		local I, Route = w.ns.Ignore, w.Route
 		assert(Route.Solve(line), "a kept route")
 		local npcs = Route.Kept(line).ctx.guide.npcs

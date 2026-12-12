@@ -1075,7 +1075,7 @@ do
 	Craft.Cancel()
 	Window.Select(8762)
 	Flush()
-	eq(W.craftBar.count.textValue, "40", "another recipe: the player's own number stands")
+	eq(W.craftBar.count.textValue, "1", "another recipe: the number typed for the last one isn't its own")
 	W.craftBar.count:SetText("12")
 	Window.Select(3839)
 	Flush()
@@ -2327,6 +2327,369 @@ end, function()
 	Window.SetTab("recipes")
 	Flush()
 end)
+
+-- ---- the craft amount belongs to its recipe or queue entry -----------------------------------------
+-- (Owner, 2026-12-11: 20 Bolt of Woolen Cloth queued and made, then the next entry, 10 Colorful Kilt:
+-- the count box still said 20, and Create asked the game for 20.)
+do
+local BOLT, KILT, THIRD = 3839, 8762, 8772
+local ENCHANT = 13503
+local bar = W.craftBar
+local function PageButton(text)
+	for _, o in ipairs(ALL) do
+		if o.kind == "Button" and rawget(o, "text") and o:IsVisible() and strip(o.text.textValue) == text then return o end
+	end
+end
+local function Last() local c = CRAFTED[#CRAFTED] return c and (c[1] .. " x " .. c[2]) end
+-- A run carried out: `n` casts land, the bags updated as the game does.
+local function Cast(spell, n)
+	for _ = 1, n do
+		Fire("UNIT_SPELLCAST_START", "player", "cast", spell)
+		Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", spell)
+	end
+	Flush()
+end
+local cans = {}
+local function Fresh()
+	for _, id in ipairs({ BOLT, KILT, THIRD, ENCHANT }) do cans[id] = cans[id] or byID[id].can byID[id].can = 99 end
+	S.mode, S.linked, S.line = "win", false, 197
+	ns.Queue.Clear()
+	Window.SetRolled(false)
+	Window.SetTab("recipes")
+	Window.Select(THIRD)
+	Flush()
+end
+local function Done()
+	if Craft.Making() then Craft.Cancel() end
+	for id, can in pairs(cans) do byID[id].can = can end
+	S.line = 197
+	ns.Queue.Clear()
+	Window.SetRolled(false)
+	Window.SetTab("recipes")
+	Window.Select(KILT)
+	Flush()
+end
+
+Case("amount: 20 bolts made, then the queue's 10 kilts: the box says 10, and 10 are asked for", function()
+	Fresh()
+	Window.Select(BOLT)
+	Flush()
+	bar.count:SetText("20")
+	bar.queue:Click()
+	Window.Select(KILT)
+	Flush()
+	bar.count:SetText("10")
+	bar.queue:Click()
+	Window.Select(BOLT)
+	Flush()
+	eq(bar.count.textValue, "20", "the bolts picked: their 20")
+	bar.make:Click()
+	eq(Last(), BOLT .. " x 20", "20 bolts asked for")
+	Cast(BOLT, 20)
+	ok(Craft.Making() == nil, "the run is over")
+	Window.Select(KILT)
+	Flush()
+	eq(bar.count.textValue, "10", "the kilts picked from the list: 10, not the bolts' 20")
+	Window.Select(BOLT)
+	Flush()
+	eq(bar.count.textValue, "1", "the bolts again, all made: 1")
+	Window.SetTab("queue")
+	Flush()
+	DocRow("Silk Headband x 10"):Click()
+	Flush()
+	eq(bar.count.textValue, "10", "the kilts picked from the Queue tab: 10")
+	bar.make:Click()
+	eq(Last(), KILT .. " x 10", "and 10 are asked for")
+end, Done)
+
+Case("amount: typed on one recipe, it isn't the next one's", function()
+	Fresh()
+	Window.Select(BOLT)
+	Flush()
+	bar.count:SetText("20")
+	Window.Render()
+	Flush()
+	eq(bar.count.textValue, "20", "typed: stands for the recipe it was typed for")
+	Window.Select(KILT)
+	bar.make:Click()             -- (pressed before the next draw)
+	eq(Last(), KILT .. " x 1", "another recipe: 1, even before the window draws again")
+	Craft.Cancel()
+	Flush()
+	eq(bar.count.textValue, "1", "and the box says 1")
+	S.recipe = BOLT              -- (picked without Window.Select: the list's first recipe, another window)
+	Window.Render()
+	eq(bar.count.textValue, "1", "nothing of the last pick's amount left")
+end, Done)
+
+Case("amount: a stopped run leaves the entry's remaining count, shown and made", function()
+	Fresh()
+	ns.Queue.Add(BOLT, 20)
+	Window.SetTab("queue")
+	Flush()
+	PageButton("Craft Next: Bolt of Silk Cloth x 20"):Click()
+	eq(Last(), BOLT .. " x 20", "Craft Next: the entry's 20")
+	Cast(BOLT, 8)
+	eq(bar.status.textValue, "Making 9 of 20", "the run counts up for the craft running")
+	Fire("UNIT_SPELLCAST_INTERRUPTED", "player", "cast", BOLT)
+	Flush()
+	ok(DocRow("Bolt of Silk Cloth x 12"), "12 left in the queue")
+	ok(PageButton("Craft Next: Bolt of Silk Cloth x 12"), "and on Craft Next")
+	DocRow("Bolt of Silk Cloth x 12"):Click()
+	Flush()
+	eq(bar.count.textValue, "12", "picked: 12 in the box")
+	-- The game's repeat ending early (materials out partway): the same.
+	bar.make:Click()
+	Cast(BOLT, 5)
+	Fire("UPDATE_TRADESKILL_CAST_STOPPED", false)
+	Flush()
+	eq(bar.count.textValue, "7", "materials out after 5: 7 left")
+	-- Made from a typed amount, the queue's count follows too.
+	bar.count:SetText("3")
+	bar.make:Click()
+	eq(Last(), BOLT .. " x 3", "3 typed: 3 made")
+	Cast(BOLT, 3)
+	eq(bar.count.textValue, "4", "then the entry's 4 left")
+end, Done)
+
+Case("amount: what can't all be made is shown as what will be", function()
+	Fresh()
+	byID[BOLT].can = 6
+	Window.Select(BOLT)
+	Flush()
+	bar.count:SetText("20")
+	Window.Render()
+	eq(bar.make.text.textValue, "Create x 6", "20 typed, materials for 6: Create says 6")
+	bar.make:Click()
+	eq(Last(), BOLT .. " x 6", "and asks for 6")
+	Craft.Cancel()
+	ns.Queue.Add(BOLT, 9)
+	Window.SetRolled(true)
+	Flush()
+	ok(bar.what.text.textValue:find("x 9", 1, true), "rolled up: 9 queued")
+	eq(bar.make.text.textValue, "Craft Next x 6", "its button says the 6 it makes")
+	bar.make:Click()
+	eq(Last(), BOLT .. " x 6", "6 asked for")
+	Craft.Cancel()
+	Window.SetRolled(false)
+	-- An enchant with no item kept: the game asks for one, once.
+	Window.Select(ENCHANT)
+	Flush()
+	bar.count:SetText("5")
+	Window.Render()
+	eq(bar.make.text.textValue, "Enchant x 1", "no item kept: one at a time, said")
+	ns.Queue.Clear()
+	ns.Queue.Add(ENCHANT, 5)
+	Window.SetTab("queue")
+	Flush()
+	local words = "Craft Next: " .. byID[ENCHANT].name .. " x 1"
+	ok(PageButton(words), "the Queue tab says 1 too")
+	PageButton(words):Click()
+	eq(Last(), ENCHANT .. " x 1", "and 1 is asked for")
+end, Done)
+
+Case("amount: Craft Next works out its count at the press", function()
+	Fresh()
+	ns.Queue.Add(BOLT, 20)
+	Window.SetTab("queue")
+	Flush()
+	local b = PageButton("Craft Next: Bolt of Silk Cloth x 20")
+	ns.Queue.List()[1].count = 4      -- (made or trimmed since it was drawn)
+	b:Click()
+	eq(Last(), BOLT .. " x 4", "4 left now: 4, not the 20 drawn")
+	Craft.Cancel()
+end, Done)
+
+Case("amount: the same recipe queued twice: each entry its own count", function()
+	Fresh()
+	ns.Queue.Add(BOLT, 5)
+	ns.Queue.Add(BOLT, 12, { route = { line = 197, from = 150, to = 999 } })
+	eq(#ns.Queue.List(), 2, "two entries")
+	Window.SetTab("queue")
+	Flush()
+	DocRow("Bolt of Silk Cloth x 12"):Click()
+	Flush()
+	eq(bar.count.textValue, "12", "the second entry picked: its 12")
+	bar.make:Click()
+	eq(Last(), BOLT .. " x 12", "12 asked for")
+	Cast(BOLT, 2)
+	eq(ns.Queue.List()[1].count, 5, "the first entry is untouched")
+	eq(ns.Queue.List()[2].count, 10, "the one being made counts down")
+end, Done)
+
+Case("queue: the row menu acts on the entry it was opened on", function()
+	Fresh()
+	ns.Queue.Add(BOLT, 1)
+	ns.Queue.Add(KILT, 10)
+	ns.Queue.Add(THIRD, 2)
+	Window.SetTab("queue")
+	Flush()
+	local entryRow = DocRow("Silk Headband x 10")
+	entryRow.scripts.OnClick(entryRow, "RightButton")
+	local menu = MENU
+	ns.Queue.Made(BOLT)               -- (the first entry is finished while the menu is open)
+	menu.onPick("remove")
+	eq(#ns.Queue.List(), 1, "one entry left")
+	eq(ns.Queue.List()[1].spell, THIRD, "the kilts went, not the entry that took their place")
+end, Done)
+
+Case("amount: a number typed relabels Create at once", function()
+	Fresh()
+	byID[KILT].can = 6
+	Window.Select(KILT)
+	Flush()
+	eq(bar.make.text.textValue, "Create", "1: Create")
+	bar.count:SetText("9")
+	bar.count.scripts.OnTextChanged(bar.count, true)
+	eq(bar.make.text.textValue, "Create x 6", "9 typed, materials for 6")
+	bar.count:SetText("5")
+	bar.count.scripts.OnTextChanged(bar.count, true)
+	eq(bar.make.text.textValue, "Create", "5 typed: 5, as the box says")
+	bar.max:Click()
+	eq(bar.count.textValue, "6", "Max: 6")
+	Window.Select(THIRD)
+	Flush()
+	eq(bar.count.textValue, "1", "Max isn't the next recipe's either")
+end, Done)
+
+-- (The docked pane beside Daylight UI's own window: its enchant section has a count box of its own.)
+local targetWas, SECOND = Craft.EnchantTarget, 13999
+Case("amount: the docked pane's enchant count is the picked enchant's own", function()
+	Fresh()
+	byID[SECOND] = { id = SECOND, name = "Enchant Boots", cat = 3, rd = 2, can = 99, enchant = true }
+	Craft.EnchantTarget = function() return { guid = "g", location = {}, name = "Boots" } end
+	S.mode, S.recipe = "dui", ENCHANT
+	ns.Pane.Render()
+	local part = ns.Pane.EnchantPart()
+	ok(part and part.count:IsShown(), "an item in the slot: the count shows")
+	part.count:SetText("20")
+	ns.Pane.Render()
+	eq(part.count.textValue, "20", "typed: stands")
+	S.recipe = SECOND
+	ns.Pane.Render()
+	eq(part.count.textValue, "1", "another enchant: 1, not the last one's 20")
+	part.make:Click()
+	eq(Craft.Making().count, 1, "and one is made")
+end, function()
+	Craft.EnchantTarget = targetWas
+	byID[SECOND] = nil
+	S.mode = "win"
+	S.recipe = KILT
+	Done()
+end)
+
+-- ---- the Queue tab's Profession menu ---------------------------------------------------------------
+-- Two professions' entries: Tailoring (197, the open one) and Alchemy (171).
+local CURE, MANA = 900171, 900172
+local function Two()
+	Fresh()
+	rawset(ns, "Recipes", { [CURE] = { 171, { 1, 2, 3, 4 }, {}, { 1, 1 } }, [MANA] = { 171, { 1, 2, 3, 4 }, {}, { 1, 1 } },
+		[BOLT] = { 197, { 1, 2, 3, 4 }, {}, { 1, 1 } }, [KILT] = { 197, { 1, 2, 3, 4 }, {}, { 1, 1 } } })
+	ns.Queue.SetView(nil)
+	ns.Queue.Add(BOLT, 20)
+	ns.Queue.Add(CURE, 3)
+	ns.Queue.Add(KILT, 10)
+	Window.SetTab("queue")
+	Flush()
+end
+local recipesWas = rawget(ns, "Recipes")
+local function TwoDone()
+	ns.Queue.SetView(nil)
+	rawset(ns, "Recipes", recipesWas)
+	Done()
+end
+local function Pick(key)
+	for _, o in ipairs(ALL) do
+		if rawget(o, "chevron") and rawget(o, "button") and o:IsVisible() and strip(o.label.textValue) == "Profession" then
+			o.button:Click()
+			if key then MENU.onPick(key) Flush() end
+			return strip(o.button.text.textValue)
+		end
+	end
+end
+local function Shows(text)
+	for _, o in ipairs(ALL) do
+		if o.kind == "FontString" and o:IsVisible() and strip(o.textValue) == text then return true end
+	end
+	return false
+end
+local function TabWords()
+	for _, b in ipairs(Window.TourParts().tabs) do if b.key == "queue" then return strip(b.text.textValue) end end
+end
+
+Case("queue: the open profession's entries alone are listed, counted and crafted; the rest is named", function()
+	Two()
+	eq(Pick(), "Tailoring (2)", "the open profession, with its count")
+	eq(table.concat(MENU.keys, " "), "197 171 all", "every profession queued, and all")
+	eq(MENU.values["171"], "Alchemy (1)", "each with its count")
+	eq(MENU.values.all, "All Professions (3)", "all of them")
+	eq(TabWords(), "Queue (2)", "the tab counts the same two")
+	ok(DocRow("Bolt of Silk Cloth x 20") and DocRow("Silk Headband x 10"), "Tailoring's two listed")
+	local n = 0
+	for _, o in ipairs(ALL) do if o.kind == "Button" and rawget(o, "left") and o:IsVisible() and strip(o.left.textValue):find(" x %d+$") then n = n + 1 end end
+	eq(n, 2, "and nothing else")
+	ok(Shows("Also Queued: Alchemy (1)"), "Alchemy's is named: not gone")
+	ok(PageButton("Clear Tailoring") and not PageButton("Clear All"), "Clear says whose")
+	ok(Shows("Materials for Tailoring"), "and so do the materials")
+	-- Move Down steps past the hidden entry, which stays where it is.
+	ns.Queue.Move(ns.Queue.List()[1], 1, 197)
+	local q = ns.Queue.List()
+	ok(q[1].spell == KILT and q[2].spell == CURE and q[3].spell == BOLT, "moved past the one not on show")
+	PageButton("Clear Tailoring"):Click()
+	Flush()
+	eq(#ns.Queue.List(), 1, "Clear Tailoring leaves")
+	eq(ns.Queue.List()[1].spell, CURE, "Alchemy's entry")
+	ok(Shows("Nothing queued for Tailoring.") and Shows("Also Queued: Alchemy (1)"), "and the page says where the rest is")
+end, TwoDone)
+
+Case("queue: another profession picked, all of them, and the open one again once it changes", function()
+	Two()
+	Pick("171")
+	eq(Pick(), "Alchemy (1)", "Alchemy picked")
+	eq(TabWords(), "Queue (1)", "its count")
+	ok(not PageButton("Craft Next: Bolt of Silk Cloth x 20") and not PageButton("Craft Next"), "no Craft Next for a profession that isn't open")
+	ok(PageButton("Open Alchemy"), "Open Alchemy instead")
+	ok(PageButton("Clear Alchemy"), "Clear Alchemy")
+	Pick("all")
+	eq(TabWords(), "Queue (3)", "All Professions: all three")
+	ok(PageButton("Clear All"), "Clear All")
+	ok(PageButton("Craft Next: Bolt of Silk Cloth x 20"), "Craft Next is the open profession's")
+	Pick("171")
+	S.line = 171
+	Window.Render()
+	Flush()
+	S.line = 197
+	Window.Render()
+	Flush()
+	eq(Pick(), "Tailoring (2)", "the profession changed: the open one's again")
+end, TwoDone)
+
+Case("amount: 20 queued by hand of the route step's recipe are 20; a route's entry and a typed one stop at the step", function()
+	Two()
+	PageButton("Craft Next: Bolt of Silk Cloth x 20"):Click()
+	eq(Last(), BOLT .. " x 20", "queued by hand: the 20 queued, though the route's step needs 12")
+	Craft.Cancel()
+	ns.Queue.Clear()
+	ns.Queue.Add(BOLT, 20, { route = { line = 197, from = 1, to = 999 } })
+	Flush()
+	PageButton("Craft Next: Bolt of Silk Cloth x 12"):Click()
+	eq(Last(), BOLT .. " x 12", "queued by the route: the step's 12")
+end, TwoDone)
+
+Case("queue: a route's entries land under their own profession; other readers keep the whole queue", function()
+	Two()
+	ns.Queue.Add(MANA, 4, { route = { line = 197, from = 1, to = 999 } })
+	eq(#ns.Queue.Of(171), 2, "an Alchemy recipe from Tailoring's route: under Alchemy")
+	eq(#ns.Queue.Of(197), 2, "not Tailoring")
+	eq(ns.Queue.Count(), 4, "the whole queue counted")
+	local all, sum = ns.Queue.Needs(), {}
+	for _, items in pairs(ns.Queue.NeedsByLine()) do for id, n in pairs(items) do sum[id] = (sum[id] or 0) + n end end
+	for id, n in pairs(all) do eq(sum[id], n, "the professions' materials add up to the strips': " .. id) end
+	-- Rolled up: what waits behind is this profession's.
+	Window.SetRolled(true)
+	Flush()
+	eq(bar.what.text.textValue, "Queue: Bolt of Silk Cloth x 20 \194\183 and 1 more", "one more of Tailoring's")
+end, TwoDone)
+end
 
 -- ---- 3.0.1: a profession's row opens it by its spell -------------------------------------------------
 -- Cooking and First Aid did not open from the menu: it asked the game by skill line. A row now
@@ -3615,6 +3978,20 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	local before = #CRAFTED
 	lcb.max:Click()
 	ok(#CRAFTED > before and CRAFTED[#CRAFTED][1] == 3839 and CRAFTED[#CRAFTED][2] == 12, "Create All makes all you can")
+	if Craft.Making() then Craft.Cancel() end
+	do   -- (materials for 99 of the route's step, which needs 12 more: the number on it is the one made)
+		local recipes = rawget(ns, "Recipes")
+		rawset(ns, "Recipes", { [3839] = { 197, { 125, 135, 140, 145 }, {}, { 4305, 1 } } })
+		byID[3839].can = 99
+		Window.Relayout()
+		eq(lcb.max.text.textValue, "Create All [12]", "Create All names what it makes")
+		lcb.max:Click()
+		eq(CRAFTED[#CRAFTED][2], 12, "and makes that")
+		Craft.Cancel()
+		byID[3839].can = 12
+		rawset(ns, "Recipes", recipes)
+		Window.Relayout()
+	end
 	Craft.Cancel()
 	Flush()
 	-- Filter: our two filters in its menu, and a way to clear them.

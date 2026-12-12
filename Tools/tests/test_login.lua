@@ -61,7 +61,7 @@ local function From252()
 	return { guide = { welcomed = true, reset = "2026-11-16", newsSeen = "2.5.0", tours = {} }, chars = {}, lastLine = 197,
 		win = { point = { "CENTER", 0, 0 } } }
 end
-local LATEST = "5.4.0"
+local LATEST = "5.5.0"
 DaylightRecipesDB = From252()
 
 for _, file in ipairs({ "Guide.lua", "RecipesGuide.lua" }) do

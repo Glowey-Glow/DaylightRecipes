@@ -314,31 +314,52 @@ function Craft.StepCount(spell)
 	return need, need
 end
 
-function Craft.Make(spell, count, target)
-	if making or type(spell) ~= "number" then return false end
+-- How many a press really makes when `count` are asked for: no more than a route step still needs
+-- (Craft.StepCount; not for crafts the player queued by hand: `entry`, a queue entry without a route
+-- tag, is made to its own count), no more than the materials make (while they make any), and one at a time for an
+-- enchant with no item kept (the game asks for a click on one). Craft.Make asks the game for exactly
+-- this, and every button that names a number names this one.
+function Craft.Will(spell, count, target, entry)
 	count = math.max(1, math.floor(tonumber(count) or 1))
-	-- A route step's run: no more than the step still needs (Craft.StepCount).
-	local step = Craft.StepCount(spell)
+	if count == 1 then return 1 end
+	local queued = entry and not entry.route and count <= entry.count
+	local step = not queued and Craft.StepCount(spell) or nil
 	if step and count > step then count = step end
+	local can = Craft.Count(spell)
+	if can > 0 and count > can then count = can end
+	if count > 1 and not target and Craft.IsEnchant(spell) and not Craft.EnchantTarget(spell) then count = 1 end
+	return count
+end
+
+-- A main button's words: its verb, with the number when that isn't the one in the box beside it.
+function Craft.Words(verb, spell, asked, entry)
+	if not spell or Craft.Count(spell) < 1 then return verb end
+	local will = Craft.Will(spell, asked, nil, entry)
+	return will ~= asked and ("%s x %d"):format(verb, will) or verb
+end
+
+-- entry: the queue entry the run is for (Queue.Made takes each craft off it), when there is one.
+function Craft.Make(spell, count, target, entry)
+	if making or type(spell) ~= "number" then return false end
+	if not target and Craft.IsEnchant(spell) then target = Craft.EnchantTarget(spell) end
+	count = Craft.Will(spell, count, target, entry)
 	local fn = C_TradeSkillUI
 	if not fn then return false end
-	if not target and Craft.IsEnchant(spell) then target = Craft.EnchantTarget(spell) end
 	if target and target.location then
 		making = { spell = spell, count = count, done = 0, target = target.guid, location = target.location,
-			equipped = target.equipped, route = RouteStep(spell) }
+			equipped = target.equipped, route = RouteStep(spell), entry = entry }
 		Step(making)
 		return making ~= nil
 	end
 	local ok
 	if Craft.IsEnchant(spell) then
-		-- (No item kept: the game asks for a click on one, once.)
-		count = 1
+		-- (No item kept: the game asks for a click on one, once: Craft.Will.)
 		ok = pcall(fn.CraftRecipe, spell, 1)
 	else
 		ok = pcall(fn.CraftRecipe, spell, count)
 	end
 	if not ok then return false end
-	local run = { spell = spell, count = count, done = 0, route = RouteStep(spell) }
+	local run = { spell = spell, count = count, done = 0, route = RouteStep(spell), entry = entry }
 	making = run
 	Changed()
 	-- The game may take the call and cast nothing (and say nothing): no cast begun shortly means
@@ -350,6 +371,73 @@ function Craft.Make(spell, count, target)
 		end
 	end)
 	return true
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The amount in a count box
+-- ---------------------------------------------------------------------------------------------
+-- An amount belongs to the recipe, or the queue entry, it was set for. The window's craft bar and the
+-- docked pane's enchant section each keep their box through one of these:
+--   Fill(spell)  the box for this recipe, at each draw. Another recipe than the last: its own start
+--                (Start, below), whatever the box held. The same one: an amount the player set (typed,
+--                +, -, Max) stands; one filled in here follows what it came from as that counts down.
+--   Take(entry)  a queue entry picked: the next Fill takes its remaining count.
+--   Read(spell)  the amount for a press (a recipe picked since the last draw is filled in first).
+--   Entry()      the queue entry its crafts count on: the one picked while it's still queued, else the
+--                recipe's first, or nil.
+--   Hold()       the amount there stays as it is (it was just queued: the box doesn't follow its own
+--                entry, or each press on Queue would double it).
+-- A craft landing takes one off an amount the player set, as it takes one off its queue entry; at
+-- none, or with the recipe queued, the box follows again. (The game's own box goes by the casts left
+-- too: GetRemainingRecasts() + 1, Blizzard_ProfessionsCrafting.lua:748.)
+
+-- Where a recipe's amount starts: its queue entry's remaining count, else what the crafting route's
+-- current step still needs, else 1; never more than a press would make.
+local function Start(spell, entry)
+	local e = ns.Queue and ns.Queue.Entry and ns.Queue.Entry(spell, entry)
+	if e then return Craft.Will(spell, e.count, nil, e) end
+	local step = Craft.StepCount(spell)
+	return step and Craft.Will(spell, step) or 1
+end
+
+local boxes = {}
+function Craft.AmountBox(box)
+	local o = {}
+	local spell, entry
+	local filled          -- what Fill last put in the box (nil: what's there is the player's)
+	local function Text() return box:GetText() or "" end
+	function o.Fill(id)
+		if id ~= spell then
+			spell, entry = id, nil
+		elseif Text() ~= filled then
+			return
+		end
+		filled = tostring(id and Start(id, entry) or 1)
+		if Text() ~= filled then box:SetText(filled) end
+	end
+	function o.Take(e)
+		spell, entry, filled = e.spell, e, Text()
+	end
+	function o.Read(id)
+		if id ~= spell then o.Fill(id) end
+		return math.max(1, math.floor(tonumber(Text()) or 1))
+	end
+	function o.Entry()
+		return spell and ns.Queue and ns.Queue.Entry and ns.Queue.Entry(spell, entry) or nil
+	end
+	function o.Hold() filled = nil end
+	function o.Landed(id)
+		if id ~= spell or Text() == filled then return end
+		local left = (tonumber(Text()) or 1) - 1
+		if left < 1 or (ns.Queue and ns.Queue.Entry and ns.Queue.Entry(id, entry)) then
+			filled = Text()
+		else
+			box:SetText(tostring(left))
+			filled = nil
+		end
+	end
+	boxes[#boxes + 1] = o
+	return o
 end
 
 -- A paused enchant run, on with the next cast (a click).
@@ -504,7 +592,9 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 	local isSecret = rawget(_G, "issecretvalue")
 	if spellID ~= nil and isSecret and isSecret(spellID) then return end
 	-- (Any cast of a queued recipe takes one off the queue, however it was started.)
-	if event == "UNIT_SPELLCAST_SUCCEEDED" and ns.Queue and type(spellID) == "number" then ns.Queue.Made(spellID) end
+	if event == "UNIT_SPELLCAST_SUCCEEDED" and ns.Queue and type(spellID) == "number" then
+		ns.Queue.Made(spellID, making and making.spell == spellID and making.entry or nil)
+	end
 	if not making then return end
 	if event == "UNIT_SPELLCAST_START" then
 		if spellID == making.spell then
@@ -516,6 +606,7 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 		local run = making
 		run.started = true
 		run.done = run.done + 1
+		for _, b in ipairs(boxes) do b.Landed(spellID) end
 		if run.target then ours[run.target] = true end
 		run.castStart, run.castEnd = nil, nil
 		if run.done >= run.count then

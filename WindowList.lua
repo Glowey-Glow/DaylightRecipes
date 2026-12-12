@@ -1005,8 +1005,7 @@ local BAR = State.FOOT
 local LIFT = 32                     -- how far above the bottom row the second row sits
 local craftBar, countBox
 local PaintCraftBar
--- The count box's start for a route step (StepFill): the step and count it was last set to.
-local stepFill, stepFilled
+local amount                        -- the count box's amount (Craft.AmountBox)
 
 -- The bar's buttons fitted to their words (longer in some languages), never narrower than the
 -- design's widths. When they don't fit one row of the column, the count and Queue go on a row of
@@ -1077,31 +1076,13 @@ local function SyncStop(wanted)
 end
 List.SyncStop = SyncStop
 
-local function CountWanted()
-	local n = tonumber(countBox and countBox:GetText() or "") or 1
-	return math.max(1, math.floor(n))
-end
+-- The count box's amount, for the recipe it was set for (Craft.AmountBox: the picked recipe's queue
+-- entry's remaining count, else what the route's step still needs, else 1; a number typed stands
+-- while that recipe is picked).
+local function CountWanted() return amount.Read(S.recipe) end
 
--- The crafting route's current step picked: the count box starts at the crafts the step still
--- needs, no more than the materials make (Craft.StepCount), so Create makes the step and stops
--- there (the game's repeat can't be stopped once begun). Set again when the step or that count
--- changes (a skill-up, more materials); the player's own number stands until then. Leaving the
--- step puts back 1 when the box still holds the number set here.
-local function StepFill(spell)
-	if not countBox then return end
-	local n = spell and Craft.StepCount and Craft.StepCount(spell) or nil
-	local key = n and (spell .. ":" .. n) or nil
-	if key == stepFill then return end
-	if key then
-		countBox:SetText(tostring(n))
-		stepFilled = tostring(n)
-	elseif stepFilled then
-		if countBox:GetText() == stepFilled then countBox:SetText("1") end
-		stepFilled = nil
-	end
-	stepFill = key
-end
-List.StepFill = StepFill
+-- A queue entry picked on the Queue tab: the box takes its remaining count, and Create makes it.
+function List.TakeEntry(e) amount.Take(e) end
 
 -- The crafting queue's next entry for the open profession (your own), as the Queue tab's Craft
 -- Next takes it: the entry, or nil.
@@ -1246,7 +1227,8 @@ PaintCraftBar = function()
 	cb.what:Hide()
 	-- Rolled up, the queue's count on the left (a press unrolls onto the Queue tab). Not while the
 	-- bar is for the queue's next itself: its own line says what waits.
-	local queued = rolled and not nextUp and ns.Queue and ns.Queue.Count() or 0
+	-- (As many as the tab it opens shows: Queue.View.)
+	local queued = rolled and not nextUp and ns.Queue and #ns.Queue.Of(ns.Queue.View()) or 0
 	if queued > 0 then
 		cb.queued.text:SetText(L["Queue (%d)"]:format(queued))
 		cb.queued:SetWidth(math.ceil(cb.queued.text:GetStringWidth()) + 12)
@@ -1311,18 +1293,19 @@ PaintCraftBar = function()
 	-- Rolled up with something queued for this profession: the bar is the queue's next (the Queue
 	-- tab's Craft Next, in less space): what it is and how many wait behind it, and one button.
 	if rolled and nextUp then
-		local model = State.RolledBar(false, { count = nextUp.count, can = can, blocked = blocked }, nil)
+		local model = State.RolledBar(false, { count = Craft.Will(spell, nextUp.count, nil, nextUp), can = can, blocked = blocked }, nil)
 		cb.queue:Hide()
 		countBox:Hide()
 		cb.minus:Hide()
 		cb.plus:Hide()
 		cb.max:Hide()
-		cb.make.text:SetText(L["Craft Next"])
+		-- (Not all of them at once, as short of materials for the rest: how many, on the button.)
+		cb.make.text:SetText(model.short and L["Craft Next"] or Craft.Words(L["Craft Next"], spell, nextUp.count, nextUp))
 		cb.make.FitWidth(State.LEAST.make)
 		cb.make.SetOff(model.off)
 		cb.make:Show()
 		local words = L["Queue: %s x %d"]:format(Doc.RecipeName(nextUp.spell), nextUp.count)
-		local more = (ns.Queue.Count() or 1) - 1
+		local more = #ns.Queue.Of(S.line) - 1      -- (behind it, in this profession)
 		if more > 0 then words = words .. " · " .. L["and %d more"]:format(more) end
 		if model.short then words = words .. "\n" .. L["Short of Materials"] end
 		local room = W.col - PAD - cb.make:GetWidth() - 12 - PAD
@@ -1333,7 +1316,11 @@ PaintCraftBar = function()
 	cb.make.text:SetText(verb)
 	cb.make:Show()
 	cb.queue:Show()
-	StepFill(spell)
+	cb.verb = nil          -- (its words are set just below, not by the box's own change)
+	amount.Fill(spell)
+	-- (Asked for more than a press makes, as more than the materials: the button says how many.)
+	cb.verb = verb
+	cb.make.text:SetText(Craft.Words(verb, spell, CountWanted(), amount.Entry()))
 	countBox:Show()
 	cb.minus:Show()
 	cb.plus:Show()
@@ -1434,14 +1421,15 @@ function List.BuildCraftBar(parent)
 		-- as the Queue tab's Craft Next makes it, worked out at the press, not from what was drawn.)
 		local _, nextUp = BarSpell()
 		if nextUp then
-			local model = State.RolledBar(false, { count = nextUp.count, can = Craft.Count(nextUp.spell) }, nil)
-			if not model.off then Craft.Make(nextUp.spell, model.make) end
+			local model = State.RolledBar(false, { count = Craft.Will(nextUp.spell, nextUp.count, nil, nextUp), can = Craft.Count(nextUp.spell) }, nil)
+			if not model.off then Craft.Make(nextUp.spell, model.make, nil, nextUp) end
 			return
 		end
 		local spell = S.recipe
 		if not spell then return end
 		-- (An enchant goes on its kept item, as many times as asked: Craft.Make finds it.)
-		Craft.Make(spell, CountWanted())
+		local n = CountWanted()
+		Craft.Make(spell, n, nil, amount.Entry())
 	end)
 	cb.max = API.Button(cb, L["Max"], 24)
 	cb.max:SetWidth(State.LEAST.max)
@@ -1460,7 +1448,10 @@ function List.BuildCraftBar(parent)
 			Craft.Make(spell, n)
 			return
 		end
-		if n > 0 then countBox:SetText(tostring(n)) end
+		if n > 0 then
+			amount.Read(spell)          -- (the box is this recipe's, then Max)
+			countBox:SetText(tostring(n))
+		end
 	end)
 
 	cb.plus = API.Button(cb, "+", 24)
@@ -1472,6 +1463,13 @@ function List.BuildCraftBar(parent)
 	countBox:SetText("1")
 	countBox:SetJustifyH("CENTER")
 	cb.count = countBox
+	amount = Craft.AmountBox(countBox)
+	-- (A number typed, or +, - and Max: Create says so when a press makes another number than that.
+	-- Laid out again only when its words change, for its width.)
+	countBox:HookScript("OnTextChanged", function()
+		if not (cb.verb and countBox:IsShown() and cb.make:IsShown()) then return end
+		if cb.make.text:GetText() ~= Craft.Words(cb.verb, S.recipe, CountWanted(), amount.Entry()) then ns.Window.Relayout() end
+	end)
 	cb.minus = API.Button(cb, "-", 24)
 	cb.minus:SetWidth(State.LEAST.minus)
 	cb.minus:SetPoint("RIGHT", countBox, "LEFT", -4, 0)
@@ -1489,6 +1487,7 @@ function List.BuildCraftBar(parent)
 		local spell = S.recipe
 		if not spell or not ns.Queue then return end
 		ns.Queue.Add(spell, CountWanted())
+		amount.Hold()
 	end)
 
 	-- (An enchant's item row: EnchantRow.lua, shared with the docked pane.)

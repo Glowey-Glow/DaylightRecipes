@@ -479,6 +479,13 @@ local function MoneyRows(d, st, gather)
 	end
 	if st.perPoint and not missing then
 		d:Row({ left = L["Cost per Skill Point"], leftInk = "LABEL", right = Money(st.perPoint) })
+		-- (Why not all guaranteed points: what the cheapest recipe sure to give one costs there.)
+		local o = st.other
+		if o then
+			d:Row({ left = L["Some Crafts Give No Point"], leftInk = "LABEL", subInk = "TEXT",
+				sub = o.none and L["No sure recipe at this skill."] or L["Sure recipe: %s, %s per point"]:format(Doc.RecipeName(o.spell), Money(o.each)),
+				tip = o.spell and Doc.SpellTip(o.spell) or nil })
+		end
 	end
 end
 
@@ -910,6 +917,14 @@ local function Totals(d, plan, ctx, line, said)
 			Route().Switch(line)
 			if ctx and ctx.redraw then ctx.redraw() end
 		end } })
+	end
+	-- (Patterns only the Auction House has: never in the route, so what they would save is said.)
+	local offer = plan.offer
+	if offer then
+		local names = {}
+		for _, spell in ipairs(offer.spells) do names[#names + 1] = Doc.RecipeName(spell) end
+		d:Row({ left = L["Auction House Patterns Save"], leftInk = "GOOD", right = Money(offer.saves), subInk = "TEXT",
+			sub = L["Patterns for %s: %s"]:format(Money(offer.price), table.concat(names, ", ")) })
 	end
 end
 

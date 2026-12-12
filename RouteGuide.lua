@@ -50,9 +50,9 @@ function Guide.Crafts(r, from, to)
 	return ceil(raw - 1e-9)
 end
 
--- True when every point from `from` to `to` is orange (a sure point a craft).
+-- True when every craft from `from` to `to` gives a point: orange, or lifted to 100% by Overtime.
 function Guide.Sure(r, from, to)
-	return to <= r.yellow and from < to
+	return from < to and (to <= r.yellow or Guide.Chance(r, to - 1) >= 1)
 end
 
 -- The skill `crafts` crafts of `r` take the player to from `from`, point by point with fractions.
@@ -153,7 +153,8 @@ end
 -- recipe (never below `skill`). In skill order: { skill, recipes = { r... }, spells, fee, fees,
 -- before (index into `steps`), pattern }. A maker of a step's material (guide.prep) the bags
 -- (`held`, item -> count) don't cover is taught before the first step that needs it: a trainer one
--- rides the last visit from its learn skill, a pattern one gets a stop of its own (`pattern`).
+-- rides the last visit from its learn skill, a pattern one gets a stop of its own (`pattern`). A made
+-- material the route buys (guide.bought: RouteSolver's steps.bought) needs no maker.
 function Guide.TrainStops(guide, steps, learned, skill, held)
 	local bySkill, order, trained = {}, {}, {}
 	local prep = guide.prep or {}
@@ -205,7 +206,7 @@ function Guide.TrainStops(guide, steps, learned, skill, held)
 		if prep[item] then left[item] = n end
 	end
 	local function NeedMade(i, st, item, count, depth)
-		local id = prep[item]
+		local id = not (guide.bought and guide.bought[item]) and prep[item]
 		local r = id and guide.recipes[id]
 		if not r or count <= 0 then return end
 		local take = min(left[item] or 0, count)

@@ -297,6 +297,12 @@ ns.WhatsNewTour54 = TOUR_5_4_0   -- (for the tests)
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	{ version = "5.5.0", lines = {
+		function() return L["%s: each recipe and queued entry keeps its own amount."]:format(Pop(L["Queue"])) end,
+		function() return L["%s menu on the %s tab: one profession's entries at a time."]:format(Pop(L["Profession"]), Pop(L["Queue"])) end,
+		function() return L["%s: the whole route is priced together; a guaranteed skill point wins at about the same cost."]:format(Pop(L["Route"])) end,
+		function() return L["%s: what a guaranteed skill point costs, and Auction House patterns that make it cheaper."]:format(Pop(L["Route"])) end,
+	} },
 	{ version = "5.4.0", tour = TOUR_5_4_0, lines = {
 		function() return L["%s, in the options: no camping items or camp station recipes in suggestions."]:format(Pop(L["Ignore Camping Crafts"])) end,
 		function() return L["%s: zones and materials never suggested. Shift-click one on a gathering page."]:format(Pop(L["Farming Blacklist"])) end,
@@ -536,7 +542,7 @@ Guide.AddTour("window", {
 		  part = function() return Parts().roll end },
 		-- Queue
 		{ title = L["Queue"],
-		  text = L["What you plan to craft, on this character. Its materials are listed on the strips at vendors and the Auction House."],
+		  text = L["What you plan to craft, on this character. Profession picks whose entries show. The materials of the whole queue are listed on the strips at vendors and the Auction House."],
 		  key = L["Make the next one here or from the rolled-up window."],
 		  enter = OnTab("queue"), part = TabPage("queue") },
 		-- Missing

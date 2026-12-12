@@ -1,5 +1,21 @@
 # Glowey's Recipes
 
+## 5.5.0
+
+- Fixed: the count box kept the last recipe's number. After 20 Bolt of Woolen Cloth, the queue's next 10 Colorful Kilt still said 20, and Create made 20. A count now belongs to its recipe or queue entry: picking a queued recipe fills in what its entry has left, and a typed number stays only while its recipe is picked.
+- The count goes down as crafts finish: a run stopped or out of materials partway leaves what is left.
+- Create and Craft Next name the number a press makes when it is smaller than the count asked for (short of materials, the route step's end, an enchant with no item in the slot): "Create x 6".
+- Fixed: the same recipe queued twice (by hand and from a route) takes each craft off the entry being made.
+- Fixed: Move Up, Move Down and Remove act on the entry the menu was opened on, also when a craft finishes while it is open.
+- Queue tab: a Profession menu picks whose entries show, the open profession's by default, each with its count, or All Professions. The list, the tab's count, Materials and Craft Next follow it. What else is queued is named under it, and Open starts that profession.
+- Queue tab: Clear says what it clears, "Clear Tailoring" or "Clear All", and never takes entries that aren't listed.
+- Crafting Route: the whole route is priced together. Training, patterns and tools count once, and crafted materials are bought when that is cheaper.
+- Crafting Route: a guaranteed skill point wins at about the same cost. Yellow and green recipes are used where they are clearly cheaper.
+- Crafting Route: a step says why some crafts give no point, and what the guaranteed recipe costs.
+- Crafting Route: Auction House patterns that would make the route at least 10% cheaper are listed with their price and the saving. They are never planned on their own.
+- Crafting Route: skill points Working Overtime lifts to 100% count as guaranteed.
+- Fixed: Cheaper Route Saves left out training and patterns.
+
 ## 5.4.1
 
 - Fixed: the orange number under Chance of Skill Up was too high on 110 recipes, 93 of them gear (Tailoring, Leatherworking, Blacksmithing). It now starts at the skill a trainer teaches the recipe at: Runecloth Belt reads orange 210, not 225.

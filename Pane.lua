@@ -117,8 +117,7 @@ local function EnchantSpell()
 end
 
 local function EnchantCount()
-	local n = tonumber(ench.count:GetText() or "") or 1
-	return math.max(1, math.floor(n))
+	return ench.amount.Read(S.recipe)
 end
 
 local function BuildEnchant()
@@ -148,7 +147,9 @@ local function BuildEnchant()
 		end
 		local spell = EnchantSpell()
 		-- (It goes on the kept item, as many times as asked: Craft.Make finds it.)
-		if spell then Craft.Make(spell, EnchantCount()) end
+		if not spell then return end
+		local n = EnchantCount()
+		Craft.Make(spell, n, nil, ench.amount.Entry())
 	end)
 	f.done = API.Button(f, L["Done"], 26)
 	f.done:SetPoint("RIGHT", f.make, "LEFT", -8, 0)
@@ -163,6 +164,11 @@ local function BuildEnchant()
 	f.count:SetPoint("RIGHT", f.plus, "LEFT", -4, 0)
 	f.count:SetText("1")
 	f.count:SetJustifyH("CENTER")
+	-- (The amount is the picked enchant's own: Craft.AmountBox.)
+	f.amount = Craft.AmountBox(f.count)
+	f.count:HookScript("OnTextChanged", function()
+		if f.verb and f.count:IsShown() and f.make.text:GetText() ~= Craft.Words(f.verb, S.recipe, EnchantCount(), f.amount.Entry()) then PaintEnchant() end
+	end)
 	f.minus = API.Button(f, "-", 26)
 	f.minus:SetWidth(26)
 	f.minus:SetPoint("RIGHT", f.count, "LEFT", -4, 0)
@@ -218,7 +224,11 @@ PaintEnchant = function()
 		local info = Craft.TS("GetRecipeInfo", spell)
 		local verb = type(info) == "table" and info.alternateVerb
 		if type(verb) ~= "string" or verb == "" then verb = L["Enchant"] end
-		f.make.text:SetText(verb)
+		f.verb = nil
+		f.amount.Fill(spell)
+		-- (With no item in the slot there is no count to see: one, and the word alone says it.)
+		f.verb = counting and verb or nil
+		f.make.text:SetText(counting and Craft.Words(verb, spell, EnchantCount(), f.amount.Entry()) or verb)
 		f.make.SetOff((type(info) == "table" and info.disabled == true) or Craft.Count(spell) < 1)
 		f.make:Show()
 	end

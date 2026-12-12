@@ -9,9 +9,11 @@
 --
 -- The plan (RoutePage.lua draws it; a change of shape needs its OK):
 --   plan = { line, skill, cap, target, mode = "buy" | "gather", solvedAt,
---     steps = { { spell, from, to, crafts, sure (every point orange), gap (no recipe gives a point),
+--     steps = { { spell, from, to, crafts, sure (every craft gives a point), gap (no recipe gives a point),
 --        perCraft = { mats = { { item, n, made } }, cost, exact, unpriced = { item... }, old = { item... }, grade },
 --        all = { cost, exact, toBuy, need = { [item] = n }, have = { [item] = n }, gather = { [item] = n } },
+--        other = { spell, each = copper a point } | { none = true } | nil (not all points guaranteed: the
+--          dearer craft that is, or that there is none; buy mode),
 --        perPoint, learn = { how, fee, words (a currency price), npcs, item, level,
 --          rep = { faction, standing } } | nil,
 --        gate = { rank = { name, fee, npcs, kind, cap }, level, spec } | nil,
@@ -24,7 +26,9 @@
 --     fallbacks = { { spell, chance, can } } | nil (no step to do: learned recipes still giving points),
 --     ranks = { { rank, before, at, capped, levelShort, visit } }, visits = { RouteGuide.TrainStops' },
 --     total = { cost, training, patterns, unpriced = n, old = n, exact, toSkill, toBuy },
---     better = { saves = copper } | nil, stale (a newer solve is under way) }
+--     better = { saves = copper, learning counted } | nil,
+--     offer = { saves = copper after paying for the patterns, price = copper, spells } | nil (patterns on
+--       the Auction House a route BETTER_BY cheaper would use: never planned, only said), stale (a newer solve is under way) }
 --   Money: copper from Calc.PlanCost only; an unpriced or old material adds nothing and is listed.
 --   Crafts: whole numbers; a step cut at a rank's cap keeps one count (RouteGuide.Cut).
 local _, ns = ...
@@ -39,9 +43,10 @@ local Guide = ns.RouteGuide
 Route.version = 0
 Route.TOP = 300              -- the highest skill a profession has on Forever
 Route.BETTER_BY = 0.10       -- the shown route changes only for one at least this much cheaper
-Route.SLICE_BUDGET = 1       -- solver slices a frame while a solve is spread over frames
+Route.SLICE_MS = 1           -- the time a frame a solve spread over frames may take (one slice at least)
 local GATHER_VENDOR = 0.1    -- a vendor good's steer weight under Gather It Yourself (loots a unit)
 local GATHER_CRAFTED = 1     -- a material another profession of the player's makes
+local GATHER_CRAFT = 0.1     -- what one craft counts for under Gather It Yourself, in loots (RouteSolver's CRAFT_PRICE)
 local ENCHANTING = 333
 local MIN_SHARE = 0.25       -- a credited craft still steers at no less than this share of its cost
 
@@ -292,10 +297,20 @@ local function EnchantCredit(ctx, price)
 		if c <= 0 then return cost end
 		return max(cost * MIN_SHARE, cost - c)
 	end
+	-- (What a run of `crafts` crafts of `r` at `each` a craft saves, its dust counted to the need.)
+	local function run(spent, r, each, crafts)
+		local saved = 0
+		for _, term in ipairs(Terms(r)) do
+			local n = min(term.count * crafts, max(0, term.want - (spent[term.item] or 0)))
+			spent[term.item] = (spent[term.item] or 0) + n
+			saved = saved + n * term.worth
+		end
+		return min(saved, each * crafts * (1 - MIN_SHARE))
+	end
 	local function take(spent, r, crafts)
 		for _, term in ipairs(Terms(r)) do spent[term.item] = (spent[term.item] or 0) + term.count * crafts end
 	end
-	return credit, take
+	return credit, take, run
 end
 Route.EnchantCredit = EnchantCredit   -- (the tests')
 
@@ -386,21 +401,44 @@ local function Freeze(steps)
 	return out
 end
 
--- What a route's steps cost by the solve's steer prices (each made item once: RouteSolver.RouteTotal),
--- and the points they cover; nil when a step can't be done.
-local function RouteCost(ctx, allow, steps, costs)
+-- What a route's steps cost by the solve's steer prices (RouteSolver's steps.total: fees and patterns
+-- once, a made part at the cheaper of making and buying it), the points they cover and the parts they
+-- buy; nil when a step can't be done.
+local function RouteCost(ctx, allow, steps, total)
 	local list, points = {}, 0
 	for _, st in ipairs(steps) do
 		if st.spell and st.to > ctx.skill then
 			local from = max(st.from, ctx.skill)
 			local r = ctx.guide.recipes[st.spell]
-			local crafts = r and Guide.Crafts(r, from, st.to) or huge
-			if crafts == huge or not Doable(ctx, allow, st.spell, from) then return nil, points end
+			if not r or Guide.Crafts(r, from, st.to) == huge or not Doable(ctx, allow, st.spell, from) then return nil, points end
 			points = points + (st.to - from)
-			list[#list + 1] = { spell = st.spell, crafts = crafts, paid = true }
+			list[#list + 1] = { spell = st.spell, from = from, to = st.to }
 		end
 	end
-	return ns.RouteSolver.RouteTotal(ctx.guide, list, costs), points
+	local cost, bought = total(list)
+	return cost, points, bought
+end
+
+-- Patterns the route leaves out because only the Auction House (or luck) has them, at today's price:
+-- { [recipe id] = copper }. The solver says what the route would save with them (steps.offer); they are
+-- never planned until the pattern is in the bags. Buy mode only.
+local function AuctionPatterns(ctx, price)
+	if ctx.gather then return nil end
+	local RD, RS, Calc = ns.RouteData, ns.RouteSourcing, ns.Calc
+	local actx = { learned = ctx.learned, held = ctx.held, skill = ctx.skill, soldOut = ctx.soldOut,
+		specHeld = RS.Holds, state = RS.ItemState, standing = Calc and Calc.Standing or nil }
+	local out
+	for id, r in pairs(ctx.guide.recipes) do
+		if r.pattern and not r.faction and not r.knownOnly then
+			local ok, why = RD.Allowed(ctx.guide, id, actx)
+			local cost = not ok and why == "drop" and price(r.pattern) or nil
+			if cost and cost > 0 then
+				out = out or {}
+				out[id] = cost
+			end
+		end
+	end
+	return out
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -546,7 +584,8 @@ local function PlainCtx(ctx, guide, opts, allow, price)
 end
 
 -- Solves `ctx` (the solver's per-point loop; `pause` spreads it over frames). Returns the steps,
--- the kept and candidate routes, and the steer costs.
+-- the candidate route (nil when it is the shown one), whether it was taken, the parts it buys, and the
+-- Auction House patterns that would save (RouteSolver's steps.offer).
 local function Solve(ctx, pause)
 	local guide = ns.RouteData.Refresh(ctx.guide)
 	-- (A recipe whose tool can't be had yet waits until it can: RouteData.ToolGates.)
@@ -566,26 +605,32 @@ local function Solve(ctx, pause)
 	local prefer = {}
 	local opts = { fees = not ctx.gather, fillGaps = true, rareFromStock = ctx.gather, locked = locked,
 		candidate = candidate, maker = maker, fixed = fixed, cuts = cuts, yield = pause }
-	opts.credit, opts.creditTake = EnchantCredit(ctx, price)
+	opts.credit, opts.creditTake, opts.creditRun = EnchantCredit(ctx, price)
+	if ctx.gather then opts.craftPrice, opts.unit = GATHER_CRAFT, 0.01 end
+	opts.offers = AuctionPatterns(ctx, price)
 	-- (The extras read the same filter and steer prices: RouteExtras.lua, after Dress.)
 	ctx.allow, ctx.price = allow, price
 	-- (Only when another profession can change the plan: under Gather It Yourself, or with the
 	-- Enchanting credit.)
 	local plain = (ctx.gather or opts.credit) and PlainCtx(ctx, guide, opts, allow, price) or nil
 	opts.plain = plain
-	local steps, costs = ns.RouteSolver.Plan(guide, ctx.skill, ctx.learned, price, allow, prefer, ctx.held, opts)
-	local plainSteps = steps.plain
+	local steps = ns.RouteSolver.Plan(guide, ctx.skill, ctx.learned, price, allow, prefer, ctx.held, opts)
+	local plainSteps, total, offer = steps.plain, steps.total, steps.offer
+	guide.bought = steps.bought
+	local altBought
 	steps = Guide.SplitAtCaps(guide, steps, ctx.cap, ctx.level, ctx.learned, ctx.held)
 	if pause then pause() end
 	-- Keep the shown route unless the new one is BETTER_BY cheaper or the shown one can't be done.
-	local take = #old == 0
+	local take, keptBought = #old == 0, nil
 	if not take then
-		local was, wasPoints = RouteCost(ctx, allow, old, costs)
-		local now, nowPoints = RouteCost(ctx, allow, steps, costs)
+		local was, wasPoints, wasBought = RouteCost(ctx, allow, old, total)
+		local now, nowPoints = RouteCost(ctx, allow, steps, total)
+		keptBought = wasBought
 		take = not was or (now and (wasPoints ~= nowPoints or now <= was * (1 - Route.BETTER_BY))) or false
 	end
 	local shown, alt = steps, nil
 	if not take then
+		altBought, guide.bought = guide.bought, keptBought
 		shown = {}
 		for _, st in ipairs(old) do
 			local r = guide.recipes[st.spell]
@@ -619,7 +664,7 @@ local function Solve(ctx, pause)
 		local nextStep = shown[i + 1]
 		st.fallback = PatternFallback(ctx, allow, price, st, nextStep and nextStep.spell)
 	end
-	return shown, alt, costs, take
+	return shown, alt, take, altBought, offer
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -669,6 +714,35 @@ local function LearnOf(r)
 	return { how = LEARN_HOW[r.src] or "pattern", fee = fee, words = r.priceWords,
 		fees = r.src == "trainer" and r.fees or nil, npcs = npcs, item = r.pattern, level = r.level,
 		rep = r.faction and r.standing and { faction = r.faction, standing = r.standing } or nil }
+end
+
+-- Why a step isn't all guaranteed points: the cheapest craft sure to give one at every such point of the
+-- step, and its materials a point there ({ spell, each }, when they cost more than the step's own), or { none = true } when the player can craft none. Costs from Calc only.
+local function SureCraft(ctx, st)
+	local guide, from = ctx.guide, st.from
+	local r = guide.recipes[st.spell]
+	while from < st.to and Guide.Chance(r, from) >= 1 do from = from + 1 end
+	local points = st.to - from
+	if points <= 0 or not st.perPoint or not ctx.allow then return nil end
+	local best, any
+	for id, a in pairs(guide.recipes) do
+		local learned = ctx.learned[id]
+		if id ~= st.spell and a.yellow and (learned or (a.learn or 0) <= from) and (a.gate or 0) <= from
+			and Guide.Chance(a, from) >= 1 and (a.step or learned) and ctx.allow(id, a) then
+			any = true
+			if Guide.Sure(a, from, st.to) then
+				local cost = 0
+				for _, pair in ipairs(a.reagents) do
+					local c = not guide.craftOnly[pair[1]] and PlanCost(pair[1], pair[2] * points)
+					cost = c and cost and cost + c or nil
+				end
+				local each = cost and floor(cost / points + 0.5)
+				if each and (not best or each < best.each or each == best.each and id < best.spell) then best = { spell = id, each = each } end
+			end
+		end
+	end
+	if not any then return { none = true } end
+	return best and best.each > st.perPoint and best or nil
 end
 
 -- Each step's money, materials and gates, and the route's totals.
@@ -816,6 +890,7 @@ local function Dress(ctx, plan)
 			st.perCraft, st.all = per, all
 			st.perPoint = (st.to > st.from and all.exact ~= nil) and floor(all.cost / (st.to - st.from) + 0.5) or nil
 			st.sure = Guide.Sure(r, st.from, st.to)
+			st.other = not (st.sure or st.keep or ctx.gather or all.partial) and SureCraft(ctx, st) or nil
 			st.station = r.focus
 			if not ctx.learned[st.spell] then st.learn = LearnOf(r) end
 			local gate = {}
@@ -917,7 +992,7 @@ function Route.Keep(guide, steps)
 	end
 end
 
-local function Make(ctx, shown, alt)
+local function Make(ctx, shown, alt, altBought, offer, pause)
 	local guide = ctx.guide
 	local steps, target = {}, ctx.skill
 	for _, st in ipairs(shown) do
@@ -954,17 +1029,40 @@ local function Make(ctx, shown, alt)
 		end
 		X.Dress(ctx, plan, Have, needs)
 	end
-	if alt then
-		local other = { steps = {}, visits = {}, ranks = {}, target = target }
-		for _, st in ipairs(alt) do
+	-- What another route costs in all, its training and patterns with it (a route cheaper in materials
+	-- can cost more to learn); nil when a price is missing.
+	local function InAll(total)
+		if total.unpriced ~= 0 or total.old ~= 0 then return nil end
+		return total.cost + total.training + total.patterns
+	end
+	local function Other(list, buys)
+		if pause then pause() end
+		local other = { steps = {}, target = target, ranks = plan.ranks }
+		for _, st in ipairs(list) do
 			if st.to > ctx.skill then
 				other.steps[#other.steps + 1] = { spell = st.spell, from = max(st.from, ctx.skill), to = st.to, crafts = st.crafts }
 			end
 		end
+		local bought = guide.bought
+		guide.bought = buys
+		other.visits = Guide.TrainStops(guide, other.steps, ctx.learned, ctx.skill, ctx.held)
+		guide.bought = bought
 		Dress(ctx, other)
-		local a, b = plan.total, other.total
-		if a.unpriced == 0 and a.old == 0 and b.unpriced == 0 and b.old == 0 and b.cost < a.cost then
-			plan.better = { saves = a.cost - b.cost }
+		return InAll(other.total)
+	end
+	local now = InAll(plan.total)
+	if alt and now then
+		local cost = Other(alt, altBought)
+		if cost and cost < now then
+			plan.better = { saves = now - cost }
+			now = cost
+		end
+	end
+	if offer and now then
+		local cost = Other(offer.steps, offer.bought)
+		local saves = cost and now - cost - offer.price
+		if saves and saves > 0 and saves >= now * Route.BETTER_BY then
+			plan.offer = { saves = saves, price = offer.price, spells = offer.spells }
 		end
 	end
 	return plan
@@ -972,8 +1070,8 @@ end
 
 -- Solves and keeps `line`'s route (`pause`: called between slices). The kept route is saved.
 local function Run(line, ctx, pause)
-	local shown, alt, _, take = Solve(ctx, pause)
-	local plan = Make(ctx, shown, alt)
+	local shown, alt, take, altBought, offer = Solve(ctx, pause)
+	local plan = Make(ctx, shown, alt, altBought, offer, pause)
 	if take then
 		local t = ns.RouteSourcing.Saved(line, true)
 		if t then
@@ -989,6 +1087,12 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Solves spread over frames (bounded: the driver stops when the solve ends)
 -- ---------------------------------------------------------------------------------------------
+
+local function Now()
+	local f = rawget(_G, "debugprofilestop")
+	if type(f) == "function" then return f() end
+	return os.clock() * 1000
+end
 
 local driver
 local function Finish()
@@ -1007,7 +1111,8 @@ local function Step()
 		driver:SetScript("OnUpdate", nil)
 		return
 	end
-	for _ = 1, Route.SLICE_BUDGET do
+	local began = Now()
+	repeat
 		local ok, err = coroutine.resume(job.co)
 		if not ok then
 			job = nil
@@ -1019,7 +1124,7 @@ local function Step()
 			Finish()
 			return
 		end
-	end
+	until Now() - began >= Route.SLICE_MS
 end
 
 local function Start(line, ctx)

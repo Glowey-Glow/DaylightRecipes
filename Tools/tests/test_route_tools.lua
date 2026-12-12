@@ -8,8 +8,12 @@ local RW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_route.lua")
 
 local LINES = { 129, 164, 165, 171, 185, 197, 202, 333 }
 
-local function Solve(line, held)
+-- (`byPoint`: the point-by-point route alone (RouteSolver.WHOLE off), for the cases about one named tool:
+-- at this file's made-up 10 copper prices the whole-route check finds routes that never need a Runed
+-- Arcanite Rod, a micro-adjustor or a bolt of one's own, 2026-12-11.)
+local function Solve(line, held, byPoint)
 	local w = RW.World{ line = line, skill = 1, max = 300 }
+	w.Solver.WHOLE = not byPoint
 	for _, data in pairs(w.ns.Recipes) do
 		for i = 1, #data[3], 2 do w.price[data[3][i]] = w.price[data[3][i]] or 10 end
 	end
@@ -126,7 +130,7 @@ local function Rows(plan)
 end
 
 T.case("Enchanting: each Runed Rod made before the first step needing it, never earlier than its recipe", function()
-	local _, plan, guide = Solve(333)
+	local _, plan, guide = Solve(333, nil, true)
 	local rows = Rows(plan)
 	local first = plan.steps[1]
 	T.eq(first.spell, 7418, "the route opens with Enchant Bracer - Minor Health (7418)")
@@ -152,7 +156,7 @@ T.case("Enchanting: each Runed Rod made before the first step needing it, never 
 end)
 
 T.case("Enchanting: no Golden Rod step below 150 even when the cheapest enchant there wants one", function()
-	local _, plan, guide = Solve(333)
+	local _, plan, guide = Solve(333, nil, true)
 	for _, st in ipairs(plan.steps) do
 		local r = st.spell and guide.recipes[st.spell]
 		for _, k in ipairs(r and r.tools or {}) do
@@ -170,7 +174,7 @@ T.case("Enchanting: no Golden Rod step below 150 even when the cheapest enchant 
 end)
 
 T.case("Engineering and Blacksmithing: the hammer bought, the spanner and the adjustor made first", function()
-	local _, plan = Solve(202)
+	local _, plan = Solve(202, nil, true)
 	local rows = Rows(plan)
 	T.ok(rows[162] and rows[162].need.kind == "buy" and rows[162].need.item == 5956 and rows[162].st.spell == 3922,
 		"Blacksmith Hammer bought before Rough Copper Bomb (3922)")
@@ -178,7 +182,7 @@ T.case("Engineering and Blacksmithing: the hammer bought, the spanner and the ad
 	T.ok(rows[14] and rows[14].need.kind == "make" and rows[14].need.spell == 7430, "Arclight Spanner (7430) made first")
 	T.ok(rows[14].st.from >= 50, "not before its recipe (50)")
 	T.ok(rows[15] and rows[15].need.kind == "make" and rows[15].need.spell == 12590, "Gyromatic Micro-Adjustor (12590) made first")
-	local _, bs = Solve(164)
+	local _, bs = Solve(164, nil, true)
 	local b = Rows(bs)
 	T.ok(b[162] and b[162].need.kind == "buy", "Blacksmithing: the hammer bought before the first step needing it")
 end)
@@ -187,7 +191,7 @@ end)
 -- before the step that needs the rod, and each rod's own materials (the Arcanite Rod, the pearl, the
 -- essences and shards; the Copper Rod and its Mote of Magic at step 1) are on the shopping list.
 T.case("Enchanting: every Runed Rod's recipe learned and its materials bought before it is needed", function()
-	local _, plan = Solve(333)
+	local _, plan = Solve(333, nil, true)
 	local rows = Rows(plan)
 	local copper = rows[373] and rows[373].need
 	T.ok(copper and copper.kind == "make" and not copper.learn, "Runed Copper Rod: known from the start (auto), no learn row")
@@ -231,14 +235,14 @@ T.case("Enchanting: every Runed Rod's recipe learned and its materials bought be
 	T.eq(plan.total.patterns, want, "Patterns total: every formula bought, once")
 	-- (Fix round 1, PATTERN-TOTAL-COUNTS-OWNED: a formula already held (bags, bank or mail: Store.Count's
 	-- mine) is learned, not bought, and is not in Patterns to N.)
-	local _, held = Solve(333, { [16243] = 1 })
+	local _, held = Solve(333, { [16243] = 1 }, true)
 	local hl = Rows(held)[377]
 	T.ok(hl and hl.need.learn and hl.need.learn.item == 16243, "held formula: its learn row is still there (Learn Pattern)")
 	T.eq(held.total.patterns, want - 22000, "held formula: Patterns total leaves out the Runed Arcanite Rod's 22000")
 end)
 
 T.case("Engineering: the spanner's and adjustor's recipes trained, their bars bought, the hammer first", function()
-	local _, plan = Solve(202)
+	local _, plan = Solve(202, nil, true)
 	local rows = Rows(plan)
 	for key, e in pairs({ [14] = { 7430, 2840, 6 }, [15] = { 12590, 3859, 4 } }) do
 		local r = rows[key]
@@ -258,7 +262,7 @@ end)
 -- at a loom or spinning wheel, Cooking at a fire.
 T.case("stations: every step's station is the client's for its recipe", function()
 	for _, line in ipairs(LINES) do
-		local w, plan = Solve(line)
+		local w, plan = Solve(line, nil, true)
 		local seen = 0
 		for _, st in ipairs(plan.steps) do
 			if st.spell then

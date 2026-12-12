@@ -7,7 +7,7 @@ local RW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_route.lua")
 
 T.case("a pattern step not learned: a known or trainer recipe over its points", function()
 	local w = RW.World{ line = 197, skill = 1, max = 300 }
-	w.PriceAll(10)
+	w.PriceAll(1000)
 	local plan = w.Route.Solve(197)
 	T.ok(plan and plan.steps[1], "a Tailoring route")
 	local guide = w.RD.Build(197)

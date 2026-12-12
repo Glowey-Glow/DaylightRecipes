@@ -567,7 +567,8 @@ end
 local MakeTab        -- (below) one tab's button
 local function TabLabel(key)
 	if key == "queue" then
-		local n = ns.Queue and ns.Queue.Count() or 0
+		-- (What the tab shows: the profession picked on it. Queue.View)
+		local n = ns.Queue and #ns.Queue.Of(ns.Queue.View()) or 0
 		if n > 0 then return L["Queue (%d)"]:format(n) end
 	end
 	return Window.TabWord(key)
@@ -1161,8 +1162,10 @@ local pageCtx   -- (declared first: its own pickMissing sets its pin)
 pageCtx = {
 	make = true,
 	redraw = function() Window.Render() end,
-	pick = function(spell)
+	-- (entry: the queue entry picked, whose remaining count the count box takes.)
+	pick = function(spell, entry)
 		Window.SetTab("recipes")
+		if entry then List.TakeEntry(entry) end
 		Window.Select(spell)
 	end,
 	-- (A recipe you don't know: the Missing tab, its sources in the details.)

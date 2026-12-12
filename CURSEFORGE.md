@@ -6,10 +6,11 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.4.1
-- **More Recipe Sources:** 381 recipes show more of where they come from: trainers, vendors, drops and the quests that teach them.
-- **Trainer Skills and Prices:** now what Forever's trainers ask, from players' own trainer windows. The orange number under Chance of Skill Up was too high on 110 recipes.
-- **Quest Rewards** show where the quest is (click for a waypoint), and only quests the character's faction can take.
+## New in 5.5.0
+- **Cheaper Crafting Routes:** the whole route is priced together, with training, patterns and tools counted once. A guaranteed skill point wins at about the same cost, and yellow or green recipes are used where they are clearly cheaper.
+- **What a Sure Point Costs:** a step whose crafts may give no point shows what the guaranteed recipe costs. Auction House patterns that would make the route at least 10% cheaper are listed with their price.
+- **Queue Amounts Fixed:** each recipe and queued entry keeps its own amount. The last recipe's number no longer carries over to the next.
+- **Profession Menu on the Queue Tab:** shows one profession's entries at a time, the open one by default, or all of them.
 
 ---
 
@@ -22,7 +23,7 @@ Open any profession and Glowey's Recipes' window takes the place of the game's (
 - **Swap button** beside the X: switch to the game's profession window and back any time.
 - **Recipes:** search, "Can Make" and "Skill-ups" filters, folding categories and how many you can make. The picked recipe shows its skill-up chance, what its materials cost and what you hold of them (bags, bank, mail, alts), what it's worth, and Create, Max and Queue (Max fills in all you can make).
 - **Route:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks on the way. **Mark the Route Step** marks the recipe to craft now in the list. Costs say **Estimate** (prices up to 3 days old) or **Exact** (after **Check Prices**); older prices are never added. **Gather It Yourself** (off by default) shows counts to gather instead of their gold. Every tool a step needs, Enchanting's rods included, comes before that step, bought or made.
-- **Queue:** queue recipes from anywhere, then "Craft Next". Its page also has the Auction House prices line and Glowey's Recipes' own scan.
+- **Queue:** queue recipes from anywhere, then "Craft Next". A **Profession** menu shows one profession's entries or all of them. Its page also has the Auction House prices line and Glowey's Recipes' own scan.
 - **Missing:** every recipe you don't know yet, where to get it (checked against QuestieDB), nearest first, with waypoints, including reputation recipes ("Nightclaw Druids: Friendly (Current Rep: Neutral)", in the game's reputation colors).
 - **Blacklist:** **Ignore Camping Crafts** leaves camping items and camp station recipes out of suggestions; **Farming Blacklist** keeps chosen zones and materials out of farming suggestions, per character.
 - `/recipes` opens it on your last profession, even away from a crafting station.

@@ -694,44 +694,107 @@ Pages.MaterialRow = MaterialRow
 -- Queue
 -- ---------------------------------------------------------------------------------------------
 
-local function QueueMenu(row, i)
+-- (e: the entry, not its place: a craft that ends while the menu is open moves the places.)
+local function QueueMenu(row, e, line)
 	local Q = ns.Queue
 	local keys = { "up", "down", "remove" }
 	local words = { up = L["Move Up"], down = L["Move Down"], remove = L["Remove"] }
 	ns.API.Menu(row, keys, words, nil, function(key)
-		if key == "up" then Q.Move(i, -1) elseif key == "down" then Q.Move(i, 1) else Q.Remove(i) end
+		if not Q.Place(e) then return end
+		if key == "up" then Q.Move(e, -1, line) elseif key == "down" then Q.Move(e, 1, line) else Q.Remove(e) end
 	end, 140, { atCursor = true })
+end
+
+local function QueueLine(line) return ns.Tips and ns.Tips.LineName(line) or L["Profession"] end
+
+-- Whose entries the Queue tab shows: the open profession's to start with, another one's, or all of
+-- them, each with how many it has (what isn't on show is never out of sight).
+local function QueuePicker(d, ctx, view)
+	local Q = ns.Queue
+	local lines, count = Q.Lines()
+	local keys, values = {}, {}
+	local function Put(line)
+		local key = line and tostring(line)
+		if not key or values[key] then return end
+		keys[#keys + 1] = key
+		values[key] = ("%s (%d)"):format(QueueLine(line), count[line] or 0)
+	end
+	Put(not S.linked and S.line or nil)
+	Put(view)
+	for _, line in ipairs(lines) do Put(line) end
+	keys[#keys + 1] = "all"
+	values.all = ("%s (%d)"):format(L["All Professions"], Q.Count())
+	d:Pickers({ { label = L["Profession"], keys = keys, values = values, current = view and tostring(view) or "all",
+		onPick = function(key)
+			Q.SetView(tonumber(key) or "all")
+			if ctx.redraw then ctx.redraw() end
+		end } })
+	-- What is queued and not on show, by profession; the shopping lists go by the whole queue.
+	local hidden = {}
+	for _, line in ipairs(view and lines or {}) do
+		if line ~= view then hidden[#hidden + 1] = ("%s (%d)"):format(QueueLine(line), count[line]) end
+	end
+	if #hidden > 0 then
+		d:Line(L["Also Queued: %s"]:format(table.concat(hidden, " · ")), "small", "LABEL")
+		d:Line(L["Vendor and Auction House lists cover every profession."], "small", "OFF")
+	end
 end
 
 function Pages.Queue(d, ctx)
 	local Q, Craft = ns.Queue, ns.Craft
-	local list = Q.List()
-	if #list == 0 then
+	if Q.Count() == 0 then
 		d:Line(L["Nothing queued."], "body", "OFF")
 		d:Line(L["Queue a recipe from the Recipes tab."], "small", "OFF")
 		d:Gap(6)
 		Pages.Prices(d)
 		return
 	end
+	local view = Q.View()             -- (nil: every profession's)
+	local list = Q.Of(view)
+	QueuePicker(d, ctx, view)
 	local here, at = Q.NextHere()
+	if view and view ~= S.line then here, at = nil, nil end
 	local buttons = {}
 	if here and ctx.make then
 		local can = Craft.Count(here.spell)
-		local n = math.min(here.count, can)
-		buttons[#buttons + 1] = { text = can > 0 and L["Craft Next: %s x %d"]:format(RecipeName(here.spell), n) or L["Craft Next"],
-			off = can < 1 or Craft.Making() ~= nil, onClick = function() Craft.Make(here.spell, n) end }
+		buttons[#buttons + 1] = { text = can > 0 and L["Craft Next: %s x %d"]:format(RecipeName(here.spell), Craft.Will(here.spell, here.count, nil, here)) or L["Craft Next"],
+			off = can < 1 or Craft.Making() ~= nil, onClick = function()
+				-- (Its count now, not the one drawn: one may have been made or trimmed since.)
+				if Q.Place(here) then Craft.Make(here.spell, here.count, nil, here) end
+			end }
 	end
-	buttons[#buttons + 1] = { text = L["Clear"], onClick = function() Q.Clear() end }
-	d:Buttons(buttons)
+	-- (Another profession's: it's opened from here, its spell under the click as on the Route tab's
+	-- All Professions rows: Window.OpenAttrs.)
+	local Win = ns.Window
+	if view and #list > 0 and (S.linked or view ~= S.line) and ctx.make and Win and Win.OpenProfession then
+		buttons[#buttons + 1] = { text = L["Open %s"]:format(QueueLine(view)),
+			secure = Win.OpenAttrs and function() return Win.OpenAttrs(view) end or nil,
+			onClick = function() Win.OpenProfession(view) end }
+	end
+	-- (What Clear takes is what is listed, and its words say whose.)
+	if #list > 0 then
+		buttons[#buttons + 1] = { text = view and L["Clear %s"]:format(QueueLine(view)) or L["Clear All"],
+			onClick = function() Q.Clear(view) end }
+	end
+	if #buttons > 0 then d:Buttons(buttons) end
 	if here and ctx.make and Craft.Count(here.spell) < 1 then
 		d:Line(L["Short of materials for the next one: see below."], "small", "WARN")
 	end
+	if #list == 0 then
+		d:Line(L["Nothing queued for %s."]:format(QueueLine(view)), "body", "OFF")
+		d:Gap(6)
+		Pages.Prices(d)
+		return
+	end
 	d:Heading(L["Queued"])
-	for i, e in ipairs(list) do
-		local mine = e.line == S.line and not S.linked
+	for _, it in ipairs(list) do
+		local e, i = it[1], it[2]
+		local line = Q.LineOf(e)
+		local mine = line == S.line and not S.linked
 		local can = mine and Craft.Count(e.spell) or nil
-		local sub = ns.Tips and ns.Tips.LineName(e.line) or ""
-		if can then sub = sub .. " · " .. L["you can make %d"]:format(can) end
+		-- (Each row's profession only where several are listed.)
+		local sub = not view and QueueLine(line) or nil
+		if can then sub = (sub and sub .. " · " or "") .. L["you can make %d"]:format(can) end
 		d:Row({ left = ("%s x %d"):format(RecipeName(e.spell), e.count), leftInk = mine and "VALUE" or "TEXT",
 			marked = i == at, sub = sub, subInk = "OFF", rightClick = true,
 			tip = function(tip)
@@ -741,18 +804,19 @@ function Pages.Queue(d, ctx)
 			end,
 			onClick = function(button, row)
 				if button == "RightButton" then
-					QueueMenu(row, i)
+					QueueMenu(row, e, view)
 				elseif mine and ctx.pick then
-					ctx.pick(e.spell)
+					ctx.pick(e.spell, e)
 				end
 			end })
 	end
-	local needs = Q.Needs()
+	-- (One profession's: its part of the whole, less what the rest of the queue makes for it.)
+	local needs = view and (Q.NeedsByLine()[view] or {}) or Q.Needs()
 	local items = {}
 	for itemID, n in pairs(needs) do items[#items + 1] = { itemID = itemID, n = n } end
 	if #items > 0 then
 		table.sort(items, function(a, b) return a.n > b.n end)
-		d:Heading(L["Materials for the Queue"])
+		d:Heading(view and L["Materials for %s"]:format(QueueLine(view)) or L["Materials for the Queue"])
 		for _, it in ipairs(items) do MaterialRow(d, it.itemID, it.n, 0) end
 	end
 	-- (Where the queue's prices come from, and Glowey's Recipes' own Auction House scan.)

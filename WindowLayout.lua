@@ -1359,7 +1359,7 @@ function Lay.FitBar(cb, count)
 	local info = spell and TS("GetRecipeInfo", spell) or nil
 	local enchant = type(info) == "table" and info.isEnchantingRecipe == true
 	local can = spell and Craft.Count(spell) or 0
-	cb.max.text:SetText((enchant and L["Enchant All [%d]"] or L["Create All [%d]"]):format(can))
+	cb.max.text:SetText((enchant and L["Enchant All [%d]"] or L["Create All [%d]"]):format(can > 0 and Craft.Will(spell, can) or can))
 	cb.make.FitWidth(least.make)
 	cb.max.FitWidth(80)
 	cb.queue.FitWidth(least.queue)
