@@ -1,6 +1,7 @@
 -- The Profit tab in Glowey's Recipes' window, drawn on its doc as its own pages are (R.RegisterTab:
 -- its Doc.lua's d:Line, d:Row, d:Pickers...): where the prices come from, the pickers (the recipes
--- searched, the plan's budget, the four profit floors), the plan (what to craft and how many, the
+-- searched, the plan's budget, the four profit floors), Best Profit (the top three
+-- from prices at most a day old), the plan (what to craft and how many, the
 -- gold it takes and makes if all sell, Estimate or Exact Costs, Check Prices, Queue the Plan), and
 -- every recipe that clears the floors, best first, with one count line for the ones under them and
 -- a Change Floors link. The numbers are Glowey's Recipes' (Profit.lua's header).
@@ -321,7 +322,7 @@ local function PlanPart(d, ctx, found)
 		NothingClears(d, plan)
 		return plan
 	end
-	d:Row({ left = L["Cost in All"], leftInk = "LABEL", right = Money(plan.cost), rightInk = "VALUE" })
+	d:Row({ left = L["Total Crafting Cost"], leftInk = "LABEL", right = Money(plan.cost), rightInk = "VALUE" })
 	d:Row({ left = L["Profit If All Sell"], leftInk = "LABEL", right = Money(plan.profit), rightInk = "GOOD" })
 	-- Exact only after Check Prices (or vendors); else an Estimate, with how to make it exact.
 	local buttons = {}
@@ -350,7 +351,7 @@ local function PlanPart(d, ctx, found)
 		local name, icon = ItemName(r.itemID, d)
 		local made = {}
 		for _, m in ipairs(p.make) do made[#made + 1] = ("%s x %d"):format(RecipeName(m.spell), m.crafts) end
-		local sub = L["Profit if all sell"] .. " · " .. L["Cost in all %s"]:format(Money(p.cost))
+		local sub = L["Profit if all sell"] .. " · " .. L["Total crafting cost %s"]:format(Money(p.cost))
 		if #made > 0 then sub = sub .. " · " .. L["first make %s"]:format(table.concat(made, ", ")) end
 		local note, warned = LineNote(r)
 		if warned then sub = sub .. " · " .. note end
@@ -359,6 +360,39 @@ local function PlanPart(d, ctx, found)
 			onClick = ctx.pick and function() ctx.pick(r.spell) end or nil })
 	end
 	return plan
+end
+
+-- A recipe's row, in Best Profit and in the list under the plan.
+local function RecipeRow(d, ctx, r, plan)
+	local name, icon = ItemName(r.itemID, d)
+	-- One line: the scale of the amount, then the one note that matters most (Warnings).
+	local note, warned = LineNote(r)
+	local sub = note and (L["Profit per craft"] .. " · " .. note) or L["Profit per craft"]
+	local row = { icon = icon, left = name, dim = not r.known,
+		right = Money(r.profit), rightInk = r.suspect and "WARN" or "GOOD",
+		sub = sub, subInk = warned and "WARN" or "OFF", tip = RowTip(r, plan.why[r]) }
+	if r.known then
+		row.onClick = ctx.pick and function() ctx.pick(r.spell) end or nil
+		row.shift = { text = L["Queue 1"], run = function() R.Queue(r.spell, 1) end }
+	elseif ctx.pickMissing then
+		row.onClick = function() ctx.pickMissing(r.spell) end
+	end
+	d:Row(row)
+end
+
+-- Best Profit: the top three from prices at most a day old (Profit.Best). Recipes with a
+-- stale price aren't in it: counted, and the Auction House to be scanned again.
+local function BestPart(d, ctx, found)
+	local rows, stale, ageless = Profit.Best(found)
+	if #rows == 0 and stale == 0 then return end
+	d:Heading(L["Best Profit"])
+	if stale > 0 then
+		d:Line(Plural(stale, "%d recipe has stale prices. Rescan the Auction House for updated prices.",
+			"%d recipes have stale prices. Rescan the Auction House for updated prices."):format(stale), "small", "WARN")
+	end
+	local plan = PlanFor(found, (Profit.Spendable()))
+	for _, r in ipairs(rows) do RecipeRow(d, ctx, r, plan) end
+	if ageless then d:Line(L["Price age not known."], "tiny", "OFF") end
 end
 
 -- Why the list is empty. (The stats count only what can be sold.)
@@ -396,6 +430,7 @@ function Page.Draw(d, ctx)
 	end
 	if working then d:Line(L["Updating prices..."], "tiny", "OFF") end
 	for _, id in ipairs(found.unsure or {}) do ItemName(id, d) end
+	BestPart(d, ctx, found)
 	local plan = PlanPart(d, ctx, found)
 	d:Heading(L["Recipes That Sell for More"])
 	local rows = {}
@@ -406,21 +441,7 @@ function Page.Draw(d, ctx)
 	local st = d.state
 	local limit = st.profitMore and #rows or math.min(#rows, SHOWN)
 	for i = 1, limit do
-		local r = rows[i]
-		local name, icon = ItemName(r.itemID, d)
-		-- One line: the scale of the amount, then the one note that matters most (Warnings).
-		local note, warned = LineNote(r)
-		local sub = note and (L["Profit per craft"] .. " · " .. note) or L["Profit per craft"]
-		local row = { icon = icon, left = name, dim = not r.known,
-			right = Money(r.profit), rightInk = r.suspect and "WARN" or "GOOD",
-			sub = sub, subInk = warned and "WARN" or "OFF", tip = RowTip(r, plan.why[r]) }
-		if r.known then
-			row.onClick = ctx.pick and function() ctx.pick(r.spell) end or nil
-			row.shift = { text = L["Queue 1"], run = function() R.Queue(r.spell, 1) end }
-		elseif ctx.pickMissing then
-			row.onClick = function() ctx.pickMissing(r.spell) end
-		end
-		d:Row(row)
+		RecipeRow(d, ctx, rows[i], plan)
 	end
 	if #rows > limit then
 		d:Row({ left = L["Show %d More"]:format(#rows - limit), leftInk = "ACCENT",

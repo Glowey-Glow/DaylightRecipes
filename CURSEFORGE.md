@@ -6,11 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.5.0
-- **Cheaper Crafting Routes:** the whole route is priced together, with training, patterns and tools counted once. A guaranteed skill point wins at about the same cost, and yellow or green recipes are used where they are clearly cheaper.
-- **What a Sure Point Costs:** a step whose crafts may give no point shows what the guaranteed recipe costs. Auction House patterns that would make the route at least 10% cheaper are listed with their price.
-- **Queue Amounts Fixed:** each recipe and queued entry keeps its own amount. The last recipe's number no longer carries over to the next.
-- **Profession Menu on the Queue Tab:** shows one profession's entries at a time, the open one by default, or all of them.
+## New in 5.5.1
+- **Best Profit:** the Profit tab opens with the open profession's top three recipes by profit per craft, from Auction House prices at most a day old. Recipes with older prices are counted, with a note to rescan.
+- **Total Crafting Cost:** the new name of the plan's Cost in All.
 
 ---
 
@@ -50,7 +48,7 @@ Drag a cheap item into the slot and level on it: enchant after enchant, with the
 Professionally Lost by PinnoWasHere is part of Glowey's Recipes now, with its author's permission. Its settings, specialization picks and disenchant ignore list come over once; each character is asked to **Turn Off and Reload** Professionally Lost. `/proflost` opens the Route tab.
 
 ## Profit
-**Glowey's Recipes: Profit** comes in the same download, as its own addon. Its **Profit** tab lists the open profession's recipes that sell on the Auction House for more than their materials, above the **Profit Floors** (20% and 25s per craft, from prices seen on 3 of the last 14 days). It plans crafts for a share of the gold carried and queues the plan in one click. Costs say **Estimate** until **Check Prices** reads the listings. Turn it off in the AddOns list to hide the tab.
+**Glowey's Recipes: Profit** comes in the same download, as its own addon. Its **Profit** tab lists the open profession's recipes that sell on the Auction House for more than their materials, above the **Profit Floors** (20% and 25s per craft, from prices seen on 3 of the last 14 days). **Best Profit** shows the top three from prices at most a day old. It plans crafts for a share of the gold carried and queues the plan in one click. Costs say **Estimate** until **Check Prices** reads the listings. Turn it off in the AddOns list to hide the tab.
 
 ---
 

@@ -197,7 +197,8 @@ local function Slice()
 end
 
 -- The whole search: { rows = { row, ... } (the ones that clear the floors, best profit per craft
--- first, a suspect price last), stats = { checked, priced, costed, under }, line,
+-- first, a suspect price last), stats = { checked, priced, costed, under,
+-- old (no row: the sale's or a material's price is over three days old) }, line,
 -- unsure = { itemID, ... } }. (Rows under the floors are only counted: nothing of them is drawn.)
 -- row: { spell, itemID, each, cost, sale (all a craft makes, after the cut), profit, margin,
 -- confidence ("sure" | "likely"), exact (costs), known, learn, learnHow, learnAt, payback (crafts
@@ -208,7 +209,7 @@ local function Search(line, scope)
 	local mine = R.Faction()
 	local prof = R.Profession()
 	local skill = prof and prof.line == line and tonumber(prof.skill) or nil
-	local rows, stats = {}, { checked = 0, priced = 0, costed = 0, under = 0 }
+	local rows, stats = {}, { checked = 0, priced = 0, costed = 0, under = 0, old = 0 }
 	local unsure = {}
 	local function Sellable(itemID)
 		local bound, sure = Bound(itemID)
@@ -231,6 +232,12 @@ local function Search(line, scope)
 				stats.checked = stats.checked + 1
 				local w = R.Worth(spell)
 				local way = AHWay(w)
+				if not (way and way.profit) then
+					local _, fails = R.WorthIt(spell, AH)
+					for _, why in ipairs(fails or {}) do
+						if why == "age" then stats.old = stats.old + 1 break end
+					end
+				end
 				if way then
 					stats.priced = stats.priced + 1
 					if way.profit then
@@ -483,6 +490,46 @@ function Profit.Plan(found, budget)
 		for itemID, count in pairs(p.buy) do out.buy[itemID] = (out.buy[itemID] or 0) + count end
 	end
 	return out
+end
+
+-- The best recipes to craft now, from prices at most a day old (R.Grade: "fresh"): at most BEST rows
+-- of the search, in its order (best profit per craft first, the ones short on Price Days after), how
+-- many recipes have a stale price (those over three days old, found.stats.old, too), and whether a shown one has a price whose
+-- source keeps no age (TSM, Auctioneer, DaylightMogul: it can't be called stale or fresh). Every
+-- Auction House price behind a row is judged: the sale's, and each material bought there. Asked as
+-- the page is drawn, not kept with the search: a price goes stale without R.Version moving. Left out
+-- as in the plan: a suspect price, what binds when made, a recipe cooling down.
+local BEST = 3
+local function AuctionItems(line, r)
+	if r.auction then return r.auction end
+	local buy, ids = {}, { r.itemID }
+	Takes(line, r.spell, 1, buy, {})
+	for itemID, count in pairs(buy) do
+		local _, _, _, how = R.PlanCost(itemID, count)
+		if how == "auction" then ids[#ids + 1] = itemID end
+	end
+	r.auction = ids
+	return ids
+end
+function Profit.Best(found)
+	local rows, stale, ageless = {}, found and found.stats.old or 0, false
+	for _, r in ipairs(found and found.rows or {}) do
+		if not r.suspect and not Bound(r.itemID) and not CoolingNow(r) then
+			local old, unknown = false, false
+			for _, itemID in ipairs(AuctionItems(found.line, r)) do
+				local info = R.PriceInfo(itemID)
+				local age = info and info.age
+				if age == nil then unknown = true elseif R.Grade(age) ~= "fresh" then old = true end
+			end
+			if old then
+				stale = stale + 1
+			elseif #rows < BEST then
+				rows[#rows + 1] = r
+				ageless = ageless or unknown
+			end
+		end
+	end
+	return rows, stale, ageless
 end
 
 -- What a plan buys, as a list of item IDs (for Check Prices).

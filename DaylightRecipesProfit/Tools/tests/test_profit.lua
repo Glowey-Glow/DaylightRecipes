@@ -191,6 +191,7 @@ local R = {
 	PricesNote = function() end,
 	Print = function(msg) PRINTED[#PRINTED + 1] = msg end,
 	PriceInfo = function(id) return Info(id) end,
+	Grade = function(age) return Grade(age) end,
 	PlanCost = function(id, n) return PlanCost(id, n or 1) end,
 	MakeOrBuy = function(id, n, depth, line)
 		local r = MOB(id, n or 1, depth or 2, line, {})
@@ -899,16 +900,16 @@ T.case("the page: its choices in plain sight, the plan and Queue the Plan, the l
 	T.eq(pickers[2].label, "Spend", "Spend")
 	T.ok(Drawn(d, "heading", "Plan"), "the plan's heading")
 	T.ok(Drawn(d, "line", "Up to 500000 of 1000000."), "what it may spend")
-	local cost, gain = Drawn(d, "row", "Cost in All"), Drawn(d, "row", "Profit If All Sell")
+	local cost, gain = Drawn(d, "row", "Total Crafting Cost"), Drawn(d, "row", "Profit If All Sell")
 	T.ok(cost and gain and cost.a.leftInk == "LABEL" and gain.a.rightInk == "GOOD",
-		"the plan's totals: Cost in All, Profit if All Sell (D5)")
+		"the plan's totals: Total Crafting Cost, Profit if All Sell (D5)")
 	T.eq(Drawn(d, "row", "Profit in All"), nil, "not 'Profit in All'")
 	local planRows = 0
 	for _, it in ipairs(d.items) do
 		if it.kind == "row" and type(it.a) == "table" and type(it.a.left) == "string" and it.a.left:find(" x %d+$") then
 			planRows = planRows + 1
 			T.ok(not it.a.right:find("[+-]"), "a plan row's right side is the amount alone: " .. it.a.right)
-			T.ok(it.a.sub:find("^Profit if all sell · Cost in all "), "its line says both are for all its crafts: " .. it.a.sub)
+			T.ok(it.a.sub:find("^Profit if all sell · Total crafting cost "), "its line says both are for all its crafts: " .. it.a.sub)
 		end
 	end
 	T.ok(planRows > 0, "the plan has rows (" .. planRows .. ")")
@@ -1001,7 +1002,7 @@ T.case("bound when made, its data in late: out of the plan and the counts once i
 		T.ok(not (it.kind == "row" and type(it.a) == "table" and tostring(it.a.left):find("Item 3000", 1, true)),
 			"the shirt is no row and no pick once it's known bound")
 	end
-	local cost = Drawn(d, "row", "Cost in All")
+	local cost = Drawn(d, "row", "Total Crafting Cost")
 	local gain = Drawn(d, "row", "Profit If All Sell")
 	T.ok(cost and cost.a.right == "1000" and gain and gain.a.right == "900", "the plan's totals without it")
 	BIND, NODATA, GetMoney = {}, {}, nil
@@ -1081,7 +1082,7 @@ T.case("a recipe's tooltip: Title Case labels, price days, the deposit only when
 	ns.Page._RowTip(r)(tip)
 	T.eq(rights["Deposit If Unsold (24 Hours)"], "300", "the deposit, when the game says it, for the duration it's for (P4)")
 	for _, l in ipairs(labels) do T.ok(TitleCase(l), "'" .. l .. "' is Title Case") end
-	T.ok(TitleCase("Profit If All Sell") and TitleCase("Cost in All") and TitleCase("Change Floors")
+	T.ok(TitleCase("Profit If All Sell") and TitleCase("Total Crafting Cost") and TitleCase("Change Floors")
 		and TitleCase("Exact Costs"), "the page's new labels are Title Case")
 	T.eq(rights["Profit per Craft"], "1250", "and the profit unchanged by it (paid back on a sale)")
 end)
@@ -1301,6 +1302,85 @@ T.case("Price Basis short on some items: one warning line under the pickers whil
 	d = DrawDone()
 	T.ok(Says(d, "Lowest Posting short on 3 of 10 items: Median used."), "Lowest Posting: the median stands in")
 	COVERAGE = nil
+end)
+
+-- ---------------------------------------------------------------------------------------------
+-- Best Profit
+-- ---------------------------------------------------------------------------------------------
+
+-- What the page draws under Best Profit: its rows and lines, up to the plan.
+local function BestDrawn(d)
+	local rows, lines, inside, at = {}, {}, false, {}
+	for i, it in ipairs(d.items) do
+		if it.kind == "heading" then
+			inside = it.a == "Best Profit"
+			at[it.a] = i
+		elseif inside and it.kind == "row" then rows[#rows + 1] = it.a.left .. " " .. it.a.right
+		elseif inside and it.kind == "line" then lines[#lines + 1] = it.a end
+	end
+	return table.concat(rows, ", "), table.concat(lines, " | "), at
+end
+-- Four more recipes known, each from one of a material of its own (100): 95% of the price less 100.
+local function More(fn)
+	Prices()
+	GetMoney = function() return 100 * 10000 end
+	for i = 1, 4 do
+		RECIPES[300 + i] = { 197, nil, { 1100 + i, 1 }, { 5000 + i, 1 } }
+		KNOWN[300 + i] = true
+		AHP[1100 + i], AHP[5000 + i], QTY[5000 + i] = 100, 200 + 100 * i, 50
+	end
+	-- (5001 at 300: 185; 5002: 280; 5003: 375; 5004: 470. The shirt: 300.)
+	fn()
+	for i = 1, 4 do RECIPES[300 + i], KNOWN[300 + i] = nil, nil end
+	BIND, GetMoney = {}, nil
+end
+
+T.case("Best Profit: the top three, above the plan, never the suspect price", function()
+	More(function()
+		local rows, lines, at = BestDrawn(DrawDone())
+		T.eq(rows, "Item 5004 470, Item 5003 375, Item 3000 300", "the three best")
+		T.eq(lines, "", "fresh prices: no note")
+		T.ok(at["Best Profit"] < at["Plan"], "above the plan")
+	end)
+end)
+
+T.case("Best Profit: a price over a day old, the product's or a material's, is left out and a rescan asked", function()
+	More(function()
+		AGE[5004] = 2 * DAY
+		local rows, lines = BestDrawn(DrawDone())
+		T.eq(rows, "Item 5003 375, Item 3000 300, Item 5002 280", "the next best in its place")
+		T.eq(lines, "1 recipe has stale prices. Rescan the Auction House for updated prices.", "one")
+		AGE[1103] = 2 * DAY
+		version = version + 1
+		rows, lines = BestDrawn(DrawDone())
+		T.eq(rows, "Item 3000 300, Item 5002 280, Item 5001 185", "a stale material leaves it out too")
+		T.eq(lines, "2 recipes have stale prices. Rescan the Auction House for updated prices.", "two")
+		-- A day passes with nothing read: the search is the one kept, the prices are stale all the same.
+		for id in pairs(AHP) do AGE[id] = 2 * DAY end
+		rows, lines = BestDrawn(DrawDone())
+		T.eq(rows, "", "all stale: no row")
+		T.ok(lines:find("stale prices. Rescan the Auction House for updated prices.", 1, true), "and the rescan: " .. lines)
+	end)
+end)
+
+T.case("Best Profit: a stale price nobody buys at doesn't count; a recipe cooling down and a bound one are left out", function()
+	More(function()
+		AGE[2000] = 2 * DAY    -- (the shirt's bolts are made, not bought)
+		COOLDOWN[304], READY[304] = true, 3600
+		BIND[5003] = 1
+		local rows, lines = BestDrawn(DrawDone())
+		T.eq(rows, "Item 3000 300, Item 5002 280, Item 5001 185", "the shirt stays")
+		T.eq(lines, "1 recipe has stale prices. Rescan the Auction House for updated prices.", "the bolt's own sale alone is stale")
+	end)
+end)
+
+T.case("Best Profit: a source that keeps no age says so", function()
+	More(function()
+		AGE[5004] = false
+		local rows, lines = BestDrawn(DrawDone())
+		T.ok(rows:find("^Item 5004"), "shown")
+		T.eq(lines, "Price age not known.", "and said")
+	end)
 end)
 
 return T.done()

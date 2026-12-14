@@ -1,5 +1,11 @@
 # Glowey's Recipes
 
+## 5.5.1
+
+- Profit: Best Profit, above the plan, lists the open profession's top three recipes by profit per craft, from Auction House prices at most a day old.
+- Profit: recipes with older prices are left out of Best Profit and counted, with a note to rescan the Auction House.
+- Profit: the plan's "Cost in All" is now "Total Crafting Cost".
+
 ## 5.5.0
 
 - Fixed: the count box kept the last recipe's number. After 20 Bolt of Woolen Cloth, the queue's next 10 Colorful Kilt still said 20, and Create made 20. A count now belongs to its recipe or queue entry: picking a queued recipe fills in what its entry has left, and a typed number stays only while its recipe is picked.

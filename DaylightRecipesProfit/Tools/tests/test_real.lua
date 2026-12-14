@@ -149,4 +149,38 @@ T.case("Auction House Cut on Neutral: the belt sells for 15% less, and the toolt
 	T.eq(labels[2], "Sale After the 5% Cut", "and the tooltip says 5%")
 end)
 
+T.case("Best Profit on the real prices: fresh in, a material seen two days ago out, its steps read: in again", function()
+	local w, pns = World()
+	local P = pns.Profit
+	w.settings.profitCraft = 500
+	w.ns.Calc.Forget()
+	local rows, stale = P.Best(P._Search(165, "known"))
+	T.eq(#rows, 1, "the belt alone (the dear one is suspect)")
+	T.eq(rows[1].spell, 2002, "the belt")
+	T.eq(stale, 0, "nothing stale")
+	w.Own(SCALE, 990, 2 * 86400, 323)
+	w.ns.Calc.Forget()
+	rows, stale = P.Best(P._Search(165, "known"))
+	T.eq(#rows, 0, "its scales seen two days ago: out")
+	T.eq(stale, 1, "and counted")
+	w.Prices.SetSteps(SCALE, { { q = 100, p = 990 } })
+	rows, stale = P.Best(P._Search(165, "known"))
+	T.eq(#rows, 1, "the scales' listings read: in again")
+	T.eq(stale, 0, "nothing stale")
+end)
+
+T.case("Best Profit: prices over three days old leave no row at all, and the rescan is still asked", function()
+	local w, pns = World()
+	local P = pns.Profit
+	w.settings.profitCraft = 500
+	w.Own(SCALE, 990, 5 * 86400, 323)
+	local rows, stale = P.Best(P._Search(165, "known"))
+	T.eq(#rows, 0, "a material seen five days ago: no row")
+	T.eq(stale, 1, "counted")
+	w.Own(BELT, 14000, 5 * 86400, 100)
+	rows, stale = P.Best(P._Search(165, "known"))
+	T.eq(#rows, 0, "the sale too")
+	T.eq(stale, 1, "counted once")
+end)
+
 return T.done()
