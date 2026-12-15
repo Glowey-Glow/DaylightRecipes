@@ -6,9 +6,9 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.5.1
-- **Best Profit:** the Profit tab opens with the open profession's top three recipes by profit per craft, from Auction House prices at most a day old. Recipes with older prices are counted, with a note to rescan.
-- **Total Crafting Cost:** the new name of the plan's Cost in All.
+## New in 5.5.2
+- **Total Material Cost and Total Training Cost:** the Route keeps materials and trainer fees apart, on each step and in the totals. Total Material Cost is what you still buy.
+- **Skill and Minimum Level:** every rank and recipe requirement reads "Skill 200 (Minimum Level 35)".
 
 ---
 

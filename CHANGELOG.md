@@ -1,5 +1,10 @@
 # Glowey's Recipes
 
+## 5.5.2
+
+- Route: materials and training are apart. Total Material Cost is what is still bought after the bags, bank, mail and alts, with With Owned Materials under it when that differs; Total Training Cost (the recipe, the rank and a tool's trainer fees) follows after a gap. The route's totals read Total Material Cost to N and Total Training Cost to N. Gather It Yourself's Left to Buy in All is now Total Material Cost.
+- Skill and level: every skill a rank or recipe asks reads "Skill 200 (Minimum Level 35)", the level shown whenever there is one: the Route's rank rows and its Capped at card, the specialization line, the gathering pages' next ranks, the Missing tab and the trainer strip's next rank.
+
 ## 5.5.1
 
 - Profit: Best Profit, above the plan, lists the open profession's top three recipes by profit per craft, from Auction House prices at most a day old.

@@ -454,6 +454,7 @@ function Bootstrap(ns)
 	ns.me = { On = function(event, fn) GAME.on = GAME.on or {} GAME.on[event] = fn end }
 	ns.Doc = {
 		Color = function() return 1, 1, 1 end,
+		SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end,
 		Hex = function() return "|cffffffff" end,
 		Text = function(parent) return NewObj("FontString", nil, parent) end,
 		ItemName = function(itemID) return "Item " .. itemID, "icon" end,

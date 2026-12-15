@@ -247,7 +247,7 @@ T.case("a waypoint and a pin on the busiest spot, and Clear Pin", function()
 	T.eq(text, "Littlewood", "the tooltip's Farm In: the best zone's name from the game")
 	T.eq(can, true, "one you can gather in")
 	-- Pages.lua over a doc that keeps its rows.
-	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() return "" end,
+	ns.Doc = setmetatable({ SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end, Color = function() return 1, 1, 1 end, Hex = function() return "" end,
 		ItemName = function(id) return "Item " .. id, "icon" end,
 		ItemTip = function() return function() end end, SpellTip = function() return function() end end,
 		Pct = function(v) return tostring(v) end }, { __index = function() return Any end })

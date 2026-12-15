@@ -68,7 +68,7 @@ end
 -- per Skill Point / "to N" in its left label, or stands under a column heading that does ("Cost in
 -- All"); a one-off fee (Learn at Trainer, Train Expert, Capped at 150) is the price of that one
 -- visit. No right side over 12 characters, none negative.
-local SCALE = { "per Craft", "in All", "per Skill Point", " to %d+" }
+local SCALE = { "per Craft", "in All", "per Skill Point", " to %d+", "^Total ", "^Known Material Cost", "^With Owned Materials" }
 local FEE = { "^Learn", "^Train ", "^Buy ", "^Capped at", "^Quest" }
 local function IsMoney(s) return s and (s:match("%d+g") or s:match("%d+s") or s:match("%d+c")) ~= nil end
 local function Rules(d, what)
@@ -111,13 +111,26 @@ T.case("the step card: recipe, step, crafts, learn, gate, materials and money wi
 	T.eq(w.went, "Tepa", "Go: a waypoint to the trainer")
 	local gate = d:Find("Capped at 150")
 	T.ok(gate and gate.leftInk == "WARN" and gate.sub:find("Train Expert", 1, true), "the rank cap, in the warning ink, with the rank to train")
+	T.ok(gate and gate.sub:find("Skill 125 (Minimum Level 20)", 1, true),
+		"the cap card says what the rank asks: Skill 125 (Minimum Level 20) (" .. tostring(gate and gate.sub) .. ")")
 	T.ok(d:Has("Materials in All"), "the materials heading says in All")
 	local mat = d:Find("Item 4306")
 	T.eq(mat.right, "8/36", "a material: held / needed on the right")
 	T.eq(mat.sub, "3 per craft", "what one craft takes, under it")
 	T.eq(d:Find("Cost per Craft").right, w.Money(4500), "Cost per Craft")
-	T.eq(d:Find("Cost in All").right, w.Money(54000), "Cost in All")
-	T.eq(d:Find("Left to Buy in All").right, w.Money(40000), "Left to Buy in All (it differs)")
+	-- (2026-12-14, owner: materials and training apart. Total Material Cost is what is still bought;
+	-- With Owned Materials, everything the step uses, under it while it differs.)
+	T.eq(d:Find("Total Material Cost").right, w.Money(40000), "Total Material Cost: what is still bought")
+	T.eq(d:Find("With Owned Materials").right, w.Money(54000), "With Owned Materials (it differs)")
+	T.ok(not d:Find("Cost in All") and not d:Find("Left to Buy in All"), "the old names are gone")
+	-- (Training: the recipe's trainer fee 5500 and the Expert rank's 10000, after a gap.)
+	T.eq(d:Find("Total Training Cost").right, w.Money(15500), "Total Training Cost: the recipe and the rank")
+	local mi, ti
+	for i, r in ipairs(d.items) do
+		if r.kind == "row" and r.left == "Total Material Cost" then mi = i end
+		if r.kind == "row" and r.left == "Total Training Cost" then ti = i end
+	end
+	T.ok(mi and ti and ti > mi, "training under the materials")
 	T.eq(d:Find("Cost per Skill Point").right, w.Money(3600), "Cost per Skill Point")
 	T.ok(not d:Has("Profit") and not d:Has("Sells"), "no sale or profit on the route page")
 	Rules(d, "card")
@@ -173,10 +186,10 @@ T.case("an unpriced material is named, never priced; the totals say Known", func
 	local d = w.Draw()
 	T.ok(d:Line1("No price: Item 999"), "No price: Item 999")
 	T.eq(d:Find("Known Cost per Craft").right, w.Money(4500), "Known Cost per Craft: the known part only")
-	T.eq(d:Find("Known Cost in All").right, w.Money(54000), "Known Cost in All")
-	T.ok(not d:Find("Cost per Craft") and not d:Find("Cost in All"), "no plain Cost row that would read as the whole")
+	T.eq(d:Find("Known Material Cost").right, w.Money(40000), "Known Material Cost: the known part still bought")
+	T.ok(not d:Find("Cost per Craft") and not d:Find("Total Material Cost"), "no plain Cost row that would read as the whole")
 	T.ok(not d:Find("Cost per Skill Point"), "no cost per point from a partial cost")
-	T.eq(d:Find("Known Cost to 190").right, w.Money(138000), "the route's total: Known Cost to 190, the plan's own sum")
+	T.eq(d:Find("Known Material Cost to 190").right, w.Money(124000), "the route's total: Known Material Cost to 190, what is still bought")
 	T.eq(d:Find("Item 999").right, "0/24", "the unpriced material still counts held / needed")
 	Rules(d, "unpriced")
 end)
@@ -205,11 +218,11 @@ T.case("a step with no usable price says No price yet, never a cost of 0", funct
 	plan.total.cost, plan.total.toBuy = 0, 0
 	local w = World({ [197] = plan })
 	local d = w.Draw()
-	local per, all = d:Find("Cost per Craft"), d:Find("Cost in All")
+	local per, all = d:Find("Cost per Craft"), d:Find("Total Material Cost")
 	T.ok(per and per.right == "No price yet" and per.rightInk == "WARN", "Cost per Craft: No price yet, in the warning ink")
-	T.ok(all and all.right == "No price yet", "Cost in All: No price yet")
-	T.ok(not d:Find("Known Cost per Craft") and not d:Find("Known Cost in All"), "no Known Cost row reading 0")
-	local tot = d:Find("Route Cost to 190")
+	T.ok(all and all.right == "No price yet", "Total Material Cost: No price yet")
+	T.ok(not d:Find("Known Cost per Craft") and not d:Find("Known Material Cost"), "no Known Cost row reading 0")
+	local tot = d:Find("Total Material Cost to 190")
 	T.ok(tot and tot.right == "No price yet", "the route total: No price yet")
 end)
 
@@ -217,7 +230,7 @@ T.case("a price over three days old is named, never in an amount", function()
 	local w = World({ [197] = PG.Plan({ old = 998 }) })
 	local d = w.Draw()
 	T.ok(d:Line1("Prices Over 3 Days Old: Item 998"), "Prices Over 3 Days Old: Item 998")
-	T.ok(d:Find("Known Cost in All"), "the step's cost is Known")
+	T.ok(d:Find("Known Material Cost"), "the step's cost is Known")
 end)
 
 -- 5.2.0: Professionally Lost's fallbacks on the page. No step to do: the learned recipes that still
@@ -406,22 +419,26 @@ T.case("the step list, ranks, gap row and totals", function()
 	T.ok(rank and rank.right == w.Money(10000), "the rank: Train Expert, its fee")
 	-- (What the rank asks, 125, first; then the visit the route plans at 150, as its own words: the
 	-- row never says the visit skill as if the trainer asked it.)
-	T.ok(rank and rank.sub:sub(1, #"Needs Skill 125 · Visit at Skill 150") == "Needs Skill 125 · Visit at Skill 150",
-		"under it: Needs Skill 125 · Visit at Skill 150 (" .. tostring(rank and rank.sub) .. ")")
+	local want = "Skill 125 (Minimum Level 20) · Visit at Skill 150"
+	T.ok(rank and rank.sub:sub(1, #want) == want, "under it: " .. want .. " (" .. tostring(rank and rank.sub) .. ")")
+	T.ok(rank and not rank.sub:find("Needs Level", 1, true) and rank.subInk == "TEXT", "the level said once, plain ink at the level")
 	-- (A visit at the skill the rank asks: said once.)
 	plan = PG.Plan()
 	plan.steps[1].gate = nil
 	plan.ranks[1].at = 125
 	d = World({ [197] = plan }).Draw()
 	rank = d:Find("Train Expert")
-	T.ok(rank and rank.sub:sub(1, #"Needs Skill 125") == "Needs Skill 125" and not rank.sub:find("Visit at", 1, true),
-		"visit at 125: Needs Skill 125 alone (" .. tostring(rank and rank.sub) .. ")")
+	T.ok(rank and rank.sub:sub(1, #"Skill 125 (Minimum Level 20)") == "Skill 125 (Minimum Level 20)" and not rank.sub:find("Visit at", 1, true),
+		"visit at 125: Skill 125 (Minimum Level 20) alone (" .. tostring(rank and rank.sub) .. ")")
 	plan = PG.Plan()
 	plan.steps[1].gate = nil
 	d = World({ [197] = plan }).Draw()
-	T.eq(d:Find("Route Cost to 190").right, w.Money(138000), "Route Cost to 190")
-	T.eq(d:Find("Left to Buy to 190").right, w.Money(124000), "Left to Buy to 190")
-	T.eq(d:Find("Training to 190").right, w.Money(15500), "Training to 190: every fee")
+	T.eq(d:Find("Total Material Cost to 190").right, w.Money(124000), "Total Material Cost to 190: what is still bought")
+	local owned
+	for _, it in ipairs(d.items) do if it.kind == "row" and it.left == "With Owned Materials" then owned = it end end
+	T.eq(owned and owned.right, w.Money(138000), "With Owned Materials under the totals: the route's whole material cost")
+	T.eq(d:Find("Total Training Cost to 190").right, w.Money(15500), "Total Training Cost to 190: every fee")
+	T.ok(not d:Find("Route Cost to 190") and not d:Find("Left to Buy to 190") and not d:Find("Training to 190"), "the old names are gone")
 	Rules(d, "list")
 end)
 
@@ -606,7 +623,7 @@ T.case("quest gates: Quest First until turned in, its state, a redraw on QUEST_T
 	local d = w.Draw()
 	local row = d:Find("Quest First: Triage")
 	T.ok(row and row.leftInk == "WARN" and row.right == nil, "the rank's quest: Quest First: Triage, in WARN, nothing done")
-	T.ok(row and row.sub:find("Learn Artisan", 1, true) and row.sub:find("Needs Skill 225", 1, true)
+	T.ok(row and row.sub:find("Learn Artisan", 1, true) and row.sub:find("Skill 225 (Minimum Level 35)", 1, true)
 		and row.sub:find("Tepa, Thunder Bluff", 1, true), "under it: Learn Artisan, the skill it needs, where")
 	local spec = d:Find("Needs Spell 9788")
 	T.ok(spec and spec.sub == "Quest First: Quest 5283", "the specialization gate: its quest")
@@ -681,7 +698,7 @@ T.case("Gather It Yourself: counts, and gold only for what is bought", function(
 	local d = w.Draw()
 	T.ok(d:Find("Item 4306").sub:find("To gather", 1, true), "a gathered material says To gather")
 	T.ok(not d:Find("Cost per Craft") and not d:Find("Cost in All"), "no cost of what is gathered")
-	T.eq(d:Find("Left to Buy in All").right, w.Money(40000), "Left to Buy in All")
+	T.eq(d:Find("Total Material Cost").right, w.Money(40000), "Total Material Cost: what is bought")
 	T.ok(not d:Has("effort") and not d:Has("Effort"), "never effort")
 	Rules(d, "gather")
 end)
@@ -704,11 +721,11 @@ T.case("a specialization: picked in two presses, an unpriced turn-in named", fun
 		{ spell = 9787, unlocks = 0, turnIns = {} } } } }
 	local d = w.Draw(164)
 	T.ok(d:Has("Specialization"), "the specialization heading")
-	T.ok(d:Line1("Opens at skill 200 and level 40."), "where it opens")
+	T.ok(d:Line1("Opens at Skill 200 (Minimum Level 40)."), "where it opens")
 	-- Past the opening skill (at 239), the line still says the group's own skill, not the character's.
 	w.R.specs[164][1].at, w.R.specs[164][1].opens = 239, 200
-	T.ok(w.Draw(164):Line1("Opens at skill 200 and level 40."), "at skill 239: still opens at 200")
-	T.ok(not w.Draw(164):Line1("Opens at skill 239 and level 40."), "never the character's skill")
+	T.ok(w.Draw(164):Line1("Opens at Skill 200 (Minimum Level 40)."), "at skill 239: still opens at 200")
+	T.ok(not w.Draw(164):Line1("Opens at Skill 239 (Minimum Level 40)."), "never the character's skill")
 	w.R.specs[164][1].at, w.R.specs[164][1].opens = 200, nil
 	local turn = d:Find("Known Turn-In Cost in All")
 	T.ok(turn and turn.right == w.Money(500), "the turn-in cost: the priced part, labeled Known, in All")

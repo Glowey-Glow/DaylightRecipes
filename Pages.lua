@@ -467,7 +467,7 @@ function Pages.Missing(d, ctx)
 				if e.item and (e.unknown or e.hasRep) then rep, waiting = Where.Rep(e.item) end
 				if waiting then d:Wait(e.item) end
 				d:Row({ left = e.name, leftInk = e.reachable and "VALUE" or "OFF",
-					right = e.required and L["Skill %d"]:format(e.required) or "", rightInk = e.reachable and "GOOD" or "OFF",
+					right = e.required and Doc.SkillAt(e.required, e.level) or "", rightInk = e.reachable and "GOOD" or "OFF",
 					marked = true, tip = e.item and ItemTip(e.item) or SpellTip(e.spell),
 					onClick = function()
 						ctx.pinSpell = nil
@@ -499,9 +499,10 @@ function Pages.Missing(d, ctx)
 			local sub = e.summary or ""
 			if rep and e.unknown then sub = L["Reputation"] end
 			if rep then sub = sub .. (sub ~= "" and " · " or "") .. Pages.RepText(rep) end
-			if e.level then sub = sub .. (sub ~= "" and " · " or "") .. L["Level %d"]:format(e.level) end
+			-- (A level with no skill: said alone; with one, beside it on the right: Doc.SkillAt.)
+			if e.level and not e.required then sub = sub .. (sub ~= "" and " · " or "") .. L["Minimum Level %d"]:format(e.level) end
 			d:Row({ left = e.name, leftInk = e.reachable and "VALUE" or "OFF",
-				right = e.required and L["Skill %d"]:format(e.required) or "", rightInk = e.reachable and "GOOD" or "OFF",
+				right = e.required and Doc.SkillAt(e.required, e.level) or "", rightInk = e.reachable and "GOOD" or "OFF",
 				sub = sub, subInk = "TEXT", marked = ctx.detail ~= nil and ctx.detailSpell == e.spell,
 				tip = e.item and ItemTip(e.item) or SpellTip(e.spell),
 				onClick = function()
@@ -549,9 +550,9 @@ function Pages.MissingDetail(d, spell)
 	if e.item and (e.unknown or e.hasRep) then rep, waiting = Where.Rep(e.item) end
 	if waiting then d:Wait(e.item) end
 	d:Row({ left = e.name, leftInk = e.reachable and "VALUE" or "OFF",
-		right = e.required and L["Skill %d"]:format(e.required) or "", rightInk = e.reachable and "GOOD" or "OFF",
+		right = e.required and Doc.SkillAt(e.required, e.level) or "", rightInk = e.reachable and "GOOD" or "OFF",
 		tip = e.item and ItemTip(e.item) or SpellTip(e.spell) })
-	if e.level then d:Line(L["Level %d"]:format(e.level), "small", "TEXT") end
+	if e.level and not e.required then d:Line(L["Minimum Level %d"]:format(e.level), "small", "TEXT") end
 	if rep and not e.unknown then Pages.RepLine(d, rep, 0) end
 	d:Gap(4)
 	Pages.MissingSources(d, e, rep, 0)

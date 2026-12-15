@@ -30,6 +30,7 @@ function PG.Doc(ns)
 	local D = ns.Doc or {}
 	ns.Doc = D
 	D.Color = function() return 1, 1, 1 end
+	D.SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end
 	D.Hex = function() return "|cffffffff" end
 	D.DiffColor = function() return 1, 1, 1 end
 	D.ChanceColor = function() return 1, 1, 1 end
@@ -171,7 +172,7 @@ function PG.Plan(o)
 	if o.gather then all.gather = { [4306] = 28 } end
 	local first = { spell = 3839, from = 150, to = 165, crafts = 12, sure = o.sure == true, perCraft = per, all = all,
 		perPoint = 3600, learn = { how = "trainer", fee = 5500, npcs = { 3004 } },
-		gate = { rank = { name = "Expert", fee = 10000, npcs = { 3004 }, kind = "trainer", cap = 150 } },
+		gate = { rank = { name = "Expert", fee = 10000, npcs = { 3004 }, kind = "trainer", cap = 150, skill = 125, level = 20 } },
 		limited = o.limited or nil, ors = o.limited and { 8762 } or nil }
 	local second = { spell = 8762, from = 165, to = 190, crafts = 30, perCraft = { mats = { { 4306, 2 } }, cost = 2800,
 		exact = o.exact == true, unpriced = {}, old = {} }, all = { cost = 84000, exact = o.exact == true, toBuy = 84000,
@@ -182,7 +183,7 @@ function PG.Plan(o)
 		oldItems = o.old and { o.old } or {} }
 	return { line = 197, skill = 150, cap = o.cap or 150, target = 190, mode = o.gather and "gather" or "buy", solvedAt = 1,
 		steps = { first, second, gap }, visits = {},
-		ranks = { { rank = { name = "Expert", kind = "trainer", fee = 10000, skill = 125, cap = 150 }, before = 1, at = 150 } },
+		ranks = { { rank = { name = "Expert", kind = "trainer", fee = 10000, skill = 125, cap = 150, level = 20 }, before = 1, at = 150 } },
 		total = total, better = o.better and { saves = o.better } or nil }
 end
 

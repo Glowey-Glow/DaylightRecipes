@@ -1043,7 +1043,7 @@ do
 	local card = DocRow("Bolt of Silk Cloth")
 	ok(card and strip(card.right.textValue) == "Step 1 of 2", "the step card: the step's recipe, Step 1 of 2")
 	ok(DocRow("Crafts") and strip(DocRow("Crafts").right.textValue) == "About 12", "About 12 crafts")
-	ok(DocRow("Cost in All") and DocRow("Route Cost to 190"), "its cost in all and the route's")
+	ok(DocRow("Total Material Cost") and (DocRow("Total Material Cost to 190") or DocRow("Known Material Cost to 190")), "its material cost and the route's")
 	local queued
 	for _, o in ipairs(ALL) do
 		if o.kind == "Button" and rawget(o, "text") and o:IsVisible() and strip(o.text.textValue) == "Queue This Step" then queued = o end

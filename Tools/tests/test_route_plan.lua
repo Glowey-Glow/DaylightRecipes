@@ -410,4 +410,22 @@ T.case("specializations: the row says the skill the group opens at, past it too"
 	T.eq(rows[1] and rows[1].at, 239, "at: the skill the route stands at, as before")
 end)
 
+
+-- 2026-12-14: the route world loads Data/EGLink.lua as the game does (players' own trainer windows):
+-- Thick Armor Kit's Alliance trainers are Telonis and Drakk Stonehand, not Telonis alone.
+T.case("the route world has EG Link's trainers: Drakk Stonehand teaches Thick Armor Kit", function()
+	local w = RW.World{ side = "A", line = 165, skill = 177, max = 225 }
+	w.PriceAll(10)
+	local plan = w.Route.Solve(165)
+	local found
+	for _, st in ipairs(plan and plan.steps or {}) do
+		if st.spell == 10487 and st.learn then found = st.learn end
+	end
+	T.ok(found ~= nil, "the Alliance route at 177 learns Thick Armor Kit")
+	local ids = {}
+	for _, id in ipairs(found and found.npcs or {}) do ids[id] = true end
+	T.ok(ids[11097] and ids[4212], "taught by Drakk Stonehand (11097) and Telonis (4212)")
+	T.ok(not ids[3007] and not ids[11098], "no Horde trainer for an Alliance route")
+end)
+
 return T.done()

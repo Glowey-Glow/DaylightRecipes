@@ -78,7 +78,7 @@ local function World(skills)
 	end }
 	ns.ItemNameOf = function(id) return NAMES[id] or ("Item " .. id) end
 	ns.Calc = { ItemInfo = function(id) return NAMES[id] or ("Item " .. id) end }
-	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end,
+	ns.Doc = setmetatable({ SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end, Color = function() return 1, 1, 1 end,
 		ItemName = function(id) return NAMES[id] or ("Item " .. id), "icon" end }, { __index = function() return Any end })
 	ns.Queue = { Needs = function() return {} end }
 	ns.Store = { Char = function() return {} end, Count = function() return { mine = 0 } end }

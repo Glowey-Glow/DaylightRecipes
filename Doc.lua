@@ -101,6 +101,13 @@ function ns.ReadyIn(cd)
 	return L["Ready in %s, %s"]:format(Plural(h, "%d hour", "%d hours"):format(h), Plural(m, "%d minute", "%d minutes"):format(m))
 end
 
+-- What something asks to learn, said one way everywhere: "Skill 200 (Minimum Level 35)", or
+-- "Skill 200" when it asks no character level (level 1 is none).
+function Doc.SkillAt(skill, level)
+	if type(level) == "number" and level > 1 then return L["Skill %d (Minimum Level %d)"]:format(skill or 0, level) end
+	return L["Skill %d"]:format(skill or 0)
+end
+
 -- An item's name in its quality color and its icon. One not cached yet is noted on the doc, so
 -- only its arrival draws the page again.
 function Doc.ItemName(itemID, d)

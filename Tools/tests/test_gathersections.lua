@@ -89,7 +89,7 @@ local function World(profs)
 	end }
 	ns.ItemNameOf = function(id) return "Item " .. id end
 	ns.Calc = { ItemInfo = function(id) return "Item " .. id end }
-	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end,
+	ns.Doc = setmetatable({ SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end, Color = function() return 1, 1, 1 end,
 		ItemName = function(id) return "Item " .. id, "icon" end }, { __index = function() return Any end })
 	-- The queue: Silk Cloth 5 (cloth), boar meat 3 (a kill's), Peacebloom 4 (also a route's need).
 	ns.Queue = { Needs = function() return { [4306] = 5, [769] = 3, [2447] = 4 } end }

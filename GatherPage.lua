@@ -127,10 +127,10 @@ local function FishingRank(d, r, now, short)
 	if short and not now then
 		local note
 		if r.item then
-			text = L["%s at %d · book, level %d"]:format(name, r.skill, r.level)
+			text = L["%s · %s · book"]:format(name, Doc.SkillAt(r.skill, r.level))
 			note = Doc.ItemName(r.item, d)
 		else
-			text = L["%s at %d · quest, level %d"]:format(name, r.skill, r.level)
+			text = L["%s · %s · quest"]:format(name, Doc.SkillAt(r.skill, r.level))
 			local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(r.quest)
 			if type(title) ~= "string" or title == "" then
 				title = ns.PolestarNames and ns.PolestarNames.quest[r.quest] or L["Quest %d"]:format(r.quest)
@@ -144,15 +144,15 @@ local function FishingRank(d, r, now, short)
 		return
 	end
 	if r.item then
-		text = L["%s is a book, not a trainer rank: buy %s and read it (skill %d, level %d)."]:format(name,
-			Doc.ItemName(r.item, d), r.skill, r.level)
+		text = L["%s is a book, not a trainer rank: buy %s and read it at %s."]:format(name,
+			Doc.ItemName(r.item, d), Doc.SkillAt(r.skill, r.level))
 	else
 		local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(r.quest)
 		if type(title) ~= "string" or title == "" then
 			title = ns.PolestarNames and ns.PolestarNames.quest[r.quest] or L["Quest %d"]:format(r.quest)
 		end
-		text = L["%s comes from a quest, not a trainer: \"%s\" (skill %d, level %d); your capital's fishing trainer sends you."]:format(
-			name, title, r.skill, r.level)
+		text = L["%s comes from a quest, not a trainer: \"%s\" at %s; your capital's fishing trainer sends you."]:format(
+			name, title, Doc.SkillAt(r.skill, r.level))
 	end
 	d:Line(text, now and "body" or "small", now and "WARN" or "TEXT")
 	local who, place
@@ -167,13 +167,11 @@ local function BookOrQuest(d, info, name, skill, cap)
 	local text
 	if info.how == "book" then
 		local book = Doc.ItemName(info.item, d)
-		text = info.level and L["At %d: buy and read %s for %s (level %d)."]:format(info.at, book, name, info.level)
-			or L["At %d: buy and read %s for %s."]:format(info.at, book, name)
+		text = L["%s: buy and read %s for %s."]:format(Doc.SkillAt(info.at, info.level), book, name)
 	else
 		local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(info.quest)
 		if type(title) ~= "string" or title == "" then title = info.questName or L["Quest %d"]:format(info.quest or 0) end
-		text = info.level and L["At %d: %s comes from a quest, \"%s\" (level %d)."]:format(info.at, name, title, info.level)
-			or L["At %d: %s comes from a quest, \"%s\"."]:format(info.at, name, title)
+		text = L["%s: %s comes from a quest, \"%s\"."]:format(Doc.SkillAt(info.at, info.level), name, title)
 	end
 	local now = skill >= (info.at or cap)
 	d:Line(text, now and "body" or "small", now and "WARN" or "TEXT")
@@ -203,15 +201,12 @@ function GP.TrainStop(d, p, short)
 		end
 		local level = GP.RankLevel(p.game, nextCap)
 		if skill >= cap then
-			d:Line(level and L["Train %s at a %s trainer (it asks level %d)."]:format(name, p.name, level)
-				or L["Train %s at a %s trainer."]:format(name, p.name), "body", "WARN")
+			d:Line(L["Train %s at a %s trainer: %s."]:format(name, p.name, Doc.SkillAt(cap, level)), "body", "WARN")
 			d:Line(L["You're capped at %d until you do."]:format(cap), "small", "TEXT")
 		elseif short then
-			d:Line(level and L["%s at %d · trainer, level %d"]:format(name, cap, level)
-				or L["%s at %d · trainer"]:format(name, cap), "small", "TEXT")
+			d:Line(L["%s · %s · trainer"]:format(name, Doc.SkillAt(cap, level)), "small", "TEXT")
 		else
-			d:Line(level and L["At %d: train %s (level %d)."]:format(cap, name, level)
-				or L["At %d: train %s."]:format(cap, name), "small", "TEXT")
+			d:Line(L["%s: train %s."]:format(Doc.SkillAt(cap, level), name), "small", "TEXT")
 		end
 		-- (Ranks.lua names who trains it: the nearest of them.)
 		if rank and rank.who then WhoRow(d, rank.who.name, rank.who.place) end
@@ -734,22 +729,21 @@ function GP.Stops(line, d)
 		local book = line == FISH and GP.FISHING_RANKS[cap - 75]
 		local name = RankName(cap)
 		if book and book.item then
-			out[#out + 1] = { at = book.skill, text = L["At %d: buy and read %s for %s (level %d)."]:format(book.skill,
-				Doc.ItemName(book.item, d), name, book.level) }
+			out[#out + 1] = { at = book.skill, text = L["%s: buy and read %s for %s."]:format(Doc.SkillAt(book.skill, book.level),
+				Doc.ItemName(book.item, d), name) }
 		elseif book and book.quest then
 			local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(book.quest)
 			if type(title) ~= "string" or title == "" then
 				local names = ns.PolestarNames and ns.PolestarNames.quest
 				title = type(names) == "table" and type(names[book.quest]) == "string" and names[book.quest] or L["Quest %d"]:format(book.quest)
 			end
-			out[#out + 1] = { at = book.skill, text = L["At %d: %s comes from a quest, \"%s\" (level %d)."]:format(book.skill,
-				name, title, book.level) }
+			out[#out + 1] = { at = book.skill, text = L["%s: %s comes from a quest, \"%s\"."]:format(Doc.SkillAt(book.skill, book.level),
+				name, title) }
 		else
 			local rec = ns.Ranks and ns.Ranks[line] and ns.Ranks[line][cap]
 			local at = type(rec) == "table" and rec.at or cap - 100
 			local level = GP.RankLevel(line, cap)
-			out[#out + 1] = { at = at, text = level and L["At %d: train %s (level %d)."]:format(at, name, level)
-				or L["At %d: train %s."]:format(at, name) }
+			out[#out + 1] = { at = at, text = L["%s: train %s."]:format(Doc.SkillAt(at, level), name) }
 		end
 	end
 	return out

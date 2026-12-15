@@ -2,8 +2,8 @@
 -- own there: Cooking, First Aid) says its next rank as Ranks.lua says it is learned, on the real
 -- data (mocks_route.lua: Ranks.lua, Where.lua, the NPC tables). Before (USER-SCREENSHOT-RANK-TEXT,
 -- 2026-12-09, w11-cooking.png / w11-firstaid.png): GatherPage.lua's TrainStop said every rank was
--- trained at a trainer at the cap: "Train Artisan at a Cooking trainer (it asks level 35)" for
--- Dirge Quikcleave's quest Clamlette Surprise (6610), "At 150: train Expert" for the book Expert
+-- trained at a trainer at the cap: "Train Artisan at a Cooking trainer: Skill 225 (Minimum Level 35)." for
+-- Dirge Quikcleave's quest Clamlette Surprise (6610), "Skill 150: train Expert." for the book Expert
 -- First Aid - Under Wraps (16084), learnable at 125 and sold by 2805/13476.
 -- luacheck: read globals T ADDON_ROOT
 -- luacheck: globals C_QuestLog
@@ -34,7 +34,7 @@ T.case("Cooking at 225/225: Artisan is Dirge Quikcleave's quest Clamlette Surpri
 	C_QuestLog = { GetTitleForQuestID = function() return nil end }
 	local d = Page(185, "Cooking", 225, 225)
 	NoTrainer(d, "Cooking")
-	T.ok(d.lines[1] and d.lines[1].text == "At 225: Artisan comes from a quest, \"Clamlette Surprise\" (level 35).",
+	T.ok(d.lines[1] and d.lines[1].text == "Skill 225 (Minimum Level 35): Artisan comes from a quest, \"Clamlette Surprise\".",
 		"the quest named, its skill and level (got " .. tostring(d.lines[1] and d.lines[1].text) .. ")")
 	T.eq(d.lines[1] and d.lines[1].ink, "WARN", "capped: said as the thing to do now")
 	T.ok(d.all:find("capped at 225", 1, true), "capped at 225 until then")
@@ -45,7 +45,7 @@ end)
 T.case("Cooking at 140/150: Expert is the Expert Cookbook, from 125, bought", function()
 	local d = Page(185, "Cooking", 140, 150)
 	NoTrainer(d, "Cooking")
-	T.ok(d.lines[1] and d.lines[1].text:find("^At 125: buy and read .+ for Expert%.$"), "the book at 125 (got " .. tostring(d.lines[1] and d.lines[1].text) .. ")")
+	T.ok(d.lines[1] and d.lines[1].text:find("^Skill 125: buy and read .+ for Expert%.$"), "the book at 125 (got " .. tostring(d.lines[1] and d.lines[1].text) .. ")")
 	T.eq(d.lines[1] and d.lines[1].ink, "WARN", "skill 140 is past 125: now")
 	T.ok(d.rows[1] and d.rows[1].left, "who sells it")
 end)
@@ -53,7 +53,7 @@ end)
 T.case("First Aid at 100/150: Expert is a book from 125, sold by 2805/13476; Triage at 225", function()
 	local d, w = Page(129, "First Aid", 100, 150)
 	NoTrainer(d, "First Aid")
-	T.ok(d.lines[1] and d.lines[1].text:find("^At 125: buy and read .+ for Expert%.$"), "the book at 125 (got " .. tostring(d.lines[1] and d.lines[1].text) .. ")")
+	T.ok(d.lines[1] and d.lines[1].text:find("^Skill 125: buy and read .+ for Expert%.$"), "the book at 125 (got " .. tostring(d.lines[1] and d.lines[1].text) .. ")")
 	T.ok(d.lines[1] and d.lines[1].ink ~= "WARN", "skill 100: not yet")
 	local sellers = {}
 	for _, id in ipairs({ 2805, 13476 }) do

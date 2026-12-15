@@ -251,7 +251,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 		CanSetUserWaypointOnMap = function() return true end,
 		SetUserWaypoint = function(p) C_Map.pin = p end }
 	UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m = m, x = x, y = y } end }
-	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() return "" end,
+	ns.Doc = setmetatable({ SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end, Color = function() return 1, 1, 1 end, Hex = function() return "" end,
 		ItemName = function(id) return "Item " .. id, "icon" end,
 		ItemTip = function() return function() end end, SpellTip = function() return function() end end,
 		Pct = function(v) return tostring(v) end }, { __index = function() return Any end })
@@ -326,7 +326,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	local d = NewDoc(AllOpen())
 	GP.Sections(d, p)
 	T.ok(has(d.lines, "Leveling"), "a Leveling section")
-	T.ok(has(d.lines, "Journeyman at 75 · trainer, level 10"), "its next train stop, in one line")
+	T.ok(has(d.lines, "Journeyman · Skill 75 (Minimum Level 10) · trainer"), "its next train stop, in one line")
 	T.ok(not has(d.lines, "Where to gather now, at skill 30:"), "no label line over the zones (the card says the skill)")
 	local lw = row(d, "Littlewood")
 	T.ok(lw ~= nil, "Littlewood, the guide's pick on your path")
@@ -372,14 +372,14 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	local first
 	for _, l in ipairs(d.lines) do if l:find("^Skill 30 to %d+ · you're here · About %d+ finds$") then first = l end end
 	T.ok(first ~= nil, "the stretch you're in, marked, with its count of finds")
-	T.ok(has(d.lines, "At 50: train Journeyman (level 10)."), "the train stop that falls in it")
+	T.ok(has(d.lines, "Skill 50 (Minimum Level 10): train Journeyman."), "the train stop that falls in it")
 	local stops = GP.Stops(356)
 	T.eq(#stops, 3, "Fishing: three stops")
 	T.eq(stops[1].at, 50, "Journeyman from a trainer at 50")
 	T.eq(stops[2].at, 125, "Expert: the book, at 125")
-	T.ok(stops[2].text:find("^At 125: buy and read") ~= nil, "said as a book")
+	T.ok(stops[2].text:find("^Skill 125[^:]*: buy and read") ~= nil, "said as a book")
 	T.eq(stops[3].at, 225, "Artisan: the quest, at 225")
-	T.eq(GP.Stops(186)[1].text, "At 50: train Journeyman.", "Mining asks no level (Ranks.lua)")
+	T.eq(GP.Stops(186)[1].text, "Skill 50: train Journeyman.", "Mining asks no level (Ranks.lua)")
 	-- Plan Another Zone.
 	T.ok(has(d.lines, "Plan Another Zone"), "Plan Another Zone")
 	T.eq(#d.pickers, 1, "a zone picker")
@@ -539,7 +539,7 @@ local function CompactWorld()
 	ns.Tips = { LineName = function(line) return ({ [182] = "Herbalism", [393] = "Skinning", [356] = "Fishing" })[line] end }
 	ns.ItemNameOf = function(id) return "Item " .. id end
 	ns.Calc = { ItemInfo = function(id) return "Item " .. id end }
-	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, ItemName = function(id) return "Item " .. id, "icon" end },
+	ns.Doc = setmetatable({ SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end, Color = function() return 1, 1, 1 end, ItemName = function(id) return "Item " .. id, "icon" end },
 		{ __index = function() return Any end })
 	ns.Queue = { Needs = function() return {} end }
 	ns.Store = { Char = function() return {} end, Count = function() return { mine = 0 } end }
@@ -634,7 +634,7 @@ T.case("the profession page's lower sections fold: In This Zone open, the rest f
 	end
 	T.ok(band ~= nil, "its bands drawn")
 	T.eq(bands, count, "as many as the folded heading said")
-	T.ok(Has(d2.lines, "At 50: train Journeyman (level 10)."), "with the train stop in them")
+	T.ok(Has(d2.lines, "Skill 50 (Minimum Level 10): train Journeyman."), "with the train stop in them")
 	T.eq(Fold(d2, "Plan Another Zone").open, false, "the others stay as they were")
 	UnitLevel, C_Map = nil, nil
 end)
@@ -681,7 +681,7 @@ T.case("Blacklist: picked from the lists or Shift-clicked on a row, taken off wi
 	ns.Store = setmetatable({ Slot = function(k) char[k] = char[k] or {} return char[k] end, Char = function() return {} end },
 		{ __index = function() return Any end })
 	ns.Route = { Needs = function() return {} end, Forget = function() end }
-	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() return "" end,
+	ns.Doc = setmetatable({ SkillAt = function(s, l) return (type(l) == "number" and l > 1) and ("Skill %d (Minimum Level %d)"):format(s, l) or ("Skill %d"):format(s) end, Color = function() return 1, 1, 1 end, Hex = function() return "" end,
 		ItemName = function(id) return "Item " .. id, "icon" end, ItemTip = function() return function() end end },
 		{ __index = function() return Any end })
 	C_Map = { GetMapInfo = function(id) return { name = "Zone " .. id, mapType = 3, parentMapID = 1 } end, GetBestMapForUnit = function() return 100 end }

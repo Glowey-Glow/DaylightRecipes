@@ -404,11 +404,12 @@ local function GateRows(d, st)
 		end
 		d:Row({ left = L["Capped at %d"]:format(rank.cap or st.from), leftInk = "WARN",
 			right = right, rightInk = rightInk,
-			sub = how .. (where and (" · " .. where) or ""), subInk = "WARN" })
+			sub = how .. (rank.skill and (" · " .. Doc.SkillAt(rank.skill, rank.level)) or "") .. (where and (" · " .. where) or ""),
+			subInk = "WARN" })
 		local go = GoButton(name, place)
 		if go then d:Buttons({ go }, 4) end
 	end
-	if gate.level then d:Row({ left = L["Needs Level %d"]:format(gate.level), leftInk = "WARN" }) end
+	if gate.level then d:Row({ left = L["Minimum Level %d"]:format(gate.level), leftInk = "WARN" }) end
 	if gate.spec then
 		local q = SpecQuest(gate.spec)
 		local left, ink, right, rightInk
@@ -460,22 +461,46 @@ local function CostRow(d, known, whole, cost, missing)
 	end
 end
 
+-- What the step pays trainers: its recipe when a trainer teaches it, the rank its cap waits on (a
+-- trainer's or a book's, as the route's totals count it), and a tool's recipe a trainer teaches;
+-- each at the fee of the trainer the card names.
+local function TrainingCost(st)
+	local sum = 0
+	local learn = st.learn
+	if learn and learn.how == "trainer" then
+		local _, _, _, npcID = Npc(learn.npcs)
+		sum = sum + (FeeAt(learn.fee, learn.fees, npcID) or 0)
+	end
+	local rank = st.gate and st.gate.rank
+	if rank and (rank.kind == "trainer" or rank.kind == "book") then
+		local _, _, _, npcID = Npc(rank.npcs)
+		sum = sum + (FeeAt(rank.fee, rank.paid, npcID) or 0)
+	end
+	for _, need in ipairs(st.tools or {}) do
+		local l = need.kind == "make" and need.learn
+		if l and l.how == "trainer" then sum = sum + (l.fee or 0) end
+	end
+	return sum
+end
+
 -- The step's money rows (never a stand-in: a step with an unpriced or old material says "Known").
 local function MoneyRows(d, st, gather)
 	local per, all = st.perCraft or {}, st.all or {}
 	local missing = #(per.unpriced or {}) + #(per.old or {}) > 0
 	if gather then
-		if (all.toBuy or 0) > 0 then d:Row({ left = L["Left to Buy in All"], leftInk = "LABEL", right = Money(all.toBuy) }) end
+		if (all.toBuy or 0) > 0 then d:Row({ left = L["Total Material Cost"], leftInk = "LABEL", right = Money(all.toBuy) }) end
 		return
 	end
 	if per.cost then
 		CostRow(d, L["Known Cost per Craft"], L["Cost per Craft"], per.cost, missing)
 	end
+	-- (Total Material Cost: what is still bought, after the bags, bank, mail and alts; with owned
+	-- materials counted too, under it when that differs.)
 	if all.cost then
-		CostRow(d, L["Known Cost in All"], L["Cost in All"], all.cost, missing)
-	end
-	if all.toBuy and all.cost and all.toBuy ~= all.cost then
-		d:Row({ left = L["Left to Buy in All"], leftInk = "LABEL", right = Money(all.toBuy) })
+		CostRow(d, L["Known Material Cost"], L["Total Material Cost"], all.toBuy or all.cost, missing)
+		if all.toBuy and all.toBuy ~= all.cost then
+			d:Row({ left = L["With Owned Materials"], leftInk = "TEXT", indent = 8, right = Money(all.cost), rightInk = "TEXT" })
+		end
 	end
 	if st.perPoint and not missing then
 		d:Row({ left = L["Cost per Skill Point"], leftInk = "LABEL", right = Money(st.perPoint) })
@@ -729,6 +754,11 @@ local function DrawCard(d, plan, ctx, line, page)
 	RoutePage.PriceState(d, { exact = st.all and st.all.exact, unpriced = per.unpriced, old = per.old, items = StepItems(st),
 		check = page and page.check or nil, said = page and page.said or nil, showExact = not gather,
 		redraw = ctx and ctx.redraw })
+	local training = TrainingCost(st)
+	if training > 0 then
+		d:Gap(6)
+		d:Row({ left = L["Total Training Cost"], leftInk = "LABEL", right = Money(training) })
+	end
 	if st.limited then
 		local item = st.learn and st.learn.item
 		d:Row({ left = L["Limited Stock"], leftInk = "WARN", sub = RoutePage.RestockText(item), subInk = "TEXT" })
@@ -778,14 +808,11 @@ local function RankRow(d, row)
 		local left, ink, right, rightInk = QuestGate(rank.quest, rank.questName)
 		local _, _, where = Npc(rank.npcs)
 		local need = rank.skill or row.at or 0
-		local parts = { word:format(rank.name or ""), L["Needs Skill %d"]:format(need) }
+		local parts = { word:format(rank.name or ""), Doc.SkillAt(need, rank.level) }
 		if row.at and row.at > need then parts[#parts + 1] = L["Visit at Skill %d"]:format(row.at) end
 		if where then parts[#parts + 1] = where end
-		local subInk = "TEXT"
-		if row.levelShort then
-			parts[#parts + 1] = L["Needs Level %d"]:format(row.levelShort.need)
-			subInk = "WARN"
-		end
+		-- (Below the rank's level: the same words, in the warning ink.)
+		local subInk = row.levelShort and "WARN" or "TEXT"
 		d:Row({ left = left, leftInk = ink, right = right, rightInk = rightInk, sub = table.concat(parts, " · "), subInk = subInk })
 		return
 	end
@@ -800,14 +827,10 @@ local function RankRow(d, row)
 	-- (What the rank asks, then where the route plans the visit when that is later: the row stands at
 	-- the visit, among the steps.)
 	local need = rank.skill or row.at or 0
-	local at = L["Needs Skill %d"]:format(need)
+	local at = Doc.SkillAt(need, rank.level)
 	if row.at and row.at > need then at = at .. " · " .. L["Visit at Skill %d"]:format(row.at) end
 	sub = sub and (at .. " · " .. sub) or at
-	local ink = "TEXT"
-	if row.levelShort then
-		sub = (sub and (sub .. " · ") or "") .. L["Needs Level %d"]:format(row.levelShort.need)
-		ink = "WARN"
-	end
+	local ink = row.levelShort and "WARN" or "TEXT"
 	d:Row({ left = word:format(rank.name or ""), leftInk = "LABEL",
 		right = fee and fee > 0 and Money(fee) or nil, sub = sub, subInk = ink })
 end
@@ -891,16 +914,20 @@ local function Totals(d, plan, ctx, line, said)
 	local gather = plan.mode == "gather"
 	d:Gap(6)
 	local missing = (total.unpriced or 0) + (total.old or 0) > 0
+	-- (Materials first, then what trainers and patterns take, apart: Total Material Cost is what is
+	-- still bought; with owned materials counted too under it when that differs.)
 	if gather then
-		d:Row({ left = L["Left to Buy to %d"]:format(target), leftInk = "LABEL", right = Money(total.toBuy or 0) })
+		d:Row({ left = L["Total Material Cost to %d"]:format(target), leftInk = "LABEL", right = Money(total.toBuy or 0) })
 	else
-		CostRow(d, L["Known Cost to %d"]:format(target), L["Route Cost to %d"]:format(target), total.cost or 0, missing)
+		CostRow(d, L["Known Material Cost to %d"]:format(target), L["Total Material Cost to %d"]:format(target),
+			total.toBuy or total.cost or 0, missing)
 		if total.toBuy and total.toBuy ~= total.cost then
-			d:Row({ left = L["Left to Buy to %d"]:format(target), leftInk = "LABEL", right = Money(total.toBuy) })
+			d:Row({ left = L["With Owned Materials"], leftInk = "TEXT", indent = 8, right = Money(total.cost or 0), rightInk = "TEXT" })
 		end
 	end
+	if (total.training or 0) > 0 or (total.patterns or 0) > 0 then d:Gap(6) end
 	if (total.training or 0) > 0 then
-		d:Row({ left = L["Training to %d"]:format(target), leftInk = "LABEL", right = Money(total.training) })
+		d:Row({ left = L["Total Training Cost to %d"]:format(target), leftInk = "LABEL", right = Money(total.training) })
 	end
 	if (total.patterns or 0) > 0 then
 		d:Row({ left = L["Patterns to %d"]:format(target), leftInk = "LABEL", right = Money(total.patterns) })
@@ -974,7 +1001,7 @@ local function SpecRows(d, line, ctx)
 		-- (The group's own opening skill, not the character's: row.at is past it once the skill is.)
 		local opens = row.opens or row.at
 		if opens and row.level then
-			d:Line(L["Opens at skill %d and level %d."]:format(opens, row.level), "small", "TEXT")
+			d:Line(L["Opens at %s."]:format(Doc.SkillAt(opens, row.level)), "small", "TEXT")
 		end
 		for _, e in ipairs(row.list or {}) do
 			local isPick = row.entry and row.entry.spell == e.spell

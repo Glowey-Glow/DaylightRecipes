@@ -2679,7 +2679,12 @@ local function Recommended()
 			if name and kind ~= "used" and kind ~= "header" and (kind == "available" or (prof.skill or 0) >= at) then
 				local _, req = nil, nil
 				if GetTrainerServiceSkillReq then _, req = GetTrainerServiceSkillReq(i) end
+				-- (The character level the rank asks: Ranks.lua's, keyed by the cap it lifts the skill to.
+				-- Forever has no GetTrainerServiceLevelReq: not in its API docs or Blizzard's code.)
+				local ranks = ns.Ranks and ns.Ranks[line]
+				local nextRank = type(ranks) == "table" and ranks[at + 75]
 				table.insert(rec, 1, { index = i, name = name, icon = icon, available = kind == "available", req = req,
+					level = type(nextRank) == "table" and nextRank.level or nil,
 					cost = GetTrainerServiceCost and GetTrainerServiceCost(i) or 0, use = { at, at }, rank = true })
 			end
 		end
@@ -2791,7 +2796,7 @@ function Shop.Trainer()
 				local left = s.rank and L["%s · Next Rank"]:format(s.name) or s.name
 				local right, ink
 				if not s.available then
-					right, ink = s.req and L["Needs Skill %d"]:format(s.req) or L["Later"], "OFF"
+					right, ink = s.req and Doc.SkillAt(s.req, s.level) or L["Later"], "OFF"
 				elseif (s.cost or 0) > money then
 					right, ink = Calc.Money(s.cost or 0), "BAD"
 				else
