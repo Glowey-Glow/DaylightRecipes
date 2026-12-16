@@ -17,7 +17,7 @@ local function World()
 	ns.SpellName = function(id) return "Spell " .. id end
 	ns.Faction = function() return "Horde" end
 	ns.NameLess = function(a, b) return a < b end
-	ns.Tips = { LineName = function(line) return ({ [182] = "Herbalism", [197] = "Tailoring" })[line] end }
+	ns.Tips = { LineName = function(line) return ({ [182] = "Herbalism", [185] = "Cooking", [197] = "Tailoring" })[line] end }
 	ns.Where = { SpellKnown = function(spell) return spell == 900001 end, Sources = function() return {} end,
 		ItemSources = function() return {} end, TrainerRows = function() return nil end, NpcGroup = function() return nil end }
 	ns.Pages = { MaterialRow = function() end, SourceGroups = function() end }
@@ -94,6 +94,34 @@ T.case("the Camping page: the same single rows", function()
 	ns.Camp.Page(d, function() end)
 	Check(d, "Camp.Page")
 	C_Item, C_Spell = nil, nil
+end)
+
+-- Cooking's "Camping 101" quests teach nothing (EG Link, 2026-12-14): its first item names only the
+-- trainer; every other profession's names the quest. A kit used at more than it is learned says so.
+T.case("Camping 101 only where it teaches; Use at skill N where the item asks more", function()
+	local ns = World()
+	ns.Camping = { { 900004, 182, 20, 50004 }, { 900020, 185, 20, 50020 }, { 900021, 185, 200, 50021, 60021, 220 } }
+	local function Open(line, item)
+		local d = PG.NewDoc()
+		ns.Camp.Section(d, line, function() end)
+		d:Find(item).onClick()
+		local d2 = PG.NewDoc()
+		d2.state = d.state
+		ns.Camp.Section(d2, line, function() end)
+		return d, d2
+	end
+	local _, cook = Open(185, "Item 50020")
+	T.ok(cook:Line1("Taught by a Cooking trainer from skill 20.") ~= nil, "Cooking: the trainer alone")
+	for _, t in ipairs(cook:Texts()) do T.ok(not t:find("Camping 101", 1, true), "Cooking: no Camping 101 quest: " .. t) end
+	local d, kit = Open(185, "Item 50021")
+	T.ok(kit:Line1("Use at skill 220.") ~= nil, "the kit: Use at skill 220")
+	T.eq(d:Find("Item 50021").right, "Skill 200", "its row: the skill it is learned at")
+	T.ok(table.concat(TipLines(d:Find("Item 50021")), " | "):find("Use at skill 220.", 1, true) ~= nil, "and the use skill in its tooltip")
+	T.eq(kit:Line1("Use at skill 20."), nil, "none on the first")
+	local _, herb = Open(182, "Item 50004")
+	T.ok(herb:Line1("Taught by a Herbalism trainer from skill 20, or free from the quest \"Camping 101: Herbalism\".") ~= nil,
+		"Herbalism's: the quest too")
+	T.eq(herb:Line1("Use at skill 220."), nil, "and no use line")
 end)
 
 return T.done()

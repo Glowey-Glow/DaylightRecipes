@@ -411,4 +411,116 @@ T.case("the secure stand-in: placed over its button out of a fight, with its act
 	T.eq(SO.Over(b), false, "a button drawn for something else: no secure action")
 end)
 
+-- Owner decision 2026-12-15: "use the most up to date price comparison unless its vendor price is
+-- the best". The Disenchant page prices what an item gives, and the item's own sale, at the latest
+-- price seen (an age known, at most 3 days old), not the 14-day median; the row's word is the best
+-- of Disenchant, Vendor and Auction House. Everything else stays at Price Basis.
+do
+	local today = math.floor((_G.GetServerTime and _G.GetServerTime() or time()) / 86400)
+	local MEDIAN, LATEST, AGE = {}, {}, {}
+	local keepPrices = ns.Prices
+	local function Setup(median, latest, age, sell)
+		Reset()
+		G.bags = { 900001 }
+		G.info = { [900001] = { q = 2, lvl = 10, sell = sell } }
+		MEDIAN, LATEST, AGE = {}, {}, {}
+		for _, p in pairs(ns.DisenchantProfiles) do
+			for _, m in ipairs(p) do MEDIAN[m[1]], LATEST[m[1]], AGE[m[1]] = median, latest, age end
+		end
+		-- (Prices.Get / Age: the later of Daylight UI's and Recipes' own sighting, and how old it is;
+		-- History: 14 days of daily lows at the median.)
+		ns.Prices = { Mogul = function() return false end, Has = function() return true end,
+			Get = function(id) return LATEST[id] end, Age = function(id) return LATEST[id] and AGE[id] or nil end,
+			Source = function() return "dui" end,
+			History = function(id)
+				if not MEDIAN[id] then return nil end
+				local h = {}
+				for d = today - 13, today do h[#h + 1] = { day = d, low = MEDIAN[id] } end
+				return h
+			end }
+		return DE.Bag()[1]
+	end
+	local function Expected(unit)
+		local total = 0
+		for _, m in ipairs(Calc.Disenchant(900001).mats) do total = total + m.each * unit * (1 - Calc.Cut()) end
+		return math.floor(total + 0.5)
+	end
+	local function Row()
+		local d = NewDoc()
+		DE.Page(d, {})
+		for _, r in ipairs(d.rows) do if r.left == "Item900001" then return r, d end end
+	end
+
+	T.case("2026-12-15: a fresh price beats a stale median on the Disenchant page", function()
+		local e = Setup(100, 300, 3600, 1)
+		T.ok(e ~= nil, "(listed)")
+		T.eq(e.deValue, Expected(300), "the value is at the latest price (300), not the 14-day median (100)")
+		T.eq(e.de.mats[1].latest, true, "each material says its latest price is the one used")
+		T.eq(e.note, nil, "a latest price rests on no history: no Price Days note")
+		T.ok(math.floor(Calc.Disenchant(900001).value + 0.5) == Expected(100), "every other page still at Price Basis (the median)")
+	end)
+
+	T.case("2026-12-15: vendor pays more than disenchanting at the latest prices: Vendor is the best", function()
+		-- Median 1000 each (old: Disenchant far ahead), latest 1 each: the vendor's 200 wins.
+		local e = Setup(1000, 1, 600, 200)
+		T.eq(e.best, "Vendor", "best: Vendor")
+		T.eq(e.sell, true, "Sell Instead")
+		local row, d = Row()
+		T.eq(row.right, "Vendor", "the row's word: Vendor")
+		T.ok(row.sub:find("Vendor: 200c", 1, true) ~= nil, "its vendor price on the row: " .. row.sub)
+		T.ok(Has(d.lines, "Sell Instead: worth more at a vendor."), "the page says Sell Instead at a vendor")
+		T.eq(d.buttons[1].text, "Disenchant Anyway", "the button: Disenchant Anyway")
+	end)
+
+	T.case("2026-12-15: disenchanting pays more than the vendor at the latest prices: Disenchant is the best", function()
+		-- Median 1 each (old: Vendor), latest 1000 each.
+		local e = Setup(1, 1000, 600, 200)
+		T.eq(e.best, "Disenchant", "best: Disenchant")
+		T.eq(e.sell, nil, "no Sell Instead")
+		local row = Row()
+		T.eq(row.right, "Disenchant", "the row's word: Disenchant")
+		T.ok(row.sub:find("Disenchant: about " .. Expected(1000) .. "c", 1, true) ~= nil, "Disenchant: about X at the latest prices: " .. row.sub)
+	end)
+
+	T.case("2026-12-15: no latest price: as before (Price Basis, or no price)", function()
+		-- Seen 4 days ago: past usable, so not the latest; Price Basis decides as before (Calc.SaleUnit
+		-- needs a usable price now, Calc.AH, so here: none).
+		local e = Setup(100, 300, 4 * 86400, 1)
+		T.eq(e.deValue, math.floor(Calc.Disenchant(900001).value + 0.5), "older than 3 days: as before (Calc.Disenchant)")
+		T.eq(e.de.mats[1].latest, nil, "not marked latest")
+		-- A price with no age (TSM, DaylightMogul): never the latest; Price Basis as before.
+		e = Setup(100, 300, nil, 1)
+		T.eq(e.deValue, Expected(100), "no age known: the median, as before")
+		-- No price at all: no disenchant value, the vendor as before, never Sell Instead on a guess.
+		e = Setup(nil, nil, nil, 50)
+		T.eq(e.de.complete, false, "no price for what it gives")
+		T.eq(e.best, "Vendor", "the vendor's price the only one")
+		T.eq(e.sell, nil, "no Sell Instead on a part value")
+		local row = Row()
+		T.ok(row.sub:find("no price yet", 1, true) ~= nil, "says no price yet: " .. row.sub)
+	end)
+
+	T.case("2026-12-15: the latest price is the most recent across sources (picked addon vs Daylight UI)", function()
+		Setup(100, 300, 2 * 3600, 1)
+		-- The picked addon's lowest buyout, seen 1 hour ago: newer than Daylight UI's 2 hours.
+		ns.Sources = { External = function() return { id = "auctionator" } end,
+			Get = function(id, low) if low and LATEST[id] then return 250, 3600 end end }
+		Calc.Forget()
+		local copper, age, src = Calc.Latest(10940)
+		T.eq(copper, 250, "the picked addon's newer price")
+		T.eq(src, "auctionator", "from it")
+		T.ok(age and age >= 3600 and age < 3700, "its age")
+		ns.Sources.Get = function(id, low) if low and LATEST[id] then return 250, 5 * 3600 end end
+		Calc.Forget()
+		copper, age, src = Calc.Latest(10940)
+		T.eq(copper, 300, "Daylight UI's when it is the newer")
+		T.ok(age and age >= 2 * 3600 and age < 2 * 3600 + 100, "its age")
+		T.eq(src, "dui", "from it")
+		ns.Sources = nil
+	end)
+
+	ns.Prices = keepPrices
+	Reset()
+end
+
 return T.done()

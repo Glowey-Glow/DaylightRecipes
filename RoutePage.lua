@@ -388,7 +388,8 @@ RoutePage.StationName = StationName
 
 -- What holds the step back: the rank cap, the level, a specialization (WARN). A rank or
 -- specialization learned by a quest says the quest first.
-local function GateRows(d, st)
+local BringRows
+local function GateRows(d, st, plan)
 	local gate = st.gate
 	if gate.rank then
 		local rank = gate.rank
@@ -408,6 +409,10 @@ local function GateRows(d, st)
 			subInk = "WARN" })
 		local go = GoButton(name, place)
 		if go then d:Buttons({ go }, 4) end
+		-- (What its quest asks to bring: the rank row's own list, plan.bring.)
+		for _, row in ipairs(plan and plan.ranks or {}) do
+			if row.rank and row.rank.name == rank.name and plan.bring and plan.bring[row] then BringRows(d, plan.bring[row]) end
+		end
 	end
 	if gate.level then d:Row({ left = L["Minimum Level %d"]:format(gate.level), leftInk = "WARN" }) end
 	if gate.spec then
@@ -453,6 +458,37 @@ end
 
 -- A cost row: the amount, or "No price yet" when nothing in it has a usable price (a known part of
 -- 0 is no cost, as the recipe page says it: Pages.lua Cost per Craft).
+-- The owned materials a route uses, by where they came from (RoutePlan's total.owned: Origins.lua), each
+-- taken off Total Purchase Cost: gathered (what it saves), bought earlier (worth now, what was paid in
+-- its name and tooltip: already paid for, not savings), unknown (owned before this was kept).
+local function OwnedRows(d, owned)
+	if type(owned) ~= "table" then return end
+	if (owned.gathered or 0) > 0 then
+		d:Row({ left = L["Gathered (Saves)"], leftInk = "GOOD", indent = 8, right = Money(owned.gathered), rightInk = "GOOD" })
+	end
+	if (owned.bought or 0) > 0 then
+		local paidKnown = (owned.unpaid or 0) == 0 and (owned.paid or 0) > 0
+		d:Row({ left = paidKnown and L["Bought Earlier (Paid %s)"]:format(Money(owned.paid)) or L["Bought Earlier"],
+			leftInk = "TEXT", indent = 8, right = Money(owned.bought), rightInk = "TEXT",
+			tip = function(tip)
+				tip:SetText(L["Bought Earlier"])
+				tip:AddDoubleLine(L["Worth Now"], Money(owned.bought), 1, 1, 1, 1, 1, 1)
+				if (owned.paid or 0) > 0 then tip:AddDoubleLine(L["Paid"], Money(owned.paid), 1, 1, 1, 1, 1, 1) end
+				if (owned.unpaid or 0) > 0 then
+					tip:AddLine(L["%d bought with no price recorded"]:format(owned.unpaid), nil, nil, nil, true)
+				end
+				tip:AddLine(L["Already paid for: not savings. Part of Total Purchase Cost."], nil, nil, nil, true)
+			end })
+	end
+	if (owned.unknown or 0) > 0 then
+		d:Row({ left = L["Owned, Origin Unknown"], leftInk = "OFF", indent = 8, right = Money(owned.unknown), rightInk = "OFF",
+			tip = function(tip)
+				tip:SetText(L["Owned, Origin Unknown"])
+				tip:AddLine(L["Owned before Glowey's Recipes kept where materials came from, or got by mail, trade or the account bank."], nil, nil, nil, true)
+			end })
+	end
+end
+
 local function CostRow(d, known, whole, cost, missing)
 	if missing and (cost or 0) <= 0 then
 		d:Row({ left = whole, leftInk = "LABEL", right = L["No price yet"], rightInk = "WARN" })
@@ -488,18 +524,18 @@ local function MoneyRows(d, st, gather)
 	local per, all = st.perCraft or {}, st.all or {}
 	local missing = #(per.unpriced or {}) + #(per.old or {}) > 0
 	if gather then
-		if (all.toBuy or 0) > 0 then d:Row({ left = L["Total Material Cost"], leftInk = "LABEL", right = Money(all.toBuy) }) end
+		if (all.toBuy or 0) > 0 then d:Row({ left = L["Still to Buy"], leftInk = "LABEL", right = Money(all.toBuy) }) end
 		return
 	end
 	if per.cost then
 		CostRow(d, L["Known Cost per Craft"], L["Cost per Craft"], per.cost, missing)
 	end
-	-- (Total Material Cost: what is still bought, after the bags, bank, mail and alts; with owned
-	-- materials counted too, under it when that differs.)
+	-- (Total Purchase Cost: every material the step uses, bought; Still to Buy under it when owned
+	-- materials take some off: owner, 2026-12-15. The step's owned rows by origin are the route's totals'.)
 	if all.cost then
-		CostRow(d, L["Known Material Cost"], L["Total Material Cost"], all.toBuy or all.cost, missing)
+		CostRow(d, L["Known Purchase Cost"], L["Total Purchase Cost"], all.cost, missing)
 		if all.toBuy and all.toBuy ~= all.cost then
-			d:Row({ left = L["With Owned Materials"], leftInk = "TEXT", indent = 8, right = Money(all.cost), rightInk = "TEXT" })
+			CostRow(d, L["Still to Buy (Known Prices)"], L["Still to Buy"], all.toBuy, missing)
 		end
 	end
 	if st.perPoint and not missing then
@@ -745,7 +781,7 @@ local function DrawCard(d, plan, ctx, line, page)
 	-- (Where it is made: an anvil, a forge, a loom; PL's crafting stations.)
 	local station = st.station and StationName(st.station, st.spell)
 	if station then d:Row({ left = L["Needs %s"]:format(station), leftInk = "LABEL" }) end
-	if st.gate then GateRows(d, st) end
+	if st.gate then GateRows(d, st, plan) end
 	local gather = plan.mode == "gather"
 	d:Heading(L["Materials in All"])
 	MaterialRows(d, st, gather, plan.fishing)
@@ -799,7 +835,19 @@ end
 -- The step list, ranks and totals
 -- ---------------------------------------------------------------------------------------------
 
-local function RankRow(d, row)
+-- What a quest rank asks the player to bring (RoutePlan's plan.bring): one row each, have/need on the
+-- right, what the rest costs under it (in Total Training Cost).
+function BringRows(d, list)
+	for _, b in ipairs(list or {}) do
+		local name, icon = Doc.ItemName(b.item, d)
+		local sub
+		if b.cost == nil then sub = L["No price yet"] elseif b.cost > 0 then sub = Money(b.cost) end
+		d:Row({ icon = icon, left = name, indent = 8, right = ("%d/%d"):format(b.have, b.need), rightInk = "VALUE",
+			sub = sub, subInk = b.cost == nil and "WARN" or "OFF", tip = Doc.ItemTip(b.item) })
+	end
+end
+
+local function RankRow(d, row, plan)
 	local rank = row.rank or {}
 	local word = RANK_WORDS[rank.kind] or L["Train %s"]
 	local sub
@@ -814,6 +862,7 @@ local function RankRow(d, row)
 		-- (Below the rank's level: the same words, in the warning ink.)
 		local subInk = row.levelShort and "WARN" or "TEXT"
 		d:Row({ left = left, leftInk = ink, right = right, rightInk = rightInk, sub = table.concat(parts, " · "), subInk = subInk })
+		BringRows(d, plan and plan.bring and plan.bring[row])
 		return
 	end
 	if rank.kind == "book" and rank.item then
@@ -855,7 +904,7 @@ local function StepList(d, plan, ctx, line, card)
 	local lastStation
 	for i, st in ipairs(plan.steps) do
 		for _, row in ipairs(ranksAt[i] or {}) do
-			if not (gateRank and row.rank and row.rank.name == gateRank) then RankRow(d, row) end
+			if not (gateRank and row.rank and row.rank.name == gateRank) then RankRow(d, row, plan) end
 		end
 		if st.gap or not st.spell then
 			d:Row({ left = Range(st) .. "  " .. L["No Recipe Gives Skill Here"], leftInk = "WARN" })
@@ -905,7 +954,7 @@ local function StepList(d, plan, ctx, line, card)
 				onClick = function() RoutePage.Pick(line, spell, ctx) end })
 		end
 	end
-	for _, row in ipairs(ranksAt[#plan.steps + 1] or {}) do RankRow(d, row) end
+	for _, row in ipairs(ranksAt[#plan.steps + 1] or {}) do RankRow(d, row, plan) end
 end
 
 local function Totals(d, plan, ctx, line, said)
@@ -914,24 +963,39 @@ local function Totals(d, plan, ctx, line, said)
 	local gather = plan.mode == "gather"
 	d:Gap(6)
 	local missing = (total.unpriced or 0) + (total.old or 0) > 0
-	-- (Materials first, then what trainers and patterns take, apart: Total Material Cost is what is
-	-- still bought; with owned materials counted too under it when that differs.)
-	if gather then
-		d:Row({ left = L["Total Material Cost to %d"]:format(target), leftInk = "LABEL", right = Money(total.toBuy or 0) })
-	else
-		CostRow(d, L["Known Material Cost to %d"]:format(target), L["Total Material Cost to %d"]:format(target),
-			total.toBuy or total.cost or 0, missing)
-		if total.toBuy and total.toBuy ~= total.cost then
-			d:Row({ left = L["With Owned Materials"], leftInk = "TEXT", indent = 8, right = Money(total.cost or 0), rightInk = "TEXT" })
-		end
+	-- A receipt (owner, 2026-12-15): every row that costs money above the line (Still to Buy, the
+	-- owned materials by where they came from, training, patterns), a rule, and Total Purchase Cost as
+	-- the bottom line, the sum of the rows above it. What saves money (a cheaper route, Auction House
+	-- patterns) comes after, apart. Gather It Yourself: what is still bought (gathered materials are
+	-- not bought), training and patterns.
+	local training, patterns = total.training or 0, total.patterns or 0
+	local owned = not gather and total.toBuy and total.cost and total.toBuy ~= total.cost
+	local materials = gather and (total.toBuy or 0) or (total.cost or 0)
+	local above = 0
+	if gather or owned then
+		CostRow(d, L["Still to Buy to %d (Known Prices)"]:format(target), L["Still to Buy to %d"]:format(target),
+			total.toBuy or 0, missing)
+		above = above + 1
+		if owned then OwnedRows(d, total.owned) end
+	elseif training > 0 or patterns > 0 then
+		-- (Nothing owned: every material is still bought, the one materials row.)
+		CostRow(d, L["Still to Buy to %d (Known Prices)"]:format(target), L["Still to Buy to %d"]:format(target),
+			total.cost or 0, missing)
+		above = above + 1
 	end
-	if (total.training or 0) > 0 or (total.patterns or 0) > 0 then d:Gap(6) end
-	if (total.training or 0) > 0 then
-		d:Row({ left = L["Total Training Cost to %d"]:format(target), leftInk = "LABEL", right = Money(total.training) })
+	if training > 0 then
+		d:Row({ left = L["Total Training Cost to %d"]:format(target), leftInk = "LABEL", right = Money(training) })
+		above = above + 1
 	end
-	if (total.patterns or 0) > 0 then
-		d:Row({ left = L["Patterns to %d"]:format(target), leftInk = "LABEL", right = Money(total.patterns) })
+	if patterns > 0 then
+		d:Row({ left = L["Patterns to %d"]:format(target), leftInk = "LABEL", right = Money(patterns) })
+		above = above + 1
 	end
+	if above > 0 then d:Rule() end
+	-- (No material priced at all: No price yet, never training alone read as the whole.)
+	CostRow(d, L["Known Purchase Cost to %d"]:format(target), L["Total Purchase Cost to %d"]:format(target),
+		(missing and materials <= 0) and 0 or (materials + training + patterns), missing)
+	if plan.better or plan.offer then d:Gap(6) end
 	local items = {}
 	for _, st in ipairs(plan.steps) do
 		for _, id in ipairs(StepItems(st)) do items[#items + 1] = id end

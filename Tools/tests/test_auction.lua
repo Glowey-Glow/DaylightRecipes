@@ -81,13 +81,14 @@ local function said(text)
 	end
 	return false
 end
--- Flush under the window, as wide as it (the owner's decision of 2026-12-08): its left and right
--- edges the window's, `y` under its foot (0: none; a tab row's depth on the game's window).
+-- Flush under the window's bottom right corner, as wide as its row needs and never wider than the
+-- window (owner, 2026-12-15: "too wide" at the window's whole width, 2026-12-08's decision undone):
+-- its right edge the window's, `y` under its foot (0: none; a tab row's depth on the game's window).
 local function Under(s, host, y)
-	local a, b = s.points[1], s.points[2]
-	return #s.points == 2 and a[1] == "TOPLEFT" and a[2] == host and a[3] == "BOTTOMLEFT" and a[4] == 0
-		and b[1] == "TOPRIGHT" and b[2] == host and b[3] == "BOTTOMRIGHT" and b[4] == 0
-		and (y == nil or (a[5] == y and b[5] == y))
+	local a = s.points[1]
+	return #s.points == 1 and a[1] == "TOPRIGHT" and a[2] == host and a[3] == "BOTTOMRIGHT" and a[4] == 0
+		and (y == nil or a[5] == y)
+		and (s.w or 0) > 0 and (s.w or 0) <= (host.w or host:GetWidth())
 end
 -- Its list under it at its whole width: one straight column.
 local function ListUnder(s)
@@ -111,7 +112,7 @@ T.case("Daylight UI 1.9 and the game's own window: as before", function()
 	T.ok(s and s:IsShown(), "the strip is up at the game's window")
 	T.eq(s.host, AuctionHouseFrame, "docked to it")
 	T.eq(s.fit, false, "under the window, not beside it")
-	T.ok(Under(s, AuctionHouseFrame, 0), "flush under it, as wide as it: left and right edges the window's")
+	T.ok(Under(s, AuctionHouseFrame, 0), "flush under its bottom right corner, its right edge the window's")
 	T.eq(s:GetParent(), AuctionHouseFrame, "the window's child: it moves, fades and hides with it")
 	T.ok(ListUnder(s), "its list under it, as wide as it")
 	T.ok(s.main:IsShown() and s.main.text:GetText() == "Auctionator List", "with Auctionator's list button")
@@ -131,7 +132,9 @@ T.case("Daylight UI 2.0's Auction House window is the host while it is the one o
 	T.ok(s and s:IsShown(), "the strip is up")
 	T.eq(s.host, DaylightUIAuctionHouse, "docked to Daylight UI's window, not the game's parked frame")
 	T.eq(s.fit, false, "under it, where there is room")
-	T.ok(Under(s, DaylightUIAuctionHouse), "flush under it, as wide as it: left and right edges the window's")
+	T.ok(Under(s, DaylightUIAuctionHouse), "flush under its bottom right corner, its right edge the window's")
+	T.ok((s.w or 0) < DaylightUIAuctionHouse:GetWidth(), "narrower than the window: as wide as its row needs ("
+		.. tostring(s.w) .. " of " .. tostring(DaylightUIAuctionHouse:GetWidth()) .. ")")
 	T.eq(s:GetParent(), DaylightUIAuctionHouse, "the window's child")
 	T.ok(ListUnder(s), "its list under the strip at the strip's whole width: one straight column")
 	T.eq(s.list.w, s.doc.fixed, "its rows drawn at that width")
@@ -194,7 +197,7 @@ T.case("the two windows swap while the Auction House stays open", function()
 	T.run(2)
 	T.ok(s:IsShown(), "and comes back")
 	T.eq(s.host, AuctionHouseFrame, "on the game's window")
-	T.ok(Under(s, AuctionHouseFrame), "under that window, as wide as it")
+	T.ok(Under(s, AuctionHouseFrame), "under that window's corner")
 	T.eq(s:GetParent(), AuctionHouseFrame, "and its child now")
 	s.doc.rows[1].onClick()
 	T.eq(AuctionHouseFrame.SearchBar.SearchBox:GetText(), "Item 2320", "a press now fills the game's search box")
@@ -308,7 +311,7 @@ T.case("the game's tab row under the window: the strip stands under it", functio
 		local s = strip()
 		T.ok(s and s:IsShown(), "the strip is up")
 		T.eq(s.fit, false, "under the window, not beside it")
-		T.ok(Under(s, AuctionHouseFrame, -28), "under the tab row, as wide as the window (" .. tostring(s.points[1][5]) .. ")")
+		T.ok(Under(s, AuctionHouseFrame, -28), "under the tab row, at the window's corner (" .. tostring(s.points[1][5]) .. ")")
 		-- Tabs at the far left: the strip is as wide as the window, so under them all the same.
 		AuctionHouseFrame.Tabs = { Tab(0, 60) }
 		Shop.Auction()
@@ -348,7 +351,7 @@ T.case("DaylightMogul's window comes first", function()
 		Open()
 		local s = strip()
 		T.eq(s.host, DaylightMogulMain, "with DaylightMogul its window is the host")
-		T.ok(Under(s, DaylightMogulMain), "under it, as wide as it, as on every Auction House window")
+		T.ok(Under(s, DaylightMogulMain), "under its corner, as on every Auction House window")
 	end)
 	DaylightMogulMain.shown = false
 	if not ok then error(err, 0) end

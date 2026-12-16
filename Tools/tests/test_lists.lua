@@ -715,6 +715,32 @@ T.case("tags: a press on the lit one, or on All, shows everything; it is the Auc
 	T.eq(made[1], "Item " .. VIAL .. "=10", "with that profession's share")
 end)
 
+-- Owner, 2026-12-15: picking a profession on the Auction House's strip changed its size. Under All and
+-- every tag it is now the same width: its widest row, at the whole list's count and cost.
+T.case("tags: the Auction House's strip keeps its width whichever is picked", function()
+	twoProfessions()
+	GAME.vendorPrice = {}
+	ah(THREAD, 8)
+	ah(VIAL, 3)
+	ah(GEM, 40)
+	ah(DYE, 5)
+	ah(CLOTH, 2)
+	openAH()
+	local a = ahStrip()
+	T.ok(up(a), "the strip is up")
+	local widths = {}
+	for _, word in ipairs({ "All", "Prof 171", "Prof 197", "All" }) do
+		local b = tag(a, word)
+		if b then b.onClick() end
+		T.run(1)
+		widths[#widths + 1] = a.w
+	end
+	T.ok(widths[1] and widths[1] > 0, "a width: " .. tostring(widths[1]))
+	for i = 2, #widths do T.eq(widths[i], widths[1], "the same width after pick " .. i) end
+	T.ok(widths[1] <= AuctionHouseFrame.w, "never wider than the window")
+	closeAH()
+end)
+
 T.case("tags: a remembered profession with no tag on this list shows All and is not forgotten", function()
 	twoProfessions()
 	DaylightRecipesDB.shop.tag = 333

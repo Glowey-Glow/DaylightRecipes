@@ -34,7 +34,7 @@ local function load(file)
 end
 LoadGloweyLib(ns)
 load("Locales/Locales.lua")
-for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections", "ForeverDB" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
+for _, f in ipairs({ "Recipes", "Sources", "Client", "Npcs", "Polestar", "Corrections", "ForeverDB", "NpcFactions", "EGLink" }) do load("DaylightRecipes_Data/Data/" .. f .. ".lua") end
 ns.Faction = function() return faction == "Horde" and "H" or "A" end
 ns.Get = function() return false end
 ns.Ask = function() return nil end
@@ -131,8 +131,10 @@ T.case("the answers the research was checked against", function()
 	T.eq(Where.RankInfo(185, 225).who.name, "Shandrina", "the Alliance's cookbook vendor")
 	expert = Where.RankInfo(197, 225).who.name
 	T.ok(expert == "Georgio Bolero" or expert == "Timothy Worthington", "Expert Tailoring for the Alliance: " .. tostring(expert))
-	-- A profession Ranks.lua doesn't hold: no record. (Fishing's ranks moved in from the gathering page.)
-	T.eq(Where.RankInfo(182, 150), nil, "Herbalism has none here")
+	-- A profession Ranks.lua doesn't hold: no record. (Fishing's ranks moved in from the gathering page;
+	-- Herbalism and Skinning came in from EG Link's recorded windows, 2026-12-14.)
+	T.eq(Where.RankInfo(999, 150), nil, "a line Ranks.lua lacks has none")
+	T.ok(Where.RankInfo(182, 150) ~= nil, "Herbalism has its trainers")
 	T.eq(Where.RankInfo(356, 225).how, "book", "Fishing's Expert: the book")
 	T.eq(Where.RankInfo(356, 225).who.name, "Old Man Heming", "its vendor")
 	faction = "Horde"

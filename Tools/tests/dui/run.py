@@ -57,6 +57,10 @@ def run(test_path):
     L = l51.LuaRuntime(unpack_returned_tuples=True)
     comp = L.eval("function(src, n) local f, e = loadstring(src, n) if not f then error(e, 0) end return f end")
     g = L.globals()
+    # (A test's "-- geometry: real" line: the harness works out where frames stand from their anchors,
+    # REAL_GEOMETRY, as GloweyGear's Tools/tests/dui/run.py.)
+    if re.search(r"^--\s*geometry:\s*real", src, re.M):
+        L.execute("REAL_GEOMETRY = true")
     comp(text(os.path.join(HARNESS, "wow.lua")), "@wow.lua")()
     comp(text(os.path.join(HERE, "stand_in.lua")), "@stand_in.lua")()
     g.ADDON_ROOT = ROOT.replace(os.sep, "/")

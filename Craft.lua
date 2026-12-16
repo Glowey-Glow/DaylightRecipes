@@ -42,6 +42,8 @@ local function Changed()
 	if ns.Window then ns.Window.CraftChanged() end
 	-- (The docked pane's enchant section makes things here too: Pane.lua.)
 	if ns.Pane then ns.Pane.CraftChanged() end
+	-- (The queue's strip under a docked window: its Craft Next. Shop.Queue.)
+	if ns.Shop and ns.Shop.CraftChanged then ns.Shop.CraftChanged() end
 end
 
 function Craft.Making() return making end

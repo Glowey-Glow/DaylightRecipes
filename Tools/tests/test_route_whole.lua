@@ -48,7 +48,31 @@ T.case("a fee is paid once: not learned for the few points its saving doesn't pa
 	local g = G1({ [1] = R{ yellow = 60, grey = 90, item = 101 }, [2] = R{ learn = 20, yellow = 30, grey = 70, item = 102, fee = 1000 } })
 	T.ok(not Has(Solve(g, 1, { [101] = 100, [102] = 60 }), 2), "a fee of 1,000 to save under 600: no")
 	g.recipes[2].fee = 100
+	-- (The trip rule off: 2 saves 40% on its points, within TRAINER TRIPS' 50%, and this case is the fee.)
+	Solver.TRIPS = false
 	T.ok(Has(Solve(g, 1, { [101] = 100, [102] = 60 }), 2), "a fee of 100: yes")
+	Solver.TRIPS = true
+end)
+
+-- TRAINER TRIPS (owner, 2026-12-14: Alliance Leatherworking went back to Drakk Stonehand at 225 for
+-- Rugged Armor Kit, though the Nightscape Pants learned at 219 gave points to 245). 1 is known; 2 is a
+-- trainer recipe from 40, a trip of its own.
+local function Trip(price2, ranks)
+	local g = G1({ [1] = R{ yellow = 290, grey = 300, item = 101 }, [2] = R{ learn = 40, yellow = 290, grey = 300, item = 102 } })
+	g.ranks = ranks or {}
+	return Solve(g, 1, { [101] = 100, [102] = price2 }, { learned = { [1] = true }, maxSkill = ranks and 75 or nil })
+end
+T.case("trainer trips: a trip is left out when the recipe before carries its points for at most 50% more", function()
+	T.ok(not Has(Trip(80), 2), "2 at 80 a craft, 1 at 100 (25% more): no trip for 2")
+	T.ok(Has(Trip(40), 2), "2 at 40 (1 is 150% more): the trip is worth it")
+	Solver.TRIPS = false
+	T.ok(Has(Trip(80), 2), "with the rule off, 2 is learned for its 20%")
+	Solver.TRIPS = true
+end)
+T.case("trainer trips: the only visit a rank rides stays", function()
+	-- (A trainer rank from 30 that lifts the cap of 75: the player goes to the trainer at 40 anyway.)
+	local ranks = { { skill = 30, cap = 75, kind = "trainer", name = "Journeyman", fee = 500 } }
+	T.ok(Has(Trip(80, ranks), 2), "2's visit is the rank's: kept")
 end)
 
 T.case("a pattern's price counts", function()
@@ -192,7 +216,9 @@ T.case("a kept route: changed only for one 10% cheaper in all, and what Switch s
 	local kept, switched = 0, 0
 	for _, line in ipairs(LINES) do
 		local x = Priced(line)
-		x.Solver.WHOLE = false
+		-- (Trips off: the first route has none of the whole check's rules, and TRAINER TRIPS may cost
+		-- up to its own slack, which the owner chose apart from this one.)
+		x.Solver.WHOLE, x.Solver.TRIPS = false, false
 		local first = x.Route.Solve(line)
 		local function InAll(p) return p.total.cost + p.total.training + p.total.patterns end
 		x.Solver.WHOLE = true

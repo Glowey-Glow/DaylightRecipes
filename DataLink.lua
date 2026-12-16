@@ -40,6 +40,8 @@ ns.DATA_TABLES = {
 	"Npcs", "Quests", "QuestMeta",
 	-- The side a quest is for and who gives it (Data/EGLink.lua: Efficient Games' EG Link, CC BY 4.0)
 	"QuestSides", "QuestGivers",
+	-- An item a vendor price is paid in: English name -> item id (Data/EGLink.lua; Calc.CostText)
+	"CostItems",
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- From the game client (Data/Client.lua)
 	"ClientRanges", "RecipeTools", "ToolItems", "RecipeFocus", "FocusNames",
@@ -53,7 +55,7 @@ ns.DATA_TABLES = {
 	"GatherItems",
 	-- Gathering, from Professionally Lost's GPL data files (the gathering addon's Gather.lua; read
 	-- by Gathering.lua)
-	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones", "GatherTerritory", "GatherSides",
+	"GatherLoot", "GatherMobs", "GatherNodes", "GatherZones", "GatherTerritory", "GatherSides", "GatherEstimate",
 	-- Vendor patterns sold in limited stock (Data/VendorLimited.lua: CMaNGOS classic-db's npc_vendor
 	-- maxcount, kept where ForeverRecipes' sellers confirm the vendor; read by the route)
 	"VendorLimited", "VendorRestock",
@@ -69,7 +71,7 @@ ns.DATA_TABLES = {
 }
 -- The tables the gathering addon gives (the rest come from DaylightRecipes_Data).
 ns.GATHER_TABLES = { GatherLoot = true, GatherMobs = true, GatherNodes = true, GatherZones = true,
-	GatherTerritory = true, GatherSides = true }
+	GatherTerritory = true, GatherSides = true, GatherEstimate = true }
 
 local function Linkable(D)
 	return type(D) == "table" and D.format == FORMAT and type(D.tables) == "table"

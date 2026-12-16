@@ -17,6 +17,9 @@ local Camp = {}
 ns.Camp = Camp
 
 local GATHERING = { [182] = true, [393] = true, [356] = true }
+-- Professions whose "Camping 101" quest teaches nothing: Cooking's seven, as players recorded them (EG Link
+-- quests, 1.60.1.71346, 2026-12-14); every other profession's teaches its first camping item.
+local NO_CAMPING_QUEST = { [185] = true }
 
 -- The camping items of a skill line: { { spell, line, skill, item, teach } }, by skill. Made once.
 local byLine
@@ -31,7 +34,8 @@ local function Items(line)
 			if not variant or variant == mine then
 				local list = byLine[c[2]] or {}
 				byLine[c[2]] = list
-				list[#list + 1] = { spell = c[1], line = c[2], skill = c[3], item = c[4], teach = c[5] or nil }
+				-- (use: the skill the item asks to be used, where more than to learn it.)
+				list[#list + 1] = { spell = c[1], line = c[2], skill = c[3], item = c[4], teach = c[5] or nil, use = c[6] }
 			end
 		end
 	end
@@ -100,7 +104,8 @@ end
 local function HowToLearn(d, c, p)
 	local prof = ns.Tips and ns.Tips.LineName(c.line) or L["Profession"]
 	if not c.teach then
-		d:Line(L["Taught by a %s trainer from skill %d, or free from the quest \"Camping 101: %s\"."]:format(prof, c.skill, prof),
+		d:Line(NO_CAMPING_QUEST[c.line] and L["Taught by a %s trainer from skill %d."]:format(prof, c.skill)
+			or L["Taught by a %s trainer from skill %d, or free from the quest \"Camping 101: %s\"."]:format(prof, c.skill, prof),
 			"small", "TEXT", 12)
 		local trainers = Where.TrainerRows(c.spell) or (ns.CampTrainers and ns.CampTrainers[c.line])
 		local g = trainers and Where.NpcGroup("trainer", L["Trainer"], trainers, function(rec)
@@ -169,6 +174,7 @@ local function ItemRow(d, c, p, redraw)
 			tip:SetText(name)
 			local effect = Effect(c.item)
 			if effect then tip:AddLine(effect, 1, 1, 1, true) end
+			if c.use then tip:AddLine(L["Use at skill %d."]:format(c.use), Doc.Color(skill >= c.use and "GOOD" or "WARN")) end
 			tip:AddLine(c.teach and L["From a blueprint"] or L["From a trainer"], Doc.Color("LABEL"))
 			tip:AddLine(L["Click: materials, how to learn and make it"], Doc.Color("LABEL"))
 		end,
@@ -178,6 +184,7 @@ local function ItemRow(d, c, p, redraw)
 			redraw()
 		end })
 	if not st.camp[c.spell] then return end
+	if c.use then d:Line(L["Use at skill %d."]:format(c.use), "small", skill >= c.use and "GOOD" or "WARN", 12) end
 	local mats = Reagents(c.spell)
 	d:Line(L["Materials"], "small", "LABEL", 12)
 	if mats then

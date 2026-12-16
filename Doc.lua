@@ -808,6 +808,19 @@ end
 
 -- A bar of the look; r, g, b: its fill in that color instead (the skill-up chance's, Pages.Skill:
 -- those come from a pool of their own, so the look's bars keep the look's fill).
+-- A thin line across the page, a receipt's rule over its bottom line (the Route's Total Purchase Cost,
+-- owner 2026-12-15): one pixel in the faint ink, `indent` in from the left.
+function D:Rule(indent)
+	local child = self.child
+	local line = self:Take("rule", function() return child:CreateTexture(nil, "ARTWORK") end)
+	local r, g, b = Color("OFF")
+	line:SetColorTexture(r, g, b, 0.6)
+	line:SetPoint("TOPLEFT", child, "TOPLEFT", self.pad + (indent or 0), -(self.y + 2))
+	line:SetSize(math.max(1, self.width - self.pad * 2 - (indent or 0)), 1)
+	self.y = self.y + 5
+	return line
+end
+
 function D:Bar(value, r, g, b)
 	local child = self.child
 	local inked = r ~= nil

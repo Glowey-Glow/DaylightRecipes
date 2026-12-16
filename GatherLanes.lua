@@ -7,6 +7,10 @@
 -- used here with its author's permission (2026-11-27: "totally cool" to integrate). This file is
 -- not GPL and not part of Glowey's Recipes: Data: it is not covered by that folder's GPL-3.0, and it
 -- holds only the numbers, no code or text of Professionally Lost's. Gathering.lua reads it.
+-- Owner decision 2026-12-14: where wow-professions.com's Forever gathering guides name other zones
+-- (Zephras Isle, Riverglades, Wetlands and Silverpine for Mining; Zephras Isle for Herbalism;
+-- Hillsbrad, Duskwood, Feralas and Un'Goro Crater's bands for Skinning), those bands follow the
+-- Forever guides (Tools/lanes.py's SITE_FOREVER, made on top of Professionally Lost's).
 --
 --   ns.GatherLanes[side] = { { from level, to level, { uiMapID, ... } }, ... }
 --   ns.GatherBands[skill line][side] = { { from skill, to skill, { uiMapID, ... } }, ... }
@@ -80,7 +84,7 @@ ns.GatherLanes = {
 ns.GatherBands = {
 	[182] = {
 		A = {
-			{ 1, 70, { 1429, 1438, 1426 } },   -- Elwynn Forest, Teldrassil, Dun Morogh
+			{ 1, 70, { 1429, 1438, 1426, 2521 } },   -- Elwynn Forest, Teldrassil, Dun Morogh, Zephras Isle
 			{ 70, 115, { 1432, 1439 } },   -- Loch Modan, Darkshore
 			{ 115, 170, { 1424, 1437, 1442 } },   -- Hillsbrad Foothills, Wetlands, Stonetalon Mountains
 			{ 170, 205, { 1434, 1417 } },   -- Stranglethorn Vale, Arathi Highlands
@@ -89,7 +93,7 @@ ns.GatherBands = {
 			{ 270, 300, { 1448 } },   -- Felwood
 		},
 		H = {
-			{ 1, 70, { 1411, 1412, 1420 } },   -- Durotar, Mulgore, Tirisfal Glades
+			{ 1, 70, { 1411, 1412, 1420, 2521 } },   -- Durotar, Mulgore, Tirisfal Glades, Zephras Isle
 			{ 70, 115, { 1413, 1421 } },   -- The Barrens, Silverpine Forest
 			{ 115, 170, { 1424, 1437, 1442 } },   -- Hillsbrad Foothills, Wetlands, Stonetalon Mountains
 			{ 170, 205, { 1434, 1417 } },   -- Stranglethorn Vale, Arathi Highlands
@@ -100,17 +104,17 @@ ns.GatherBands = {
 	},
 	[186] = {
 		A = {
-			{ 1, 65, { 1429, 1439, 1426 } },   -- Elwynn Forest, Darkshore, Dun Morogh
-			{ 65, 125, { 1424, 1433, 1440 } },   -- Hillsbrad Foothills, Redridge Mountains, Ashenvale
-			{ 125, 175, { 1417, 1443, 1441 } },   -- Arathi Highlands, Desolace, Thousand Needles
+			{ 1, 65, { 1429, 1439, 1426, 2521 } },   -- Elwynn Forest, Darkshore, Dun Morogh, Zephras Isle
+			{ 65, 125, { 1424, 1433, 1440, 1437 } },   -- Hillsbrad Foothills, Redridge Mountains, Ashenvale, Wetlands
+			{ 125, 175, { 1417, 1443, 1441, 2548 } },   -- Arathi Highlands, Desolace, Thousand Needles, Riverglades
 			{ 175, 245, { 1425, 1446 } },   -- The Hinterlands, Tanaris
 			{ 245, 275, { 1449, 1419, 1448 } },   -- Un'Goro Crater, Blasted Lands, Felwood
 			{ 275, 300, { 1449, 1423, 1452, 1428 } },   -- Un'Goro Crater, Eastern Plaguelands, Winterspring, Burning Steppes
 		},
 		H = {
-			{ 1, 65, { 1411, 1412, 1420 } },   -- Durotar, Mulgore, Tirisfal Glades
-			{ 65, 125, { 1424, 1440, 1413 } },   -- Hillsbrad Foothills, Ashenvale, The Barrens
-			{ 125, 175, { 1417, 1443, 1441 } },   -- Arathi Highlands, Desolace, Thousand Needles
+			{ 1, 65, { 1411, 1412, 1420, 2521 } },   -- Durotar, Mulgore, Tirisfal Glades, Zephras Isle
+			{ 65, 125, { 1424, 1440, 1413, 1421 } },   -- Hillsbrad Foothills, Ashenvale, The Barrens, Silverpine Forest
+			{ 125, 175, { 1417, 1443, 1441, 2548 } },   -- Arathi Highlands, Desolace, Thousand Needles, Riverglades
 			{ 175, 245, { 1425, 1446 } },   -- The Hinterlands, Tanaris
 			{ 245, 275, { 1449, 1419, 1448 } },   -- Un'Goro Crater, Blasted Lands, Felwood
 			{ 275, 300, { 1449, 1423, 1452, 1428 } },   -- Un'Goro Crater, Eastern Plaguelands, Winterspring, Burning Steppes
@@ -121,16 +125,17 @@ ns.GatherBands = {
 			{ 1, 75, { 1426 } },   -- Dun Morogh
 			{ 75, 115, { 1432 } },   -- Loch Modan
 			{ 115, 155, { 1437 } },   -- Wetlands
-			{ 155, 205, { 1417 } },   -- Arathi Highlands
-			{ 205, 300, { 1444 } },   -- Feralas
-			{ 280, 300, { 1449 } },   -- Un'Goro Crater
+			{ 150, 225, { 1424, 1431 } },   -- Hillsbrad Foothills, Duskwood
+			{ 225, 250, { 1444 } },   -- Feralas
+			{ 250, 300, { 1449 } },   -- Un'Goro Crater
 		},
 		H = {
 			{ 1, 75, { 1411 } },   -- Durotar
 			{ 75, 125, { 1413 } },   -- The Barrens
 			{ 125, 205, { 1441 } },   -- Thousand Needles
-			{ 205, 300, { 1444 } },   -- Feralas
-			{ 280, 300, { 1449 } },   -- Un'Goro Crater
+			{ 150, 225, { 1424 } },   -- Hillsbrad Foothills
+			{ 225, 250, { 1444 } },   -- Feralas
+			{ 250, 300, { 1449 } },   -- Un'Goro Crater
 		},
 	},
 }

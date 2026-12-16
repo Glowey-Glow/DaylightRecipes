@@ -8,7 +8,7 @@
 -- without spots, nothing worked out in a fight.
 -- luacheck: globals ADDON_ROOT C_Map GetProfessions GetProfessionInfo WorldMapFrame
 -- luacheck: globals MapCanvasDataProviderMixin CreateFromMixins InCombatLockdown TIMING
--- luacheck: globals EVENTS
+-- luacheck: globals EVENTS GameTooltip OpenMapAPI
 -- luacheck: read globals T Fire NewObj UIParent
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
@@ -798,6 +798,114 @@ T.case("M2: a data point near the map edge that the data kept joins the loop's p
 	end
 	T.eq(#pts, 3, "all three data points")
 	T.ok(left and bottom, "the two near the edges among them")
+end)
+
+-- 2026-12-15, owner (screenshot of the loop button's tooltip): "add in a <Zone> and underneath it show
+-- the amount of nodes that typically spawn for the materials that are gathered there". On the REAL
+-- gathering data (DaylightRecipes_GatherData/Gather.lua): Elwynn Forest (1429) with Herbalism and Mining,
+-- the zone's name and "Spawn Points" under On, then each herb and ore with its spawn points (the data's
+-- points of the nodes giving it, as the Gathering page's "n spawns"); Skinning's beasts and fishing never;
+-- a map with no zone in the data (Eastern Kingdoms, 1415): no zone line, no numbers. Fails on the old
+-- code (the tooltip was the title and On only).
+T.case("2026-12-15 the loop button's tooltip: the zone shown, then each herb and ore's spawn points (real data)", function()
+	local real = {}
+	local f = assert(io.open(ROOT .. "/DaylightRecipes_Data/DaylightRecipes_GatherData/Gather.lua", "rb"))
+	local src = f:read("*a")
+	f:close()
+	assert(loadstring(src, "@Gather.lua"))("DaylightRecipes_GatherData", real)
+	profs = { { 182, 1 }, { 186, 1 }, { 393, 1 } }
+	local ns = Fresh(real)
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	ns.Set = function(k, v) settings[k] = v return true end
+	local NAMES = { [765] = "Silverleaf", [2447] = "Peacebloom", [2449] = "Earthroot", [2770] = "Copper Ore",
+		[2771] = "Tin Ore", [785] = "Mageroyal", [2450] = "Briarthorn", [3820] = "Stranglekelp" }
+	ns.ItemNameOf = function(id) return NAMES[id] end
+	C_Map.GetMapInfo = function(id) return ({ [1429] = { name = "Elwynn Forest" }, [1415] = { name = "Eastern Kingdoms" } })[id] end
+	local lines = {}
+	GameTooltip = { SetOwner = function() lines = {} end, Show = function() end, Hide = function() end,
+		IsOwned = function() return true end,
+		AddLine = function(_, text, r, g, b) lines[#lines + 1] = { text, nil, r, g, b } end,
+		AddDoubleLine = function(_, l, rt, r, g, b) lines[#lines + 1] = { l, rt, r, g, b } end }
+	local map = FakeMap(1429)
+	local box = NewObj("Frame", nil, UIParent)
+	function map.GetCanvasContainer() return box end
+	Fire("PLAYER_LOGIN")
+	local b = ns.GatherMap.Button()
+	b:GetScript("OnEnter")(b)
+	T.eq(lines[1][1], "Gathering Loop on Map", "title")
+	T.eq(lines[2][1], "On", "On")
+	local at
+	for i, l in ipairs(lines) do if l[1] == "Elwynn Forest" then at = i end end
+	T.ok(at ~= nil, "the zone the map shows, by name")
+	T.eq(at and lines[at][2], "Spawn Points", "beside it: what the numbers are (spawn points, not up at once)")
+	local by = {}
+	for i = (at or #lines) + 1, #lines do by[lines[i][1]] = lines[i][2] end
+	-- (Gather.lua's Elwynn nodes, each material's every node: Peacebloom 1618 48 + Wilted Peacebloom 656160
+	-- 9; Silverleaf 1617 80 + Stunted Silverleaf 656161 14; Earthroot 1619 37; Copper Ore: Copper Vein 1731
+	-- 107.3 + Poor Copper Vein 562111 7, rounded as the Gathering page rounds.)
+	T.eq(by["Peacebloom"], "57", "Peacebloom 57")
+	T.eq(by["Silverleaf"], "94", "Silverleaf 94")
+	T.eq(by["Earthroot"], "37", "Earthroot 37")
+	T.eq(by["Copper Ore"], "114", "Copper Ore 114")
+	for name in pairs(by) do T.ok(not name:find("Leather") and not name:find("Hide"), "no Skinning row (" .. name .. ")") end
+	-- A map the data has no zone for: nothing said.
+	map.mapID = 1415
+	b:GetScript("OnEnter")(b)
+	T.eq(#lines, 2, "Eastern Kingdoms: the title and On only")
+	-- No Mining: no ore line.
+	profs = { { 182, 1 } }
+	Fire("SKILL_LINES_CHANGED")
+	map.mapID = 1429
+	b:GetScript("OnEnter")(b)
+	local ore = false
+	for _, l in ipairs(lines) do if l[1] == "Copper Ore" then ore = true end end
+	T.ok(not ore, "Herbalism only: no Copper Ore")
+	GameTooltip, ns.Set = nil, nil
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+-- 2026-12-15: OpenMap's buttons along the map's edge are the ones the owner's screenshot shows; OpenMap
+-- lets another addon put a switch in its menu that the player can star onto that edge
+-- (OpenMapAPI.RegisterMenuToggle, OpenMap API.lua:108-131). Registered once, with a gathering
+-- profession; its get and set are Gathering Loop on Map; OpenMap is told again when the switch changes
+-- (RefreshMenuToggles, version 5), not on every draw.
+T.case("2026-12-15 OpenMap: Gathering Loop on Map as a switch in OpenMap's menu", function()
+	local specs, refreshed = {}, 0
+	OpenMapAPI = { version = 7,
+		RegisterMenuToggle = function(owner, spec) specs[#specs + 1] = { owner = owner, spec = spec } end,
+		RefreshMenuToggles = function() refreshed = refreshed + 1 end }
+	profs = {}
+	local ns = Fresh()
+	ns.L = setmetatable({}, { __index = function(_, k) return k end })
+	ns.Set = function(k, v) settings[k] = v return true end
+	local map = FakeMap(100)
+	local box = NewObj("Frame", nil, UIParent)
+	function map.GetCanvasContainer() return box end
+	Fire("PLAYER_LOGIN")
+	T.eq(#specs, 0, "no Herbalism or Mining: not in OpenMap's menu")
+	profs = { { 186, 1 } }
+	Fire("SKILL_LINES_CHANGED")
+	T.eq(#specs, 1, "Mining learned: registered")
+	Fire("SKILL_LINES_CHANGED")
+	T.eq(#specs, 1, "once")
+	local sp = specs[1] and specs[1].spec or {}
+	T.eq(specs[1] and specs[1].owner, "DaylightRecipes", "under Glowey's Recipes' name")
+	T.eq(sp.id, "mapLoop", "id")
+	T.eq(sp.label, "Gathering Loop on Map", "its label: the setting's")
+	T.eq(sp.icon, ns.GatherMap.BUTTON_ICON, "the button's icon")
+	T.eq(sp.get(), true, "get: on")
+	sp.set(false)
+	T.eq(settings.mapLoop, false, "set false: Gathering Loop on Map off")
+	T.eq(sp.get(), false, "get: off")
+	local before = refreshed
+	ns.GatherMap.Refresh()
+	ns.GatherMap.Refresh()
+	T.eq(refreshed, before, "drawn again with nothing changed: OpenMap not told")
+	ns.GatherMap.Button():Click()
+	T.eq(settings.mapLoop, true, "our button: on")
+	T.eq(refreshed, before + 1, "OpenMap told once")
+	OpenMapAPI, ns.Set = nil, nil
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 
 C_Map, GetProfessions, GetProfessionInfo, InCombatLockdown = nil, nil, nil, nil

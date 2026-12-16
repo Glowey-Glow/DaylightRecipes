@@ -165,7 +165,7 @@ local READ = {
 	-- Data/NpcFactions.lua
 	"NpcFactions",
 	-- Data/EGLink.lua
-	"QuestSides", "QuestGivers",
+	"QuestSides", "QuestGivers", "CostItems", "GatherEstimate",
 	-- Data/Shelves.lua
 	"ShelfOrder", "ShelfCats", "ShelfSpells", "ShelfSpellCats",
 	-- DaylightRecipes_GatherData/Gather.lua

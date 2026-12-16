@@ -118,6 +118,28 @@ login()
 T.eq(W.saved, true, "given back")
 T.eq(ns.Swap.Holding(), false, "not held with the docked pane")
 
+-- 9. (2026-12-15) The game's window picked (options): Daylight UI's held off too, so it never parks the
+-- game's window under its 0.001 holder nor answers the key over the game's window.
+world(true, "game", {})
+login()
+ns.Swap.Picked("game")
+T.eq(W.live, false, "held off with the game's window picked")
+T.eq(DaylightRecipesDB.duiCraftHeld, true, "and held at the next login")
+T.eq(W.saved, true, "never written to Daylight UI's saved setting")
+-- 10. (owner's reload, 2026-12-15) The game's window saved as the pick before, no note: held at login.
+world(true, "game", {})
+login()
+T.eq(W.live, false, "held off at login with the game's window picked")
+T.eq(DaylightRecipesDB.duiCraftHeld, true, "noted")
+-- 11. then the player switches Daylight UI's own window on (its link on the game's window): its
+-- window is their pick, so Recipes' choice becomes the Docked Pane, and it isn't held next login.
+local picked
+DaylightUI.Set = function(_, scope, path, value) if scope == "DaylightRecipes" and path == "window" then picked = value end return true end
+on.SettingChanged("Professions", "enabled", true)
+T.run(0.1)
+T.eq(picked, "pane", "Recipes' choice follows to the Docked Pane")
+T.eq(DaylightRecipesDB.duiCraftHeld, nil, "no hold noted")
+
 -- ---- the header row (R16) ------------------------------------------------------------------------
 local VERSION
 C_AddOns.GetAddOnMetadata = function(addon, field)

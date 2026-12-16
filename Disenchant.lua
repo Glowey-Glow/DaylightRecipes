@@ -23,9 +23,12 @@
 --   * What an item gives: ForeverRecipes' disenchant tables in Glowey's Recipes: Data (GPL-3.0), read
 --     through Calc.Disenchant: the item's own row, else the rule for its class, quality and item level.
 --     Classic yields, not yet checked on Forever (the page says so).
---   * Its value: the Auction House prices Recipes uses, at Price Basis (Calc.SaleUnit: the player's
---     price addon, or Recipes' own scan, at Median / Lowest Posting / 7-Day Average), the item's
---     vendor price from the game. A verdict with too few Price Days behind it says so (Calc.DataNote).
+--   * Its value: each material's and the item's latest Auction House price (Calc.Latest: the most
+--     recently seen lowest posting across price steps, the picked addon, Daylight UI and Recipes'
+--     own scan, at most 3 days old; owner decision 2026-12-15), else at Price Basis (Calc.SaleUnit:
+--     Median / Lowest Posting / 7-Day Average), against the item's vendor price from the game
+--     (GetItemInfo's sellPrice); the best of the three is the row's word. A verdict with too few
+--     Price Days behind its Price Basis numbers says so (Calc.DataNote).
 local _, ns = ...
 if not ns.ok then return end
 
@@ -137,15 +140,19 @@ function DE.Bag()
 					end
 					-- (The bag's word on its quality first: it's there before the item's info is.)
 					local quality = type(info.quality) == "number" and info.quality or q
-					local de = name and quality and quality >= 2 and quality <= 4 and Calc.Disenchant(id) or nil
+					-- (Each material at its latest price, else at Price Basis: Calc.DisenchantLatest,
+					-- owner decision 2026-12-15.)
+					local de = name and quality and quality >= 2 and quality <= 4 and Calc.DisenchantLatest(id) or nil
 					if de then
 						local e = { bag = bag, slot = slot, itemID = id, link = info.hyperlink, name = name,
 							icon = info.iconFileID or icon, quality = quality, de = de, deValue = floor(de.value + 0.5),
 							vendor = type(sell) == "number" and sell > 0 and sell or nil, bound = info.isBound == true }
-						-- (Sold at Price Basis, as the disenchant value's materials are: Calc.SaleUnit, so
-						-- "best" weighs like with like.)
+						-- (Sold at its latest price, else at Price Basis, as the disenchant value's
+						-- materials are (Calc.Latest, Calc.SaleUnit), so "best" weighs like with like.)
+						local ahLatest
 						if not e.bound then
-							local ah = Calc.SaleUnit(id)
+							ahLatest = Calc.Latest(id)
+							local ah = ahLatest or Calc.SaleUnit(id)
 							if ah then e.ah = floor(ah * (1 - Calc.Cut()) + 0.5) end
 						end
 						local other = max(e.vendor or 0, e.ah or 0)
@@ -154,9 +161,10 @@ function DE.Bag()
 						elseif e.ah and e.ah >= (e.vendor or 0) then e.best = "Auction House"
 						elseif e.vendor then e.best = "Vendor" end
 						-- (Too few Price Days behind an Auction House number this verdict weighs, the
-						-- item's own sale or the materials it gives: said plainly, owner decision D2.)
+						-- item's own sale or the materials it gives: said plainly, owner decision D2. A
+						-- latest price rests on no history: only those at Price Basis count.)
 						local days
-						if e.ah then
+						if e.ah and not ahLatest then
 							local pi = Calc.PriceInfo and Calc.PriceInfo(id)
 							days = pi and pi.days or 0
 						end

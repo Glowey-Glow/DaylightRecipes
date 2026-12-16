@@ -428,4 +428,134 @@ T.case("the route world has EG Link's trainers: Drakk Stonehand teaches Thick Ar
 	T.ok(not ids[3007] and not ids[11098], "no Horde trainer for an Alliance route")
 end)
 
+-- TRAINER TRIPS (RouteSolver.lua, owner 2026-12-14): Alliance Leatherworking at 177 of 225, every material
+-- 100. Before, the route went to a trainer at 197 for Nightscape Headband (14 points) and again at 211;
+-- Thick Armor Kit carries 197-211 for less than 50% more, so that trip is left out. Artisan still rides a
+-- visit.
+T.case("trainer trips: Alliance Leatherworking at 177 leaves out the Nightscape Headband trip", function()
+	local function Run(trips)
+		local w = RW.World{ side = "A", line = 165, skill = 177, max = 225, level = 60 }
+		w.PriceAll(100)
+		w.ns.RouteSolver.TRIPS = trips
+		return w.Route.Solve(165)
+	end
+	local function Trips(plan)
+		local n, at = 0, {}
+		for _, v in ipairs(plan.visits) do
+			if not v.pattern then n = n + 1 at[v.skill] = v end
+		end
+		return n, at
+	end
+	local function Has(plan, spell)
+		for _, st in ipairs(plan.steps) do if st.spell == spell then return true end end
+		return false
+	end
+	local off, on = Run(false), Run(true)
+	local nOff, nOn = Trips(off), Trips(on)
+	T.ok(Has(off, 10507) and not Has(on, 10507), "Nightscape Headband (10507) only without the rule")
+	T.eq(nOn, nOff - 1, "one trainer trip fewer")
+	local artisan
+	for _, row in ipairs(on.ranks) do if row.rank.name == "Artisan" then artisan = row end end
+	T.ok(artisan and artisan.visit and not artisan.visit.pattern, "Artisan rides a trainer visit")
+end)
+
+-- Clamlette Surprise (Artisan Cooking's quest) asks 12 Giant Egg, 10 Zesty Clam Meat and 20 Alterac Swiss
+-- (Ranks.lua; EG Link's quest 6610). Before 2026-12-14 Ranks.ForRoute dropped them: no row, no cost.
+T.case("Artisan Cooking's quest: what it asks to bring is listed and in the training cost", function()
+	local w = RW.World{ side = "A", line = 185, skill = 200, max = 225, level = 60 }
+	w.PriceAll(100)
+	local plan = w.Route.Solve(185)
+	local row, list
+	for _, r in ipairs(plan.ranks or {}) do
+		if r.rank.kind == "quest" then row = r list = plan.bring and plan.bring[r] end
+	end
+	T.ok(row ~= nil, "the quest rank is on the route")
+	T.eq(list and #list, 3, "three things to bring")
+	local sum, items = 0, {}
+	for _, b in ipairs(list or {}) do sum = sum + (b.cost or 0) items[b.item] = b.need end
+	T.eq(items[8932], 20, "20 Alterac Swiss")
+	T.ok(sum > 0, "priced")
+	-- (The rank's own fee: none, it is a quest; so the route's training holds at least the materials.)
+	T.ok(plan.total.training >= sum, "in Total Training Cost: " .. plan.total.training .. " >= " .. sum)
+end)
+
+-- Total Purchase Cost and what owned materials take off it, by where they came from (owner, 2026-12-15;
+-- Origins.lua's ledger, oldest first): gathered, bought earlier (with what was paid), unknown. The three
+-- add up to Total Purchase Cost less Still to Buy, and follow the ledger.
+T.case("owned materials by origin: gathered, bought earlier, unknown add up to what is owned", function()
+	local function Solve(held, ledger)
+		local w = RW.World{ side = "A", line = 165, skill = 177, max = 225 }
+		w.PriceAll(100)
+		for item, n in pairs(held or {}) do w.held[item] = n end
+		w.char.origins, w.char.originsSince = ledger, ledger and 1 or nil
+		return w.Route.Solve(165)
+	end
+	local first = Solve()
+	local st = first and first.steps[1]
+	local item
+	for it, n in pairs(st and st.all and st.all.need or {}) do
+		if n >= 9 and (not item or it < item) then item = it end
+	end
+	T.ok(item ~= nil, "the first step uses a material at least 9 times")
+	if not item then return end
+	-- (9 owned: the 4 oldest gathered, then 3 bought at 50 copper each, then 2 the ledger does not know.)
+	local plan = Solve({ [item] = 9 }, { [item] = { { "g", 4 }, { "b", 3, 50 }, { "u", 2 } } })
+	local t = plan.total
+	local o = t.owned
+	T.ok(o.gathered > 0 and o.bought > 0 and o.unknown > 0, "gathered, bought and unknown all take some off")
+	T.eq(o.gathered + o.bought + o.unknown, t.cost - t.toBuy, "and add up to Total Purchase Cost less Still to Buy")
+	T.eq(o.paid, 150, "what the 3 bought ones cost: 150")
+	T.eq(o.boughtN, 3, "3 bought")
+	T.ok(math.abs(o.gathered - 2 * o.unknown) <= 2, "4 gathered are worth twice the 2 unknown: " .. o.gathered .. " vs " .. o.unknown)
+	-- (No ledger: everything owned is unknown.)
+	local none = Solve({ [item] = 9 }).total
+	T.eq(none.owned.gathered + none.owned.bought, 0, "no ledger: nothing gathered or bought")
+	T.eq(none.owned.unknown, none.cost - none.toBuy, "all of it unknown")
+end)
+
+-- With a price ladder (cheap listings first), the units owned in an early step keep later steps
+-- costing more than what they still buy. Before 2026-12-15's fix that part was on no row: Total
+-- Purchase Cost less the owned rows was not Still to Buy (release triage, finding 2).
+T.case("a price ladder: the owned rows still add up to Total Purchase Cost less Still to Buy", function()
+	local CHEAP = math.huge   -- (units at 100 before the ladder climbs to 300)
+	local function Solve(held, ledger)
+		local w = RW.World{ side = "A", line = 165, skill = 177, max = 225 }
+		w.PriceAll(100)
+		local flat = w.Calc.PlanCost
+		w.Calc.PlanCost = function(item, n)
+			local c, exact, grade, src = flat(item, n)
+			if not c then return c, exact, grade, src end
+			n = n or 1
+			return 100 * math.min(n, CHEAP) + 300 * math.max(n - CHEAP, 0), exact, grade, src
+		end
+		for item, k in pairs(held or {}) do w.held[item] = k end
+		w.char.origins, w.char.originsSince = ledger, ledger and 1 or nil
+		return w.Route.Solve(165)
+	end
+	local first = Solve()
+	local count, firstNeed = {}, {}
+	for _, st in ipairs(first and first.steps or {}) do
+		for it, k in pairs(st.all and st.all.need or {}) do
+			count[it] = (count[it] or 0) + 1
+			firstNeed[it] = firstNeed[it] or k
+		end
+	end
+	local item
+	for it, k in pairs(count) do if k >= 2 and firstNeed[it] >= 3 and (not item or it < item) then item = it end end
+	T.ok(item ~= nil, "a material more than one step uses")
+	if not item then return end
+	-- (Cheap listings last one unit past the first step: the next step's cost and what it buys differ.)
+	CHEAP = firstNeed[item] + 1
+	local plan = Solve({ [item] = 3 }, { [item] = { { "g", 3 } } })
+	local t = plan.total
+	T.eq(t.owned.gathered + t.owned.bought + t.owned.unknown, t.cost - t.toBuy, "the owned rows add up")
+	T.eq(t.owned.unknown, 0, "all of it gathered: nothing on Owned, Origin Unknown")
+	for i, st in ipairs(plan.steps) do
+		local o = st.all and st.all.owned
+		if o and st.all.cost then
+			T.eq(o.gathered + o.bought + o.unknown, st.all.cost - st.all.toBuy, "step " .. i .. ": adds up too")
+		end
+	end
+end)
+
 return T.done()

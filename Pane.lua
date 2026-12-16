@@ -42,8 +42,6 @@ local root, doc
 -- gap stays.
 -- luacheck: read globals GetPhysicalScreenSize
 local FOLDED_WIDTH = 1          -- AttachCraftPane takes no 0; at 1 the pane is out of sight
-local TAB_W, TAB_H = 14, 34
-local TAB_TUCK = 3              -- how far the tab sits under the edge it hangs from
 local TAB_DROP = 14             -- how far below the host's top corner it sits
 local DUI_GAP = 6               -- DaylightUI's own gap between its window and a docked pane
 local mogulSeam = 0             -- how far our pane on DaylightMogul's window tucks into it now
@@ -54,7 +52,15 @@ local function DB()
 	DaylightRecipesDB = type(DaylightRecipesDB) == "table" and DaylightRecipesDB or {}
 	return DaylightRecipesDB
 end
-local function Folded() return DB().folded == true end
+-- Folded for want of room (never saved, the player's own fold is DB().folded): out at its width it
+-- would cover a window (Pane.Room). Daylight UI's window room lays its windows out without the panes
+-- hung on its profession window (DaylightUI/Windows/Room.lua:28-38 home(); Craft.PanesWidth,
+-- Craft/Window.lua:876, is read nowhere), so it put the Auction House flush beside that window,
+-- under the pane (owner, 2026-12-15). As Glowey's Gear's window beside the Auction House, the pane
+-- folds to its tab instead (GloweyLib Dock.lua: a pane that would cover an obstacle folds).
+local blocked = false
+local Slide                     -- (below) the pane to its fold or width now
+local function Folded() return DB().folded == true or blocked end
 local function TargetWidth() return Folded() and FOLDED_WIDTH or ns.Get("paneWidth") end
 local duiPane, mogulPane
 local tab = "recipe"
@@ -443,6 +449,7 @@ function Pane.AttachMogul(win)
 end
 
 function Pane.Root() return root end   -- (tests)
+function Pane.Tab() return foldTab end  -- (tests)
 
 function Pane.Shown()
 	return root ~= nil and root:IsVisible()
@@ -625,6 +632,8 @@ function Pane.Render()
 	root:Show()
 	if host == mogulPane then PlaceMogul() end
 	if not host:IsVisible() then return end
+	-- (No room beside the window now, or room again: it slides there, and draws at its end.)
+	if Pane.Room(true) then return Slide() end
 
 	-- Folded (after a reload, or the window reopened): out of sight at once. A slide fades it itself.
 	if not (slider and slider:GetScript("OnUpdate")) then host:SetAlpha(Folded() and 0 or 1) end
@@ -699,31 +708,23 @@ function Pane.Resize()
 	if Pane.Shown() then ns.Changed() end
 end
 
--- The grip on the tab: three short bars, gray, in the accent under the mouse (Host.Tint: drawn
--- again in the new colors after a look change).
+-- The tab is Daylight UI's own fold tab's look (GloweyLib Host.FoldTab, MINOR 19: a thin border,
+-- not the look's full one, which left a 14-wide tab all rim; its chevron, gray, in the accent under
+-- the mouse).
 local function PaintGrip(hover)
-	if not foldTab then return end
-	for _, bar in ipairs(foldTab.bars) do ns.Host.Tint(bar, hover and "pop" or "LABEL", 1) end
+	if foldTab then ns.Host.FoldLit(foldTab, hover) end
 end
 
 local function BuildTab()
-	foldTab = CreateFrame("Button", nil, UIParent)
-	foldTab:SetSize(TAB_W, TAB_H)
+	foldTab = ns.Host.FoldTab(UIParent)
 	foldTab:SetIgnoreParentAlpha(true)   -- it stays while the folded pane fades out
-	-- (Host.Skin: dressed again after a look change.)
-	ns.Host.Skin(foldTab, { noBevel = true })
-	foldTab.bars = {}
-	for i = 1, 3 do
-		local bar = foldTab:CreateTexture(nil, "OVERLAY")
-		bar:SetSize(6, 2)
-		bar:SetPoint("CENTER", foldTab, "CENTER", 0, (2 - i) * 4)
-		foldTab.bars[i] = bar
-	end
 	PaintGrip(false)
 	foldTab:SetScript("OnClick", function() Pane.SetFolded(not Folded()) end)
 	foldTab:SetScript("OnEnter", function(self)
 		PaintGrip(true)
-		ns.Host.Tip(self, Folded() and L["Open Glowey's Recipes"] or L["Fold Glowey's Recipes away"], nil, nil, "ANCHOR_RIGHT")
+		-- (Folded for lack of room, Pane.Room: a press can't open it yet, so the tip says when it will.)
+		ns.Host.Tip(self, Folded() and L["Open Glowey's Recipes"] or L["Fold Glowey's Recipes away"],
+			blocked and L["Opens when there is room beside the window."] or nil, nil, "ANCHOR_RIGHT")
 	end)
 	foldTab:SetScript("OnLeave", function()
 		PaintGrip(false)
@@ -733,7 +734,9 @@ end
 
 -- The tab at the host's top corner, on the side the pane hangs from: on the pane's outer edge
 -- while it's open, on the window's edge (where the pane folds into) while folded, 14 down from the
--- corner either way, and under the edge's border.
+-- corner either way, and under that edge's border by the border's whole width (Host.FoldFit, as
+-- Daylight UI's own tab: DaylightUI_InfoPanel/Panel.lua:1000-1016), so what shows is 14 wide
+-- whatever the border.
 function Pane.PlaceTab(host)
 	if not host then return end
 	if not foldTab then BuildTab() end
@@ -741,24 +744,28 @@ function Pane.PlaceTab(host)
 		foldTab:SetParent(host)
 		foldTab:SetIgnoreParentAlpha(true)
 	end
-	foldTab:SetFrameStrata(host:GetFrameStrata())
-	foldTab:SetFrameLevel(math.max(0, host:GetFrameLevel() - 1))
+	local folded = Folded()
+	-- (Folded, it hangs from the window the pane is docked to: the pane's parent on both hosts.)
+	local edge = folded and host:GetParent() or host
+	local tuck = ns.Host.FoldFit(foldTab, edge, "right", not folded) or 0
+	-- (Under the pane too, which it is the child of.)
+	foldTab:SetFrameLevel(math.max(0, math.min(foldTab:GetFrameLevel(), host:GetFrameLevel() - 1)))
 	foldTab:ClearAllPoints()
-	if Folded() then
+	if folded then
 		-- (The window's own right edge: the host's left, less the gap its dock has.)
 		local gap = host == mogulPane and -mogulSeam or DUI_GAP
-		foldTab:SetPoint("TOPLEFT", host, "TOPLEFT", -gap - TAB_TUCK, -TAB_DROP)
+		foldTab:SetPoint("TOPLEFT", host, "TOPLEFT", -gap - tuck, -TAB_DROP)
 	else
-		foldTab:SetPoint("TOPLEFT", host, "TOPRIGHT", -TAB_TUCK, -TAB_DROP)
+		foldTab:SetPoint("TOPLEFT", host, "TOPRIGHT", -tuck, -TAB_DROP)
 	end
 	foldTab:Show()
 end
 
--- Folds the pane away or brings it back, sliding at DaylightUI's NORMAL speed: folding narrows the
--- pane as it fades out, opening widens it as it fades in and draws the page at the end.
-function Pane.SetFolded(folded)
-	DB().folded = folded and true or nil
-	GameTooltip:Hide()
+-- The pane slides to what it should be now (Folded(): the player's fold or no room), at DaylightUI's
+-- NORMAL speed: folding narrows the pane as it fades out, opening widens it as it fades in and draws
+-- the page at the end.
+Slide = function()
+	local folded = Folded()
 	local host = Host()
 	local from, to = shownWidth or TargetWidth(), TargetWidth()
 	local duration = (API.Speed and API.Speed.NORMAL) or 0.2
@@ -783,6 +790,56 @@ function Pane.SetFolded(folded)
 		end
 	end)
 end
+
+-- The pane's spot out at its full width, beside the window it hangs on (UIParent units), and that
+-- window: Daylight UI's profession window holds its pane Craft.PANE_GAP (6) off its right edge
+-- (Craft/Window.lua:891), ours on DaylightMogul's tucks in by the window's border (PlaceMogul).
+local function OutRect(host)
+	local win = host and host:GetParent()
+	local Dk = ns.Dock
+	if not (win and win ~= UIParent and win:IsVisible() and Dk and Dk.RectOf) then return nil end
+	local r = Dk.RectOf(win)
+	local wk, uk = win:GetEffectiveScale(), UIParent:GetEffectiveScale()
+	if not (r and type(wk) == "number" and type(uk) == "number" and uk > 0) then return nil end
+	local k = wk / uk
+	local gap = host == mogulPane and -mogulSeam or DUI_GAP
+	local l = r.r + gap * k
+	return { l = l, r = l + (tonumber(ns.Get("paneWidth")) or 300) * k, t = r.t, b = r.b }, win
+end
+
+-- Room for the pane beside its window? Out, it must cover no window (GloweyLib Dock.Covered: Daylight
+-- UI's windows and fixed frames, the game's panels, the Auction House with what is docked to it).
+-- Without room it folds to its tab (not saved) and comes back once there is room; a press on its tab
+-- meanwhile keeps it folded (it never covers a window). Asked after every look of the dock (the
+-- Auction House opening or closing, Daylight UI's window room laying out: Dock.Watch), as the window
+-- draws, and as the player unfolds it. quiet: only worked out, the caller slides. -> true if it changed.
+function Pane.Room(quiet)
+	local host = InUse() and (S.mode == "mogul" and mogulPane or duiPane) or nil
+	local now = false
+	local rect, win = OutRect(host)
+	local Dk = ns.Dock
+	if rect and Dk and Dk.Covered then
+		local ok, hit = pcall(Dk.Covered, rect, { [win] = true, [host] = true, [foldTab or host] = true })
+		now = ok and hit == true
+	end
+	if now == blocked then return false end
+	blocked = now
+	if not quiet and host then Slide() end
+	return true
+end
+function Pane.Blocked() return blocked end   -- (tests)
+
+-- The player folds the pane away or brings it back (the tab).
+function Pane.SetFolded(folded)
+	DB().folded = folded and true or nil
+	GameTooltip:Hide()
+	Pane.Room(true)
+	Slide()
+end
+
+me.On("Login", function()
+	if ns.Dock and ns.Dock.Watch then ns.Dock.Watch(function() Pane.Room() end, me) end
+end)
 
 -- The player's font changed: every string we made takes it, at its size.
 function Pane.Restyle()

@@ -24,8 +24,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'Data', 'EGLink.lua')
 SUMMONED = ('Reagent Bot', 'Repair Bot', 'Field Repair Bot', 'Portable Repair Bot', 'Jeeves')
 NEAR = 400                           # yards: how far a recorded place tells a spawn's zone
-FAVOR = 254432                       # the Merchant's Favor item a price names (RecipeVendorCosts' words)
+FAVOR = 3402                         # the Merchant's Favor currency a price names (RecipeVendorCosts' words)
+# (Before 2026-12-14 this was item 254432, which is the Carved Centaur Totem: the Desolace centaurs'
+# currency, not Merchant's Favor. A price in an item is written as its English name and listed in
+# ns.CostItems, so Calc.CostText shows the game's own name for it.)
 SIDE = {'Alliance': 'A', 'Horde': 'H'}
+EXTRA_ITEMS = (2901, 7005, 12207, 7974, 8932)   # Mining Pick, Skinning Knife; Giant Egg, Zesty Clam Meat, Alterac Swiss
 MASK = {'55155555b1354c4d': 'A', 'aa2aaaaa4e0ab3b2': 'H'}   # a quest's raceMask: one side's races
 # Learned with the profession (SkillLineAbility AcquireMethod 1), in no trainer window though their
 # trainers were opened, and known by characters with the profession: our data listed trainers only.
@@ -52,7 +56,7 @@ def ours():
 	out = {}
 	for k in ('Recipes', 'Trainers', 'Sellers', 'Drops', 'OtherDrops', 'QuestRewards', 'RecipeVendorCosts', 'PolestarTeach',
 			'PolestarSources', 'CorrectionSources', 'Npcs', 'PolestarNpcs', 'CorrectionNpcs', 'Quests', 'PolestarNames',
-			'CorrectionNames', 'NpcFactions'):
+			'CorrectionNames', 'NpcFactions', 'VendorSellers', 'ToolItems', 'VendorLimited', 'Camping'):
 		v = plain(ns[k]) if ns[k] is not None else {}
 		out[k] = {i + 1: x for i, x in enumerate(v)} if isinstance(v, list) else v
 	return out
@@ -145,6 +149,20 @@ def main(argv):
 	files = lambda n: [json.load(open(p, encoding='utf-8')) for p in sorted(glob.glob(os.path.join(base, '*', n)), key=build)]
 	N = ours()
 	uimap = {int(r['ID']): r['Name_lang'] for r in csv.DictReader(open(os.path.join(db2, 'uimap.csv'), encoding='utf-8'))}
+	itemName, useSkill = {}, {}
+	for r in csv.DictReader(open(os.path.join(db2, 'itemsparse.csv'), encoding='utf-8')):
+		itemName[int(r['ID'])] = r['Display_lang']
+		useSkill[int(r['ID'])] = int(r['RequiredSkillRank'] or 0)
+	costItems = {}   # an item a price is paid in: English name -> item id (ns.CostItems)
+
+	def priceText(e, c, old):
+		for x in e.get('costItems') or []:
+			if x.get('currencyId') == FAVOR:
+				return "%d Merchant's Favor" % x['amount']
+			if x.get('itemId') and itemName.get(x['itemId']):
+				costItems[itemName[x['itemId']]] = x['itemId']
+				return '%d %s' % (x['amount'], itemName[x['itemId']])
+		return '%d copper' % c if c else old
 	teach = {}
 	for s, r in N['Recipes'].items():
 		t = (r[4] if len(r) > 4 else None) if isinstance(r, list) else r.get(5)
@@ -170,29 +188,57 @@ def main(argv):
 	for d in files('creatures.json'):
 		for n, v in d['creatures'].items():
 			seen(n, v)
+	npcSide = {}   # npc -> 'A', 'H' or False (none: a neutral NPC), as the newest build's npcs.json records it
 	for d in files('npcs.json'):
 		for n, v in d['npcs'].items():
 			seen(n, v)
+			npcSide[int(n)] = SIDE.get(v.get('side')) or False
 			for k in ('takes', 'offers'):
 				for q in v.get(k) or {}:
 					if k == 'offers' or giver.get(int(q), ('',))[0] != 'offers':
 						giver[int(q)] = (k, int(n))
+	rankTrainers = set()   # NPCs whose window teaches a profession rank (Journeyman, Expert, Artisan)
+	campSpells = {int(c[0]) for c in (N['Camping'].values() if isinstance(N['Camping'], dict) else N['Camping'])}
+	campSkill = {}         # camping item's spell -> the skill trainers teach it at
 	for d in files('trainers.json'):
 		for n, v in d['trainers'].items():
 			seen(n, v)
 			for s, e in (v.get('services') or {}).items():
+				if re.match(r'(Journeyman|Expert|Artisan) ', e.get('name') or '') and e.get('skill'):
+					rankTrainers.add(int(n))
+				if int(s) in campSpells and e.get('skillRank') is not None:
+					campSkill[int(s)] = e['skillRank']
 				if int(s) in N['Recipes']:
 					old = trains[int(s)].get(int(n), (None, None))
 					fee = full(e.get('costs') or {})
 					trains[int(s)][int(n)] = (fee if fee is not None else old[0], e['skillRank'])
+	# (Materials and tools: every recipe's reagents, every item that counts for a tool, the gathering
+	# tools and what Artisan Cooking's quest asks: Ranks.lua's Clamlette Surprise.)
+	wanted = set(EXTRA_ITEMS)
+	for r in N['Recipes'].values():
+		mats = (r[2] if isinstance(r, list) and len(r) > 2 else (r.get(3) if isinstance(r, dict) else None)) or []
+		mats = list(mats.values()) if isinstance(mats, dict) else mats
+		wanted |= {int(x) for x in mats[0::2] if isinstance(x, (int, float))}
+	for items in N['ToolItems'].values():
+		items = list(items.values()) if isinstance(items, dict) else items
+		wanted |= {int(x) for x in items}
+	mats = collections.defaultdict(dict)   # item -> { npc: (copper a stack, stack) }, the newest build's
+	forSale, limited = set(), set()           # (item, npc) players saw for sale; of those, seen in limited stock
 	for d in files('vendors.json'):
 		for n, v in d['vendors'].items():
 			seen(n, v)
 			for e in (v.get('entries') or {}).values():
+				if e.get('itemId'):
+					forSale.add((e['itemId'], int(n)))
+					if e.get('limited') or e.get('stockMax'):
+						limited.add((e['itemId'], int(n)))
+				if e.get('itemId') in wanted and not e.get('costItems'):
+					c = full(e.get('costs') or {})
+					if c:
+						mats[e['itemId']][int(n)] = (c, e.get('stack') or 1)
 				if e.get('itemId') in teach:
 					c, old = full(e.get('costs') or {}), sells[e['itemId']].get(int(n))
-					favor = [x['amount'] for x in e.get('costItems') or [] if x.get('itemId') == FAVOR]
-					sells[e['itemId']][int(n)] = "%d Merchant's Favor" % favor[0] if favor else '%d copper' % c if c else old
+					sells[e['itemId']][int(n)] = priceText(e, c, old)
 	for d in files('loot.json'):
 		for part in ('sources', 'rolls'):
 			for k, v in (d.get(part) or {}).items():
@@ -287,6 +333,19 @@ def main(argv):
 		| {x[1] for l in N['PolestarSources'].values() for x in l if x[0] == 'q'}
 	givers = {q: giver[q][1] for q in sorted(shown) if q in giver and name(giver[q][1])}
 	need |= set(givers.values())
+	need |= rankTrainers   # (Ranks.lua names them: a place for every one, Krix the Riverglades fisher too)
+	# Sellers of materials and tools ours lack (2026-12-14: 7 Flint and Tinder sellers where players saw 64,
+	# no Alterac Swiss seller where they saw 10). Only a vendor with a side we can tell or none.
+	addM = {}
+	for i, sold in sorted(mats.items()):
+		have = {(x.get('npc') if isinstance(x, dict) else None) for x in (N['VendorSellers'].get(i) or {}).values()} \
+			if isinstance(N['VendorSellers'].get(i), dict) else \
+			{(x.get('npc') if isinstance(x, dict) else None) for x in (N['VendorSellers'].get(i) or [])}
+		new = [(n, c, st) for n, (c, st) in sorted(sold.items()) if n not in have and name(n) not in SUMMONED]
+		if new:
+			addM[i] = new
+			need |= {n for n, _, _ in new}
+			stats['material sellers'] += len(new)
 
 	npcs, lost = {}, {n for n in need if not rec(n)}
 	# (A place on a zone's map, not on a continent's: a dungeon's way in has no zone of its own.)
@@ -309,6 +368,47 @@ def main(argv):
 	gone = lost - set(npcs)
 	for s in list(addT):
 		addT[s] = [r for r in addT[s] if r[0] not in gone]
+	for i in list(addM):
+		addM[i] = [r for r in addM[i] if r[0] not in gone]
+	# Camping items' skill where trainers teach them at another (2026-12-14: Cooking's first, Polestar's 1,
+	# taught at 20 like every profession's).
+	camp = {}
+	for c in (N['Camping'].values() if isinstance(N['Camping'], dict) else N['Camping']):
+		if int(c[0]) in campSkill and campSkill[int(c[0])] != c[2]:
+			camp[int(c[0])] = campSkill[int(c[0])]
+	stats['camping skills'] = len(camp)
+	# Camping items the game asks more skill to use than to learn (the client's ItemSparse RequiredSkillRank:
+	# the Expert Campfire Kit, learned at 200, used at 220).
+	campUse = {}
+	for c in (N['Camping'].values() if isinstance(N['Camping'], dict) else N['Camping']):
+		if useSkill.get(int(c[3]), 0) > camp.get(int(c[0]), c[2]):
+			campUse[int(c[0])] = useSkill[int(c[3])]
+	# The side players' windows record where ours differs (2026-12-14: Kor'gar, Polestar's "A", sells the
+	# Thorium Tube schematic to both). EG Link's side agrees with ours on 609 of 616 NPCs both have, and
+	# shows none for the neutral towns' vendors (Booty Bay, Gadgetzan) and a side for the capitals'.
+	sides = {}
+	for n, side in sorted(npcSide.items()):
+		r = rec(n)
+		if r:
+			mine = (r[1] if len(r) > 1 else None) if isinstance(r, list) else r.get(2)
+			if (mine or False) != side:
+				sides[n] = side
+	# (And a seller row's own side, the data's vendor tables: Argent Quartermaster Hasana sells as "H" there.)
+	for listed in N['VendorSellers'].values():
+		for v in (listed.values() if isinstance(listed, dict) else listed):
+			if isinstance(v, dict) and v.get('npc') in npcSide and (v.get('faction') or False) != npcSide[v['npc']]:
+				sides[v['npc']] = npcSide[v['npc']]
+	stats['sides from players\' windows'] = len(sides)
+	# Limited stock (Data/VendorLimited.lua, from CMaNGOS: Classic's) that players' windows show without a
+	# limit at that vendor, never once limited (2026-12-14: 126 of the 132 pairs they saw).
+	unlimit = collections.defaultdict(list)
+	for i, at in sorted(N['VendorLimited'].items()):
+		for npc in sorted(int(k) for k in at):
+			if (int(i), npc) in forSale and (int(i), npc) not in limited:
+				unlimit[int(i)].append(npc)
+				stats['limits lifted'] += 1
+			elif (int(i), npc) in limited:
+				stats['limits players saw too'] += 1
 	for t in ('Sellers', 'Drops'):
 		for i in list(into[t]):
 			into[t][i] = [r for r in into[t][i] if first(r) not in gone]
@@ -350,6 +450,26 @@ def main(argv):
 	out.append('local costs = {')
 	out.extend('[%d]={%s},' % (i, ','.join('[%d]=%s' % (n, lua(c)) for n, c in sorted(v.items()))) for i, v in sorted(addC.items()))
 	out.extend(['}', ''])
+	out.append('-- Material or tool -> { { npc, copper a stack (the full price), stack } }: sellers players recorded that ours lack.')
+	out.append('local materials = {')
+	out.extend('[%d]={%s},' % (i, ','.join('{%d,%d,%d}' % r for r in sold)) for i, sold in sorted(addM.items()) if sold)
+	out.extend(['}', ''])
+	out.append('-- Item -> { vendor npc, ... }: limited stock in Data/VendorLimited.lua (Classic\'s) that players saw unlimited.')
+	out.append('local unlimited = {')
+	out.extend('[%d]={%s},' % (i, ','.join(map(str, v))) for i, v in sorted(unlimit.items()))
+	out.extend(['}', ''])
+	out.append('-- NPC -> its side as players\' windows record it ("A", "H", false: none), where ours differs.')
+	out.append('local sides = {%s}' % ','.join('[%d]=%s' % (n, lua(v)) for n, v in sorted(sides.items())))
+	out.append('')
+	out.append('-- Camping item\'s spell -> the skill trainers teach it at, where Polestar\'s row says another.')
+	out.append('local campSkill = {%s}' % ','.join('[%d]=%d' % kv for kv in sorted(camp.items())))
+	out.append('-- Camping item\'s spell -> the skill the item asks to be used (the client\'s ItemSparse), where more.')
+	out.append('local campUse = {%s}' % ','.join('[%d]=%d' % kv for kv in sorted(campUse.items())))
+	out.append('')
+	out.append('-- An item a price above is paid in: its English name -> item id (Calc.CostText names it in the game\'s language).')
+	out.append('ns.CostItems = ns.CostItems or {}')
+	out.extend('ns.CostItems[%s] = %d' % (lua(k), v) for k, v in sorted(costItems.items()))
+	out.append('')
 	out.append('-- Quest -> the side whose races can take it, and the NPC it starts at (else the one it ends at).')
 	out.append('ns.QuestSides = {%s}' % ','.join('[%d]="%s"' % (q, sideOf[q]) for q in sorted(shown) if q in sideOf))
 	out.append('ns.QuestGivers = {%s}' % ','.join('[%d]=%d' % x for x in givers.items()))
@@ -390,6 +510,54 @@ for item, rows in pairs(costs) do
 	for npc, text in pairs(rows) do t[npc] = t[npc] or text end
 end
 for id, rec in pairs(npcs) do ns.Npcs[id] = ns.Npcs[id] or rec end
+-- (The side players' windows record: on the NPC's record in every table, and on its seller rows.)
+for id, side in pairs(sides) do
+	for _, t in ipairs({ ns.Npcs, ns.PolestarNpcs, ns.CorrectionNpcs }) do
+		local r = type(t) == "table" and t[id]
+		if type(r) == "table" then r[2] = side end
+	end
+end
+if type(ns.VendorSellers) == "table" then
+	for _, list in pairs(ns.VendorSellers) do
+		for _, v in ipairs(list) do
+			if type(v) == "table" and sides[v.npc] ~= nil then v.faction = sides[v.npc] or nil end
+		end
+	end
+end
+-- (Camping items' skill as trainers teach them.)
+if type(ns.Camping) == "table" then
+	for _, c in ipairs(ns.Camping) do
+		if type(c) == "table" and campSkill[c[1]] then c[3] = campSkill[c[1]] end
+		if type(c) == "table" and campUse[c[1]] then c[6] = campUse[c[1]] end
+	end
+end
+-- (Limited stock players saw without a limit: no longer limited there.)
+if type(ns.VendorLimited) == "table" then
+	for item, list in pairs(unlimited) do
+		local at = ns.VendorLimited[item]
+		if type(at) == "table" then
+			for _, npc in ipairs(list) do at[npc] = nil end
+			if next(at) == nil then ns.VendorLimited[item] = nil end
+		end
+	end
+end
+-- (Sellers of materials and tools: after the data's own rows, a vendor never twice; its side from its record.)
+if type(ns.VendorSellers) == "table" then
+	for item, rows in pairs(materials) do
+		local list = ns.VendorSellers[item]
+		if type(list) ~= "table" then list = {} ns.VendorSellers[item] = list end
+		for _, r in ipairs(rows) do
+			local there
+			for _, v in ipairs(list) do
+				if type(v) == "table" and v.npc == r[1] then there = true end
+			end
+			if not there then
+				local rec = ns.Npcs[r[1]]
+				list[#list + 1] = { npc = r[1], price = r[2], stack = r[3], faction = rec and rec[2] or nil }
+			end
+		end
+	end
+end
 for id, faction in pairs(factions) do ns.NpcFactions[id] = ns.NpcFactions[id] or faction end
 for id, name in pairs(quests) do ns.Quests[id] = ns.Quests[id] or { name } end
 -- (Orange starts at the skill a trainer teaches it at, as Data/Fixes.lua does for the rows it had.)

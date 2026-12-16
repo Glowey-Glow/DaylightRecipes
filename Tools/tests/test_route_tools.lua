@@ -280,6 +280,9 @@ end)
 -- A maker already known: no learn row, and its fee not counted.
 T.case("a rod recipe already known: no learn row", function()
 	local w = RW.World{ line = 333, skill = 1, max = 300, known = { 7795 } }
+	-- (Trips off: with every price alike, Lesser Stamina's own trainer trip is left out, and its rod
+	-- with it: TRAINER TRIPS.)
+	w.ns.RouteSolver.TRIPS = false
 	for _, data in pairs(w.ns.Recipes) do
 		for i = 1, #data[3], 2 do w.price[data[3][i]] = w.price[data[3][i]] or 10 end
 	end

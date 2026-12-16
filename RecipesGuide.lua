@@ -297,6 +297,13 @@ ns.WhatsNewTour54 = TOUR_5_4_0   -- (for the tests)
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	{ version = "5.6.0", lines = {
+		function() return L["%s: material totals read like a receipt; %s is the bottom line."]:format(Pop(L["Route"]), Pop(L["Total Purchase Cost"])) end,
+		function() return L["%s: owned ones listed by where they came from: %s, %s or %s."]:format(Pop(L["Materials"]), Pop(L["Gathered (Saves)"]), Pop(L["Bought Earlier"]), Pop(L["Owned, Origin Unknown"])) end,
+		function() return L["%s under the profession window while something is queued, with %s."]:format(Pop(L["Queue"]), Pop(L["Craft Next"])) end,
+		function() return L["%s: stays folded while it would cover the Auction House."]:format(Pop(L["Docked Pane"])) end,
+		function() return L["%s tooltip: each herb and ore in the zone, with its spawn points."]:format(Pop(L["Gathering Loop"])) end,
+	} },
 	{ version = "5.5.0", lines = {
 		function() return L["%s: each recipe and queued entry keeps its own amount."]:format(Pop(L["Queue"])) end,
 		function() return L["%s menu on the %s tab: one profession's entries at a time."]:format(Pop(L["Profession"]), Pop(L["Queue"])) end,

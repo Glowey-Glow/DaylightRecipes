@@ -787,10 +787,13 @@ local function NoteBoughtLine(itemID, count)
 end
 Store.NoteBoughtLine = NoteBoughtLine
 
-function Store.NoteWon(itemID, count)
+-- single: ITEM_PURCHASED (one item, no price said) rather than a commodity.
+function Store.NoteWon(itemID, count, single)
 	if type(itemID) ~= "number" or type(count) ~= "number" or count <= 0 then return end
 	local c = Store.Char()
 	if not c then return end
+	-- (Bought: what Origins.lua books it as, at the confirmed quote.)
+	if ns.Origins then ns.Origins.Won(itemID, count, single) end
 	NoteBoughtLine(itemID, count)
 	c.won = type(c.won) == "table" and c.won or {}
 	local w = c.won[itemID]
@@ -879,6 +882,26 @@ local function ReadMail()
 	if Same(c.mail, mail) then return settled end
 	c.mail = mail
 	return true
+end
+
+-- Everything this character owns by the counts Store.Count calls its own (bags, bank with the
+-- account's tabs, mail, Auction House purchases not in the mail yet): item -> count. Origins.lua's.
+function Store.Mine()
+	local c = Store.Char()
+	if not c then return nil end
+	local out = {}
+	local function Add(t)
+		if type(t) ~= "table" then return end
+		for item, n in pairs(t) do
+			if type(n) == "number" then out[item] = (out[item] or 0) + n end
+		end
+	end
+	Add(c.bags)
+	Add(c.bank)
+	Add(DB().account.bank)
+	Add(c.mail)
+	for item, w in pairs(Won(c) or {}) do out[item] = (out[item] or 0) + (w.n or 0) end
+	return out
 end
 
 -- When a character's bags, bank and mail were last read (the latest of the three), or nil.
@@ -1005,6 +1028,8 @@ local function Soon(what, fn, delay)
 		-- Only what changed, and only the page that shows it (the Queue tab's materials).
 		if not changed then return end
 		Store.version = Store.version + 1
+		-- (What is owned changed: Origins.lua books where it came from, unless the bank or mailbox is open.)
+		if ns.Origins then ns.Origins.SettleSoon() end
 		if ns.ChangedSoon and ns.ShowingPlan() then ns.ChangedSoon() end
 		-- (The buy lists at a vendor or the Auction House count from this read, window or not.)
 		if ns.Shop then ns.Shop.Refresh() end
@@ -1020,6 +1045,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 local mailOpen = false
+-- Whether the bank or the mailbox is open (an item moved there is in two counts for a moment).
+function Store.Busy() return bankOpen or mailOpen end
 function Store.BankOpen() return bankOpen end
 function Store.MailOpen() return mailOpen end
 
@@ -1085,7 +1112,7 @@ f:SetScript("OnEvent", function(_, event, a, b)
 		confirmed = nil
 		return
 	elseif event == "ITEM_PURCHASED" then
-		Store.NoteWon(a, 1)
+		Store.NoteWon(a, 1, true)
 		return
 	end
 	if event == "NEUTRAL_FACTION_SELECT_RESULT" then
@@ -1104,7 +1131,11 @@ f:SetScript("OnEvent", function(_, event, a, b)
 			Store.version = Store.version + 1
 			if ns.Calc then ns.Calc.Forget() end
 		end
-		if event == "PLAYER_LOGIN" then Soon("bags", ReadBags, 2) end
+		if event == "PLAYER_LOGIN" then
+			Soon("bags", ReadBags, 2)
+			-- (Origins.lua's first record of what this character holds, before any new loot.)
+			if ns.Origins then ns.Origins.SettleSoon() end
+		end
 	elseif event == "BAG_UPDATE_DELAYED" then
 		Soon("bags", ReadBags)
 		if bankOpen then Soon("bank", ReadBank) end
@@ -1113,11 +1144,13 @@ f:SetScript("OnEvent", function(_, event, a, b)
 		Soon("bank", ReadBank, 0.2)
 	elseif event == "BANKFRAME_CLOSED" then
 		bankOpen = false
+		if ns.Origins then ns.Origins.SettleSoon() end
 		if ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 	elseif event == "PLAYERBANKSLOTS_CHANGED" then
 		if bankOpen then Soon("bank", ReadBank) end
 	elseif event == "MAIL_CLOSED" then
 		mailOpen = false
+		if ns.Origins then ns.Origins.SettleSoon() end
 		if ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 	elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
 		mailOpen = true

@@ -1494,6 +1494,16 @@ function G.LootSource(key)
 	return nil
 end
 
+-- Whether an item's chance at a loot key is a count from players' loot windows on Forever (EG Link,
+-- Tools/eggather.py: Gather.lua's GatherEstimate, { [key] = { [item] = true } }): Forever's new creatures
+-- and nodes ("e<npc>", "o<object>" keys, every item) and the bonus materials added to a classic row.
+-- Shown with the same note as ItemTree's records (GP.ChanceLines, GP.FromLines).
+function G.Estimate(key, item)
+	local est = ns.GatherEstimate
+	local row = type(est) == "table" and est[key]
+	return type(row) == "table" and row[item] == true
+end
+
 -- What the loot keys give besides `item`: { { item, lo, hi }, ... } (its chance % at the key that
 -- gives least and most of it), most likely first; and `item`'s own { lo, hi }; and whether any of
 -- the keys is players' records (G.LootSource). keys: { [key] = true } (a G.ZoneList row's).
@@ -1507,6 +1517,7 @@ function G.Drops(item, keys)
 		for i = 1, #(rows or {}), 3 do
 			local id, pct = rows[i], rows[i + 1]
 			if type(pct) == "number" then
+				if G.Estimate(key, id) then players = true end
 				local e
 				if id == item then
 					own = own or { item = id }
@@ -1532,8 +1543,9 @@ function G.Drops(item, keys)
 end
 
 -- The other nodes and pools that give `item` (not those of keys): { { key, main (the item that node
--- gives most of: its name), line, chance }, ... }, one a loot key, most likely first. (Every node's
--- loot is the classic database's, a "g" key: none is players' records, so no note goes with these.)
+-- gives most of: its name), line, chance, players }, ... }, one a loot key, most likely first. players:
+-- the chance is a count from players' loot windows (G.Estimate: a Forever node's, or a bonus material
+-- EG Link added to a classic node's row), shown with a note.
 function G.AlsoFrom(item, keys)
 	local out, seen = {}, {}
 	if not G.Has() then return out end
@@ -1542,7 +1554,8 @@ function G.AlsoFrom(item, keys)
 		local key = node and node[2]
 		if key and not seen[key] and not (keys and keys[key]) and type(src.chance) == "number" then
 			seen[key] = true
-			out[#out + 1] = { key = key, main = MainItem(key), line = node[3], chance = src.chance }
+			out[#out + 1] = { key = key, main = MainItem(key), line = node[3], chance = src.chance,
+				players = G.LootSource(key) == "players" or G.Estimate(key, item) }
 		end
 	end
 	table.sort(out, function(a, b)

@@ -77,7 +77,11 @@ GAMEDATA = opt('--gamedata') or 'E:/daylight/gamedata/' + BUILD
 TACT = opt('--tact') or 'E:/daylight/tools/gamedata/bin/TACTTool/TACTTool.exe'
 WOW = opt('--wow') or 'D:/World of Warcraft'
 SHAPES = '--no-shapes' not in ARGS
-SKIP = {GATHERLITE, REPORT, UIMAP, opt('--gamedata'), opt('--tact'), opt('--wow')}
+# EG Link's open data (Tools/eggather.py), the repo's data/wowf folder; --no-eglink leaves it out.
+EGLINK = None if '--no-eglink' in ARGS else (opt('--eglink') or 'E:/daylight/reference/eglink/repo/data/wowf')
+EG_CREDIT = 'Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0'
+EG_WHERE = 'https://creativecommons.org/licenses/by/4.0/; https://github.com/JIVESCORP/eg-link-output-wowf'
+SKIP = {GATHERLITE, REPORT, UIMAP, opt('--gamedata'), opt('--tact'), opt('--wow'), opt('--eglink')}
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PL = next((a for a in ARGS if not a.startswith('--') and a not in SKIP),
 	r'D:\World of Warcraft\_forever_\Interface\AddOns\ProfessionallyLost')
@@ -634,6 +638,22 @@ def gather():
 			row['cloth'] = cloth
 		out_zones[zid] = row
 	say('  spawn points left out with those creatures and nodes: %d' % points_dropped)
+	# EG Link's supplement (Tools/eggather.py: Forever's new creatures, nodes, cloth and bonus materials;
+	# CC BY 4.0), then the loot rows in use counted again: a source it gave a row of its own no longer
+	# uses the shared classic one.
+	estimate = {}
+	if EGLINK:
+		sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+		import eggather
+		estimate = eggather.supplement(loot, out_mobs, out_nodes, out_zones, GAMEDATA, DIGITS, EGLINK, say)
+		used = set()
+		for z in out_zones.values():
+			for entry in z.get('mobs', {}):
+				used.update(out_mobs[entry][i] for i in range(3, len(out_mobs[entry]), 2))
+			for entry in z.get('nodes', {}):
+				used.add(out_nodes[entry][1])
+			if 'fish' in z:
+				used.add(z['fish'][1])
 	say('  zones whose ItemTree fishing (t<zone>) went back to the classic table: %d' % kept_fish)
 	out_loot = {}
 	for key, rows in loot.items():
@@ -643,7 +663,7 @@ def gather():
 				flat += [item, chance, count]
 			out_loot[key] = flat
 	say('  written: %d loot rows, %d creatures, %d nodes, %d zones' % (len(out_loot), len(out_mobs), len(out_nodes), len(out_zones)))
-	return notices, out_loot, out_mobs, out_nodes, out_zones, G
+	return notices, out_loot, out_mobs, out_nodes, out_zones, G, estimate
 
 
 def check_gatherlite(G):
@@ -687,18 +707,25 @@ def head(title):
 
 
 def write(path, lines):
-	with open(path, 'w', encoding='utf-8', newline='\n') as fh:
+	# (CRLF, as the files are kept in the working tree.)
+	with open(path, 'w', encoding='utf-8', newline='\r\n') as fh:
 		fh.write('\n'.join(lines) + '\n')
 	say('wrote %s (%d KB)' % (os.path.relpath(path, ROOT), os.path.getsize(path) // 1024))
 
 
 def main():
-	notices, loot, mobs, nodes, zones, G = gather()
+	notices, loot, mobs, nodes, zones, G, estimate = gather()
 	territory = {k: v for k, v in (G.get('territory') or {}).items() if v in ('A', 'H')}
 	sides = {k: v for k, v in (G.get('sides') or {}).items() if v in ('A', 'H') and k in mobs}
 	say('territory: %d zone maps; sides: %d creatures' % (len(territory), len(sides)))
 	check_gatherlite(G)
-	out = head("Glowey's Recipes: Gathering Data") + [
+	# (EG Link's facts, when the supplement ran: its credit line, as CC BY 4.0 asks.)
+	eg = [
+		'-- Forever\'s new creatures, nodes and cloth, and its bonus materials (Tools/eggather.py: GatherEstimate',
+		'-- names each chance it gave): ' + EG_CREDIT,
+		'-- ' + EG_WHERE + '. Changed: only what the tables lack, in their form.',
+	] if EGLINK else []
+	out = head("Glowey's Recipes: Gathering Data") + eg + [
 		'-- Professionally Lost\'s Data/Gather.lua says, of itself (its notices, kept as they are):',
 	] + ['--  ' + n[2:] for n in notices if not n.startswith('-- Data: ForeverDB.net')] + [
 		'-- Its "-- Data: ForeverDB.net" line, as it is (GPL-3.0 section 7(b): keep it):',
@@ -713,6 +740,7 @@ def main():
 	out += block('GatherZones', zones, ['uiMapID (100000 + map id: an instance) -> { map, w, h, lo, hi, inst, from, mobs, nodes, fish, cloth }'])
 	out += block('GatherTerritory', territory, ['uiMapID -> "A" or "H": that faction\'s ground (the client\'s AreaTable FactionGroupMask); the rest is contested'])
 	out += block('GatherSides', sides, ['creature -> "A" or "H": only that faction farms it (hostile to it alone)'])
+	out += block('GatherEstimate', estimate, ['loot key -> { [item] = true }: that item\'s chance there is a count from players\' loot windows (EG Link)'])
 	write(os.path.join(ROOT, 'DaylightRecipes_GatherData', 'Gather.lua'), out)
 
 	# Every item the gathering tables have a place for: what a creature, a node or open water gives
@@ -722,7 +750,7 @@ def main():
 		for item in z.get('cloth', {}):
 			items[item] = True
 	say('GatherItems: %d items with a place to farm them' % len(items))
-	out = head("Glowey's Recipes: Data") + [
+	out = head("Glowey's Recipes: Data") + eg + [
 		'-- The items DaylightRecipes_GatherData/Gather.lua has a place for (from Professionally Lost\'s',
 		'-- Data/Gather.lua, as that file): Glowey\'s Recipes loads the gathering tables for these only.',
 		'-- Its "-- Data: ForeverDB.net" line, as it is (GPL-3.0 section 7(b): keep it):',

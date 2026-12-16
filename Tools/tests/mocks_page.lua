@@ -58,6 +58,7 @@ end
 function Rec:Begin() self.items = {} end
 function Rec.Finish() end
 function Rec.Gap() end
+function Rec:Rule(indent) self.items[#self.items + 1] = { kind = "rule", indent = indent } end
 function Rec.Top() end
 function Rec:Wait(id) self.waits[id] = true end
 function Rec:Waiting(id) return self.waits[id] == true end

@@ -5,7 +5,7 @@
 --   ns.Ranks[skill line][the rank's cap: 150 Journeyman, 225 Expert, 300 Artisan] = {
 --     how    "trainer" (left out) | "book" | "quest"
 --     at     the skill it can be learned from (50, 125, 200: before your cap, not at it)
---     level  the character level it asks for (none for Cooking, First Aid, Mining)
+--     level  the character level it asks for (none for Cooking, First Aid, Mining, Herbalism, Skinning)
 --     cost   copper, where the source says (a trainer's price, a book's)
 --     who    who teaches it or sells the book: NPC ids of the data's tables (their places and
 --            factions come from there). Left out: any trainer of the profession (Journeyman
@@ -27,8 +27,15 @@
 --     id and name against ForeverDB's NPC page and this plugin's NPC tables, but its rank is the
 --     guides' word, not a database's. A trainer of a higher rank also teaches the lower ones
 --     (ForeverDB shows it for Josef Gregorian, Bengus Deepforge, Hgarth, Doctor Herbert Halsey).
---   * Left out: trainers named by one guide only or whose NPC id could not be found (the new
---     Dalaran and Shen'dralas trainers), and the Apprentice-only trainers.
+--   * Left out: trainers named by one guide only or whose NPC id could not be found, and the
+--     Apprentice-only trainers.
+--   * EG Link's recorded trainer windows (Data from Efficient Games, https://efficient.games, CC BY
+--     4.0; checked 2026-12-14, builds to 1.60.1.71346): marked "eg" below. They added Master
+--     Mycologist Shurome (Alchemy to Artisan), Kaylaena Springwhisper (Engineering to Artisan),
+--     Vanessa Sellers (Dalaran, Enchanting to Expert), Brom Killian (Mining) and the Herbalism and
+--     Skinning trainers. Gathering ranks ask no character level there (level 0 at every trainer and
+--     build), the crafting ranks 10 / 20 / 35. (Expert Leatherworking: Una and Telonis ask 125,
+--     Hahrana Ironhide and Drakk Stonehand 100; one skill per rank here, so 125.)
 --   * Rank fees (settled 2026-12-08): the full fee, what a trainer asks at Neutral or Friendly, is
 --     5s / 50s / 5g for Journeyman / Expert / Artisan in every crafting profession. The sources that
 --     disagreed did so by exactly the Honored discount (the game takes 10% off from Honored on:
@@ -72,7 +79,8 @@ local ALCH = {
 		4609, 2391, 5499, 5177, 11042, 3964, 4900,          -- guides
 		3009 },                                             -- guides + ForeverDB.net: Bena Winterhoof
 	e = { 4611, 4160 },                                   -- db: Halsey; guides: Ainethil
-	a = { 1386, 7948 },                                   -- guides: Rogvar, Kylanna Windwhisper
+	a = { 1386, 7948,                                     -- guides: Rogvar, Kylanna Windwhisper
+		259585 },                                           -- eg: Master Mycologist Shurome (Felwood, both sides)
 }
 local SMITH = {
 	j = { 1383, 4596, 3478, 276067, 10276, 4258, 3136, 252479,   -- db
@@ -83,7 +91,8 @@ local SMITH = {
 local ENCH = {
 	j = { 3345, 11074,                                    -- db: Godan, Hgarth
 		3011, 4616, 1317, 5157, 4213, 7949 },               -- guides
-	e = { 11074, 11072 },                                 -- db: Hgarth; guides: Kitta Firewind
+	e = { 11074, 11072,                                   -- db: Hgarth; guides: Kitta Firewind
+		251978 },                                           -- eg: Vanessa Sellers (Dalaran)
 	a = { 11073 },                                        -- guides, Polestar, the owner (2026-12-08): Annora, inside Uldaman
 }
 local TAILOR = {
@@ -96,7 +105,8 @@ local ENGI = {
 	j = { 3412,                                           -- db: Nogg
 		11031, 11029, 5518, 1676 },                         -- guides
 	e = { 11017, 5174 },                                  -- guides: Roxxik, Springspindle Fizzlegear
-	a = { 8736 },                                         -- guides: Buzzek Bracketswing
+	a = { 8736,                                           -- guides: Buzzek Bracketswing
+		249235 },                                           -- eg: Kaylaena Springwhisper
 }
 local LEATHER = {
 	j = { 252376,                                         -- db: Emerii Tallgust
@@ -106,7 +116,21 @@ local LEATHER = {
 }
 -- (Every mining trainer but the starting zones' Junior ones teaches all three ranks: db for the
 -- first ten, the guides for the last three.)
-local MINERS = { 3175, 3357, 3001, 3555, 1681, 1701, 3137, 8128, 252388, 257022, 4254, 5513, 6297 }
+local MINERS = { 3175, 3357, 3001, 3555, 1681, 1701, 3137, 8128, 252388, 257022, 4254, 5513, 6297,
+	4598 }                                                -- eg: Brom Killian (Undercity)
+-- (Herbalism and Skinning: every trainer EG Link recorded teaching the ranks teaches all three.)
+local HERBALISTS = { 3404, 4614, 3013, 4204, 3185, 257021, 12025 }
+-- (Journeyman Fishing: every trainer EG Link recorded teaching it, Krix in the Riverglades too.)
+local FISHERS = { 1651, 1683, 2834, 3028, 3179, 3332, 4573, 5941, 12032, 251992, 257008, 260558 }
+local SKINNERS = { 7088, 7087, 7089, 1292, 6291, 6306, 6289, 6387, 8144, 6288, 6295, 257003, 257024 }
+-- A gathering profession's trained ranks: no character level (eg), the full fees.
+local function gathered(who)
+	return {
+		[150] = { at = 50, cost = 500, who = who },
+		[225] = { at = 125, cost = 5000, who = who },
+		[300] = { at = 200, cost = 50000, who = who },
+	}
+end
 
 -- The full fees (at Neutral) of the trained ranks: Journeyman 5s, Expert 50s, Artisan 5g, the same in
 -- every crafting profession (see the header: "Rank fees").
@@ -127,11 +151,9 @@ ns.Ranks = {
 	[197] = trained(TAILOR, FEES),
 	[202] = trained(ENGI, FEES),
 	[165] = trained(LEATHER, FEES),
-	[186] = {
-		[150] = { at = 50, cost = 500, who = MINERS },
-		[225] = { at = 125, cost = 5000, who = MINERS },
-		[300] = { at = 200, cost = 50000, who = MINERS },
-	},
+	[186] = gathered(MINERS),
+	[182] = gathered(HERBALISTS),
+	[393] = gathered(SKINNERS),
 	-- Cooking: Expert from the Expert Cookbook (two vendors, one a faction), Artisan from Dirge
 	-- Quikcleave's quest in Gadgetzan.
 	[185] = {
@@ -164,7 +186,7 @@ ns.Ranks = {
 	-- verify/facts-B.md, 2026-12-07). Added on the owner's word (2026-12-08: PL is a valid source).
 	-- Ranks.ForRoute gives him to the Horde (learnable at 200, before the quest's 225, as PL picks).
 	[356] = {
-		[150] = { at = 50, level = 10 },
+		[150] = { at = 50, level = 10, cost = 500, who = FISHERS },   -- (eg: Journeyman Fishing 7731, level 10, 5s)
 		[225] = { how = "book", at = 125, level = 20, cost = 10000, item = 16083, who = { 2626 } },
 		[300] = { how = "quest", at = 225, level = 35, quests = {
 			{ id = 6607, name = "Nat Pagle, Angler Extreme", who = { 12919 } },
@@ -190,7 +212,7 @@ end
 -- The ranks of profession `line` as the route reads them, lowest first:
 -- { { skill (learned from), cap (the cap it lifts: 75, 150, 225), newCap, kind = "trainer" | "book" |
 --   "quest", name, fee, npcs = { npc } (nil: any trainer of the profession), level, item, quest,
---   questName } }. Ranks.lua keys each rank by the cap it lifts the skill to; the route by the cap it
+--   questName, bring = { { itemID, count } }: what the quest asks, Clamlette Surprise's } }. Ranks.lua keys each rank by the cap it lifts the skill to; the route by the cap it
 -- lifts the skill from (Professionally Lost's guides did so).
 function Ranks.ForRoute(line)
 	local by = Ranks[line]
@@ -211,6 +233,7 @@ function Ranks.ForRoute(line)
 					if not q.side or q.side == side then
 						rank.quest, rank.questName, rank.npcs = q.id, q.name, q.who
 						rank.level = q.level or rec.level
+						rank.bring = q.bring
 						break
 					end
 				end

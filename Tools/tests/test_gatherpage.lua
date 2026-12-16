@@ -4,7 +4,9 @@
 -- (G.Here), on a small world made for the rules and on the real data (DaylightRecipes_Data and
 -- GatherLanes.lua); and GatherPage.lua's sections drawn on a doc that keeps what was drawn: Leveling,
 -- In This Zone with Materials for the Queue, Plan Another Zone, and their waypoints.
--- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo C_Item TomTom
+-- luacheck: globals ADDON_ROOT C_Map UiMapPoint C_SuperTrack UnitLevel GetProfessions GetProfessionInfo C_Item TomTom wipe
+-- (The game's wipe: Where.lua's nearest-NPC look for a rank's trainers, Herbalism's and Skinning's too.)
+wipe = rawget(_G, "wipe") or function(t) for k in pairs(t) do t[k] = nil end return t end
 -- luacheck: read globals T Fire EVENTS
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
@@ -326,7 +328,8 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	local d = NewDoc(AllOpen())
 	GP.Sections(d, p)
 	T.ok(has(d.lines, "Leveling"), "a Leveling section")
-	T.ok(has(d.lines, "Journeyman · Skill 75 (Minimum Level 10) · trainer"), "its next train stop, in one line")
+	-- (No level: Herbalism's ranks ask none, EG Link's recorded windows; before 2026-12-14 it said 10.)
+	T.ok(has(d.lines, "Journeyman · Skill 75 · trainer"), "its next train stop, in one line")
 	T.ok(not has(d.lines, "Where to gather now, at skill 30:"), "no label line over the zones (the card says the skill)")
 	local lw = row(d, "Littlewood")
 	T.ok(lw ~= nil, "Littlewood, the guide's pick on your path")
@@ -372,7 +375,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	local first
 	for _, l in ipairs(d.lines) do if l:find("^Skill 30 to %d+ · you're here · About %d+ finds$") then first = l end end
 	T.ok(first ~= nil, "the stretch you're in, marked, with its count of finds")
-	T.ok(has(d.lines, "Skill 50 (Minimum Level 10): train Journeyman."), "the train stop that falls in it")
+	T.ok(has(d.lines, "Skill 50: train Journeyman."), "the train stop that falls in it")
 	local stops = GP.Stops(356)
 	T.eq(#stops, 3, "Fishing: three stops")
 	T.eq(stops[1].at, 50, "Journeyman from a trainer at 50")
@@ -634,7 +637,7 @@ T.case("the profession page's lower sections fold: In This Zone open, the rest f
 	end
 	T.ok(band ~= nil, "its bands drawn")
 	T.eq(bands, count, "as many as the folded heading said")
-	T.ok(Has(d2.lines, "Skill 50 (Minimum Level 10): train Journeyman."), "with the train stop in them")
+	T.ok(Has(d2.lines, "Skill 50: train Journeyman."), "with the train stop in them")
 	T.eq(Fold(d2, "Plan Another Zone").open, false, "the others stay as they were")
 	UnitLevel, C_Map = nil, nil
 end)

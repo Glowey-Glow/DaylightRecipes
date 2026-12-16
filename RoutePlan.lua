@@ -604,7 +604,8 @@ local function Solve(ctx, pause)
 	-- BETTER_BY, compared after.)
 	local prefer = {}
 	local opts = { fees = not ctx.gather, fillGaps = true, rareFromStock = ctx.gather, locked = locked,
-		candidate = candidate, maker = maker, fixed = fixed, cuts = cuts, yield = pause }
+		candidate = candidate, maker = maker, fixed = fixed, cuts = cuts, yield = pause,
+		maxSkill = ctx.cap, level = ctx.level }  -- (the last two: RouteSolver's TRAINER TRIPS, the ranks)
 	opts.credit, opts.creditTake, opts.creditRun = EnchantCredit(ctx, price)
 	if ctx.gather then opts.craftPrice, opts.unit = GATHER_CRAFT, 0.01 end
 	opts.offers = AuctionPatterns(ctx, price)
@@ -783,6 +784,41 @@ local function Dress(ctx, plan)
 	end
 	local makerUnit = {}  -- item -> { cost of one, exact, grade } from the step that makes it
 	local total = { cost = 0, training = 0, unpriced = 0, old = 0, exact = true, toSkill = plan.target, toBuy = 0 }
+	-- What the owned materials the route uses are worth (cost less what is still bought), by where they
+	-- came from (Origins.lua, the oldest owned first, in step order): gathered, bought (with what was
+	-- paid), unknown. Total Purchase Cost less these is Still to Buy.
+	local function Owned() return { gathered = 0, bought = 0, unknown = 0, paid = 0, unpaid = 0, boughtN = 0 } end
+	total.owned = Owned()
+	local ownedAt = {}
+	-- (`worth` is the step's cost less what it still buys, even with nothing owned in the step: with a
+	-- price ladder, units owned earlier keep lifting the later steps' cost over what they buy. That
+	-- part goes by the origins of the units owned so far, so the rows always add up.)
+	local function Own(acc, item, have, worth)
+		if worth == 0 then return end
+		local O = ns.Origins
+		local s, n
+		if have > 0 then
+			s = O and O.Split and O.Split(item, ownedAt[item] or 0, have) or { g = 0, b = 0, u = have, paid = 0, unpaid = 0 }
+			n = have
+			ownedAt[item] = (ownedAt[item] or 0) + have
+		elseif (ownedAt[item] or 0) > 0 then
+			n = ownedAt[item]
+			s = O and O.Split and O.Split(item, 0, n) or { g = 0, b = 0, u = n }
+			s = { g = s.g, b = s.b, u = s.u, paid = 0, unpaid = 0, counted = true }
+		else
+			n, s = 1, { g = 0, b = 0, u = 1, paid = 0, unpaid = 0, counted = true }
+		end
+		local wg = worth > 0 and floor(worth * s.g / n + 0.5) or 0
+		local wb = worth > 0 and min(worth - wg, floor(worth * s.b / n + 0.5)) or 0
+		for _, t in ipairs({ acc, total.owned }) do
+			t.gathered = t.gathered + wg
+			t.bought = t.bought + wb
+			t.unknown = t.unknown + worth - wg - wb
+			t.paid = t.paid + s.paid
+			t.unpaid = t.unpaid + s.unpaid
+			if not s.counted then t.boughtN = t.boughtN + s.b end
+		end
+	end
 	local unpricedAll, oldAll, seenNone, seenOld = {}, {}, {}, {}
 	local RD = ns.RouteData
 	for _, st in ipairs(plan.steps) do
@@ -792,7 +828,7 @@ local function Dress(ctx, plan)
 		else
 			local crafts = st.crafts or 0
 			local per = { mats = {}, cost = 0, exact = true, unpriced = {}, old = {}, grade = nil }
-			local all = { cost = 0, exact = true, toBuy = 0, need = {}, have = {}, gather = {} }
+			local all = { cost = 0, exact = true, toBuy = 0, need = {}, have = {}, gather = {}, owned = Owned() }
 			local seenU, seenO = {}, {}
 			for _, pair in ipairs(r.reagents) do
 				local item, n = pair[1], pair[2]
@@ -842,10 +878,12 @@ local function Dress(ctx, plan)
 					if c then
 						all.cost = all.cost + c
 						all.exact = all.exact and exact
+						local b = 0
 						if not gathered and need - have > 0 then
-							local b = Next(bought, item, need - have)
-							all.toBuy = all.toBuy + (b or 0)
+							b = Next(bought, item, need - have) or 0
+							all.toBuy = all.toBuy + b
 						end
+						if not gathered then Own(all.owned, item, have, c - b) end
 					else
 						all.exact, all.partial = false, true
 						if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
@@ -870,7 +908,9 @@ local function Dress(ctx, plan)
 						if c then
 							all.cost = all.cost + c
 							all.exact = all.exact and exact
-							if n - have > 0 then all.toBuy = all.toBuy + (Next(bought, item, n - have) or 0) end
+							local b = n - have > 0 and (Next(bought, item, n - have) or 0) or 0
+							all.toBuy = all.toBuy + b
+							Own(all.owned, item, have, c - b)
 						else
 							all.exact, all.partial = false, true
 							if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
@@ -917,6 +957,34 @@ local function Dress(ctx, plan)
 			total.cost = total.cost + all.cost
 			total.toBuy = total.toBuy + all.toBuy
 			total.exact = total.exact and all.exact
+		end
+	end
+	-- What a quest rank asks the player to bring (Clamlette Surprise: 12 Giant Egg, 10 Zesty Clam Meat,
+	-- 20 Alterac Swiss): what is still bought after the bags, priced as the steps' materials, in the
+	-- route's training (learning the rank costs it). plan.bring[row] = { { item, need, have, cost } }.
+	plan.bring = {}
+	for _, row in ipairs(plan.ranks or {}) do
+		if type(row.rank.bring) == "table" then
+			local list = {}
+			for _, pair in ipairs(row.rank.bring) do
+				local item, n = pair[1], pair[2]
+				if haveLeft[item] == nil then haveLeft[item] = Have(item) end
+				local have = min(haveLeft[item], n)
+				haveLeft[item] = haveLeft[item] - have
+				local c = 0
+				if n - have > 0 then
+					local exact, grade
+					c, exact, grade = Next(bought, item, n - have)
+					if not c then
+						if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
+					elseif not exact then
+						total.exact = false
+					end
+				end
+				if c then total.training = total.training + c end
+				list[#list + 1] = { item = item, need = n, have = have, cost = c }
+			end
+			plan.bring[row] = list
 		end
 	end
 	-- (Each item counted once, whichever steps it is missing a price in.)

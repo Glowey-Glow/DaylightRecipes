@@ -68,7 +68,14 @@ end
 -- per Skill Point / "to N" in its left label, or stands under a column heading that does ("Cost in
 -- All"); a one-off fee (Learn at Trainer, Train Expert, Capped at 150) is the price of that one
 -- visit. No right side over 12 characters, none negative.
-local SCALE = { "per Craft", "in All", "per Skill Point", " to %d+", "^Total ", "^Known Material Cost", "^With Owned Materials" }
+local SCALE = { "per Craft", "in All", "per Skill Point", " to %d+", "^Total ", "^Known Purchase Cost", "^Still to Buy",
+	"^Gathered %(Saves%)", "^Bought Earlier", "^Owned, Origin Unknown" }
+-- (Owned materials taken off Total Purchase Cost, by origin: the only amounts said with a minus, 2026-12-15.)
+local TAKEN = { "^Gathered %(Saves%)", "^Bought Earlier", "^Owned, Origin Unknown" }
+local function Taken(left)
+	for _, word in ipairs(TAKEN) do if left and left:find(word) then return true end end
+	return false
+end
 local FEE = { "^Learn", "^Train ", "^Buy ", "^Capped at", "^Quest" }
 local function IsMoney(s) return s and (s:match("%d+g") or s:match("%d+s") or s:match("%d+c")) ~= nil end
 local function Rules(d, what)
@@ -78,8 +85,9 @@ local function Rules(d, what)
 		if e.kind == "row" then
 			if e.right == "Cost in All" then column = true end
 			if e.right then
-				T.ok(#e.right <= 12, what .. ": right side '" .. e.right .. "' is 12 characters at most")
-				T.ok(e.right:sub(1, 1) ~= "-", what .. ": no negative amount on the right ('" .. e.right .. "')")
+				local taken = Taken(e.left)
+				T.ok(#e.right <= (taken and 13 or 12), what .. ": right side '" .. e.right .. "' is 12 characters at most (a minus besides)")
+				T.ok(e.right:sub(1, 1) ~= "-" or taken, what .. ": no negative amount on the right but what is taken off ('" .. e.right .. "')")
 			end
 			if IsMoney(e.right) then
 				local said = false
@@ -118,16 +126,17 @@ T.case("the step card: recipe, step, crafts, learn, gate, materials and money wi
 	T.eq(mat.right, "8/36", "a material: held / needed on the right")
 	T.eq(mat.sub, "3 per craft", "what one craft takes, under it")
 	T.eq(d:Find("Cost per Craft").right, w.Money(4500), "Cost per Craft")
-	-- (2026-12-14, owner: materials and training apart. Total Material Cost is what is still bought;
-	-- With Owned Materials, everything the step uses, under it while it differs.)
-	T.eq(d:Find("Total Material Cost").right, w.Money(40000), "Total Material Cost: what is still bought")
-	T.eq(d:Find("With Owned Materials").right, w.Money(54000), "With Owned Materials (it differs)")
-	T.ok(not d:Find("Cost in All") and not d:Find("Left to Buy in All"), "the old names are gone")
+	-- (2026-12-15, owner: Total Purchase Cost is every material the step uses, bought; Still to Buy
+	-- under it while owned materials take some off. Materials and training apart, 2026-12-14.)
+	T.eq(d:Find("Total Purchase Cost").right, w.Money(54000), "Total Purchase Cost: every material, bought")
+	T.eq(d:Find("Still to Buy").right, w.Money(40000), "Still to Buy (it differs)")
+	T.ok(not d:Find("Cost in All") and not d:Find("Left to Buy in All") and not d:Find("Total Material Cost")
+		and not d:Find("With Owned Materials"), "the old names are gone")
 	-- (Training: the recipe's trainer fee 5500 and the Expert rank's 10000, after a gap.)
 	T.eq(d:Find("Total Training Cost").right, w.Money(15500), "Total Training Cost: the recipe and the rank")
 	local mi, ti
 	for i, r in ipairs(d.items) do
-		if r.kind == "row" and r.left == "Total Material Cost" then mi = i end
+		if r.kind == "row" and r.left == "Still to Buy" then mi = i end
 		if r.kind == "row" and r.left == "Total Training Cost" then ti = i end
 	end
 	T.ok(mi and ti and ti > mi, "training under the materials")
@@ -186,10 +195,13 @@ T.case("an unpriced material is named, never priced; the totals say Known", func
 	local d = w.Draw()
 	T.ok(d:Line1("No price: Item 999"), "No price: Item 999")
 	T.eq(d:Find("Known Cost per Craft").right, w.Money(4500), "Known Cost per Craft: the known part only")
-	T.eq(d:Find("Known Material Cost").right, w.Money(40000), "Known Material Cost: the known part still bought")
-	T.ok(not d:Find("Cost per Craft") and not d:Find("Total Material Cost"), "no plain Cost row that would read as the whole")
+	T.eq(d:Find("Known Purchase Cost").right, w.Money(54000), "Known Purchase Cost: the known part, all bought")
+	T.eq(d:Find("Still to Buy (Known Prices)").right, w.Money(40000), "Still to Buy (Known Prices): the known part still bought")
+	T.ok(not d:Find("Cost per Craft") and not d:Find("Total Purchase Cost") and not d:Find("Still to Buy"),
+		"no plain Cost row that would read as the whole")
 	T.ok(not d:Find("Cost per Skill Point"), "no cost per point from a partial cost")
-	T.eq(d:Find("Known Material Cost to 190").right, w.Money(124000), "the route's total: Known Material Cost to 190, what is still bought")
+	T.eq(d:Find("Known Purchase Cost to 190").right, w.Money(138000 + 15500), "the route's total: Known Purchase Cost to 190, training in it")
+	T.eq(d:Find("Still to Buy to 190 (Known Prices)").right, w.Money(124000), "and Still to Buy to 190 (Known Prices)")
 	T.eq(d:Find("Item 999").right, "0/24", "the unpriced material still counts held / needed")
 	Rules(d, "unpriced")
 end)
@@ -218,11 +230,11 @@ T.case("a step with no usable price says No price yet, never a cost of 0", funct
 	plan.total.cost, plan.total.toBuy = 0, 0
 	local w = World({ [197] = plan })
 	local d = w.Draw()
-	local per, all = d:Find("Cost per Craft"), d:Find("Total Material Cost")
+	local per, all = d:Find("Cost per Craft"), d:Find("Total Purchase Cost")
 	T.ok(per and per.right == "No price yet" and per.rightInk == "WARN", "Cost per Craft: No price yet, in the warning ink")
-	T.ok(all and all.right == "No price yet", "Total Material Cost: No price yet")
-	T.ok(not d:Find("Known Cost per Craft") and not d:Find("Known Material Cost"), "no Known Cost row reading 0")
-	local tot = d:Find("Total Material Cost to 190")
+	T.ok(all and all.right == "No price yet", "Total Purchase Cost: No price yet")
+	T.ok(not d:Find("Known Cost per Craft") and not d:Find("Known Purchase Cost"), "no Known Cost row reading 0")
+	local tot = d:Find("Total Purchase Cost to 190")
 	T.ok(tot and tot.right == "No price yet", "the route total: No price yet")
 end)
 
@@ -230,7 +242,7 @@ T.case("a price over three days old is named, never in an amount", function()
 	local w = World({ [197] = PG.Plan({ old = 998 }) })
 	local d = w.Draw()
 	T.ok(d:Line1("Prices Over 3 Days Old: Item 998"), "Prices Over 3 Days Old: Item 998")
-	T.ok(d:Find("Known Material Cost"), "the step's cost is Known")
+	T.ok(d:Find("Known Purchase Cost"), "the step's cost is Known")
 end)
 
 -- 5.2.0: Professionally Lost's fallbacks on the page. No step to do: the learned recipes that still
@@ -433,13 +445,68 @@ T.case("the step list, ranks, gap row and totals", function()
 	plan = PG.Plan()
 	plan.steps[1].gate = nil
 	d = World({ [197] = plan }).Draw()
-	T.eq(d:Find("Total Material Cost to 190").right, w.Money(124000), "Total Material Cost to 190: what is still bought")
-	local owned
-	for _, it in ipairs(d.items) do if it.kind == "row" and it.left == "With Owned Materials" then owned = it end end
-	T.eq(owned and owned.right, w.Money(138000), "With Owned Materials under the totals: the route's whole material cost")
+	T.eq(d:Find("Total Purchase Cost to 190").right, w.Money(138000 + 15500), "Total Purchase Cost to 190: every material bought, and training")
+	T.eq(d:Find("Still to Buy to 190").right, w.Money(124000), "Still to Buy to 190: what is still bought")
 	T.eq(d:Find("Total Training Cost to 190").right, w.Money(15500), "Total Training Cost to 190: every fee")
 	T.ok(not d:Find("Route Cost to 190") and not d:Find("Left to Buy to 190") and not d:Find("Training to 190"), "the old names are gone")
 	Rules(d, "list")
+end)
+
+-- The route's totals as a receipt (owner, 2026-12-15): Still to Buy; the owned materials by where they
+-- came from (gathered: what it saves; bought earlier: worth now, what was paid in its name; unknown),
+-- no minus signs; a rule; Total Purchase Cost as the bottom line, the rows above adding up to it.
+-- Training after a gap.
+T.case("a receipt: Still to Buy, owned by origin, a rule, Total Purchase Cost", function()
+	local plan = PG.Plan()
+	plan.steps[1].gate = nil
+	plan.total.owned = { gathered = 8200, bought = 2476, unknown = 3324, paid = 2100, unpaid = 0, boughtN = 12 }
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	-- (Owner, 2026-12-15 later: every row that costs money above the line, training and patterns too.)
+	local order, at = { "Still to Buy to 190", "Gathered (Saves)", "Bought Earlier (Paid " .. w.Money(2100) .. ")",
+		"Owned, Origin Unknown", "Total Training Cost to 190", "(rule)", "Total Purchase Cost to 190" }, {}
+	for i, r in ipairs(d.items) do
+		for k, left in ipairs(order) do
+			if (r.kind == "row" and r.left == left) or (r.kind == "rule" and left == "(rule)") then at[k] = i end
+		end
+	end
+	for k, left in ipairs(order) do T.ok(at[k] ~= nil, "a row: " .. left) end
+	for k = 2, #order do T.ok(at[k] and at[k - 1] and at[k] > at[k - 1], order[k] .. " under " .. order[k - 1]) end
+	T.eq(d:Find("Total Purchase Cost to 190").right, w.Money(138000 + 15500), "Total Purchase Cost to 190: every material bought, and training")
+	local g = d:Find("Gathered (Saves)")
+	T.eq(g.right, w.Money(8200), "Gathered: what it saves, part of the total, no minus")
+	T.eq(g.rightInk, "GOOD", "in the good ink")
+	local b = d:Find("Bought Earlier (Paid " .. w.Money(2100) .. ")")
+	T.eq(b.right, w.Money(2476), "Bought Earlier: what they are worth now, no minus")
+	local tip = {}
+	b.tip({ SetText = function(_, x) tip[#tip + 1] = x end, AddLine = function(_, x) tip[#tip + 1] = x end,
+		AddDoubleLine = function(_, l, r) tip[#tip + 1] = l .. " " .. r end })
+	tip = table.concat(tip, " | ")
+	T.ok(tip:find("Worth Now " .. w.Money(2476), 1, true) and tip:find("Paid " .. w.Money(2100), 1, true), "its tooltip: worth now and paid: " .. tip)
+	T.ok(tip:find("Already paid for: not savings.", 1, true) ~= nil, "already paid for: not savings")
+	T.eq(d:Find("Owned, Origin Unknown").right, w.Money(3324), "unknown, no minus")
+	T.eq(d:Find("Still to Buy to 190").right, w.Money(124000), "Still to Buy to 190")
+	T.eq(d:Find("Total Purchase Cost to 190").right, w.Money(124000 + 8200 + 2476 + 3324 + 15500),
+		"the bottom line: the sum of every row above the line, training in it")
+	-- (Nothing owned: no owned rows and no rule, Total Purchase Cost alone.)
+	local none = PG.Plan()
+	none.steps[1].gate = nil
+	none.total.toBuy = none.total.cost
+	local dn = World({ [197] = none }).Draw()
+	local rules = 0
+	for _, r in ipairs(dn.items) do if r.kind == "rule" then rules = rules + 1 end end
+	T.eq(rules, 1, "nothing owned, training to pay: the rule over the bottom line")
+	T.eq(dn:Find("Still to Buy to 190").right, w.Money(138000), "every material still to buy, above the line")
+	T.eq(dn:Find("Total Purchase Cost to 190").right, w.Money(138000 + 15500), "and the bottom line, training in it")
+	-- (A bought one with no price recorded: no Paid in the name.)
+	plan.total.owned.unpaid = 2
+	d = World({ [197] = plan }).Draw()
+	T.ok(d:Find("Bought Earlier") ~= nil, "a price missing: Bought Earlier alone")
+	-- (Nothing gathered or unknown: no row for it.)
+	plan.total.owned = { gathered = 0, bought = 14000, unknown = 0, paid = 9000, unpaid = 0, boughtN = 3 }
+	d = World({ [197] = plan }).Draw()
+	T.ok(not d:Find("Gathered (Saves)") and not d:Find("Owned, Origin Unknown"), "no row for what is 0")
+	Rules(d, "owned")
 end)
 
 T.case("Cheaper Route Saves, positive, with Switch", function()
@@ -698,7 +765,7 @@ T.case("Gather It Yourself: counts, and gold only for what is bought", function(
 	local d = w.Draw()
 	T.ok(d:Find("Item 4306").sub:find("To gather", 1, true), "a gathered material says To gather")
 	T.ok(not d:Find("Cost per Craft") and not d:Find("Cost in All"), "no cost of what is gathered")
-	T.eq(d:Find("Total Material Cost").right, w.Money(40000), "Total Material Cost: what is bought")
+	T.eq(d:Find("Still to Buy").right, w.Money(40000), "Still to Buy: what is bought")
 	T.ok(not d:Has("effort") and not d:Has("Effort"), "never effort")
 	Rules(d, "gather")
 end)

@@ -110,7 +110,7 @@ T.case("GatherLoot: flat triples of item, chance and count", function()
 	local rows = 0
 	for key, row in pairs(ns.GatherLoot) do
 		rows = rows + 1
-		T.ok(type(key) == "string" and key:find("^[cfgsit]%d+$") ~= nil, "a loot key of a kept kind: " .. tostring(key))
+		T.ok(type(key) == "string" and key:find("^[cfgsiteo]%d+$") ~= nil, "a loot key of a kept kind: " .. tostring(key))
 		T.ok(type(row) == "table" and #row > 0 and #row % 3 == 0, key .. ": item, chance, count, ...")
 		for i = 1, #row, 3 do
 			T.ok(int(row[i]) and row[i] > 0, key .. ": an item id")

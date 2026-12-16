@@ -30,7 +30,7 @@ is missing or turned off".
 | `Data/ToolVendors.lua` | The vendors of tools (Blacksmith Hammer, Flint and Tinder, Mining Pick, Skinning Knife): ForeverDB.net's addon data (GPL-3.0, section 7(b) credit), the NPC seen in Forever and placed by the data, at the client's own BuyPrice | `Tools/toolvendors.py` |
 | `Data/Polestar.lua` | Polestar's `Polestar_Codex` (GPL-3.0-only); recipe items checked against the client's ItemSparse | `Tools/polestar.py` |
 | `Data/Corrections.lua` | QuestieDB's baked Forever store (the Questie team's GPLv3 terms) | `Tools/questie.py` |
-| `Data/GatherItems.lua`, `DaylightRecipes_GatherData/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT) | `Tools/proflost.py` |
+| `Data/GatherItems.lua`, `DaylightRecipes_GatherData/Gather.lua` | Professionally Lost's GPL-3.0 `Data/Gather.lua` (CMaNGOS classic-db; ForeverDB.net; GatherLite, MIT); Forever's new creatures, nodes, cloth and bonus materials: Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0 | `Tools/proflost.py` (with `Tools/eggather.py`) |
 | `Data/VendorLimited.lua` | CMaNGOS classic-db's `npc_vendor` / `npc_vendor_template` maxcount, kept where ForeverRecipes' `Data/Sources.lua` lists the same vendor | `Tools/vendorlimited.py` |
 | `Data/NpcFactions.lua` | CMaNGOS classic-db's `creature_template` faction (GPL-3.0) through the game client's `FactionTemplate` and `Faction` tables; ForeverRecipes' `VendorSellers` repFactionID for NPCs CMaNGOS lacks | `Tools/npcfactions.py` |
 | `Data/Shelves.lua` | the game client's own tables (TradeSkillCategory, SkillLineAbility, Item, ItemXItemEffect, ItemEffect, SpellEffect) over the recipes of `Data/Recipes.lua` and `Data/Client.lua` | `Tools/shelves.py` |
@@ -148,6 +148,11 @@ are the gathering addon's (`DaylightRecipesGatherData`); `GatherItems` is this a
 - `GatherTerritory`: uiMapID -> `"A"` or `"H"`: that faction's ground (the client's AreaTable
   FactionGroupMask, as Professionally Lost's file has it); a zone not listed is contested.
 - `GatherSides`: creature -> `"A"` or `"H"`: only that faction farms it (it is hostile to that one alone).
+- `GatherEstimate`: loot key -> `{ [item] = true }`: chances counted from players' loot windows (EG Link,
+  `Tools/eggather.py`), shown with "Chances recorded by players". Forever's new creatures and nodes use their
+  own keys, `"e<npc>"` and `"o<object>"` (every item there); the bonus materials EG Link adds to a classic
+  row (Pyrite, Bauxite, Pitchblende, Frilled Lichen, Pristine Leather, Hide and Scale) get a copy of that row
+  for the source, so other veins and creatures keep theirs.
 
 ### `Data/Shelves.lua`
 

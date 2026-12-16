@@ -372,12 +372,13 @@ T.case("the window near the screen's foot: the list opens beside it, whole, neve
 end)
 
 -- ---- the Auction House strip ------------------------------------------------------------------
--- Flush under the window, as wide as it (the owner's decision of 2026-12-08): its left and right
--- edges the window's; the list under it at the strip's whole width. One straight column.
+-- Flush under the window's bottom right corner, as wide as its row needs, never wider than the
+-- window (owner, 2026-12-15: "too wide" at the window's whole width; 2026-12-08 undone); the list
+-- under it at the strip's whole width. One straight column.
 local function underAll(s, host)
-	local a, b = s.points[1], s.points[2]
-	return #s.points == 2 and a[1] == "TOPLEFT" and a[2] == host and a[3] == "BOTTOMLEFT" and a[4] == 0
-		and b[1] == "TOPRIGHT" and b[2] == host and b[3] == "BOTTOMRIGHT" and b[4] == 0
+	local a = s.points[1]
+	return #s.points == 1 and a[1] == "TOPRIGHT" and a[2] == host and a[3] == "BOTTOMRIGHT" and a[4] == 0
+		and (s.w or 0) > 0 and s.w <= host.w
 end
 local function listUnder(s)
 	local a, b = s.list.points[1], s.list.points[2]
@@ -385,13 +386,13 @@ local function listUnder(s)
 		and b[1] == "TOPRIGHT" and b[2] == s and b[3] == "BOTTOMRIGHT"
 end
 
-T.case("the Auction House strip: under the window as wide as it, its list the same width under it", function()
+T.case("the Auction House strip: under the window's corner as wide as its row, its list the same width under it", function()
 	eleven()
 	local s = openAH(464, 2)
 	local host = DaylightUIAuctionHouse
-	T.ok(not s.compact, "not a compact corner strip any more")
-	T.ok(underAll(s, host), "flush under the window, its left and right edges the window's")
-	T.eq(s.wide, host.w, "laid out at the window's width")
+	T.ok(s.compact, "a compact corner strip again (2026-12-15)")
+	T.ok(underAll(s, host), "flush under the window's bottom right corner")
+	T.ok(s.w < host.w, "narrower than the window: " .. tostring(s.w) .. " of " .. tostring(host.w))
 	T.eq(s.rows, 1, "of one row: its count, cost, List and button fit it")
 	T.eq(s.listAt, "below", "its list is under it")
 	T.ok(listUnder(s), "at the strip's whole width: one straight column")
@@ -406,7 +407,7 @@ T.case("the Auction House strip: under the window as wide as it, its list the sa
 	T.run(2)
 	s = _G.DaylightRecipesAHStrip
 	T.eq(s.host, AuctionHouseFrame, "the game's own window")
-	T.ok(underAll(s, AuctionHouseFrame), "the same there: under it, as wide as it")
+	T.ok(underAll(s, AuctionHouseFrame), "the same there: under its corner")
 	T.ok(listUnder(s), "the list too")
 	-- (Professionally Lost is part of Recipes now: no other addon's button hangs under that corner.)
 	Fire("BAG_UPDATE_DELAYED")

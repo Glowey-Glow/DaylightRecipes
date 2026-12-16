@@ -99,7 +99,7 @@
 --     question, so a row that dear is asked about here too, even though single rows otherwise buy
 --     on one press.
 -- luacheck: read globals GetPhysicalScreenSize
-local _, ns = ...
+local ADDON, ns = ...
 if not ns.ok then return end
 local L, Plural = ns.L, ns.Plural
 
@@ -1022,9 +1022,31 @@ local function Layout(s)
 	-- width: nothing is cut for being compact.
 	if s.compact then
 		local one = EDGE + words + 16 + buttons + GAP
-		local all = one + (nw > 0 and 12 + nw or 0)
-		local noteRoom = s.noteMust and wide or wide / 2
-		wide = (all <= noteRoom and all) or (one <= wide and one) or wide
+		if s.steady then
+			-- (Steady, the Auction House's (owner, 2026-12-15: a profession tag picked must not change
+			-- its size): as wide as its widest row could be, under All or any tag (s.steady.leads),
+			-- with the whole list's cost; the note comes along only where it fits in that.)
+			local keep, widest = lead:GetText(), lw
+			for _, t in ipairs(s.steady.leads or {}) do
+				lead:SetText(t)
+				widest = math.max(widest, Width(lead))
+			end
+			lead:SetText(keep)
+			local cwMost = cw
+			if s.steady.cost then
+				cost:SetText(s.steady.cost)
+				cwMost = math.max(cwMost, Width(cost))
+				cost:SetText(s.costText or "")
+			end
+			one = math.max(one, EDGE + widest + (cwMost > 0 and 12 + cwMost or 0) + 16 + buttons + GAP)
+			-- (A check under way: its note is never dropped, so the strip makes room for it while it runs.)
+			if s.noteMust and nw > 0 then one = one + 12 + nw end
+			wide = math.min(wide, one)
+		else
+			local all = one + (nw > 0 and 12 + nw or 0)
+			local noteRoom = s.noteMust and wide or wide / 2
+			wide = (all <= noteRoom and all) or (one <= wide and one) or wide
+		end
 		s:SetWidth(wide)
 	end
 	local rows, showNote, stacked, costRow
@@ -1517,7 +1539,8 @@ local function NewStrip(name, key)
 	s.doc.scroll:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 0, 0)
 
 	-- (The first time a strip shows, on this account: one line saying where its tour is. Guide.lua)
-	s:HookScript("OnShow", function() if ns.Guide then ns.Guide.Offer("shop") end end)
+	-- (Not the crafting queue's strip: the shop tour is about buying.)
+	s:HookScript("OnShow", function() if ns.Guide and key ~= "craftqueue" then ns.Guide.Offer("shop") end end)
 	-- Gone with the window it hangs from; drawn in that window's layer, tucked under it. A strip as
 	-- wide as its host follows the host's width (Daylight UI's NPC window changes size between its
 	-- pages). Looked at when something says the host changed (WatchHost, below: its own calls and
@@ -1706,11 +1729,12 @@ local function Show(s, host, kind, mode, o)
 	end
 	s.secondGone = false
 	s.noteMust = o.noteMust == true
+	s.steady = o.steady
 	s.fill = o.fill
-	-- (o.full: the list under the strip at the strip's whole width, one column with the host: the
-	-- Auction House's, the owner's decision of 2026-12-08. o.outer: what the list stands beside
-	-- where there is no room under the strip.)
-	s.full, s.outer, s.narrow = o.full == true and mode == "below" or nil, o.outer, nil
+	-- (o.full: the list under the strip at the strip's whole width, one column with it: the
+	-- Auction House's (2026-12-08; under its corner since 2026-12-15). o.outer: what the list stands
+	-- beside where there is no room under the strip.)
+	s.full, s.outer, s.narrow = o.full == true and (mode == "below" or mode == "corner") or nil, o.outer, nil
 	Dock(s, host, kind, mode, o.drop, o.at, o.adopt)
 	s.dropWas = o.drop or 0
 	s:Show()
@@ -1731,7 +1755,7 @@ end
 -- The strip on show, for the tour (RecipesGuide.lua).
 function Shop.TourPart()
 	for _, s in ipairs(strips) do
-		if s:IsShown() then return s end
+		if s:IsShown() and s.key ~= "craftqueue" then return s end
 	end
 end
 
@@ -2305,16 +2329,18 @@ function Shop.Auction()
 			if auction:IsShown() and ahOpen and not Shop.placingAuction then Shop.Auction() end
 		end, ns.me)
 	end
-	-- UNDER THE WINDOW, AS WIDE AS IT (Dock's "below", the owner's decision of 2026-12-08): its left
-	-- and right edges the window's, sharing its bottom border, under the game's tab row where there is
-	-- one; the list under it at the same width (Show's o.full), one straight column. With no room
+	-- UNDER THE WINDOW'S BOTTOM RIGHT CORNER, AS WIDE AS ITS ROW NEEDS (Dock's "corner"; owner,
+	-- 2026-12-15: "too wide" as wide as the window, the decision of 2026-12-08 undone): its right edge
+	-- the window's, sharing its bottom border, under the game's tab row where there is one, never
+	-- wider than the window; the list under it at the strip's width (Show's o.full, LIST_W at the
+	-- least), one straight column. With no room
 	-- under the window it stands beside the window's right edge at its foot instead, past what is
 	-- docked there (Dock's "side" at Dock.Outer: Glowey's Gear's window), Shop.StripPlace.
 	local gameAH = host == _G.AuctionHouseFrame
 	local drop = gameAH and TabsUnder({ host = host }) or 0
 	local outer = host
 	if Dk and Dk.HostOf("ah") == host then outer = Dk.Outer("ah", "right") or host end
-	local mode = "below"
+	local mode = "corner"
 	do
 		local bottom, room = Edge(host, "GetBottom"), RoomRight(outer)
 		if Shop.StripPlace(STRIP_H - Seam(host, kind) + drop, bottom, room) == "side" then mode = "side" end
@@ -2458,11 +2484,32 @@ function Shop.Auction()
 	end
 	-- (With a tag picked the strip says whose items it counts, in the place of "To Buy".)
 	local count = Hex("ACCENT") .. #list .. "|r"
+	-- (The strip's width is the same under All and every tag (Layout's s.steady): its row as each
+	-- of them would say it, at the whole list's count (never fewer digits than a tag's), and the whole
+	-- list's cost (the most any tag's can be).)
+	local steady
+	do
+		local most = Hex("ACCENT") .. #whole.shown .. "|r"
+		local leads = { L["%s To Buy"]:format(most) }
+		for _, t in ipairs(tags) do leads[#leads + 1] = most .. " " .. ProfName(t.line) end
+		local wholeTotal, wholeAbout = ahTotal, about
+		if tag ~= nil then
+			wholeTotal, wholeAbout = 0, false
+			for _, r in ipairs(whole.shown) do
+				local p = Priced(r)
+				wholeTotal = wholeTotal + (p.ah or 0)
+				if p.est then wholeAbout = true end
+			end
+		end
+		steady = { leads = leads, cost = wholeTotal > 0 and (wholeAbout and L["Auction House, in All: about %s"]
+			or L["Auction House, in All: %s"]):format(Calc.Money(wholeTotal)) or nil }
+	end
 	Shop.placingAuction = true
 	Show(auction, host, kind, mode, {
 		under = gameAH and TabsUnder or nil,
 		drop = drop, at = mode == "side" and outer or nil, adopt = true, full = true, outer = outer,
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s To Buy"]:format(count),
+		steady = steady,
 		cost = ahTotal > 0 and (about and L["Auction House, in All: about %s"] or L["Auction House, in All: %s"]):format(Calc.Money(ahTotal)) or nil,
 		-- (While a check runs the note says how far it is; it drops first where the strip is narrow.)
 		-- (Prices seen over a day ago, Calc.Stale: how many, before what the list saves. Check
@@ -2528,6 +2575,118 @@ function Shop.Auction()
 	-- (Where it stands counts in the dock's box: the profession window is looked at again.)
 	if Dk then Dk.Run("ah") end
 	return true
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The crafting queue, under a docked profession window
+-- ---------------------------------------------------------------------------------------------
+-- With the Docked Pane in use (Daylight UI's profession window, or DaylightMogul's, with our pane
+-- beside it) the queue had no place on screen: the Recipes window's Queue tab isn't there (owner,
+-- 2026-12-15). So a strip under that window's bottom right corner, as the Auction House's sits
+-- (Dock's "corner": its right edge the window's, sharing its bottom border, as wide as its row
+-- needs and never wider than the window, one width whatever it says (s.steady)): "Queue (n)",
+-- List, and Craft Next. Its list, in the queue's order (the crafting sequence), each row a recipe
+-- and its count, how many of them the materials make now, and its profession where the queue
+-- holds several; a press on one of the open profession's picks it in the window; Shift-click
+-- (Menu-left on a controller) removes it; Clear All at the list's end. Craft Next is the Queue
+-- tab's own (Pages.Queue): the open profession's first entry, Craft.Make on the press, its count
+-- worked out at the press. Shown while the queue holds anything and the window is up; gone with
+-- it. The Recipes window keeps its Queue tab instead (no strip there).
+-- Not on the game's own profession window: it is implicitly protected on Forever (it holds the
+-- professions book's secure spell buttons: Take.lua), and nothing of ours hangs on it.
+-- Not placed in a fight (the windows' frames are the game's rules then); looked at again after it.
+local craftQueue
+local craftOpen = false
+
+local function QueueHost()
+	if ns.Get("window") == "recipes" then return nil end
+	local S = ns.state or {}
+	if S.mode == "dui" then
+		local P = ns.Pane
+		return FirstShown({ { function() return P and P.HostWindow and P.HostWindow() end, "daylight" } })
+	elseif S.mode == "mogul" then
+		return FirstShown({ { function() return _G.DaylightMogulCraft end, "daylight" } })
+	end
+end
+
+function Shop.Queue()
+	local Q, Craft = ns.Queue, ns.Craft
+	if not (Q and Craft) then return true end
+	if InCombatLockdown() then return true end
+	-- (The Recipes window has its Queue tab: no strip.)
+	if ns.Get("window") == "recipes" then
+		HideStrip(craftQueue)
+		return true
+	end
+	local host, kind
+	if craftOpen then host, kind = QueueHost() end
+	if not host or Q.Count() == 0 then
+		HideStrip(craftQueue)
+		return host ~= nil or not craftOpen
+	end
+	craftQueue = craftQueue or NewStrip("DaylightRecipesQueueStrip", "craftqueue")
+	craftQueue.redraw = Shop.Queue
+	local S = ns.state or {}
+	local here = Q.NextHere()
+	local can = here and Craft.Count(here.spell) or 0
+	local verb = L["Craft Next"]
+	local lines = Q.Lines()
+	local several = #lines > 1
+	local list = Q.List()
+	local count = Hex("ACCENT") .. #list .. "|r"
+	local function Row(d, e)
+		local line = Q.LineOf(e)
+		local mine = line == S.line and not S.linked
+		local made = mine and Craft.Count(e.spell) or nil
+		local name = Doc.RecipeName(e.spell)
+		local sub = several and ProfName(line) or nil
+		if made then sub = (sub and sub .. " · " or "") .. L["you can make %d"]:format(made) end
+		d:Row({ left = ("%s x %d"):format(name, e.count), leftInk = e == here and "VALUE" or "TEXT",
+			right = made and ("%d / %d"):format(math.min(made, e.count), e.count) or nil,
+			rightInk = made and (made >= e.count and "GOOD" or "WARN") or nil,
+			sub = sub, subInk = "OFF", marked = e == here,
+			tip = function(tip) tip:SetSpellByID(e.spell) end,
+			shift = { text = L["Remove"], tip = L["Shift-click to remove from the list."], run = function()
+				if Q.Place(e) then Q.Remove(e) end
+			end },
+			onClick = function()
+				if mine and S.mode == "dui" and API.SelectCraftRecipe then pcall(API.SelectCraftRecipe, e.spell) end
+			end })
+	end
+	Show(craftQueue, host, kind, "corner", {
+		adopt = true, full = true, outer = host,
+		lead = L["Queue (%d)"]:format(#list):gsub("%d+", count, 1),
+		-- (One width while it counts down: as wide as the row with the longest words it can have.)
+		steady = { leads = { L["Queue (%d)"]:format(#list) } },
+		main = here and Craft.Words(verb, here.spell, here.count, here) or verb,
+		mainOff = not here or can < 1 or Craft.Making() ~= nil,
+		onMain = function()
+			-- (Its entry and count now, not the ones drawn: one may have been made or trimmed since.)
+			local e = Q.NextHere()
+			if e and not Craft.Making() then Craft.Make(e.spell, e.count, nil, e) end
+		end,
+		fill = function(_, d)
+			for _, e in ipairs(list) do Row(d, e) end
+			QuietRow(d, L["Clear All"], nil, function() Q.Clear() end)
+		end,
+	})
+	return true
+end
+
+-- A craft began or ended (Craft.lua): Craft Next follows.
+function Shop.CraftChanged()
+	if craftQueue and craftQueue:IsShown() then Shop.Queue() end
+end
+
+-- Daylight UI's window shown or gone (its own events, API.md "The profession window"); DaylightMogul's
+-- comes with the trade skill (Core.lua looks for it a frame later). The choice of window changed.
+if ns.me and ns.me.On then
+	ns.me.On("CraftShown", function() craftOpen = true Soon(Shop.Queue) end)
+	ns.me.On("CraftProfessionChanged", function() Soon(Shop.Queue) end)
+	ns.me.On("CraftHidden", function() HideStrip(craftQueue) end)
+	ns.me.On("SettingChanged", function(scope, path)
+		if path == "window" and scope == ADDON then Soon(Shop.Queue) end
+	end)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -2823,13 +2982,14 @@ end
 local queued = false
 function Shop.Refresh()
 	if queued then return end
-	if not (merchantOpen or ahOpen or trainerOpen) then return end
+	if not (merchantOpen or ahOpen or trainerOpen or craftOpen) then return end
 	queued = true
 	C_Timer.After(0.2, function()
 		queued = false
 		if merchantOpen then Shop.Vendor() end
 		if ahOpen then Shop.Auction() end
 		if trainerOpen then Shop.Trainer() end
+		if craftOpen then Shop.Queue() end
 		-- (A controller: a list drawn again has other rows than the cursor was on. The game finds
 		-- its stops again and the cursor leaves one that is gone: DaylightUI/Pad.lua:1153-1175,
 		-- through Guide.lua's guarded Pad.)
@@ -2880,7 +3040,7 @@ end
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE", "AUCTION_HOUSE_SHOW",
 	"AUCTION_HOUSE_CLOSED", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED", "BAG_UPDATE_DELAYED",
-	"PLAYER_MONEY" }) do
+	"PLAYER_MONEY", "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "PLAYER_REGEN_ENABLED" }) do
 	pcall(events.RegisterEvent, events, e)
 end
 -- An item a strip's list waited on came (its doc's D:Wait, through ns.ItemArrived: GloweyLib's
@@ -2918,6 +3078,15 @@ events:SetScript("OnEvent", function(_, event)
 		HideStrip(trainer)
 	elseif event == "TRAINER_UPDATE" then
 		if trainerOpen then Soon(Shop.Trainer) end
+	elseif event == "TRADE_SKILL_SHOW" then
+		-- (The queue's strip, under a docked profession window: Shop.Queue.)
+		craftOpen = true
+		Soon(Shop.Queue)
+	elseif event == "TRADE_SKILL_CLOSE" then
+		craftOpen = false
+		HideStrip(craftQueue)
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		if craftOpen then Soon(Shop.Queue) end
 	else
 		Shop.Refresh()
 	end

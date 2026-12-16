@@ -92,14 +92,13 @@ do
 		end
 	end
 end
-local RANK_LEVEL = { [150] = 10, [225] = 20, [300] = 35 }
-
--- The character level a gathering profession's rank asks (Ranks.lua's word where it has the
--- profession: Mining asks none), or nil.
+-- The character level a gathering profession's rank asks: Ranks.lua's word, or nil. (Before
+-- 2026-12-14 a profession Ranks.lua lacked got 10 / 20 / 35, the crafting ranks' levels; EG Link's
+-- recorded windows show Herbalism, Skinning and Mining ask none.)
 function GP.RankLevel(line, cap)
 	local rec = ns.Ranks and ns.Ranks[line] and ns.Ranks[line][cap]
 	if type(rec) == "table" then return rec.level end
-	return RANK_LEVEL[cap]
+	return nil
 end
 local function RankName(cap) return ns.Ranks and ns.Ranks.RankName and ns.Ranks.RankName(FISH, cap) or L["the next rank"] end
 
@@ -348,7 +347,7 @@ end
 -- the same way (Skinning Drops, from the creatures' skinning tables: the classic database's, or
 -- ItemTree's players' records for 34 creatures it has none for); a node or pool, what else it gives
 -- (Other Drops), then the other nodes and pools that give the row's item (Also From, each named by
--- what it gives most of).
+-- what it gives most of; a chance from players' loot windows, G.AlsoFrom's players, adds the note).
 local POOL_LINE = FISH
 local ALSO_MAX = 5
 function GP.ChanceLines(tip, r)
@@ -380,6 +379,7 @@ function GP.ChanceLines(tip, r)
 	local also = G.AlsoFrom(r.item, r.keys)
 	if #also > 0 then
 		tip:AddLine(L["Also From"], Color("LABEL"))
+		local shownPlayers = false
 		for i, e in ipairs(also) do
 			if i > ALSO_MAX then
 				tip:AddLine(L["+%d more"]:format(#also - ALSO_MAX), tr, tg, tb)
@@ -387,18 +387,21 @@ function GP.ChanceLines(tip, r)
 			end
 			local main = PlainName(e.main)
 			Pair((e.line == POOL_LINE and L["%s Pool"] or L["%s Node"]):format(main), GP.Pct(e.chance))
+			shownPlayers = shownPlayers or e.players
 		end
+		if shownPlayers then tip:AddLine(L["Chances recorded by players"], Color("OFF")) end
 	end
 end
 
 -- The nodes and pools that give an item, wherever they are (Route Needs' rows), with its chance at
--- each: Gathered From.
+-- each: Gathered From (a chance from players' loot windows adds the note, as GP.ChanceLines does).
 function GP.FromLines(tip, item)
 	local G = ns.Gathering
 	local list = G and G.AlsoFrom and G.AlsoFrom(item) or {}
 	if #list == 0 then return end
 	local tr, tg, tb = Color("TEXT")
 	tip:AddLine(L["Gathered From"], Color("LABEL"))
+	local shownPlayers = false
 	for i, e in ipairs(list) do
 		if i > ALSO_MAX then
 			tip:AddLine(L["+%d more"]:format(#list - ALSO_MAX), tr, tg, tb)
@@ -406,7 +409,9 @@ function GP.FromLines(tip, item)
 		end
 		tip:AddDoubleLine((e.line == POOL_LINE and L["%s Pool"] or L["%s Node"]):format(PlainName(e.main)), GP.Pct(e.chance),
 			tr, tg, tb, tr, tg, tb)
+		shownPlayers = shownPlayers or e.players
 	end
+	if shownPlayers then tip:AddLine(L["Chances recorded by players"], Color("OFF")) end
 end
 
 -- A material your gathering professions take in a zone (G.ZoneList's row), in the game's gathering

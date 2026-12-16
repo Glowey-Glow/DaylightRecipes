@@ -6,11 +6,15 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.5.2
-- **Total Material Cost and Total Training Cost:** the Route keeps materials and trainer fees apart, on each step and in the totals. Total Material Cost is what you still buy.
-- **Skill and Minimum Level:** every rank and recipe requirement reads "Skill 200 (Minimum Level 35)".
-
----
+## New in 5.6.0
+- **Route Totals Like a Receipt:** Still to Buy, then what you own by where it came from (Gathered, Bought Earlier, Origin Unknown), training and patterns, then Total Purchase Cost as the bottom line.
+- **Material Origins:** Recipes now records whether each material was gathered, looted or bought, and at what price.
+- **Crafting Queue in Dock Mode:** a Queue strip under Daylight UI's profession window, with List and Craft Next.
+- **Docked Pane:** folds to its tab when it would cover the Auction House, with a new tab look.
+- **Auction House Strip:** sits under the window's bottom right corner and keeps one width for every profession.
+- **Map Gathering Loop:** the button matches the map's other buttons; its tooltip lists the zone's spawn points per herb and ore.
+- **Fixed:** with the game's profession window picked, the Professions key opens only that window, in the Daylight UI look.
+- **Data:** fewer trainer trips, quest-taught ranks, hundreds more vendors and Forever's new gathering spots.
 
 ## The window
 Open any profession and Glowey's Recipes' window takes the place of the game's (and Daylight UI's or Mogul's): one compact column at the left of the screen, out of the way of your character. It opens the way you left it.

@@ -233,7 +233,12 @@ T.case("sources players' windows show are on the page (EG Link)", function()
 	local bag
 	for spell, n in pairs(ns.RecipeNames) do if n == "Silk Reagent Bag" then bag = spell end end
 	l = Lines(bag, "H", "vendor")
-	T.eq(l["Molkar"] and l["Molkar"].note, ns.Calc.CostText("15 Merchant's Favor", 253140), "Silk Reagent Bag: Molkar's price")
+	-- (Molkar's price is 15 Carved Centaur Totem, item 254432, the Desolace centaurs' currency: before
+	-- 2026-12-14 Tools/eglink.py called that item Merchant's Favor, currency 3402.)
+	T.eq(ns.CostItems and ns.CostItems["Carved Centaur Totem"], 254432, "the totem's item id kept with its name")
+	local molkar = l["Molkar"] and l["Molkar"].note
+	T.eq(molkar, "15 " .. ns.ItemNameOf(254432), "Silk Reagent Bag: Molkar's price, in the game's name for the totem")
+	T.ok(molkar and not molkar:find("Favor", 1, true), "not Merchant's Favor")
 	-- Quests: your side's only, one line for the zones' versions of one quest, with who gives it.
 	for faction in pairs({ A = true, H = true }) do
 		local q = Lines(1230161, faction, "quest")
@@ -426,6 +431,63 @@ T.case("fees settled 2026-12-08 (resolve.md)", function()
 	Every(12895, 2, 1500, "Inlaid Mithril Cylinder (12895): 1500 (was the Honored 1350)")
 	Every(14932, 2, 3600, "Thick Leather Ammo Pouch: 3600 (was the Honored 3240)")
 	Every(Named("Long Silken Cloak"), 2, 1000, "Long Silken Cloak: 1000 (was the Honored 900)")
+end)
+
+-- Sellers of materials and tools players recorded (Tools/eglink.py, 2026-12-14): before, 7 Flint and Tinder
+-- and 8 Mining Pick sellers where EG Link saw 64 and 88, and no Alterac Swiss seller at all.
+T.case("materials and tools: every seller players recorded", function()
+	local function count(item)
+		local n, seen = 0, {}
+		for _, v in ipairs(ns.VendorSellers[item] or {}) do
+			if type(v) == "table" and not seen[v.npc] then seen[v.npc] = true n = n + 1 end
+		end
+		return n
+	end
+	T.ok(count(8932) >= 10, "Alterac Swiss (Clamlette Surprise): " .. count(8932) .. " sellers")
+	T.ok(count(4471) >= 50, "Flint and Tinder: " .. count(4471))
+	T.ok(count(2901) >= 50, "Mining Pick: " .. count(2901))
+	T.ok(count(7005) >= 50, "Skinning Knife: " .. count(7005))
+	-- (Each one placed, so a page can name it; priced in copper.)
+	for _, v in ipairs(ns.VendorSellers[8932]) do
+		T.ok(ns.Npcs[v.npc] ~= nil, "Alterac Swiss seller " .. v.npc .. " has a record")
+		T.ok((v.price or 0) > 0, "and a price")
+	end
+end)
+
+-- Limited stock (Data/VendorLimited.lua, CMaNGOS: Classic's) players saw unlimited is lifted (Tools/eglink.py,
+-- 2026-12-14): 126 of the 132 pairs they saw. One they saw limited stays.
+T.case("limited stock: only where players saw it limited", function()
+	T.eq(ns.VendorLimited[18650] and ns.VendorLimited[18650][8131], nil, "EZ-Thro Dynamite II at Blizrik Buckshot: no limit")
+	T.eq(ns.VendorLimited[6474] and ns.VendorLimited[6474][5783], 2, "Pattern: Deviate Scale Cloak at Kalldan Felmoon: 2")
+	T.eq(ns.VendorLimited[5640] and ns.VendorLimited[5640][1669], 2, "Recipe: Rage Potion at Defias Profiteer: 2")
+end)
+
+-- An NPC's side as players' windows record it where ours differed (Tools/eglink.py, 2026-12-14): Kor'gar
+-- (Riverglades) sells the Thorium Tube schematic to both sides; Polestar had him Alliance.
+T.case("sides from players' windows: Kor'gar serves both", function()
+	local who, place
+	for _, f in ipairs({ "Horde", "Alliance" }) do
+		ns.Faction = function() return f == "Horde" and "H" or "A" end
+		who, place = Where.Npc(260565)
+		T.ok(who ~= nil and place ~= nil, "Kor'gar is placed for the " .. f)
+	end
+	local r = ns.PolestarNpcs and ns.PolestarNpcs[260565] or ns.Npcs[260565]
+	T.eq(r and r[2], false, "no side on his record")
+	T.eq(ns.Npcs[267333] and ns.Npcs[267333][2], "A", "Terunne Bearshaper (Teldrassil): Alliance")
+end)
+
+-- Camping items (Tools/eglink.py, 2026-12-14): Cooking's first is taught at 20 (trainers' windows; Polestar
+-- had 1), and the Expert Campfire Kit, learned at 200, asks 220 to be used (the client's ItemSparse 279974).
+T.case("camping: Cooking's first at 20, the Expert Campfire Kit used at 220", function()
+	local first, kit
+	for _, c in ipairs(ns.Camping) do
+		if c[1] == 1229737 then first = c end
+		if c[1] == 1291341 then kit = c end
+	end
+	T.eq(first and first[3], 20, "Cooking's first camping item: skill 20")
+	T.eq(kit and kit[3], 200, "the Expert Campfire: learned at 200")
+	T.eq(kit and kit[6], 220, "its kit used at 220")
+	T.eq(first and first[6], nil, "no use skill where it is the learn skill")
 end)
 
 return T.done()

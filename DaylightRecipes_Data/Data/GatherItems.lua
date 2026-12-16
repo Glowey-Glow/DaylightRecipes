@@ -2,6 +2,9 @@
 -- Re-encoded from Professionally Lost's generated data (by PinnoWasHere; those files are GPL-3.0
 -- under its LICENSE.txt, derived from CMaNGOS classic-db, https://github.com/cmangos/classic-db, GPL-3.0).
 -- Only the parts with a stated license are here: see the script's header and DaylightRecipes_Data/README.md.
+-- Forever's new creatures, nodes and cloth, and its bonus materials (Tools/eggather.py: GatherEstimate
+-- names each chance it gave): Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0
+-- https://creativecommons.org/licenses/by/4.0/; https://github.com/JIVESCORP/eg-link-output-wowf. Changed: only what the tables lack, in their form.
 -- The items DaylightRecipes_GatherData/Gather.lua has a place for (from Professionally Lost's
 -- Data/Gather.lua, as that file): Glowey's Recipes loads the gathering tables for these only.
 -- Its "-- Data: ForeverDB.net" line, as it is (GPL-3.0 section 7(b): keep it):
@@ -211,6 +214,12 @@ ns.GatherItems = {
 	[21151] = true,
 	[21153] = true,
 	[21228] = true,
+	[249391] = true,
+	[249399] = true,
+	[249425] = true,
+	[249426] = true,
+	[249427] = true,
 	[249428] = true,
+	[249429] = true,
 	[251524] = true,
 }

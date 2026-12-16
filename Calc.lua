@@ -732,6 +732,10 @@ function Calc.CostText(text, npc)
 		end
 		return L["%d %s"]:format(tonumber(n), name or L["Merchant's Favor"])
 	end
+	-- (A price in an item, the Desolace centaurs' Carved Centaur Totem: the game's name for it, from
+	-- the item id Glowey's Recipes: Data keeps with the English name, ns.CostItems.)
+	local item = what and ns.CostItems and ns.CostItems[what]
+	if item then return L["%d %s"]:format(tonumber(n), ns.ItemNameOf and ns.ItemNameOf(item) or what) end
 	return text
 end
 
@@ -1295,6 +1299,72 @@ function Calc.Disenchant(itemID)
 			else
 				out.complete = false
 			end
+			out.mats[#out.mats + 1] = m
+		end
+		return out
+	end)
+end
+
+-- The most recently seen lowest posting of an item across every price source Recipes reads:
+-- copper, age (seconds), source ("steps" | "<reader id>" | "dui" | "own"), or nil. Only a price
+-- whose age is known can be the latest: fresh price steps (Check Prices), the picked addon's
+-- lowest buyout (its reader's lowKind) when it gives an age, and Daylight UI's or our own sighting
+-- (Prices.Get, already the later of those two). TSM, Auctioneer and DaylightMogul keep no age, so
+-- they never are. Never older than a usable price (Calc.Usable: 3 days).
+-- For the Disenchant page only (owner decision 2026-12-15: "use the most up to date price
+-- comparison unless its vendor price is the best"); every other cost and sale stays at Price Basis.
+function Calc.Latest(itemID)
+	if type(itemID) ~= "number" or not ns.Get("useAH") then return nil end
+	local v = Kept("latest:" .. itemID, function()
+		local best
+		local function offer(copper, age, src)
+			if type(copper) ~= "number" or copper <= 0 or type(age) ~= "number" then return end
+			if age < 0 then age = 0 end
+			if age > Calc.GRADES.stale then return end
+			if not best or age < best[2] then best = { copper, age, src } end
+		end
+		local steps = Calc.Steps(itemID)
+		local first = steps and steps.list and steps.list[1]
+		if first and type(steps.at) == "number" then offer(first.p, Now() - steps.at, "steps") end
+		if ns.Sources and ns.Sources.External() then
+			local copper, age = ns.Sources.Get(itemID, true)
+			local X = ns.Sources.External()
+			offer(copper, age, X and X.id or "addon")
+		end
+		local P = ns.Prices
+		if P and not P.Mogul() and type(P.Age) == "function" then
+			local src = type(P.Source) == "function" and P.Source(itemID) or "own"
+			offer(P.Get(itemID), P.Age(itemID), src)
+		end
+		-- (Kept as when it was seen, so its age keeps counting while the answer is cached.)
+		if best then best[2] = Now() - best[2] end
+		return best
+	end)
+	if not v then return nil end
+	return v[1], math.max(0, Now() - v[2]), v[3]
+end
+
+-- Calc.Disenchant's answer with each material at its latest price (Calc.Latest), else at Price
+-- Basis as there: the Disenchant page's value (owner decision 2026-12-15). Each material says
+-- latest = true when its latest price is the one used; days (the D2 note) counts only the materials
+-- still at the basis, nil when none are.
+function Calc.DisenchantLatest(itemID)
+	local base, why = Calc.Disenchant(itemID)
+	if not base then return nil, why end
+	return Kept("delatest:" .. itemID, function()
+		local out = { mats = {}, value = 0, complete = true }
+		for _, b in ipairs(base.mats) do
+			local m = { itemID = b.itemID, chance = b.chance, lo = b.lo, hi = b.hi, each = b.each }
+			local latest = Calc.Latest(b.itemID)
+			if latest then
+				m.price, m.latest = latest, true
+				m.sale = latest * (1 - Calc.Cut())
+				m.value = b.each * m.sale
+			elseif b.value then
+				m.price, m.sale, m.value, m.days = b.price, b.sale, b.value, b.days
+				if type(m.days) == "number" then out.days = out.days and min(out.days, m.days) or m.days end
+			end
+			if m.value then out.value = out.value + m.value else out.complete = false end
 			out.mats[#out.mats + 1] = m
 		end
 		return out

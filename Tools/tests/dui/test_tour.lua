@@ -119,8 +119,8 @@ local function start()
 	-- (Daylight UI's setup window and a popup, up again after the window switch: out of the way.)
 	for _, nm in ipairs({ "DaylightUIInstaller", "StaticPopup1" }) do if _G[nm] then _G[nm]:Hide() end end
 	-- (Help's What's New: the newest three releases (Guide.lua NEWS_MAX). From 5.3.0 on that is past
-	-- 5.0.0's Enchant Next step; 5.3.0's own options steps are what Help reaches, fix round 1
-	-- R5-HELP-TOUR. 5.0.0's step is checked alone above.)
+	-- 5.0.0's Enchant Next step, fix round 1 R5-HELP-TOUR; since 5.6.0 also past 5.3.0's steps.
+	-- 5.0.0's step is checked alone above.)
 	Guide.News(true)
 	Advance(0.5)
 	local okR = Guide.Run(Guide.NEWS_TOUR, false) == true
@@ -146,7 +146,8 @@ for _ = 1, 10 do
 	Guide.Next()
 	Advance(1.5)
 end
-check("it walked 5.4.0's options step and 5.3.0's two from Help", table.concat(titles, ", ") == L["Ignore Camping Crafts"] .. ", " .. L["Price Basis"] .. ", " .. L["Draw on Maps"], table.concat(titles, ", "))
+-- (Since 5.6.0 the newest three are 5.6.0, 5.5.0 and 5.4.0: 5.4.0's step is the only one Help reaches.)
+check("it walked 5.4.0's options step from Help", table.concat(titles, ", ") == L["Ignore Camping Crafts"], table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())
 check("skip: it starts again", start())
 check("skip: step 1 on the options", optionsOpen())

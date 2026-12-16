@@ -34,7 +34,7 @@ end
 -- Every file the route reads, in the toc's order. EGLink last, as the data addon's toc loads it: it adds
 -- to the tables before it (2026-12-14: without it the tests' routes missed trainers the game's have).
 RW.FILES = { "Floors.lua", "Calc.lua", "Ignore.lua", "Zone.lua", "Ranks.lua", "Where.lua", "Queue.lua", "RouteGuide.lua", "RouteSolver.lua",
-	"RouteData.lua", "RouteSourcing.lua", "RouteSpecs.lua", "RoutePlan.lua", "RouteExtras.lua" }
+	"RouteData.lua", "RouteSourcing.lua", "RouteSpecs.lua", "RoutePlan.lua", "RouteExtras.lua", "Origins.lua" }
 RW.DATA = { "Recipes", "Sources", "Client", "Fixes", "Npcs", "Polestar", "Corrections", "VendorLimited", "Specs", "ForeverDB", "ToolVendors", "NpcFactions",
 	"Disenchant", "GatherItems", "EGLink" }
 

@@ -122,10 +122,11 @@ T.case("A-B-A: a return worth little is merged; the route crafts A straight thro
 	-- (What it costs: A's 10 a point where C's 9 would do, over C's few points: within the slack.)
 	local merged = 0
 	for _, st in ipairs(steps) do if st.spell then merged = merged + st.cost end end
-	local was = Solver.ABA_SLACK
-	Solver.ABA_SLACK = 1
+	-- (The trip rule off too: C is a trainer recipe, and leaving it out saves a trip: TRAINER TRIPS.)
+	local was, trips = Solver.ABA_SLACK, Solver.TRIPS
+	Solver.ABA_SLACK, Solver.TRIPS = 1, false
 	local _, steps2 = ACA(9)
-	Solver.ABA_SLACK = was
+	Solver.ABA_SLACK, Solver.TRIPS = was, trips
 	local n2, seq2 = Returns(steps2)
 	T.eq(n2, 1, "with no slack the split order stays (A-C-A): " .. seq2)
 	local split = 0

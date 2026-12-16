@@ -525,6 +525,22 @@ ns.Host = {
 	end,
 	Untrack = function() end,
 	Skin = function(frame, opts) return ns.API.Skin(frame, opts) end,
+	-- (GloweyLib Host.FoldTab / FoldFit / FoldLit, MINOR 19: the real ones are tested on Daylight UI's
+	-- real code, GloweyGear Tools/tests/dui/test_foldtab_dui.lua; here a plain tab, and the border
+	-- FoldFit tucks it under is FOLD_SEAM, the test's to set.)
+	FoldTab = function(parent, name)
+		local t = CreateFrame("Button", name, parent)
+		t:SetSize(14, 34)
+		t.__fold = { seam = 0 }
+		return t
+	end,
+	FoldFit = function(t, edge, side, open)
+		local seam = FOLD_SEAM or 0
+		t.__fold = { seam = seam, edge = edge, side = side, open = open, lit = t.__fold and t.__fold.lit }
+		t:SetSize(14 + seam, 34)
+		return seam
+	end,
+	FoldLit = function(t, on) t.__fold.lit = on and true or nil end,
 	OnStyle = function() end,
 	Color = HostColor,
 	TipLines = HostTipLines,
@@ -978,6 +994,8 @@ do
 		GetContainerItemID = function(bag, slot) return bag == 0 and slot == 2 and 2300 or nil end }, { __index = was.C_Container })
 	ns.Calc.Disenchant = function(id) return id == 2300 and { value = 120, complete = true,
 		mats = { { itemID = 10940, chance = 0.8, lo = 1, hi = 2, each = 1.2, value = 120 } } } or nil end
+	-- (The page prices at the latest price, else Price Basis: Calc.DisenchantLatest, 2026-12-15. No latest here.)
+	ns.Calc.DisenchantLatest, ns.Calc.Latest = ns.Calc.Disenchant, function() return nil end
 	ns.Disenchant.Forget()
 	Menu.Fresh()
 	local part
@@ -1005,6 +1023,7 @@ do
 	Hover("the Disenchant page")
 	GAME.known[13262] = nil
 	C_Container, ns.Calc.Disenchant = was.C_Container, was.Disenchant
+	ns.Calc.DisenchantLatest, ns.Calc.Latest = nil, nil
 	ns.Disenchant.Forget()
 end
 Window.OpenProfession(197, 197)
@@ -1043,7 +1062,7 @@ do
 	local card = DocRow("Bolt of Silk Cloth")
 	ok(card and strip(card.right.textValue) == "Step 1 of 2", "the step card: the step's recipe, Step 1 of 2")
 	ok(DocRow("Crafts") and strip(DocRow("Crafts").right.textValue) == "About 12", "About 12 crafts")
-	ok(DocRow("Total Material Cost") and (DocRow("Total Material Cost to 190") or DocRow("Known Material Cost to 190")), "its material cost and the route's")
+	ok(DocRow("Total Purchase Cost") and (DocRow("Total Purchase Cost to 190") or DocRow("Known Purchase Cost to 190")), "its purchase cost and the route's")
 	local queued
 	for _, o in ipairs(ALL) do
 		if o.kind == "Button" and rawget(o, "text") and o:IsVisible() and strip(o.text.textValue) == "Queue This Step" then queued = o end
@@ -2060,7 +2079,7 @@ do
 	win:Hide()
 	local function FoldTab()
 		for _, o in ipairs(ALL) do
-			if o.kind == "Button" and rawget(o, "bars") and o.w == 14 and o.h == 34 then return o end
+			if o.kind == "Button" and rawget(o, "__fold") then return o end
 		end
 	end
 	local function Tabs()
@@ -2075,19 +2094,26 @@ do
 	end
 	S.mode = "dui"
 	S.recipe = 8762
+	-- (The border the tab tucks under: Host.FoldFit's answer, here 2.5; owner 2026-12-15: a fixed 3
+	-- left the tab apart from the edge, and its own full border made it all rim.)
+	FOLD_SEAM = 2.5
 	Pane.Render()
 	local tab = FoldTab()
 	ok(tab and tab:IsShown(), "the pane has its fold tab")
 	local host = tab.parent
 	local at = tab.points[1]
-	ok(at[1] == "TOPLEFT" and at[2] == host and at[3] == "TOPRIGHT" and at[4] == -3 and at[5] == -14,
-		"open: at the pane's top corner, on its outer edge, 14 down (never mid-edge)")
+	ok(at[1] == "TOPLEFT" and at[2] == host and at[3] == "TOPRIGHT" and at[4] == -2.5 and at[5] == -14,
+		"open: at the pane's top corner, on its outer edge, 14 down (never mid-edge), tucked under its whole border")
+	ok(tab.__fold.edge == host and tab.__fold.side == "right" and tab.__fold.open == true,
+		"open: fitted to the pane's edge, its chevron toward the window (it folds in)")
 	Pane.SetFolded(true)
 	for _ = 1, 10 do Tick(0.05) end
 	at = tab.points[1]
 	ok(at[1] == "TOPLEFT" and at[2] == host and at[3] == "TOPLEFT" and at[5] == -14,
 		"folded: at the same top corner, on the window's edge")
-	eq(at[4], -6 - 3, "across Daylight UI's own 6 px gap, tucked 3 under the edge")
+	eq(at[4], -6 - 2.5, "across Daylight UI's own 6 px gap, tucked under the window's whole border")
+	ok(tab.__fold.edge == host:GetParent() and tab.__fold.open == false,
+		"folded: fitted to the window's edge (the pane's parent), its chevron away from it")
 	Pane.SetFolded(false)
 	for _ = 1, 10 do Tick(0.05) end
 	local keys, root = Tabs()
@@ -2118,7 +2144,8 @@ do
 	for _ = 1, 10 do Tick(0.05) end
 	tab = FoldTab()
 	at = tab.points[1]
-	ok(at[2] == pane and at[3] == "TOPLEFT" and at[4] == -3 and at[5] == -14, "its fold tab at the top corner, on that same edge")
+	ok(at[2] == pane and at[3] == "TOPLEFT" and at[4] == -2.5 and at[5] == -14, "its fold tab at the top corner, on that same edge")
+	ok(tab.__fold.edge == mogul, "folded on DaylightMogul's window: fitted to that window's edge")
 	Pane.SetFolded(false)
 	for _ = 1, 10 do Tick(0.05) end
 	-- A host in Daylight UI's bordered shell: the two share one border line (the border's thickness

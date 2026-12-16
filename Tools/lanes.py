@@ -40,8 +40,58 @@ NAMES = {
 	1436: 'Westfall', 1437: 'Wetlands', 1438: 'Teldrassil', 1439: 'Darkshore', 1440: 'Ashenvale',
 	1441: 'Thousand Needles', 1442: 'Stonetalon Mountains', 1443: 'Desolace', 1444: 'Feralas', 1445: 'Dustwallow Marsh',
 	1446: 'Tanaris', 1447: 'Azshara', 1448: 'Felwood', 1449: "Un'Goro Crater", 1451: 'Silithus', 1452: 'Winterspring',
-	2548: 'Riverglades',
+	2521: 'Zephras Isle', 2548: 'Riverglades',
 }
+
+# Owner decision 2026-12-14 (wow-professions.com review, D4): where wow-professions.com's Forever
+# guides (its Mining, Herbalism and Skinning leveling guides as read on 2026-12-14; the comparison is in
+# E:/daylight/wowprof-review-2026-12-14/gathering-farming.md) differ from Professionally Lost's bands
+# (after the site's Classic guides), the Forever guides' zones are used. Professionally Lost's bands are
+# read as they are and these edits made on top, so a band they name that is gone fails the run:
+#   ('add', from, to, [zones])                      the zones join that band
+#   ('replace', from, to, new from, new to, [zones]) that band becomes this one
+#   ('insert', from, to, [zones])                   a band of its own
+# Every zone added has that profession's nodes or skinnable creatures for the band in the gathering data
+# (Tools/tests/test_gather_forever.lua checks every band of every zone).
+SITE_FOREVER = {
+	186: {   # Mining: Zephras Isle 1-65, Wetlands (Alliance) / Silverpine (Horde) 65-125, Riverglades 125-175
+		'Alliance': [('add', 1, 65, [2521]), ('add', 65, 125, [1437]), ('add', 125, 175, [2548])],
+		'Horde': [('add', 1, 65, [2521]), ('add', 65, 125, [1421]), ('add', 125, 175, [2548])],
+	},
+	182: {   # Herbalism: Zephras Isle 1-70
+		'Alliance': [('add', 1, 70, [2521])],
+		'Horde': [('add', 1, 70, [2521])],
+	},
+	393: {   # Skinning: Hillsbrad's yeti caverns (Duskwood the Alliance's other) 150-225, not Arathi;
+		# Feralas 225-250; Un'Goro Crater from 250, not 280
+		'Alliance': [('replace', 155, 205, 150, 225, [1424, 1431]), ('replace', 205, 300, 225, 250, [1444]),
+			('replace', 280, 300, 250, 300, [1449])],
+		'Horde': [('insert', 150, 225, [1424]), ('replace', 205, 300, 225, 250, [1444]),
+			('replace', 280, 300, 250, 300, [1449])],
+	},
+}
+
+
+def forever(sz):
+	"""SITE_FOREVER's edits on Professionally Lost's bands (in place)."""
+	for line, sides in SITE_FOREVER.items():
+		for side, edits in sides.items():
+			rows = sz[line][side]
+			for e in edits:
+				if e[0] == 'insert':
+					rows.append((e[1], e[2], list(e[3])))
+					continue
+				at = [i for i, r in enumerate(rows) if (r[0], r[1]) == (e[1], e[2])]
+				if len(at) != 1:
+					raise ValueError('SITE_FOREVER: no single %d-%d band for %d %s: %r' % (e[1], e[2], line, side, rows))
+				lo, hi, zones = rows[at[0]]
+				if e[0] == 'add':
+					rows[at[0]] = (lo, hi, zones + [z for z in e[3] if z not in zones])
+				elif e[0] == 'replace':
+					rows[at[0]] = (e[3], e[4], list(e[5]))
+				else:
+					raise ValueError('SITE_FOREVER: %r' % (e,))
+			rows.sort(key=lambda r: (r[0], r[1]))
 
 TOKEN = re.compile(r'--[^\n]*|\[(\d+)\]\s*=|([A-Za-z_][A-Za-z_0-9]*)\s*=(?!=)|([A-Za-z_][A-Za-z_0-9]*)\s*\(|(-?\d+)|([A-Za-z_][A-Za-z_0-9]*)|([{}(),])')
 
@@ -193,6 +243,10 @@ HEADER = '''-- GatherLanes.lua: written by Tools/lanes.py; do not edit by hand (
 -- used here with its author's permission (2026-11-27: "totally cool" to integrate). This file is
 -- not GPL and not part of Glowey's Recipes: Data: it is not covered by that folder's GPL-3.0, and it
 -- holds only the numbers, no code or text of Professionally Lost's. Gathering.lua reads it.
+-- Owner decision 2026-12-14: where wow-professions.com's Forever gathering guides name other zones
+-- (Zephras Isle, Riverglades, Wetlands and Silverpine for Mining; Zephras Isle for Herbalism;
+-- Hillsbrad, Duskwood, Feralas and Un'Goro Crater's bands for Skinning), those bands follow the
+-- Forever guides (Tools/lanes.py's SITE_FOREVER, made on top of Professionally Lost's).
 --
 --   ns.GatherLanes[side] = { { from level, to level, { uiMapID, ... } }, ... }
 --   ns.GatherBands[skill line][side] = { { from skill, to skill, { uiMapID, ... } }, ... }
@@ -203,6 +257,7 @@ HEADER = '''-- GatherLanes.lua: written by Tools/lanes.py; do not edit by hand (
 def main():
 	ln = lanes()
 	sz = site_zones()
+	forever(sz)
 	parts = [HEADER, 'local _, ns = ...', 'if not ns.ok then return end', '', 'ns.GatherLanes = {']
 	for side, key in (('Alliance', 'A'), ('Horde', 'H')):
 		parts.append('\t%s = {' % key)
@@ -220,7 +275,8 @@ def main():
 		parts.append('\t},')
 	parts.append('}')
 	text = '\n'.join(parts) + '\n'
-	with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
+	# (CRLF, as the file is kept in the working tree.)
+	with open(OUT, 'w', encoding='utf-8', newline='\r\n') as fh:
 		fh.write(text)
 	print('wrote %s: %d + %d lanes, %s bands' % (OUT, len(ln['Alliance']), len(ln['Horde']),
 		', '.join('%d: %d/%d' % (k, len(v['Alliance']), len(v['Horde'])) for k, v in sz.items())))

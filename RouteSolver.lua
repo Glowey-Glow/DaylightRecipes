@@ -33,6 +33,8 @@ end
 Solver.MIN_RUN = 3		   -- a shorter run joins a neighbouring step that can carry it
 Solver.ABA_SLACK = 1.15	  -- a return to a recipe (A-B-A) is merged when that costs at most 15% more (RETURNS)
 Solver.ABA_PASSES = 20	   -- merges looked for at most, one after another
+Solver.TRIP_SLACK = 1.5      -- a trainer trip is left out when that costs at most 50% more (TRAINER TRIPS)
+Solver.TRIPS = true          -- TRAINER TRIPS (off only for the tests of other rules)
 Solver.YIELD_EVERY = 25      -- points a slice plans when the caller spreads a solve over frames
 Solver.MAX_RESOLVES = 3	  -- extra solves at most, each dropping coupled recipes that ended with no step
 Solver.WHOLE = true          -- the whole-route check (off only for the tests that compare)
@@ -1442,6 +1444,97 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 	end
 	shortRuns()
 
+	-- TRAINER TRIPS (2026-12-14, owner: Alliance Leatherworking went to Drakk Stonehand at 219 for
+	-- Nightscape Pants and Artisan, then back at 225 for Rugged Armor Kit, though Nightscape Pants gives
+	-- points to 245). A run whose recipe is an unlearned trainer one sends the player to a trainer at
+	-- its start. That run is carried instead by the run before it or the run after it, whichever costs
+	-- less, when the whole route then costs at most Solver.TRIP_SLACK more on the run's points (owner,
+	-- 2026-12-14: 50%; Rugged Armor Kit's was 27%). Money is what counts, by both chance rules (Whole's
+	-- W.Both: the fee left out counts, and so do the made parts a run uses), against what the run's
+	-- points cost now (the steer cost, as RETURNS measures it). It runs after the never-dearer check,
+	-- as the owner's own allowance. Never moved: the held current step, a locked point, a maker whose
+	-- crafts other runs use (the run or its carrier), a recipe with another run (its visit stays), a
+	-- carrier that can't give every point (not open, gray), and the only visit a trainer rank can ride
+	-- (opts.maxSkill, opts.level: RouteGuide.RankVisit's window, rank skill up to below its cap): the
+	-- player goes to the trainer there anyway.
+	local function newTrainer(id)
+		local r = id and guide.recipes[id]
+		return r and r.src == "trainer" and not learned[id]
+	end
+	-- (True when another run of the route uses what `id` makes: its crafts are sized to that use.)
+	local uses = {}
+	local function feeds(id)
+		local r = guide.recipes[id]
+		return r.makes ~= nil and uses[r.makes] ~= nil and uses[r.makes] ~= id
+	end
+	local function canCarry(id, from, to)
+		local r = id and guide.recipes[id]
+		if not (r and usable[id] and allowed[id]) or feeds(id) then return false end
+		for k = from, to - 1 do
+			if not open(r, learned[id], k) or G.Chance(r, k) <= 0 then return false end
+		end
+		return true
+	end
+	-- (True when the run starting at `at` is the only trainer visit a rank the route needs can ride.)
+	local maxSkill, level = opts and opts.maxSkill, opts and opts.level
+	local function ranksRide(runs, at)
+		if not maxSkill then return false end
+		for _, rank in ipairs(guide.ranks or {}) do
+			local short = G.LevelLocked(rank, maxSkill, level)
+			if rank.kind == "trainer" and maxSkill <= rank.cap and cap > rank.cap and not short
+				and at >= rank.skill and at < rank.cap then
+				local others = false
+				for _, run in ipairs(runs) do
+					if run.s ~= at and newTrainer(run.id) and run.s >= rank.skill and run.s < rank.cap then others = true end
+				end
+				if not others then return true end
+			end
+		end
+		return false
+	end
+	local function dropTrip(both)
+		local runs = runsOf()
+		local seen = {}
+		for k in pairs(uses) do uses[k] = nil end
+		for _, run in ipairs(runs) do
+			if run.id then
+				seen[run.id] = (seen[run.id] or 0) + 1
+				for _, pair in ipairs(guide.recipes[run.id].reagents or {}) do uses[pair[1]] = uses[pair[1]] and true or run.id end
+			end
+		end
+		for i, run in ipairs(runs) do
+			local id = run.id
+			if newTrainer(id) and seen[id] == 1 and not feeds(id) and not (run.s == skill and holdEnd > skill)
+				and not ranksRide(runs, run.s) then
+				local pinned = false
+				for s = run.s, run.e - 1 do
+					if fixed[s] then pinned = true break end
+				end
+				if not pinned then
+					local now = {}
+					for n = 1, run.e - run.s do now[n] = id end
+					local l, t = both(now, run.s)
+					local room = spanCost(now, run.s) * (Solver.TRIP_SLACK - 1)
+					local best, into = math.huge, nil
+					for _, k in ipairs({ i - 1, i + 1 }) do
+						local other = runs[k] and runs[k].id
+						if other and other ~= id and canCarry(other, run.s, run.e) then
+							local with = {}
+							for n = 1, #now do with[n] = other end
+							local l2, t2 = both(with, run.s)
+							if l2 - l <= room and t2 - t <= room and l2 < best then best, into = l2, other end
+						end
+					end
+					if into and room < math.huge then
+						for s = run.s, run.e - 1 do picks[s] = into end
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	-- The whole route checked (Whole, above); then the returns the changes left, on the same sums.
 	local bought, total, offer
 	do
@@ -1472,6 +1565,16 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 			local l, t = whole.Both(picks)
 			if l > most or t > mostT then
 				for s = skill, cap - 1 do picks[s] = was[s] end
+			end
+			-- (After that check: a trip left out may cost up to its own slack, which the owner chose.)
+			local function bothOf(list, from)
+				for s = skill, cap - 1 do trial[s] = picks[s] end
+				for i, id in ipairs(list) do trial[from + i - 1] = id end
+				return whole.Both(trial)
+			end
+			for _ = 1, Solver.TRIPS and Solver.ABA_PASSES or 0 do
+				if pause then pause() end
+				if not dropTrip(bothOf) then break end
 			end
 		end
 		bought = whole.Bought(picks)

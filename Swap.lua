@@ -156,28 +156,45 @@ local function Migrate()
 	ns.Set(MIGRATED, true)
 end
 
+-- The game's window picked: held at every login too, not only when it is picked. A pick saved
+-- before 2026-12-15 (or by a swap of the old code) had no note, so Daylight UI's window stayed on
+-- after a /reload and opened over the game's (owner's SavedVariables, 14:07: "Daylight Special"
+-- window = "game", no duiCraftHeld).
 ns.me.On("Login", function()
 	Migrate()
-	if DB().duiCraftHeld and ns.Get("window") ~= "pane" then Hold() end
+	local window = ns.Get("window")
+	if window == "game" then TakeFromDaylightUI()
+	elseif DB().duiCraftHeld and window ~= "pane" then Hold() end
 end)
 
 -- The player switched Daylight UI's window themself (its options, its swap icon or link): Daylight UI
 -- has dropped our hold, and it stays as they set it. (A frame later: at logout Daylight UI puts the
 -- held setting back the same way, and no timer runs after logout, so the note survives that.)
-ns.me.On("SettingChanged", function(scope, path)
+-- With the game's window picked, the player switching Daylight UI's on (its "Daylight UI window"
+-- link on the game's window) picks Daylight UI's window: Recipes' choice becomes the Docked Pane,
+-- so the next login doesn't hold it off again.
+ns.me.On("SettingChanged", function(scope, path, value)
 	if writing or scope ~= "Professions" or path ~= "enabled" or not held then return end
 	held = nil
 	C_Timer.After(0, function()
-		if not held then DB().duiCraftHeld = nil end
+		if held then return end
+		DB().duiCraftHeld = nil
+		if value == true and ns.Get("window") == "game" then pcall(DUI.Set, DUI, ADDON, "window", "pane") end
 	end)
 end)
 
 local swapping = false   -- the swap button is changing the choice (Daylight UI's window left as it is)
 
--- The "Profession window" choice changed (Core.lua's settings handler).
+-- The "Profession window" choice changed (Core.lua's settings handler). The game's window picked
+-- holds Daylight UI's off too: left on, it parked the game's window under its holder (scale 0.001,
+-- DaylightUI/Windows/Follow.lua:43, homeOf :59) as it closed, so the game's laid itself out there
+-- the next time it opened (its Create buttons measured hundreds of times too wide, Follow.lua:114),
+-- and its key (Craft/Key.lua:31, Spell while craftOwnWindow) opened Daylight UI's window on top
+-- of the game's (owner, 2026-12-15). Held, Daylight UI gives the game's window back for good
+-- (Craft/Window.lua:661 GiveAway, Follow.lua:156 giveBack refits it) and drops its key.
 function Swap.Picked(value)
 	if swapping then return end
-	if value == "recipes" then TakeFromDaylightUI()
+	if value == "recipes" or value == "game" then TakeFromDaylightUI()
 	elseif value == "pane" then GiveToDaylightUI() end
 end
 
@@ -230,6 +247,9 @@ local function Flip(cast)
 	swapping = true
 	DUI:Set(ADDON, "window", to)
 	swapping = false
+	-- (To the game's: Daylight UI's own window held off now, after Take let the game's go, so Daylight
+	-- UI hands it back refitted and the Professions key is the game's alone. Swap.Picked.)
+	if to == "game" then TakeFromDaylightUI() end
 	local own = _G.DaylightRecipesWindow
 	if to == "recipes" then
 		-- (No profession open: ours opens on the last one, as /recipes does.)

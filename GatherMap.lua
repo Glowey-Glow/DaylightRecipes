@@ -665,6 +665,123 @@ Map.ViewChanged = ViewChanged
 Map.BUTTON_ICON = 136065   -- Trade_Herbalism (client ManifestInterfaceActionIcon row 136065)
 local button
 
+-- The button's look (owner, 2026-12-15: "doesn't fit the theme"): the tiles the map's other buttons
+-- wear. Those are OpenMap's buttons along the map's edge (OpenMap Map/Panel.lua RailTab, RAIL_FAV 32 x 34),
+-- dressed by Addon Skins (Packs/OpenMap.lua EdgeTabSetup: ns.SideTile, Core.lua:2952-3007) on Daylight UI's
+-- "tab" shell (DaylightUI_Skins/Kit.lua:109 LOOK.tab, drawn lite, :168-207): a square 4 px smaller than the
+-- tab (28), four flat edges 2 screen pixels thick (DUI.Pixel.Px, DaylightUI/Pixel.lua:56) in the neutral
+-- line color (Kit.TAB_BORDER = Style.NEUTRAL, Style.lua:539) at the look's border alpha (general
+-- borderAlpha), the background (Style.BACKGROUND, Style.lua:393) at 0.85 inside them; the icon cropped
+-- (0.08-0.92) 4 in from each side, at 0.72 until the mouse is on it; on: the edge in the accent and the
+-- icon whole; the mouse on it: the edge Kit.ROW_HOVER (Kit.lua:1425). Daylight UI's values are read each
+-- paint (a palette change rewrites Style.NEUTRAL and Style.BACKGROUND in place, DaylightUI/Palette.lua:110),
+-- guarded, none of it a promised call; without Daylight UI, its defaults.
+Map.TILE = 28
+Map.TILE_PAD = 4
+Map.TILE_EDGE = 2        -- screen pixels
+Map.TILE_BG_ALPHA = 0.85
+Map.TILE_DIM = 0.72
+local NEUTRAL = { 0.42, 0.42, 0.44 }
+local HOVER = { 0.4, 0.4, 0.43 }
+local BACKGROUND = { 0.078, 0.078, 0.090 }
+
+local function DuiPart(name)
+	local D = rawget(_G, "DaylightUI")
+	local t = type(D) == "table" and rawget(D, name)
+	return type(t) == "table" and t or nil
+end
+
+local function Color3(t, fallback)
+	if type(t) == "table" and type(t[1]) == "number" and type(t[2]) == "number" and type(t[3]) == "number" then return t end
+	return fallback
+end
+
+-- The edge's thickness on the button now: 2 screen pixels (Daylight UI's own measure), else 1.
+local function EdgePx(b)
+	local P = DuiPart("Pixel")
+	if P and type(P.Px) == "function" then
+		local ok, px = pcall(P.Px, b, Map.TILE_EDGE)
+		if ok and type(px) == "number" and px > 0 then return px end
+	end
+	return 1
+end
+
+local function BorderAlpha()
+	if API and type(API.GetSetting) == "function" then
+		local ok, a = pcall(API.GetSetting, "general", "borderAlpha")
+		if ok and type(a) == "number" then return a end
+	end
+	return 1
+end
+
+-- The tile's colors now: edge { r, g, b }, its alpha, background { r, g, b }.
+function Map.TileColors(on, hover)
+	local Style = DuiPart("Style")
+	local edge
+	if on then
+		local r, g, b = LineColor()
+		if API and API.Accent then
+			local ok, ar, ag, ab = pcall(API.Accent)
+			if ok and type(ar) == "number" then r, g, b = ar, ag, ab end
+		end
+		edge = { r, g, b }
+	elseif hover then
+		edge = HOVER
+	else
+		edge = Color3(Style and Style.NEUTRAL, NEUTRAL)
+	end
+	return edge, BorderAlpha(), Color3(Style and Style.BACKGROUND, BACKGROUND)
+end
+
+local function TilePaint(b)
+	local on, hover = Map.On(), b.hover == true
+	local T = EdgePx(b)
+	local top, bottom, left, right = b.edges[1], b.edges[2], b.edges[3], b.edges[4]
+	top:SetHeight(T)
+	bottom:SetHeight(T)
+	left:SetWidth(T)
+	right:SetWidth(T)
+	left:ClearAllPoints()
+	left:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -T)
+	left:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, T)
+	right:ClearAllPoints()
+	right:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, -T)
+	right:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, T)
+	local edge, alpha, bg = Map.TileColors(on, hover)
+	for _, e in ipairs(b.edges) do e:SetColorTexture(edge[1], edge[2], edge[3], alpha) end
+	b.bg:ClearAllPoints()
+	b.bg:SetPoint("TOPLEFT", b, "TOPLEFT", T, -T)
+	b.bg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -T, T)
+	b.bg:SetColorTexture(bg[1], bg[2], bg[3], Map.TILE_BG_ALPHA)
+	b.icon:SetAlpha((on or hover) and 1 or Map.TILE_DIM)
+end
+
+-- The zone the map shows and, under it, each herb and ore of the player's gathering professions there
+-- with its spawn points (G.ZoneList, the Gathering page's "n spawns": the gathering data's points of
+-- each node giving it, a point several kinds share by this kind's share). Spawn points, not how many are
+-- up at once: that is the server's and no file on this machine holds it for Forever. Nothing for a map
+-- the data has no zone for, or with no herb or ore of the player's there. { zone name, { { name, n,
+-- difficulty }, ... } } or nil.
+local HERB, MINE = 182, 186
+function Map.ZoneSpawns(zone)
+	local G = ns.Gathering
+	if type(zone) ~= "number" or not (G and G.ZoneList and G.Available and G.Available()) then return nil end
+	-- (The gathering tables load on demand, never in a fight: G.Has, DataLink.lua NeedGather.)
+	local zones = rawget(ns, "GatherZones")
+	if not (G.Has() and type(zones) == "table" and zones[zone]) then return nil end
+	local rows = {}
+	for _, r in ipairs(G.ZoneList(zone)) do
+		if r.kind == "node" and (r.line == HERB or r.line == MINE) and (r.spawns or 0) > 0 then
+			local name = ns.ItemNameOf and ns.ItemNameOf(r.item) or ns.L["Item %d"]:format(r.item)
+			rows[#rows + 1] = { name = name, n = r.spawns, difficulty = r.difficulty }
+		end
+	end
+	if #rows == 0 then return nil end
+	local name = G.ZoneName and G.ZoneName(zone)
+	if not name then return nil end
+	return name, rows
+end
+
 local function ButtonTip(b)
 	local tip = rawget(_G, "GameTooltip")
 	if not tip then return end
@@ -672,16 +789,66 @@ local function ButtonTip(b)
 	tip:AddLine(ns.L["Gathering Loop on Map"], 1, 1, 1)
 	local on = Map.On()
 	tip:AddLine(on and ns.L["On"] or ns.L["Off"], on and 0.25 or 0.6, on and 0.75 or 0.6, on and 0.25 or 0.6)
+	local zoneName, rows = Map.ZoneSpawns(Call(owner, "GetMapID"))
+	if zoneName then
+		tip:AddLine(" ")
+		tip:AddDoubleLine(zoneName, ns.L["Spawn Points"], 1, 0.82, 0, 0.6, 0.6, 0.6)
+		local color = ns.GatherTips and ns.GatherTips.Color
+		for _, r in ipairs(rows) do
+			local c = (r.difficulty and color and color(r.difficulty)) or { 1, 1, 1 }
+			tip:AddDoubleLine(r.name, tostring(r.n), c[1], c[2], c[3], 1, 1, 1)
+		end
+	end
 	tip:Show()
 end
 
+-- OpenMap's switch of ours (OpenMapAPI.RegisterMenuToggle, OpenMap API.lua:108-131, version 5 for lit and
+-- grey): "Gathering Loop on Map" in its menu, which the player can star onto the map's edge beside its
+-- own buttons (Panel.lua FavClick/RefreshRail: then dressed like them by Addon Skins). Told again when
+-- the switch changes (RefreshMenuToggles, :133-137), only when it does.
+local function OpenMapApi()
+	local api = rawget(_G, "OpenMapAPI")
+	return type(api) == "table" and api or nil
+end
+local toldOpenMap
+local function TellOpenMap()
+	local on = Map.On()
+	if toldOpenMap == nil or toldOpenMap == on then
+		toldOpenMap = on
+		return
+	end
+	toldOpenMap = on
+	local api = OpenMapApi()
+	if api and type(api.RefreshMenuToggles) == "function" then pcall(api.RefreshMenuToggles) end
+end
+
 local function ButtonPaint()
+	TellOpenMap()
 	if not button then return end
 	local G = ns.Gathering
 	local has = G and G.Skills and next(G.Skills()) ~= nil
 	button:SetShown(has and Map.ButtonOn() and true or false)
-	button.icon:SetDesaturated(not Map.On())
-	button.icon:SetAlpha(Map.On() and 1 or 0.6)
+	TilePaint(button)
+end
+
+local registered = false
+function Map.RegisterOpenMap()
+	if registered or not ns.Set then return false end
+	local api = OpenMapApi()
+	if not (api and type(api.RegisterMenuToggle) == "function" and (tonumber(api.version) or 0) >= 5) then return false end
+	local G = ns.Gathering
+	if not (G and G.Skills and (G.Skills()[HERB] or G.Skills()[MINE])) then return false end
+	local ok = pcall(api.RegisterMenuToggle, "DaylightRecipes", {
+		id = "mapLoop", label = ns.L["Gathering Loop on Map"], icon = Map.BUTTON_ICON, section = "Glowey's Recipes",
+		get = function() return Map.On() end,
+		set = function(v)
+			ns.Set("mapLoop", v and true or false)
+			ButtonPaint()
+		end,
+	})
+	registered = ok
+	toldOpenMap = Map.On()
+	return ok
 end
 
 function Map.Button() return button end
@@ -697,21 +864,40 @@ local function BuildButton(map)
 		if wm.WorldMapTrackingPinButton then y = y - 32 end
 	end
 	local b = CreateFrame("Button", nil, box)
-	b:SetSize(28, 28)
+	b:SetSize(Map.TILE, Map.TILE)
 	b:SetPoint("TOPRIGHT", box, "TOPRIGHT", -6, y - 2)
 	b:SetFrameLevel((box:GetFrameLevel() or 0) + 20)
+	b.bg = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+	b.edges = {}
+	for i = 1, 4 do b.edges[i] = b:CreateTexture(nil, "BORDER", nil, 7) end
+	b.edges[1]:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+	b.edges[1]:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
+	b.edges[2]:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+	b.edges[2]:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetAllPoints(b)
+	b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", Map.TILE_PAD, -Map.TILE_PAD)
+	b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -Map.TILE_PAD, Map.TILE_PAD)
 	b.icon:SetTexture(Map.BUTTON_ICON)
+	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	b:SetScript("OnClick", function()
 		ns.Set("mapLoop", not Map.On())
 		ButtonPaint()
 		if b:IsMouseOver() then ButtonTip(b) end
 	end)
-	b:SetScript("OnEnter", ButtonTip)
-	b:SetScript("OnLeave", PinLeave)
+	b:SetScript("OnEnter", function(self)
+		self.hover = true
+		TilePaint(self)
+		ButtonTip(self)
+	end)
+	b:SetScript("OnLeave", function(self)
+		self.hover = false
+		TilePaint(self)
+		PinLeave(self)
+	end)
 	button = b
 	ButtonPaint()
+	-- (Its colors follow a look change: Daylight UI's StyleChanged, through Host.)
+	if ns.Host and ns.Host.OnStyle then ns.Host.OnStyle(function() if button then TilePaint(button) end end) end
 end
 
 -- The frame level of the game's dig sites (Blizzard_WorldMap.lua's AddFrameLevel order: over the
@@ -875,6 +1061,7 @@ if type(CreateFrame) == "function" then
 	f:SetScript("OnEvent", function(_, event, name)
 		if event == "ADDON_LOADED" and name ~= "Blizzard_WorldMap" then return end
 		if not provider then Map.Install() end
+		if event == "PLAYER_LOGIN" or event == "SKILL_LINES_CHANGED" then Map.RegisterOpenMap() end
 		if event == "PLAYER_REGEN_ENABLED" or event == "SKILL_LINES_CHANGED" then Map.Refresh() end
 	end)
 end

@@ -16,6 +16,8 @@
 -- 769 Chunk of Boar Meat 7/8, 6351 Dented Crate 15/0.
 -- luacheck: globals ADDON_ROOT C_Map UnitLevel GetProfessions GetProfessionInfo C_Item wipe
 -- luacheck: read globals T
+-- (The game's wipe: Where.lua's nearest-NPC look for a rank's trainers, Herbalism's too.)
+wipe = rawget(_G, "wipe") or function(t) for k in pairs(t) do t[k] = nil end return t end
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
 local function load(file, ns)
 	local f = assert(io.open(ROOT .. "/" .. file, "rb"))
