@@ -47,8 +47,10 @@ function Pages.SkillMarks(spell)
 end
 
 function Pages.Skill(d, spell)
-	d:Heading(L["Skill-up"])
 	local chance, base, state = Calc.Chance(spell, S.skill or 0, S.max)
+	-- (Show Skill-Up Chance off: nothing drawn; the chance still goes back to the cost lines.)
+	if ns.Get("skillChance") == false then return chance end
+	d:Heading(L["Skill-up"])
 	if state == "unknown" then
 		d:Line(L["Its skill-up range isn't known."], "small", "OFF")
 		return chance

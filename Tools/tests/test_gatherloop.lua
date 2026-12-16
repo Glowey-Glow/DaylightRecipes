@@ -308,6 +308,23 @@ T.case("5.2.0 the map's loop switch: a button of ours in the map's corner; a pre
 	ns.Set = nil
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
+T.case("API minor 4: the map's loop button is handed to the window's dressers (OnDress, kind mapButton)", function()
+	profs = { { 182, 50 } }
+	local ns = Fresh()
+	ns.Set = function(k, v) settings[k] = v return true end
+	local handed = {}
+	ns.Win = { Dress = function(part, kind) handed[part] = kind return part end }
+	local map = FakeMap(100)
+	local box = NewObj("Frame", nil, UIParent)
+	function map.GetCanvasContainer() return box end
+	Fire("PLAYER_LOGIN")
+	local b = ns.GatherMap.Button()
+	T.ok(b ~= nil, "the button")
+	T.eq(handed[b], "mapButton", "handed over as a mapButton")
+	T.ok(b.bg and b.edges and #b.edges == 4 and b.icon, "with its ground, four edges and icon, as the kind says")
+	ns.Set = nil
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
 
 T.case("5.2.0 grind spots: Skinning's densest beasts, a pin each on the map", function()
 	profs = { { 182, 50 } }

@@ -114,7 +114,8 @@
 --   OnDress(fn)               fn(part, kind) for each part of the profession window as it is made,
 --                             and at once for each made before; true when registered. kind: "tab",
 --                             "chip", "toggle", "row", "scrollbar", "button", "input", "dropdown",
---                             "close", "iconButton" (what each part is: WindowList.lua's W.Dress).
+--                             "close", "iconButton", "mapButton" (what each part is: WindowList.lua's
+--                             W.Dress; "close" and "mapButton" are also outside the window).
 --                             Rows are made as the list grows; a part may be made during a fight,
 --                             so fn changes looks only. Each call is pcall'd.
 local _, ns = ...

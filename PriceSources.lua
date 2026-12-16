@@ -569,6 +569,8 @@ local function Build()
 	Ink(f.lead, "TEXT")
 	local close = API.Close(f, function() f:Hide() end)
 	close:SetPoint("TOPRIGHT", -10, -10)
+	-- (Another addon's look on it, as on the window's X: DaylightRecipes.API.OnDress, WindowList.lua.)
+	if ns.Win and ns.Win.Dress then ns.Win.Dress(close, "close") end
 
 	f.rows = {}
 	f.foot = API.Text(f, "small", "LEFT")

@@ -140,10 +140,21 @@ end
 -- Tabs
 -- ---------------------------------------------------------------------------------------------
 
--- The tabs that show, in order.
+-- Show Missing Tab (Core.lua's "showMissing"): the window's and the docked pane's Missing tab. Off:
+-- neither has one.
+function State.MissingOn()
+	return not (type(ns.Get) == "function" and ns.Get("showMissing") == false)
+end
+ns.MissingOn = State.MissingOn
+
+-- The tabs that show, in order. Missing only with Show Missing Tab on: off, its tab, page and
+-- controller stop are gone, and a saved Missing tab opens on Recipes (TabFor).
 function State.Tabs()
 	local out = {}
-	for _, key in ipairs(State.TAB_KEYS) do out[#out + 1] = key end
+	local noMissing = not State.MissingOn()
+	for _, key in ipairs(State.TAB_KEYS) do
+		if not (noMissing and key == "missing") then out[#out + 1] = key end
+	end
 	return out
 end
 

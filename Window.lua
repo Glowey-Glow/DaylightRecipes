@@ -372,6 +372,9 @@ local function PaintHead()
 	local vr, vg, vb = Color("VALUE")
 	local alt, gather = W.alt, W.gather
 	local named = alt ~= nil or (not gather and S.mode == "win" and Linked())
+	-- (Show Profession Icons off: the name on every page, as on an alt's. It opens the Professions
+	-- page, which lists every profession to switch to: Menu.TogglePage.)
+	if ns.Get("profChips") == false then named = true end
 	W.named = named
 	nameButton:SetShown(named)
 	-- (The icon's own button goes with the icon: left there it would take presses between chips.)
@@ -1177,18 +1180,24 @@ pageCtx = {
 		if entry then List.TakeEntry(entry) end
 		Window.Select(spell)
 	end,
-	-- (A recipe you don't know: the Missing tab, its sources in the details.)
-	pickMissing = function(spell)
-		if type(spell) ~= "number" then return end
-		missingPick = spell
-		if detail then detail:Top() end
-		Window.SetTab("missing")
-		-- (Set after SetTab, which clears it: with no detail column the recipe is pinned, open, at
-		-- the top of the list, whatever the search, the zone switch or the page shows.)
-		pageCtx.pinSpell = spell
-		Window.Render()
-	end,
 }
+-- (A recipe you don't know: the Missing tab, its sources in the details. Only while that tab shows
+-- (State.MissingOn): with it off, ctx.pickMissing is nil, so a page leaves such a row unclickable
+-- (API.lua: "check it's there") rather than give it a press that opens nothing.)
+local function PickMissing(spell)
+	if type(spell) ~= "number" or not State.MissingOn() then return end
+	missingPick = spell
+	if detail then detail:Top() end
+	Window.SetTab("missing")
+	-- (Set after SetTab, which clears it: with no detail column the recipe is pinned, open, at
+	-- the top of the list, whatever the search, the zone switch or the page shows.)
+	pageCtx.pinSpell = spell
+	Window.Render()
+end
+setmetatable(pageCtx, { __index = function(_, key)
+	if key == "pickMissing" and State.MissingOn() then return PickMissing end
+	return nil
+end })
 
 local function Draw(d, fn, ...)
 	d:Begin()
@@ -1508,6 +1517,8 @@ function Window.Dirty()
 end
 
 function Window.SetTab(key)
+	-- (Show Missing Tab off: no Missing tab to go to, nor its tour to offer.)
+	if key == "missing" and not State.MissingOn() then key = "recipes" end
 	if W.tab == key and want == key and not Other() then return end
 	want = key
 	W.alt, W.gather = nil, nil

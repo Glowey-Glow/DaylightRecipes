@@ -99,6 +99,9 @@ local Wash = W.Wash
 --   "dropdown"   a button that opens a menu (API.Button: the Blizzard Layout's Filter)
 --   "close"      the window's close button (API.Close)
 --   "iconButton" a header button drawn from flat bars (Roll Up, Details)
+--   "mapButton"  the world map's Gathering Loop button (GatherMap.lua: a tile, .bg, .edges (4) and
+--                .icon, colored again on each state change; on: .icon whole, off: dimmed)
+-- ("close" also covers the price-source popup's X and the Professions page's Unlearn X.)
 -- A part may be made during a fight: a dresser changes looks only (no size, place or parent).
 local dressers = {}
 local dressed = setmetatable({}, { __mode = "k" })   -- part -> its kind
@@ -1009,7 +1012,8 @@ function List.PaintSummary(show)
 	end
 	local width = W.col
 	local chance, _, state = Calc.Chance(spell, S.skill or 0, S.max)
-	if state ~= "unknown" and not Linked() then
+	-- (Show Skill-Up Chance off: the line's right side left empty, the name taking its room.)
+	if state ~= "unknown" and not Linked() and ns.Get("skillChance") ~= false then
 		local step = Calc.Step(spell) or 4
 		b.right:SetText(L["%s chance"]:format(Doc.Pct(chance)))
 		b.right:SetTextColor(DiffColor(math.min(4, math.max(1, step))))

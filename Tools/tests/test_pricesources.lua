@@ -318,9 +318,13 @@ T.case("the question: asked for addons not asked about, Apply saves the pick for
 	local set = {}
 	NS.DUI = { Set = function(_, scope, key, value) set[#set + 1] = scope .. "." .. key .. "=" .. tostring(value) end }
 	NS.Host = { Ink = function() end }
+	local handed = {}
+	NS.Win = { Dress = function(part, kind) handed[#handed + 1] = kind return part end }
 	Pick("auto")
 	T.ok(S.ShowDialog(), "shown")
 	local f = _G.DaylightRecipesPriceSource
+	NS.Win = nil
+	T.eq(table.concat(handed, ","), "close", "its X handed to the dressers as a close button (API.OnDress)")
 	T.ok(f and f:IsShown(), "on screen")
 	local ids = {}
 	for _, row in ipairs(f.rows) do if row:IsShown() then ids[#ids + 1] = row.id end end

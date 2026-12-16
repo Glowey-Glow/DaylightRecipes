@@ -81,25 +81,32 @@ local ctx = {
 -- ---------------------------------------------------------------------------------------------
 
 local function PaintTabs()
+	-- (Show Missing Tab off: the Missing tab hidden, the tabs after it closing up; on it, Recipe.)
+	local noMissing = ns.MissingOn and not ns.MissingOn()
+	if noMissing and tab == "missing" then tab = "recipe" end
 	local last
 	for _, b in ipairs(root.tabs) do
-		b:ClearAllPoints()
-		if last then
-			b:SetPoint("LEFT", last, "RIGHT", 2, 0)
-		else
-			b:SetPoint("TOPLEFT", root, "TOPLEFT", PAD - 8, -10)
+		local gone = noMissing and b.key == "missing"
+		b:SetShown(not gone)
+		if not gone then
+			b:ClearAllPoints()
+			if last then
+				b:SetPoint("LEFT", last, "RIGHT", 2, 0)
+			else
+				b:SetPoint("TOPLEFT", root, "TOPLEFT", PAD - 8, -10)
+			end
+			last = b
+			local on = b.key == tab
+			if on then
+				b.text:SetTextColor(Color("VALUE"))
+				b.line:SetColorTexture(API.Accent())
+				b.line:Show()
+			else
+				b.text:SetTextColor(Color(b:IsMouseOver() and "VALUE" or "LABEL"))
+				b.line:Hide()
+			end
+			b:SetWidth(math.ceil(b.text:GetStringWidth()) + 16)
 		end
-		last = b
-		local on = b.key == tab
-		if on then
-			b.text:SetTextColor(Color("VALUE"))
-			b.line:SetColorTexture(API.Accent())
-			b.line:Show()
-		else
-			b.text:SetTextColor(Color(b:IsMouseOver() and "VALUE" or "LABEL"))
-			b.line:Hide()
-		end
-		b:SetWidth(math.ceil(b.text:GetStringWidth()) + 16)
 	end
 end
 

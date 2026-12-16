@@ -40,6 +40,14 @@ local DEFAULTS = {
 	-- The window laid out like the game's own profession window (WindowLayout.lua).
 	blizzardLayout = false,
 	altProfs = true,
+	-- Parts another addon may already give (off hides only ours): the professions as icons across
+	-- the title bar (WindowChips.lua; off: the name, which opens the Professions page: Window.lua's
+	-- PaintHead), the Missing tab (WindowState.Tabs, Pane.lua), the skill-up chance (Pages.Skill, the
+	-- summary line) and the vendor strip (Shop.Vendor).
+	profChips = true,
+	showMissing = true,
+	skillChance = true,
+	vendorStrip = true,
 	paneWidth = 300,
 	useAH = true,
 	priceSource = "market",
@@ -658,6 +666,14 @@ local pages = {
 			  disabled = function(get) return WindowOff(get) or get("blizzardLayout") == true end },
 			{ type = "toggle", key = "altProfs", label = L["Show Alts' Professions"],
 			  desc = L["Other characters' professions, in the Professions page's %s picker."]:format(ns.Gold(L["Character"])), disabled = WindowOff },
+			{ type = "toggle", key = "profChips", label = L["Show Profession Icons"],
+			  desc = L["Title bar icons that switch professions. Off: the name opens a list."],
+			  -- (The Blizzard Layout keeps its professions as side tabs: no icons in its title bar.)
+			  disabled = function(get) return WindowOff(get) or get("blizzardLayout") == true end },
+			{ type = "toggle", key = "showMissing", label = L["Show Missing Tab"],
+			  desc = L["Recipes not known yet and where to get them, on a tab of their own."] },
+			{ type = "toggle", key = "skillChance", label = L["Show Skill-Up Chance"],
+			  desc = L["A recipe's chance of a skill point, in its details and summary line."] },
 			{ type = "slider", key = "paneWidth", label = L["Pane Width"], min = 260, max = 400, step = 10,
 			  desc = L["How wide the pane beside Daylight UI's or DaylightMogul's profession window is."], disabled = PaneOff, hidden = NoDock },
 			{ type = "toggle", key = "duiProfit", label = L["Leave Cost and Profit to Daylight UI"],
@@ -698,8 +714,11 @@ local pages = {
 			  desc = L["What uses a material, and who knows or can learn a recipe item."] },
 			{ type = "toggle", key = "vendorMarks", label = L["Mark Recipes at Vendors"],
 			  desc = L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] },
+			{ type = "toggle", key = "vendorStrip", label = L["Show Vendor Strip"],
+			  desc = L["At vendors: what the queue needs there, and %s."]:format(ns.Gold(L["Buy All Needed"])) },
 			{ type = "toggle", key = "askBuyAll", label = L["Ask Before Buying All"],
-			  desc = L["%s at a vendor shows the total and asks first. A single item never asks."]:format(ns.Gold(L["Buy All Needed"])) },
+			  desc = L["%s at a vendor shows the total and asks first. A single item never asks."]:format(ns.Gold(L["Buy All Needed"])),
+			  disabled = function(get) return get("vendorStrip") == false end },
 			{ type = "toggle", key = "gatherTips", label = L["Gathering Loot in Tooltips"],
 			  desc = L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in skill color."] },
 			{ type = "toggle", key = "farmTips", label = L["Farm in Zone"],
@@ -893,6 +912,16 @@ me.On("SettingChanged", function(scope, path)
 	if path == "gatherTips" or path == "tooltips" or path == "farmTips" then return end
 	if path == "soldHere" then
 		ns.Changed()
+		return
+	end
+	-- The window's optional parts: drawn again without (or with) them; the vendor strip at once,
+	-- while a vendor is open.
+	if path == "profChips" or path == "showMissing" or path == "skillChance" then
+		ns.Changed()
+		return
+	end
+	if path == "vendorStrip" then
+		if ns.Shop then ns.Shop.Refresh() end
 		return
 	end
 	-- Professionally Lost's gathering extras: each follows its own switch at once.

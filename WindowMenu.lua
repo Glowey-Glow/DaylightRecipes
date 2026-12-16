@@ -1685,6 +1685,7 @@ local function UnlearnX(d, row, p)
 		local b = API.Close(d.child, function(self) if self.prof then Menu.Unlearn(self.prof) end end, 14)
 		b:HookScript("OnEnter", function(self) ns.Host.Tip(self, L["Unlearn this profession."], nil, nil, "ANCHOR_RIGHT") end)
 		b:HookScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+		W.Dress(b, "close")
 		return b
 	end)
 	x.prof = p

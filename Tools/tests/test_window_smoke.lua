@@ -2134,6 +2134,22 @@ do
 	for _ = 1, 10 do Tick(0.05) end
 	local keys, root = Tabs()
 	eq(table.concat(keys, " "), "recipe missing route", "the pane's three tabs")
+	-- Show Missing Tab off: the pane's Missing tab is gone (on it: back to Recipe), the rest close up.
+	for _, b in ipairs(root.tabs) do if b.key == "missing" then b:Click() end end
+	Flush()
+	ok(Pane.Showing("missing"), "the pane's Missing tab on show")
+	SETTINGS.showMissing = false
+	Pane.Render()
+	keys = Tabs()
+	eq(table.concat(keys, " "), "recipe route", "Show Missing Tab off: no Missing tab in the pane")
+	ok(Pane.Showing("recipe") and not Pane.ShowingMissing(), "and its Recipe tab shows in its place")
+	local route
+	for _, b in ipairs(root.tabs) do if b.key == "route" then route = b end end
+	ok(route.points[1][2] == root.tabs[1], "Route closes up beside Recipe")
+	SETTINGS.showMissing = nil
+	Pane.Render()
+	keys = Tabs()
+	eq(table.concat(keys, " "), "recipe missing route", "on again: the three tabs")
 	-- Its Route tab: the route's page, the same as the window's (RoutePage.lua).
 	for _, b in ipairs(root.tabs) do if b.key == "route" then b:Click() end end
 	Flush()
@@ -4779,6 +4795,10 @@ Case("API.OnDress: each part with its kind, those made before at once, later one
 	ok(Count("chip") > 0, "the title bar's chips")
 	ok(Count("input") >= 4, "the searches and the count box")
 	ok(Count("scrollbar") >= 4, "the list's, the pages' and the details' thumbs")
+	-- (The Professions page's Unlearn X, made earlier on its primary cards: a close button too.)
+	local unlearn = 0
+	for part, kind in pairs(got) do if kind == "close" and rawget(part, "prof") ~= nil then unlearn = unlearn + 1 end end
+	ok(unlearn >= 1, "the Professions page's Unlearn X")
 	-- Once each: registering again adds nothing.
 	local before = calls
 	ok(R.OnDress(Dresser), "the same one again: still registered")
@@ -4794,6 +4814,122 @@ Case("API.OnDress: each part with its kind, those made before at once, later one
 	ok(#ERRORS > errs, "a dresser's error reached the error handler")
 	bad = false
 	for i = #ERRORS, 1, -1 do ERRORS[i] = nil end
+end)
+
+-- ---- The window's optional parts (Show Missing Tab, Show Profession Icons, Show Skill-Up Chance) -----
+-- (In the window: the docked pane drawn earlier keeps its last page while it isn't in use.)
+local function InWindow(o)
+	local up = rawget(o, "parent")
+	while up do
+		if up == win then return true end
+		up = rawget(up, "parent")
+	end
+	return false
+end
+local function RowNamed(text)
+	for _, o in ipairs(ALL) do
+		local l = rawget(o, "left")
+		if o.kind == "Button" and type(l) == "table" and o:IsVisible() and InWindow(o) and strip(l.textValue) == text then return o end
+	end
+end
+local function TextOnShow(text)
+	for _, o in ipairs(ALL) do
+		if o.kind == "FontString" and o:IsVisible() and InWindow(o) and strip(o.textValue) == text then return true end
+	end
+	return false
+end
+local function ShownTabKeys()
+	local out = {}
+	for _, b in ipairs(W.tabButtons) do if b:IsShown() then out[#out + 1] = b.key end end
+	return table.concat(out, " ")
+end
+
+Case("Show Missing Tab off: no tab, page, controller stop or press leads to Missing", function()
+	W.gather, W.alt = nil, nil
+	Window.SetTab("missing")
+	Flush()
+	eq(W.tab, "missing", "on: the Missing tab")
+	SETTINGS.showMissing = false
+	Window.Render()
+	Flush()
+	eq(W.tab, "recipes", "off while on it: the window shows Recipes")
+	ok(not ShownTabKeys():find("missing", 1, true), "no Missing tab: " .. ShownTabKeys())
+	ok(not Window.Parts().pageSearch:IsShown(), "nor its search")
+	for _, b in ipairs(win.padTabs()) do ok(b.key ~= "missing", "LB / RB never step onto it") end
+	Window.SetTab("missing")
+	Flush()
+	eq(W.tab, "recipes", "asked for (a tour, API.SetTab): Recipes")
+	ok(not Window.ShowingMissing(), "the missing list is not on show")
+	eq(Window.Parts().pageCtx.pickMissing, nil, "a page's unknown-recipe rows get no press (ctx.pickMissing nil)")
+	-- (A saved Missing tab is what the window asks for after a login, as `want` above: State.TabFor.)
+	eq(ns.WinState.TabFor("missing"), "recipes", "a saved Missing tab opens on Recipes")
+	SETTINGS.showMissing = nil
+	Window.Render()
+	Flush()
+	ok(ShownTabKeys():find("missing", 1, true), "on again: the Missing tab is back")
+	ok(type(Window.Parts().pageCtx.pickMissing) == "function", "and its press")
+end, function()
+	SETTINGS.showMissing = nil
+	Window.SetTab("recipes")
+	Flush()
+end)
+
+Case("Show Profession Icons off: the profession's name in the title bar opens the Professions page", function()
+	W.gather, W.alt = nil, nil
+	Window.SetTab("recipes")
+	Window.Render()
+	Flush()
+	ok(W.chipBar:IsShown() and not W.nameButton:IsShown(), "on: the icons, no name")
+	SETTINGS.profChips = false
+	Window.Render()
+	Flush()
+	ok(not W.chipBar:IsShown(), "off: no icons in the title bar")
+	ok(W.nameButton:IsShown(), "the profession's name stands there")
+	ok(TextOnShow(S.name), "reading " .. tostring(S.name))
+	eq(Window.TourParts().menu, W.nameButton, "the tour lights the name")
+	W.nameButton:Click()
+	Flush()
+	eq(W.gather, W.PROFS, "its press opens the Professions page (every profession, to switch)")
+	ok(W.nameButton:IsShown() and not W.chipBar:IsShown(), "still the name there, no icons")
+	W.nameButton:Click()
+	Flush()
+	eq(W.gather, nil, "a second press: back to the profession")
+	SETTINGS.profChips = nil
+	Window.Render()
+	Flush()
+	ok(W.chipBar:IsShown() and not W.nameButton:IsShown(), "on again: the icons")
+end, function()
+	SETTINGS.profChips = nil
+	W.gather = nil
+	Window.Render()
+	Flush()
+end)
+
+Case("Show Skill-Up Chance off: no chance in the details or the summary line", function()
+	W.gather, W.alt = nil, nil
+	Window.SetTab("recipes")
+	Window.Select(8762)
+	if Window.Mode() ~= "expanded" then Window.ToggleDetails() end
+	for _ = 1, 10 do Tick(0.05) end
+	Flush()
+	ok(RowNamed("Chance of Skill Up"), "on: the details show the chance")
+	ok(strip(W.summary.right.textValue or ""):find("chance", 1, true), "and the summary line: " .. tostring(W.summary.right.textValue))
+	SETTINGS.skillChance = false
+	Window.Render()
+	Flush()
+	ok(not RowNamed("Chance of Skill Up"), "off: no chance row in the details")
+	ok(not TextOnShow("Skill-up"), "nor its heading")
+	eq(strip(W.summary.right.textValue or ""), "", "the summary line's right side empty")
+	ok(TextOnShow("Silk Headband"), "the rest of the details still drawn")
+	SETTINGS.skillChance = nil
+	Window.Render()
+	Flush()
+	ok(RowNamed("Chance of Skill Up"), "on again: back")
+end, function()
+	SETTINGS.skillChance = nil
+	if Window.Mode() == "expanded" then Window.ToggleDetails() end
+	for _ = 1, 10 do Tick(0.05) end
+	Flush()
 end)
 
 if #FAILED > 0 then error(#FAILED .. " case(s) failed: " .. table.concat(FAILED, " || ")) end

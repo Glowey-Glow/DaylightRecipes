@@ -556,7 +556,9 @@ Guide.AddTour("window", {
 		{ title = L["Missing Recipes"],
 		  text = L["Every recipe you don't know, with its source: trainers, vendors, drops, quests. With TomTom, the pin is a TomTom waypoint. The search box narrows the list."],
 		  key = L["Click a place to pin it on the map."],
-		  enter = OnTab("missing"), part = TabPage("missing") },
+		  enter = OnTab("missing"), part = TabPage("missing"),
+		  -- (Only with the tab there: Show Missing Tab, WindowState.MissingOn.)
+		  when = function() return not ns.MissingOn or ns.MissingOn() end },
 		-- (Camping's page, told while it shows.)
 		{ title = L["Camping"],
 		  text = L["Camping items of your professions; the rest under Other Professions. Click a profession's name to fold its items."],

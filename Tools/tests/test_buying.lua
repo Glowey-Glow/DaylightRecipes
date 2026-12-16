@@ -146,6 +146,25 @@ T.eq(ns.Shop.Buying(), false, "the run is over")
 T.noErrors("a whole press")
 Fire("MERCHANT_CLOSED")
 
+-- Show Vendor Strip off: no strip at a vendor that sells what the queue needs; turned off while it
+-- is up, it goes at once; on again, back (Core.lua: the setting refreshes the strips).
+GAME.settings.vendorStrip = false
+strip = vendor()
+T.ok(not strip:IsShown(), "Show Vendor Strip off: no strip at the vendor")
+Fire("MERCHANT_CLOSED")
+GAME.settings.vendorStrip = nil
+strip = vendor()
+T.ok(strip:IsShown(), "on: the strip is up")
+GAME.settings.vendorStrip = false
+ns.Shop.Refresh()
+T.run(1)
+T.ok(not strip:IsShown(), "turned off while it is up: gone")
+GAME.settings.vendorStrip = nil
+ns.Shop.Refresh()
+T.run(1)
+T.ok(strip:IsShown(), "on again: back")
+Fire("MERCHANT_CLOSED")
+
 -- The same press with the question switched off.
 PRINTS = {}
 GAME.settings.askBuyAll = false

@@ -2004,6 +2004,11 @@ end
 
 function Shop.Vendor()
 	if not merchantOpen then return true end
+	-- (Show Vendor Strip off: none at any vendor; drawn again when it is turned on, Core.lua.)
+	if ns.Get("vendorStrip") == false then
+		HideStrip(vendor)
+		return true
+	end
 	local host, hostKind = VendorHost()
 	if not host then return false end
 	local shelf = Shop.Shelf()

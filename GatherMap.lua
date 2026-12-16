@@ -896,6 +896,8 @@ local function BuildButton(map)
 	end)
 	button = b
 	ButtonPaint()
+	-- (Another addon's look on it: DaylightRecipes.API.OnDress, kind "mapButton", WindowList.lua.)
+	if ns.Win and ns.Win.Dress then ns.Win.Dress(b, "mapButton") end
 	-- (Its colors follow a look change: Daylight UI's StyleChanged, through Host.)
 	if ns.Host and ns.Host.OnStyle then ns.Host.OnStyle(function() if button then TilePaint(button) end end) end
 end
