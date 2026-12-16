@@ -4886,6 +4886,18 @@ Case("Show Profession Icons off: the profession's name in the title bar opens th
 	ok(not W.chipBar:IsShown(), "off: no icons in the title bar")
 	ok(W.nameButton:IsShown(), "the profession's name stands there")
 	ok(TextOnShow(S.name), "reading " .. tostring(S.name))
+	-- (What the player reads: the name, then its skill, each shown, not empty, and wide enough for
+	-- its words: "Cooking 4 / 75" in the owner's report.)
+	local nameFs
+	for _, o in ipairs(ALL) do
+		if o.kind == "FontString" and o:IsVisible() and o:GetParent() == W.nameButton then nameFs = o end
+	end
+	ok(nameFs ~= nil and strip(nameFs:GetText() or "") == S.name, "the name's text is set and on show")
+	ok(nameFs ~= nil and nameFs:GetWidth() >= nameFs:GetUnboundedStringWidth(), "the name is not cut off")
+	local skillText = ("%d / %d"):format(S.skill or 0, S.max or 0)
+	ok((S.max or 0) > 0 and (W.headSkill:IsVisible() and strip(W.headSkill:GetText() or "") == skillText),
+		"its skill beside it: " .. skillText)
+	ok(not W.headSkill:IsTruncated(), "the skill is not cut off")
 	eq(Window.TourParts().menu, W.nameButton, "the tour lights the name")
 	W.nameButton:Click()
 	Flush()
