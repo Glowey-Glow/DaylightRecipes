@@ -66,12 +66,63 @@ function W.Rolled()
 	return List.CanRoll()
 end
 
-function W.Wash(parent, layer, a)
-	local t = parent:CreateTexture(nil, layer or "BACKGROUND")
-	t:SetColorTexture(1, 1, 1, a or 0.05)
+-- A faint line, track or hover wash: the VALUE ink at alpha a, so each look colors it (white in
+-- the Glowey and Blizzard looks, Host.lua's INK / GAME_INK, and with Daylight UI, its Style.INK.VALUE:
+-- the window's colors as before), and again after a look change (Host.Tint). Only for a texture
+-- given no other color later.
+function W.Faint(t, a)
+	if ns.Host and ns.Host.Tint then
+		ns.Host.Tint(t, "VALUE", a)
+	else
+		local r, g, b = Color("VALUE")
+		t:SetColorTexture(r, g, b, a)
+	end
 	return t
 end
+local Faint = W.Faint
+
+function W.Wash(parent, layer, a)
+	return Faint(parent:CreateTexture(nil, layer or "BACKGROUND"), a or 0.05)
+end
 local Wash = W.Wash
+
+-- Another addon dressing the window's parts (DaylightRecipes.API.OnDress): each part is handed to
+-- every dresser as it is made, with its kind, and the ones made before a dresser came, when it
+-- comes. Nothing runs while none is registered. kind:
+--   "tab"        a page tab (a Button: .text, .line, the accent under the tab on show)
+--   "chip"       a profession chip in the title bar (a Button: .back, .wash, .text, .icon)
+--   "toggle"     a list filter, Can Make / Skill-ups (a Button: .text, .line)
+--   "row"        a recipe list row (a Button; more are made as the list grows)
+--   "scrollbar"  a thumb: the list's (a texture), a page's (a texture), the menu's (a frame)
+--   "button"     one of the look's own buttons (API.Button: Create, Max, -, +, Queue, Stop)
+--   "input"      one of the look's own edit boxes (API.Input: the searches, the count)
+--   "dropdown"   a button that opens a menu (API.Button: the Blizzard Layout's Filter)
+--   "close"      the window's close button (API.Close)
+--   "iconButton" a header button drawn from flat bars (Roll Up, Details)
+-- A part may be made during a fight: a dresser changes looks only (no size, place or parent).
+local dressers = {}
+local dressed = setmetatable({}, { __mode = "k" })   -- part -> its kind
+
+local function Hand(fn, part, kind)
+	local ok, err = pcall(fn, part, kind)
+	if not ok then geterrorhandler()(err) end
+end
+
+function W.Dress(part, kind)
+	if type(part) ~= "table" or type(kind) ~= "string" then return part end
+	dressed[part] = kind
+	for i = 1, #dressers do Hand(dressers[i], part, kind) end
+	return part
+end
+
+function W.OnDress(fn)
+	if type(fn) ~= "function" then return false end
+	for i = 1, #dressers do if dressers[i] == fn then return true end end
+	dressers[#dressers + 1] = fn
+	for part, kind in pairs(dressed) do Hand(fn, part, kind) end
+	return true
+end
+local Dress = W.Dress
 
 -- A word you click to turn on and off (the list's filters): label ink, accent with a line when on.
 local function Toggle(parent, label, key)
@@ -85,6 +136,7 @@ local function Toggle(parent, label, key)
 	b.line:SetPoint("BOTTOMLEFT", 4, 0)
 	b.line:SetPoint("BOTTOMRIGHT", -4, 0)
 	b.key = key
+	Dress(b, "toggle")
 	function b.Paint()
 		local on = DB()[key] == true
 		if on then
@@ -444,6 +496,7 @@ local function MakeListRow()
 	end
 	Pad.Edge(r, "DOWN", function() return Step(1) end)
 	Pad.Edge(r, "UP", function() return Step(-1) end)
+	Dress(r, "row")
 	return r
 end
 
@@ -549,7 +602,8 @@ PaintList = function()
 				r.right:SetText(e.fold and tostring(e.n) or "")
 				r.right:SetTextColor(Color("OFF"))
 				r.right:Show()
-				r.ground:SetColorTexture(1, 1, 1, 0.03)
+				local vr, vg, vb = Color("VALUE")
+				r.ground:SetColorTexture(vr, vg, vb, 0.03)
 				r.ground:Show()
 				r.mark:Hide()
 				r.up:Hide()
@@ -798,6 +852,7 @@ function List.Build(body)
 	search:SetPoint("TOPLEFT", body, "TOPLEFT", PAD - 2, -8)
 	search:SetPoint("RIGHT", body, "RIGHT", -(PAD - 2), 0)
 	W.search = search
+	Dress(search, "input")
 	W.filters = { Toggle(body, L["Can Make"], "canMake"), Toggle(body, L["Skill-ups"], "skillUps") }
 	W.filters[1]:SetPoint("TOPLEFT", search, "BOTTOMLEFT", -6, -4)
 	W.filters[2]:SetPoint("LEFT", W.filters[1], "RIGHT", 4, 0)
@@ -813,6 +868,7 @@ function List.Build(body)
 	listThumb = listFrame:CreateTexture(nil, "OVERLAY")
 	listThumb:SetWidth(3)
 	listThumb:Hide()
+	Dress(listThumb, "scrollbar")
 	W.list = listFrame
 	return listFrame
 end
@@ -920,7 +976,7 @@ function List.BuildSummary(body)
 	line:SetHeight(1)
 	line:SetPoint("TOPLEFT", 0, 0)
 	line:SetPoint("TOPRIGHT", 0, 0)
-	line:SetColorTexture(1, 1, 1, 0.06)
+	Faint(line, 0.06)
 	b.wash = Wash(b, "BACKGROUND", 0.05)
 	b.wash:SetAllPoints()
 	b.wash:Hide()
@@ -1382,13 +1438,13 @@ function List.BuildCraftBar(parent)
 	line:SetHeight(1)
 	line:SetPoint("TOPLEFT", 0, 0)
 	line:SetPoint("TOPRIGHT", 0, 0)
-	line:SetColorTexture(1, 1, 1, 0.06)
+	Faint(line, 0.06)
 	-- The progress line: our own 2 px in the accent (no cast-bar art), over a faint track.
 	cb.progBack = cb:CreateTexture(nil, "ARTWORK", nil, 1)
 	cb.progBack:SetHeight(2)
 	cb.progBack:SetPoint("TOPLEFT", 0, 0)
 	cb.progBack:SetPoint("TOPRIGHT", 0, 0)
-	cb.progBack:SetColorTexture(1, 1, 1, 0.08)
+	Faint(cb.progBack, 0.08)
 	cb.progBack:Hide()
 	cb.prog = cb:CreateTexture(nil, "ARTWORK", nil, 2)
 	cb.prog:SetHeight(2)
@@ -1536,6 +1592,8 @@ function List.BuildCraftBar(parent)
 	end)
 	cb.what:Hide()
 
+	for _, k in ipairs({ "make", "max", "minus", "plus", "queue", "stop" }) do Dress(cb[k], "button") end
+	Dress(countBox, "input")
 	craftBar = cb
 	W.craftBar = cb
 	return cb

@@ -4,7 +4,7 @@
 -- Glowey's Recipes is All Rights Reserved, but addons of your own may call this API (LICENSE.md).
 -- Recipes() and the other data calls hand out Glowey's Recipes: Data's tables (GPL-3.0-only).
 --   major                     1 (a change that breaks a call raises it)
---   minor                     3 (Ignored; 2 since 5.3.0: the calls marked "minor 2" below; 1 since
+--   minor                     4 (OnDress; 3: Ignored; 2 since 5.3.0: the calls marked "minor 2" below; 1 since
 --                             5.1.0, nil before: check it)
 --   Price(itemID)             the Auction House price in use (the picked addon's, DaylightMogul's,
 --                             Daylight UI's or our own), copper or nil
@@ -110,10 +110,17 @@
 --   DataNote(days, need, window) "No Price History" | "Price Days: 2 of 14" | nil: what a verdict
 --                             says when too few days back it (window: PriceInfo's, the basis' when nil)
 --   Duration()                the auction duration the deposit is for: index (1-3), its words
+-- Minor 4: another addon's look on the profession window's parts:
+--   OnDress(fn)               fn(part, kind) for each part of the profession window as it is made,
+--                             and at once for each made before; true when registered. kind: "tab",
+--                             "chip", "toggle", "row", "scrollbar", "button", "input", "dropdown",
+--                             "close", "iconButton" (what each part is: WindowList.lua's W.Dress).
+--                             Rows are made as the list grows; a part may be made during a fight,
+--                             so fn changes looks only. Each call is pcall'd.
 local _, ns = ...
 if not ns.ok then return end
 
-local API = { major = 1, minor = 3 }
+local API = { major = 1, minor = 4 }
 
 local function Calc() return ns.Calc end
 
@@ -305,6 +312,11 @@ function API.PricesNote(d) if ns.Pages and ns.Pages.Prices then ns.Pages.Prices(
 function API.Print(msg) ns.Print(msg) end
 API.L = ns.L
 function API.Plural(n, one, many) return ns.Plural(n, one, many) end
+function API.OnDress(fn)
+	local W = ns.Win
+	if not (W and W.OnDress) then return false end
+	return W.OnDress(fn)
+end
 
 _G.DaylightRecipes = _G.DaylightRecipes or {}
 _G.DaylightRecipes.API = API

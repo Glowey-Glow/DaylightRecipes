@@ -465,12 +465,12 @@ local function BuildHeader()
 	under:SetHeight(1)
 	under:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
 	under:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
-	under:SetColorTexture(1, 1, 1, 0.06)
+	W.Faint(under, 0.06)
 	-- The skill line: 2 px in the accent along the header's foot, over a faint track the column wide.
 	skillBack = header:CreateTexture(nil, "ARTWORK", nil, 1)
 	skillBack:SetHeight(2)
 	skillBack:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
-	skillBack:SetColorTexture(1, 1, 1, 0.08)
+	W.Faint(skillBack, 0.08)
 	skillLine = header:CreateTexture(nil, "ARTWORK", nil, 2)
 	skillLine:SetHeight(2)
 	skillLine:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
@@ -547,6 +547,9 @@ local function BuildHeader()
 	detailsButton:SetPoint("RIGHT", rollButton, "LEFT", -6, 0)
 	-- (For Blizzard Style without Daylight UI: WindowBlizzard.lua.)
 	W.closeButton, W.rollButton, W.detailsButton = closeButton, rollButton, detailsButton
+	W.Dress(closeButton, "close")
+	W.Dress(rollButton, "iconButton")
+	W.Dress(detailsButton, "iconButton")
 	W.headUnder, W.skillBack, W.skillLine = under, skillBack, skillLine
 	-- (For the Blizzard Layout, which puts the header's left side away: WindowLayout.lua.)
 	W.headIcon, W.headDot, W.headSkill = headIcon, headDot, headSkill
@@ -658,6 +661,7 @@ function MakeTab(i, key)
 	end)
 	tabButtons[i] = b
 	tabOf[key] = b
+	W.Dress(b, "tab")
 end
 
 local function BuildTabs()
@@ -669,7 +673,7 @@ local function BuildTabs()
 	under:SetHeight(1)
 	under:SetPoint("BOTTOMLEFT", tabRow, "BOTTOMLEFT", 0, 0)
 	under:SetPoint("BOTTOMRIGHT", tabRow, "BOTTOMRIGHT", 0, 0)
-	under:SetColorTexture(1, 1, 1, 0.06)
+	W.Faint(under, 0.06)
 	for i, key in ipairs(State.TAB_KEYS) do MakeTab(i, key) end
 	W.tabButtons, W.tabRow, W.tabUnder = tabButtons, tabRow, under
 end
@@ -1018,6 +1022,8 @@ local function BuildBody()
 	pageSearch:SetPoint("TOPLEFT", body, "TOPLEFT", PAD - 2, -8)
 	pageSearch:SetPoint("RIGHT", body, "RIGHT", -(PAD - 2), 0)
 	pageDoc = Doc.New(body, { pad = PAD, redraw = function() Window.Render() end })
+	W.Dress(pageSearch, "input")
+	W.Dress(pageDoc.thumb, "scrollbar")
 
 	altDoc = Doc.New(body, { pad = PAD, redraw = function() Window.Render() end })
 	altDoc.search = API.Input(body, { search = true, hint = L["Search their recipes"],
@@ -1029,6 +1035,8 @@ local function BuildBody()
 		end })
 	altDoc.search:SetPoint("TOPLEFT", body, "TOPLEFT", PAD - 2, -8)
 	altDoc.search:SetPoint("RIGHT", body, "RIGHT", -(PAD - 2), 0)
+	W.Dress(altDoc.search, "input")
+	W.Dress(altDoc.thumb, "scrollbar")
 
 	-- The detail column: out of the right edge, under the header, a fixed 360 wide (so its page is
 	-- drawn once and the slide only uncovers it).
@@ -1041,8 +1049,9 @@ local function BuildBody()
 	edge:SetWidth(1)
 	edge:SetPoint("TOPLEFT")
 	edge:SetPoint("BOTTOMLEFT")
-	edge:SetColorTexture(1, 1, 1, 0.06)
+	W.Faint(edge, 0.06)
 	detail = Doc.New(side, { pad = PAD, width = State.DETAIL - 1 })
+	W.Dress(detail.thumb, "scrollbar")
 	detail.scroll:SetPoint("TOPLEFT", side, "TOPLEFT", 1, -4)
 	detail.scroll:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 1, 4)
 	detail.scroll:SetWidth(State.DETAIL - 1)

@@ -640,6 +640,7 @@ local function BuildFilter(box)
 	filterBz = b
 	-- Another look: one of the look's own buttons.
 	filterOwn = API.Button(box, L["Filter"], 22)
+	W.Dress(filterOwn, "dropdown")
 	filterOwn:SetScript("OnClick", function(self) OpenFilters(self) end)
 	-- The red X while a filter is on (UIResetButtonTemplate), on both: it clears them.
 	local x = CreateFrame("Button", nil, box)
@@ -1217,7 +1218,8 @@ local function PaintHead(P, bz, outL, outT)
 			rank.fill:Hide()
 		end
 	else
-		rank.track:SetColorTexture(1, 1, 1, 0.08)
+		local vr, vg, vb = Color("VALUE")
+		rank.track:SetColorTexture(vr, vg, vb, 0.08)
 		rank.bar:SetColorTexture(API.Accent())
 		rank.bar:SetAlpha(0.6)
 		rank.bar:SetWidth(max(1, width * ratio))

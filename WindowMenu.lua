@@ -896,7 +896,8 @@ local function Entry(o)
 		r.barBack:ClearAllPoints()
 		r.barBack:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", x, 1)
 		r.barBack:SetPoint("RIGHT", r, "RIGHT", -12, 0)
-		r.barBack:SetColorTexture(1, 1, 1, 0.08)
+		local vr, vg, vb = Color("VALUE")
+		r.barBack:SetColorTexture(vr, vg, vb, 0.08)
 		r.barBack:Show()
 		local full = (list:GetWidth() > 0 and list:GetWidth() or 210) - x - 12
 		r.bar:ClearAllPoints()
@@ -1242,6 +1243,7 @@ local function Build()
 	thumb.bar = thumb:CreateTexture(nil, "OVERLAY")
 	thumb.bar:SetAllPoints(thumb)
 	thumb:Hide()
+	W.Dress(thumb, "scrollbar")
 	-- (For the tests: the list whose height decides whether the thumb shows, and the thumb.)
 	W.menuList, W.menuThumb = list, thumb
 	-- A controller: the menu takes the cursor as DaylightUI's dropdown does, B closes it, the right

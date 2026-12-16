@@ -163,6 +163,17 @@ function IMPL.Hide(self)
 end
 function IMPL.SetShown(self, on) if on then self:Show() else self:Hide() end end
 function IMPL.SetTexture(self, texture) rawset(self, "texture", texture) end
+-- (A color painted, and the file of the code that painted it: the faint-ink case below.)
+function IMPL.SetColorTexture(self, r, g, b, a)
+	local src
+	for level = 3, 8 do
+		local info = debug.getinfo(level, "S")
+		if not info then break end
+		if not info.short_src:find("test_window_smoke", 1, true) then src = info.short_src break end
+	end
+	rawset(self, "rgba", { r, g, b, a })
+	rawset(self, "rgbaFrom", src)
+end
 function IMPL.SetAlpha(self, a) rawset(self, "alpha", a) end
 function IMPL.IsShown(self) return self.shown end
 function IMPL.IsVisible(self)
@@ -443,9 +454,12 @@ local function Button(parent, text)
 	b.FitWidth(64)
 	return b
 end
+local VALUE_INK = { 0.9, 0.91, 0.92 }
 ns.API = {
 	Accent = function() return 1, 0.8, 0.2 end,
-	Colors = function() return setmetatable({}, { __index = function() return { 1, 1, 1 } end }) end,
+	-- (Every ink a shade off white: a white the window still paints is a literal, not an ink. The faint-ink
+	-- case below.)
+	Colors = function() return setmetatable({}, { __index = function(_, k) return k == "VALUE" and VALUE_INK or { 0.8, 0.81, 0.82 } end }) end,
 	Font = function() return "font" end,
 	Text = function(parent) return NewObj("FontString", nil, parent) end,
 	Button = Button,
@@ -499,6 +513,7 @@ ns.API = {
 -- Host.lua's ns.Host, the parts the plugin's files call (Host.lua itself runs in the standalone
 -- harness, E:\\daylight\\standalone-harness): each drawn once, plainly, from ns.API. No Window,
 -- Spot or Scaled, so the window takes its own way here (Window.lua's Hw).
+local TINTS = setmetatable({}, { __mode = "k" })   -- texture -> what Host.Tint was asked for
 local function HostColor(role)
 	if role == "pop" then return ns.API.Accent() end
 	local c = ns.API.Colors()[role or "TEXT"]
@@ -520,6 +535,7 @@ end
 ns.Host = {
 	Ink = function(fs, role, a) local r, g, b = HostColor(role) fs:SetTextColor(r, g, b, a or 1) end,
 	Tint = function(tex, role, a, vertex)
+		TINTS[tex] = { role = role, alpha = a, vertex = vertex }
 		local r, g, b = HostColor(role)
 		if vertex then tex:SetVertexColor(r, g, b, a or 1) else tex:SetColorTexture(r, g, b, a or 1) end
 	end,
@@ -4711,6 +4727,73 @@ end, function()
 	ns.Take.OursNow = function() return TAKE.ours end
 	W.alt, W.gather = nil, nil
 	Flush()
+end)
+
+-- ---- Faint lines and washes in the VALUE ink; the dress seam (API minor 4) ----------------------------
+Case("faint lines, tracks and washes: the VALUE ink at their old alphas, never a literal white", function()
+	-- The old literal was white (1, 1, 1). VALUE is white in Glowey's look and in Blizzard Style
+	-- (Host.lua's INK and GAME_INK), and with Daylight UI (DaylightUI/Style.lua:549 INK.VALUE): the same
+	-- color as before in those looks; another look's VALUE colors them.
+	local f = assert(io.open(ROOT .. "/Libs/GloweyLib/Host.lua", "r"))
+	local host = f:read("*a")
+	f:close()
+	ok(host:find("TITLE = { 1, 1, 1 }, VALUE = { 1, 1, 1 }", 1, true), "Glowey's look: VALUE is white")
+	ok(host:find("TITLE = { 1, 0.82, 0 }, VALUE = { 1, 1, 1 }", 1, true), "Blizzard Style: VALUE is white")
+	for key, alpha in pairs({ headUnder = 0.06, skillBack = 0.08, tabUnder = 0.06 }) do
+		local t = TINTS[W[key]]
+		ok(t and t.role == "VALUE" and t.alpha == alpha and not t.vertex, key .. ": Host.Tint VALUE at " .. alpha)
+	end
+	local pb = TINTS[W.craftBar.progBack]
+	ok(pb and pb.role == "VALUE" and pb.alpha == 0.08, "the craft bar's progress track: VALUE at 0.08")
+	Window.Render()
+	Flush()
+	local seen, white = 0, {}
+	for _, o in ipairs(ALL) do
+		local c, from = rawget(o, "rgba"), rawget(o, "rgbaFrom")
+		if o.kind == "Texture" and c and from and from:find("Window%a*%.lua$") then
+			seen = seen + 1
+			if c[1] == 1 and c[2] == 1 and c[3] == 1 then white[#white + 1] = from end
+		end
+	end
+	ok(seen > 20, "the window's own textures were painted (" .. seen .. ")")
+	eq(#white, 0, "no texture painted a literal white by the window's files: " .. table.concat(white, ", "))
+end)
+
+Case("API.OnDress: each part with its kind, those made before at once, later ones as made", function()
+	local R = rawget(_G, "DaylightRecipes") and DaylightRecipes.API
+	ok(R and R.minor == 4 and type(R.OnDress) == "function", "the public API, minor 4, has OnDress")
+	eq(R.OnDress(nil), false, "a non-function: refused")
+	local got, calls = {}, 0
+	local function Dresser(part, kind) calls = calls + 1 got[part] = kind end
+	ok(R.OnDress(Dresser), "registered")
+	local function Count(kind) local n = 0 for _, k in pairs(got) do if k == kind then n = n + 1 end end return n end
+	for _, b in ipairs(W.tabButtons) do eq(got[b], "tab", "a page tab") end
+	eq(got[W.filters[1]], "toggle", "Can Make")
+	eq(got[W.filters[2]], "toggle", "Skill-ups")
+	eq(got[W.search], "input", "the recipe search")
+	for _, k in ipairs({ "make", "max", "minus", "plus", "queue", "stop" }) do eq(got[W.craftBar[k]], "button", "craft bar " .. k) end
+	eq(got[W.closeButton], "close", "the close button")
+	eq(got[W.rollButton], "iconButton", "Roll Up")
+	eq(got[W.detailsButton], "iconButton", "Details")
+	ok(Count("row") > 0, "the list's rows")
+	ok(Count("chip") > 0, "the title bar's chips")
+	ok(Count("input") >= 4, "the searches and the count box")
+	ok(Count("scrollbar") >= 4, "the list's, the pages' and the details' thumbs")
+	-- Once each: registering again adds nothing.
+	local before = calls
+	ok(R.OnDress(Dresser), "the same one again: still registered")
+	eq(calls, before, "and nothing handed twice")
+	-- A part made later (a row as the list grows) reaches it as it is made; a dresser's error goes to
+	-- the error handler, and the others still get the part.
+	local bad = true
+	R.OnDress(function() if bad then error("a dresser's own error") end end)
+	local errs = #ERRORS
+	local later = CreateFrame("Button", nil, W.list)
+	W.Dress(later, "row")
+	eq(got[later], "row", "a part made later: handed over as made")
+	ok(#ERRORS > errs, "a dresser's error reached the error handler")
+	bad = false
+	for i = #ERRORS, 1, -1 do ERRORS[i] = nil end
 end)
 
 if #FAILED > 0 then error(#FAILED .. " case(s) failed: " .. table.concat(FAILED, " || ")) end

@@ -55,7 +55,8 @@ local function Lit(c, on, over)
 		c.back:SetColorTexture(ar, ag, ab, over and 0.30 or 0.22)
 		c.text:SetTextColor(ar, ag, ab)
 	else
-		c.back:SetColorTexture(1, 1, 1, over and 0.14 or 0.06)
+		local vr, vg, vb = Color("VALUE")
+		c.back:SetColorTexture(vr, vg, vb, over and 0.14 or 0.06)
 		c.text:SetTextColor(Color(over and "VALUE" or "TEXT"))
 	end
 	-- (Blizzard Style without Daylight UI: a tab, WindowBlizzard.lua.)
@@ -102,6 +103,7 @@ local function Base(parent)
 	c.wash = W.Wash(c, "BORDER", 0.06)
 	c.wash:SetAllPoints()
 	c.wash:Hide()
+	W.Dress(c, "chip")
 	return c
 end
 
