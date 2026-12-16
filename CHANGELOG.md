@@ -1,5 +1,9 @@
 # Glowey's Recipes
 
+## 5.6.1
+
+- Re-release of 5.6.0: the first 5.6.0 download on CurseForge was built from 5.5.2's code. If 5.6.0 showed none of its changes, this brings them.
+
 ## 5.6.0
 
 - Docked Pane: it stays folded to its tab while opening it would cover the Auction House or another window, and slides out once there is room. The tab's tooltip says so.

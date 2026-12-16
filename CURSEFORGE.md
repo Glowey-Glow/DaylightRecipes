@@ -6,7 +6,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.6.0
+## New in 5.6.1
 - **Route Totals Like a Receipt:** Still to Buy, then what you own by where it came from (Gathered, Bought Earlier, Origin Unknown), training and patterns, then Total Purchase Cost as the bottom line.
 - **Material Origins:** Recipes now records whether each material was gathered, looted or bought, and at what price.
 - **Crafting Queue in Dock Mode:** a Queue strip under Daylight UI's profession window, with List and Craft Next.
