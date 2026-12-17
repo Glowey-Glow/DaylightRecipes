@@ -1063,8 +1063,6 @@ L["A profession icon on bag and bank items a route or the queue needs."] = "Icô
 L["Gathering Loop on Map"] = "Boucle de récolte sur la carte"
 L["Spawn Points"] = "Points d'apparition"
 L["World map: a herb and ore loop for route needs, else skill-ups."] = "Carte du monde : boucle d'herbes et minerai pour la route ou monter."
-L["Record Gathering Spots"] = "Noter les points de récolte"
-L["Saves where herbs and ore are gathered; the map loop uses them."] = "Enregistre où herbes et minerai sont récoltés ; la boucle de la carte s'en sert."
 L["GatherMate2 Spots"] = "Points de GatherMate2"
 L["Import"] = "Importer"
 L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "Ajoute les points d'herbes et de minerai de GatherMate2 à ceux notés."
@@ -1075,7 +1073,6 @@ L["GatherMate2 has no new herb or ore spots."] = "GatherMate2 n'a aucun nouveau 
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "Connectez un personnage avec Professionally Lost activé pour récupérer ses points de récolte."
 
 -- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
-L["World map: a pin on each recorded herb and ore spot."] = "Carte du monde : une punaise sur chaque point d'herbe et minerai noté."
 L["Recorded Spot"] = "Point noté"
 
 -- 2026-12-08 Glowey's Recipes 5.2.0: secondary professions by spell, fallbacks, spec recipe list, route extras
@@ -1284,10 +1281,7 @@ L["Leather & Hides"] = "Cuir et peaux"
 L["Fish"] = "Poisson"
 L["Cloth"] = "Tissu"
 L["Chances recorded by players"] = "Chances selon les relevés de joueurs"
-L["Loop in Accent Color"] = "Boucle en couleur d’accent"
 L["Loop Color"] = "Couleur de la boucle"
-L["Off: the loop's line in Loop Color."] = "Non : la ligne de la boucle dans la couleur de la boucle."
-L["The loop's line on the world map."] = "La ligne de la boucle sur la carte du monde."
 L["Blacklist"] = "Liste noire"
 L["Shift-click: Blacklist"] = "Maj-clic : liste noire"
 L["Never suggested for farming, leveling, map loops or gathered routes."] = "Jamais proposés pour le farm, la montée, les boucles de la carte ou les routes récoltées."
@@ -1371,3 +1365,7 @@ L["Reset Buy Instead Answers"] = "Réinitialiser les réponses d'achat"
 L["Last seen %s"] = "Vu pour la dernière fois %s"
 -- 2026-12-16: the Missing tab became the Recipes tab's To Learn view (WindowState.lua, Window.lua, Pane.lua).
 L["To Learn"] = "À apprendre"
+-- Routes redesign 9c (2026-12-16)
+L["Saves herb and ore spots; the loop and map pins use them."] = "Garde les points d'herbes et minerai pour la boucle et les repères."
+L["The loop's line on the world map; the accent until one is picked."] = "Ligne de la boucle sur la carte ; l'accent tant que rien n'est choisi."
+L["Use Accent Color"] = "Couleur d'accent"

@@ -1086,8 +1086,6 @@ L["A profession icon on bag and bank items a route or the queue needs."] = "Зн
 L["Gathering Loop on Map"] = "Круг сбора на карте"
 L["Spawn Points"] = "Точки появления"
 L["World map: a herb and ore loop for route needs, else skill-ups."] = "Карта мира: круг трав и руды для маршрута, иначе для роста навыка."
-L["Record Gathering Spots"] = "Записывать места сбора"
-L["Saves where herbs and ore are gathered; the map loop uses them."] = "Сохраняет, где собраны травы и руда; круг на карте их использует."
 L["GatherMate2 Spots"] = "Места GatherMate2"
 L["Import"] = "Импорт"
 L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "Добавляет места трав и руды из GatherMate2 к записанным."
@@ -1098,7 +1096,6 @@ L["GatherMate2 has no new herb or ore spots."] = "В GatherMate2 нет новы
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "Войдите персонажем с включённым Professionally Lost, чтобы перенести его точки сбора."
 
 -- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
-L["World map: a pin on each recorded herb and ore spot."] = "Карта мира: метка на каждом записанном месте трав и руды."
 L["Recorded Spot"] = "Записанное место"
 
 -- 2026-12-08 Glowey's Recipes 5.2.0: secondary professions by spell, fallbacks, spec recipe list, route extras
@@ -1315,10 +1312,7 @@ L["Leather & Hides"] = "Кожа и шкуры"
 L["Fish"] = "Рыба"
 L["Cloth"] = "Ткань"
 L["Chances recorded by players"] = "Шансы по записям игроков"
-L["Loop in Accent Color"] = "Круг в цвете акцента"
 L["Loop Color"] = "Цвет круга"
-L["Off: the loop's line in Loop Color."] = "Выкл.: линия круга в цвете круга."
-L["The loop's line on the world map."] = "Линия круга на карте мира."
 L["Blacklist"] = "Чёрный список"
 L["Shift-click: Blacklist"] = "Shift-щелчок: в чёрный список"
 L["Never suggested for farming, leveling, map loops or gathered routes."] = "Никогда не предлагаются для фарма, прокачки, кругов на карте и маршрутов со сбором."
@@ -1403,3 +1397,7 @@ L["Reset Buy Instead Answers"] = "Сбросить ответы о покупк�
 L["Last seen %s"] = "Последний раз %s"
 -- 2026-12-16: the Missing tab became the Recipes tab's To Learn view (WindowState.lua, Window.lua, Pane.lua).
 L["To Learn"] = "К изучению"
+-- Routes redesign 9c (2026-12-16)
+L["Saves herb and ore spots; the loop and map pins use them."] = "Сохраняет точки трав и руды; их используют маршрут и метки карты."
+L["The loop's line on the world map; the accent until one is picked."] = "Линия маршрута на карте мира; цвет акцента, пока не выбран другой."
+L["Use Accent Color"] = "Цвет акцента"

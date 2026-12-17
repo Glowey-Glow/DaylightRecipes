@@ -6,7 +6,7 @@
 
 local LANGS = { "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }
 local KEYS = { "winPlace", "winReset", "priceBasis", "zoneVendors", "mapDraw", "mapLoop", "mapFinds",
-	"mapGrind", "mapVendors", "mapButton", "followLoop", "profitDays" }
+	"mapGrind", "mapVendors", "mapButton", "followLoop", "profitDays", "loopColor" }
 local MAX = 70
 
 local function Read(path)
@@ -38,7 +38,9 @@ T.case("5.3.0 option descriptions fit one line in all six languages", function()
 	local core = Read("Core.lua")
 	local descs = {}
 	for _, key in ipairs(KEYS) do
-		local at = core:find('"' .. key .. '"', 1, true)
+		-- (Its row: key = "...", or a merged row naming it in alsoKeys (9c: Recorded Spots, Loop Color).)
+		local at = core:find('key = "' .. key .. '"', 1, true) or core:find('alsoKeys = {[^}]*"' .. key .. '"')
+
 		T.ok(at ~= nil, key .. ": its row in Core.lua")
 		local d = at and core:match('desc = L%["(.-[^\\])"%]', at)
 		T.ok(d ~= nil, key .. ": its description")

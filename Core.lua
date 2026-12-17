@@ -591,6 +591,45 @@ local function FollowOpacity(get) return get("duiOpacity") ~= false end
 
 -- (The Map group's layers: grayed while Draw on Maps is off.)
 local function MapOff(get) return get("mapDraw") == false end
+local function LoopOff(get) return get("mapDraw") == false or get("mapLoop") == false end
+
+-- Two merged rows (routes redesign 9c, 2026-12-16). Both keep their two saved keys, read as before
+-- (GatherMap.lua LineColor, GatherFinds.On, GatherMap.PinsOn); nothing saved is deleted.
+-- Loop Color: one color row, the accent until a color is picked. Its value is the color drawn now;
+-- a pick saves loopColor and turns loopAccent off; Daylight UI's reset on the row (reset + isSet:
+-- Options/Registry.lua IsDefault / ResetItem, a nil set) or Use Accent Color without Daylight UI
+-- turns loopAccent back on.
+local function LoopOwn() return ns.Get("loopAccent") == false end
+local function RGB(c)
+	if type(c) ~= "table" then return nil end
+	local r, g, b = c[1] or c.r, c[2] or c.g, c[3] or c.b
+	if type(r) == "number" and type(g) == "number" and type(b) == "number" then return { r, g, b } end
+end
+local function LoopColorGet()
+	local Map = ns.GatherMap
+	if Map and Map.LineColor then
+		local r, g, b = Map.LineColor()
+		return { r, g, b }
+	end
+	return (LoopOwn() and RGB(ns.Get("loopColor"))) or { 1, 0.82, 0 }
+end
+local function LoopColorSet(v)
+	local c = RGB(v)
+	if not c then
+		ns.Set("loopAccent", true)
+		return
+	end
+	ns.Set("loopColor", c)
+	ns.Set("loopAccent", false)
+end
+-- Recorded Spots: one switch, record and show (recordFinds and mapFinds). On while both are; a press
+-- sets both.
+local function FindsGet() return ns.Get("recordFinds") ~= false and ns.Get("mapFinds") ~= false end
+local function FindsSet(v)
+	v = v and true or false
+	ns.Set("recordFinds", v)
+	ns.Set("mapFinds", v)
+end
 
 -- Money in the floors' choices, in the game's coin icons (no word to translate).
 local function Coins(copper)
@@ -746,8 +785,9 @@ local pages = {
 		{ label = L["Gathering"], items = {
 			{ type = "toggle", key = "bagMarks", label = L["Mark Materials in Bags"],
 			  desc = L["A profession icon on bag and bank items a route or the queue needs."] },
-			{ type = "toggle", key = "recordFinds", label = L["Record Gathering Spots"],
-			  desc = L["Saves where herbs and ore are gathered; the map loop uses them."] },
+			{ type = "toggle", label = L["Recorded Spots"], alsoKeys = { "recordFinds", "mapFinds" },
+			  get = FindsGet, set = FindsSet, default = function() return true end,
+			  desc = L["Saves herb and ore spots; the loop and map pins use them."] },
 			{ type = "toggle", key = "zoneVendors", label = L["Pattern Vendor Alerts"],
 			  desc = L["Chat line and merchant prompt for route patterns sold here."] },
 			{ type = "button", label = L["GatherMate2 Spots"], text = L["Import"], alsoKeys = { "gm2Import" },
@@ -764,14 +804,13 @@ local pages = {
 			  desc = L["Off: hides every loop, pin and button on the world map and minimap."] },
 			{ type = "toggle", key = "mapLoop", label = L["Gathering Loop"], disabled = MapOff,
 			  desc = L["World map: a herb and ore loop for route needs, else skill-ups."] },
-			{ type = "toggle", key = "loopAccent", label = L["Loop in Accent Color"],
-			  disabled = function(get) return get("mapDraw") == false or get("mapLoop") == false end,
-			  desc = L["Off: the loop's line in Loop Color."] },
-			{ type = "color", key = "loopColor", label = L["Loop Color"],
-			  disabled = function(get) return get("mapDraw") == false or get("mapLoop") == false or get("loopAccent") ~= false end,
-			  desc = L["The loop's line on the world map."] },
-			{ type = "toggle", key = "mapFinds", label = L["Recorded Spots"], disabled = MapOff,
-			  desc = L["World map: a pin on each recorded herb and ore spot."] },
+			{ type = "color", label = L["Loop Color"], alsoKeys = { "loopAccent", "loopColor" },
+			  get = LoopColorGet, set = LoopColorSet, reset = true, isSet = LoopOwn, disabled = LoopOff,
+			  desc = L["The loop's line on the world map; the accent until one is picked."] },
+			{ type = "button", label = L["Use Accent Color"], disabled = LoopOff,
+			  hidden = function(get) return not (ns.standalone == true and get("loopAccent") == false) end,
+			  func = function() LoopColorSet(nil) end },
+
 			{ type = "toggle", key = "mapGrind", label = L["Skinning Grind Spots"], disabled = MapOff,
 			  desc = L["World map: the best Skinning patches in the zone shown."] },
 			{ type = "toggle", key = "mapVendors", label = L["Pattern Vendor Pins"], disabled = MapOff,

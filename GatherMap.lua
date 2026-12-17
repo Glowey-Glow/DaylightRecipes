@@ -134,8 +134,9 @@ local function Clear()
 	ClearPins()
 end
 
--- The loop's line: the player's own color with "Loop in Accent Color" off ("loopColor": { r, g, b }
--- as the settings' color row keeps it, array or r/g/b keys), else Daylight UI's accent.
+-- The loop's line: the player's own color once one is picked on the Loop Color row ("loopAccent"
+-- false, "loopColor": { r, g, b }, array or r/g/b keys), else Daylight UI's accent. Map.LineColor:
+-- the Loop Color row's value (Core.lua, 9c).
 local function LineColor()
 	if ns.Get and ns.Get("loopAccent") == false then
 		local c = ns.Get("loopColor")
@@ -152,6 +153,7 @@ local function LineColor()
 end
 
 local function Combat() return InCombatLockdown and InCombatLockdown() or false end
+
 
 -- The loop of the zone the map shows, drawn again (nothing while the setting is off or the zone has
 -- none). In a fight only a loop worked out before is drawn.

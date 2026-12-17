@@ -1063,8 +1063,6 @@ L["A profession icon on bag and bank items a route or the queue needs."] = "路�
 L["Gathering Loop on Map"] = "地图上的采集路线"
 L["Spawn Points"] = "刷新点"
 L["World map: a herb and ore loop for route needs, else skill-ups."] = "世界地图：按路线需求的草药和矿石路线，否则为提升技能。"
-L["Record Gathering Spots"] = "记录采集点"
-L["Saves where herbs and ore are gathered; the map loop uses them."] = "保存采集草药和矿石的位置；地图路线会使用。"
 L["GatherMate2 Spots"] = "GatherMate2 采集点"
 L["Import"] = "导入"
 L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "将 GatherMate2 的草药和矿石点加入已记录的点。"
@@ -1075,7 +1073,6 @@ L["GatherMate2 has no new herb or ore spots."] = "GatherMate2 没有新的草药
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "登录一个启用了 Professionally Lost 的角色，以导入其采集点。"
 
 -- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
-L["World map: a pin on each recorded herb and ore spot."] = "世界地图：每个已记录的草药和矿石点显示一个标记。"
 L["Recorded Spot"] = "已记录点"
 
 -- 2026-12-08 Glowey's Recipes 5.2.0: secondary professions by spell, fallbacks, spec recipe list, route extras
@@ -1284,10 +1281,7 @@ L["Leather & Hides"] = "皮革和毛皮"
 L["Fish"] = "鱼"
 L["Cloth"] = "布料"
 L["Chances recorded by players"] = "几率来自玩家记录"
-L["Loop in Accent Color"] = "路线用强调色"
 L["Loop Color"] = "路线颜色"
-L["Off: the loop's line in Loop Color."] = "关闭：路线的线条使用路线颜色。"
-L["The loop's line on the world map."] = "世界地图上的路线线条。"
 L["Blacklist"] = "黑名单"
 L["Shift-click: Blacklist"] = "Shift+点击：加入黑名单"
 L["Never suggested for farming, leveling, map loops or gathered routes."] = "刷材料、练级、地图环线和采集路线都不会推荐。"
@@ -1371,3 +1365,7 @@ L["Reset Buy Instead Answers"] = "重置改为购买的回答"
 L["Last seen %s"] = "最后见到：%s"
 -- 2026-12-16: the Missing tab became the Recipes tab's To Learn view (WindowState.lua, Window.lua, Pane.lua).
 L["To Learn"] = "待学习"
+-- Routes redesign 9c (2026-12-16)
+L["Saves herb and ore spots; the loop and map pins use them."] = "保存草药和矿点；循环路线和地图标记会使用。"
+L["The loop's line on the world map; the accent until one is picked."] = "世界地图上的循环路线；未选颜色时使用强调色。"
+L["Use Accent Color"] = "使用强调色"

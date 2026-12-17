@@ -1063,8 +1063,6 @@ L["A profession icon on bag and bank items a route or the queue needs."] = "경�
 L["Gathering Loop on Map"] = "지도에 채집 경로"
 L["Spawn Points"] = "생성 지점"
 L["World map: a herb and ore loop for route needs, else skill-ups."] = "세계 지도: 경로에 필요한 약초·광석 순환로, 없으면 숙련도용."
-L["Record Gathering Spots"] = "채집 위치 기록"
-L["Saves where herbs and ore are gathered; the map loop uses them."] = "약초와 광석을 채집한 곳을 저장하며, 지도 순환로가 사용합니다."
 L["GatherMate2 Spots"] = "GatherMate2 위치"
 L["Import"] = "가져오기"
 L["Adds GatherMate2's herb and ore spots to the recorded ones."] = "GatherMate2의 약초·광석 위치를 기록에 추가합니다."
@@ -1075,7 +1073,6 @@ L["GatherMate2 has no new herb or ore spots."] = "GatherMate2에 새 약초·광
 L["Log in a character with Professionally Lost on to bring its gathering spots over."] = "Professionally Lost가 켜진 캐릭터로 접속하면 채집 위치를 가져옵니다."
 
 -- 2026-12-08 Glowey's Recipes 5.1.0: recorded spots as pins on the world map
-L["World map: a pin on each recorded herb and ore spot."] = "세계 지도: 기록된 약초와 광석 위치마다 핀 표시."
 L["Recorded Spot"] = "기록된 위치"
 
 -- 2026-12-08 Glowey's Recipes 5.2.0: secondary professions by spell, fallbacks, spec recipe list, route extras
@@ -1284,10 +1281,7 @@ L["Leather & Hides"] = "가죽"
 L["Fish"] = "물고기"
 L["Cloth"] = "옷감"
 L["Chances recorded by players"] = "플레이어 기록 기준 확률"
-L["Loop in Accent Color"] = "경로 강조 색"
 L["Loop Color"] = "경로 색"
-L["Off: the loop's line in Loop Color."] = "끄기: 경로 선을 경로 색으로 표시."
-L["The loop's line on the world map."] = "세계 지도의 경로 선."
 L["Blacklist"] = "차단 목록"
 L["Shift-click: Blacklist"] = "Shift-클릭: 차단 목록에 추가"
 L["Never suggested for farming, leveling, map loops or gathered routes."] = "채집, 숙련, 지도 순환 경로, 채집 경로에서 절대 추천하지 않습니다."
@@ -1371,3 +1365,7 @@ L["Reset Buy Instead Answers"] = "구매 응답 초기화"
 L["Last seen %s"] = "마지막 확인 %s"
 -- 2026-12-16: the Missing tab became the Recipes tab's To Learn view (WindowState.lua, Window.lua, Pane.lua).
 L["To Learn"] = "배울 것"
+-- Routes redesign 9c (2026-12-16)
+L["Saves herb and ore spots; the loop and map pins use them."] = "약초·광석 위치를 저장합니다. 순환 경로와 지도 핀이 사용합니다."
+L["The loop's line on the world map; the accent until one is picked."] = "세계 지도의 순환 경로 선. 고르기 전에는 강조 색상입니다."
+L["Use Accent Color"] = "강조 색상 사용"
