@@ -241,4 +241,52 @@ T.case("(Max Qty Unknown): a seller nobody recorded, of a material every recorde
 	T.eq(d:Find("Auction House") and d:Find("Auction House").right, "7", "the rest at the Auction House")
 end)
 
+-- Engineering 1-300 (phase-8 check, 2026-12-16): limited goods the line makes (Rough and Coarse
+-- Blasting Powder, Copper and Bronze Tube: EG Link stock 1-4 a visit) are prep now (RouteData: not
+-- unlimited). What that changes: a powder an earlier step of the route makes feeds the later step
+-- that uses it, never bought again (v5.6.1 bought 9 Rough Blasting Powder after step 1 made 20, and
+-- 12 Coarse after step 5 made 11); a made material is only ever one a step of the route makes; what
+-- is still bought past a vendor's one visit is at the Auction House's price.
+T.case("Engineering: the route's own powders feed its later steps; nothing made that no step makes", function()
+	for _, side in ipairs({ "A", "H" }) do
+		local w = RW.World{ side = side, line = 202, skill = 1, max = 300, level = 60 }
+		for spell in pairs(w.ns.AutomaticRecipes) do if w.ns.Recipes[spell][1] == 202 then w.Know(spell) end end
+		-- (An Auction House price for every material: twice the vendor's, else 50 silver.)
+		local ah = setmetatable({}, { __index = function(_, item)
+			local v = w.Calc.Vendor(item)
+			return v and v * 2 or 5000
+		end })
+		RealPrices(w, ah)
+		local plan = w.Route.Solve(202)
+		T.ok(plan and #plan.steps > 10, side .. ": a route to 300")
+		local makes = {}
+		for _, st in ipairs(plan.steps) do
+			local data = w.ns.Recipes[st.spell]
+			local out = data and data[4]
+			if type(out) == "table" then makes[out[1]] = (makes[out[1]] or 0) + (st.crafts or 0) end
+		end
+		for _, st in ipairs(plan.steps) do
+			for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do
+				if m[3] then T.ok((makes[m[1]] or 0) > 0, side .. ": made " .. m[1] .. " is made by a step of the route") end
+			end
+		end
+		-- Rough Blasting Powder (4357): step 3918 makes it before 3919 uses it.
+		T.ok((makes[4357] or 0) > 0, side .. ": the route makes Rough Blasting Powder")
+		local n = Bought(plan, 4357)
+		T.eq(n, 0, side .. ": Rough Blasting Powder never bought (the route makes more than its later step uses)")
+		-- Coarse Blasting Powder (4364): what the route makes counts first; only the rest is bought.
+		local need = 0
+		for _, st in ipairs(plan.steps) do
+			for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do
+				if m[1] == 4364 then need = need + m[2] * (st.crafts or 0) end
+			end
+		end
+		local bought = Bought(plan, 4364)
+		T.ok(bought <= math.max(0, need - (makes[4364] or 0)), side .. ": Coarse Blasting Powder bought only past what the route makes ("
+			.. bought .. " of " .. need .. ", made " .. tostring(makes[4364]) .. ")")
+		-- A tube bought past one visit: the Auction House's price steers, never the vendor's.
+		T.eq(w.Calc.RoutePrice(4371), ah[4371], side .. ": Bronze Tube steers at the Auction House's price past the stock")
+	end
+end)
+
 return T.done()
