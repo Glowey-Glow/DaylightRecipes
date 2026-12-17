@@ -1,6 +1,6 @@
 # Glowey's Recipes
 
-## Unreleased
+## 5.7.0
 
 - Route: new Craft From Bags list above the steps, in Buy and Gather It Yourself alike. It names up to 5 known recipes that still give skill points and that owned materials (bags, bank, mail) make now, sure ones first, then by chance, with how many can be made. A click shows the recipe.
 - Route: new Plan From Bags switch (Options > Route, and the Route tab's switches), off by default, marked "May Change Routes Erratically - BETA". On, owned materials steer the route: a recipe they make comes first while it is orange or yellow, and the route changes as the bags do.
