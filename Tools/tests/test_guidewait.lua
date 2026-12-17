@@ -7,7 +7,7 @@
 -- held; the old limits stay (10 min for the note, 60 s for the toast). Our flag clearing tells
 -- GloweyLib's guides (impl.Freed, state.heard). Each case fails on 105ba45 (retries every 5 s / 2 s).
 -- luacheck: globals GAME DaylightUI DaylightRecipesDB NS DaylightGuides DaylightUIInstaller GloweyGuide
--- luacheck: globals InCombatLockdown C_Timer
+-- luacheck: globals InCombatLockdown C_Timer EVENTS
 -- luacheck: read globals T Fire NewObj ADDON_ROOT ALL
 local ns = NS
 
@@ -210,6 +210,117 @@ T.case("another plugin's guide (real GloweyLib Guide MINOR 7) frees its flag: ou
 		T.run(0.05)
 		T.ok(NoteUp(), "shown as the library's waits wake")
 	end)
+	GloweyGuide = saved
+	if not ok then error(err, 0) end
+end)
+
+-- The library's wait that wakes ours (Bridge) is cancelled once ours are all done (impl.Cancel,
+-- GloweyLib 1.6.0): nothing of the library's stays waiting or listening for Recipes. A library
+-- without impl.Cancel keeps today's behavior. Each "Cancel" check fails on af6ef83.
+T.case("ours all done: the library's bridge wait is cancelled (impl.Cancel)", function()
+	Reset()
+	local saved = rawget(_G, "GloweyGuide")
+	local made, cancelled = {}, {}
+	GloweyGuide = { minor = 7, state = {}, impl = { Freed = function() end,
+		Wait = function(try, seconds) local w = { try = try, seconds = seconds } made[#made + 1] = w return w end,
+		Cancel = function(w) cancelled[#cancelled + 1] = w end } }
+	local ok, err = pcall(function()
+		fighting = true
+		Fire("PLAYER_LOGIN")
+		T.run(5)
+		T.eq(#made, 1, "one bridge wait while ours wait")
+		T.eq(#cancelled, 0, "not cancelled while ours wait")
+		fighting = false
+		Fire("PLAYER_REGEN_ENABLED")
+		T.run(0.05)
+		T.ok(NoteUp(), "shown as the fight ends")
+		T.eq(#cancelled, 1, "Cancel called once ours are all done")
+		T.ok(cancelled[1] == made[1], "with the bridge wait it registered")
+		Fire("PLAYER_REGEN_ENABLED")
+		T.run(0.05)
+		T.eq(#cancelled, 1, "not cancelled twice")
+	end)
+	fighting = false
+	GloweyGuide = saved
+	if not ok then error(err, 0) end
+end)
+
+T.case("a longer wait: the bridge before it is cancelled, one bridge at a time", function()
+	Reset()
+	local saved = rawget(_G, "GloweyGuide")
+	local made, cancelled = {}, {}
+	GloweyGuide = { minor = 7, state = {}, impl = { Freed = function() end,
+		Wait = function(try, seconds) local w = { try = try, seconds = seconds } made[#made + 1] = w return w end,
+		Cancel = function(w) cancelled[#cancelled + 1] = w end } }
+	local ok, err = pcall(function()
+		DaylightRecipesDB.guide.newsSeen = "2.0.0"
+		DaylightRecipesDB.guide.welcomed = nil
+		Guide.Offer("shop")           -- (60 s)
+		T.run(1)
+		T.eq(#made, 1, "the toast's bridge")
+		fighting = true
+		Fire("PLAYER_LOGIN")          -- (the note: 10 min, longer)
+		T.run(5)
+		T.eq(#made, 2, "a longer bridge")
+		T.eq(#cancelled, 1, "the shorter one cancelled")
+		T.ok(cancelled[1] == made[1], "the first one")
+	end)
+	fighting = false
+	GloweyGuide = saved
+	if not ok then error(err, 0) end
+end)
+
+T.case("a library without impl.Cancel: no error, the bridge says done at its next wake", function()
+	Reset()
+	local saved = rawget(_G, "GloweyGuide")
+	local made = {}
+	GloweyGuide = { minor = 7, state = {}, impl = { Freed = function() end,
+		Wait = function(try) made[#made + 1] = try end } }
+	local ok, err = pcall(function()
+		fighting = true
+		Fire("PLAYER_LOGIN")
+		T.run(5)
+		T.eq(#made, 1, "one bridge wait")
+		fighting = false
+		Fire("PLAYER_REGEN_ENABLED")
+		T.run(0.05)
+		T.ok(NoteUp(), "shown as the fight ends")
+		T.eq(made[1](), true, "the bridge says done when the library asks it")
+	end)
+	fighting = false
+	GloweyGuide = saved
+	if not ok then error(err, 0) end
+end)
+
+T.case("real GloweyLib Guide: ours done, the library waits for nothing and lets its events go", function()
+	Reset()
+	local saved = rawget(_G, "GloweyGuide")
+	GloweyGuide = nil
+	local other = { API = ns.API }
+	assert(loadfile(ADDON_ROOT .. "/Libs/GloweyLib/Guide.lua"))("DaylightFishing", other)
+	-- (The library's waiter, made here with a real UnregisterEvent: mocks.lua keeps it a no-op.)
+	local wf = NewObj("Frame")
+	rawset(wf, "UnregisterEvent", function(self, e) if EVENTS[e] then EVENTS[e][self] = nil end end)
+	wf:SetScript("OnEvent", function() GloweyGuide.impl.Freed() end)
+	GloweyGuide.state.waiter = wf
+	local function Hears(e) return (EVENTS[e] or {})[wf] == true end
+	local ok, err = pcall(function()
+		T.eq(type(GloweyGuide.impl.Cancel), "function", "the library has impl.Cancel")
+		fighting = true
+		Fire("PLAYER_LOGIN")
+		T.run(5)
+		T.eq(#GloweyGuide.state.waits, 1, "the library holds our bridge")
+		T.ok(Hears("PLAYER_REGEN_ENABLED"), "and hears the fight's end")
+		fighting = false
+		-- (Ours alone is woken: the library's waiter misses this one.)
+		EVENTS.PLAYER_REGEN_ENABLED[wf] = nil
+		Fire("PLAYER_REGEN_ENABLED")
+		T.run(0.05)
+		T.ok(NoteUp(), "shown as the fight ends")
+		T.eq(#GloweyGuide.state.waits, 0, "the bridge cancelled: the library waits for nothing")
+		T.ok(not Hears("PLAYER_REGEN_ENABLED") and not Hears("GLOBAL_MOUSE_UP"), "nor listens")
+	end)
+	fighting = false
 	GloweyGuide = saved
 	if not ok then error(err, 0) end
 end)

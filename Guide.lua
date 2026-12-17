@@ -436,12 +436,15 @@ end
 --     GloweyLib copy's) holds _G.DaylightGuides
 -- Nothing listens while nothing waits. Ours tells too: as our flag clears it calls
 -- _G.GloweyGuide.impl.Freed() and sets GloweyGuide.state.heard[ADDON], so the library's guides
--- keep no click watch for it.
+-- keep no click watch for it. Once ours are all done, the library's wait that wakes them (Bridge)
+-- is cancelled (impl.Cancel, GloweyLib 1.6.0), so the library lets its events go too; a library
+-- without impl.Cancel drops it at its next wake, as before.
 -- ---------------------------------------------------------------------------------------------
 local DUI_WINDOWS = { "DaylightUIInstaller", "DaylightUITour", "DaylightUITourAsk" }
 local waits, waiter, wakeQueued, waking = {}, nil, false, false
 local hookedWindows = {}
 local bridgeTill, bridging   -- (until when the library's waits wake ours; inside that wake)
+local bridgeWait             -- (the library's wait that wakes ours, when its impl.Wait returns one)
 local Wake, Freed
 
 local function Lib()
@@ -486,10 +489,23 @@ local function Bridge()
 	bridging = false
 	if not ok and geterrorhandler then geterrorhandler()(err) end
 	if #waits == 0 then
-		bridgeTill = nil
+		bridgeTill, bridgeWait = nil, nil
 		return true
 	end
 	return false
+end
+
+-- The library's wait that wakes ours, no longer wanted (only with impl.Cancel; else it stays and
+-- is dropped at the library's next wake).
+local function Unbridge()
+	if not bridgeWait then return end
+	local lib = Lib()
+	local impl = lib and lib.impl
+	if type(impl) ~= "table" or type(impl.Cancel) ~= "function" then return end
+	local w = bridgeWait
+	bridgeTill, bridgeWait = nil, nil
+	local ok, err = pcall(impl.Cancel, w)
+	if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
 local function Arm()
@@ -498,6 +514,8 @@ local function Arm()
 			waiter:UnregisterEvent("PLAYER_REGEN_ENABLED")
 			waiter:UnregisterEvent("GLOBAL_MOUSE_UP")
 		end
+		-- (Inside the library's wake Bridge says done itself.)
+		if not bridging then Unbridge() end
 		return
 	end
 	if not waiter then
@@ -518,11 +536,15 @@ local function Arm()
 		if not bridgeTill or last > bridgeTill then
 			local left = last - GetTime()
 			if left > 0 then
+				-- (A longer one replaces the one before.)
+				Unbridge()
 				bridgeTill = last
-				local ok, err = pcall(impl.Wait, Bridge, left)
+				local ok, w = pcall(impl.Wait, Bridge, left)
 				if not ok then
 					bridgeTill = nil
-					if geterrorhandler then geterrorhandler()(err) end
+					if geterrorhandler then geterrorhandler()(w) end
+				elseif type(w) == "table" then
+					bridgeWait = w
 				end
 			end
 		end
