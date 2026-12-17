@@ -599,6 +599,23 @@ local function FallbackRows(d, plan, ctx, line)
 	end
 end
 
+-- Craft From Bags (plan.bags: RoutePlan's BagCrafts, owner decision 2026-12-16): above the steps, in
+-- both modes, the learned recipes that still give points and that the owned materials make now, each
+-- with its skill-up chance and how many. A click shows the recipe, as a fallback row's does.
+local function BagRows(d, plan, ctx, line)
+	local list = plan.bags
+	if type(list) ~= "table" or #list == 0 then return end
+	d:Gap(6)
+	d:Row({ left = L["Craft From Bags"], leftInk = "LABEL", right = L["Chance"], rightInk = "LABEL" })
+	for _, e in ipairs(list) do
+		local spell = e.spell
+		d:Row({ left = Doc.RecipeName(spell), leftInk = "TEXT", right = Doc.Pct(math.min(1, e.chance or 0)),
+			rightInk = (e.chance or 0) >= 1 and "GOOD" or "VALUE",
+			sub = L["Can Make %d"]:format(e.can or 0), subInk = "OFF", tip = Doc.SpellTip(spell),
+			onClick = function() RoutePage.Pick(line, spell, ctx) end })
+	end
+end
+
 -- A step on a pattern not learned yet (not limited stock): what to craft if the pattern can't be
 -- had (st.fallback: a known or trainer recipe over the step's points; Professionally Lost's
 -- "If you can't get the pattern above").
@@ -1146,6 +1163,8 @@ local SWITCHES = {
 	{ key = "routeGather", label = "Gather It Yourself" },
 	{ key = "routeFish", label = "Fish for Cooking", show = function(line) return line == COOKING and ns.Get("routeGather") == true end },
 	{ key = "routeEnchant", label = "Plan for Enchanting" },
+	-- (Plan From Bags: the owner's own words under it, 2026-12-16.)
+	{ key = "routeOwned", label = "Plan From Bags", beta = true },
 }
 
 function RoutePage.Switches(d, line)
@@ -1156,6 +1175,7 @@ function RoutePage.Switches(d, line)
 		if not s.show or s.show(line) then
 			local on = ns.Get(s.key) == true
 			d:Row({ left = L[s.label], leftInk = "TEXT", right = on and L["On"] or L["Off"], rightInk = on and "GOOD" or "OFF",
+				sub = s.beta and L["May Change Routes Erratically - BETA"] or nil, subInk = s.beta and "WARN" or nil,
 				onClick = function() ns.Set(s.key, not on) end })
 		end
 	end
@@ -1252,6 +1272,8 @@ function RoutePage.Draw(d, ctx, line)
 	-- say again, and the one Check Prices reads the whole route.)
 	local page = { said = {}, check = RouteItems(plan, CurrentStep(plan)) }
 	DrawCard(d, plan, ctx, line, page)
+	-- (Above the steps, only with a step to do: without one, the card lists the same recipes.)
+	if CurrentStep(plan) then BagRows(d, plan, ctx, line) end
 	StepList(d, plan, ctx, line, true)
 	Totals(d, plan, ctx, line, page.said)
 	RoutePage.Switches(d, line)

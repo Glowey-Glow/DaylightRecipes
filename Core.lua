@@ -82,10 +82,12 @@ local DEFAULTS = {
 	-- routeGather plans with what the player gathers (counts to gather, gold only for buys; off by
 	-- default, the owner's decision 2026-12-07); routeFish lets a Cooking route plan fish the player
 	-- catches (only with routeGather); routeEnchant favors crafts that disenchant into what
-	-- Enchanting needs.
+	-- Enchanting needs. routeOwned (Plan From Bags, BETA, off by default: owner decision 2026-12-16):
+	-- owned materials steer the route's pick (RouteSolver's opts.owned).
 	routeGather = false,
 	routeFish = true,
 	routeEnchant = true,
+	routeOwned = false,
 	-- specNotes: a note when a specialization is learned or unlearned (RouteSpecs.lua, 5.2.0).
 	specNotes = true,
 	-- Professionally Lost's gathering extras (5.1.0): a profession icon on bag and bank slots holding
@@ -726,6 +728,8 @@ local pages = {
 			  desc = L["With Fishing, Cooking routes plan fish you catch."] },
 			{ type = "toggle", key = "routeEnchant", label = L["Plan for Enchanting"],
 			  desc = L["Other routes favor crafts that disenchant into what Enchanting needs."] },
+			{ type = "toggle", key = "routeOwned", label = L["Plan From Bags"],
+			  desc = L["Owned materials steer the route. May Change Routes Erratically - BETA"] },
 			{ type = "toggle", key = "specNotes", label = L["Specialization Notes"],
 			  desc = L["A note when a specialization is learned or unlearned."] },
 		} },
@@ -869,7 +873,7 @@ end)
 
 -- The route's own switches: the next route asked for is planned again (RoutePlan.lua's Forget only
 -- flags; nothing is solved here).
-local ROUTE_KEYS = { routeGather = true, routeFish = true, routeEnchant = true, ignoreCamping = true }
+local ROUTE_KEYS = { routeGather = true, routeFish = true, routeEnchant = true, routeOwned = true, ignoreCamping = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the list's lit step's too.

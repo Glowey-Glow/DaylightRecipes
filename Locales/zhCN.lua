@@ -1352,3 +1352,8 @@ L["%s: owned ones listed by where they came from: %s, %s or %s."] = "%s：已拥
 L["%s under the profession window while something is queued, with %s."] = "%s：队列中有内容时显示在专业窗口下方，附带%s。"
 L["%s: stays folded while it would cover the Auction House."] = "%s：会遮挡拍卖行时保持折叠。"
 L["%s tooltip: each herb and ore in the zone, with its spawn points."] = "%s提示：该区域每种草药和矿石及其刷新点。"
+-- 2026-12-16: Craft From Bags above the route's steps; Plan From Bags (BETA) (RoutePlan.lua, RoutePage.lua).
+L["Craft From Bags"] = "用背包材料制作"
+L["Plan From Bags"] = "按背包规划"
+L["Owned materials steer the route. May Change Routes Erratically - BETA"] = "已有材料引导路线。可能会不稳定地改变路线 - 测试版"
+L["May Change Routes Erratically - BETA"] = "可能会不稳定地改变路线 - 测试版"

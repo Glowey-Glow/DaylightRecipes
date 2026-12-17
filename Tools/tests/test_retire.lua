@@ -458,6 +458,8 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 		routeGather = { "Route", "Gather It Yourself", false },
 		routeFish = { "Route", "Fish for Cooking", true },
 		routeEnchant = { "Route", "Plan for Enchanting", true },
+		-- (2026-12-16: Plan From Bags, the owner's BETA switch, off.)
+		routeOwned = { "Route", "Plan From Bags", false },
 		-- (5.2.0: the rest of Professionally Lost's features.)
 		specNotes = { "Route", "Specialization Notes", true },
 		zoneVendors = { "Gathering", "Pattern Vendor Alerts", true },
@@ -497,6 +499,9 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 			end
 		end
 		if item.key == "marks" then T.eq(item.label, "Mark the Route Step", "the marks switch: Mark the Route Step") end
+		if item.key == "routeOwned" then
+			T.ok(item.desc:find("May Change Routes Erratically - BETA", 1, true) ~= nil, "Plan From Bags: the owner's disclaimer, word for word")
+		end
 	end
 	for key in pairs(want) do T.ok(seen[key], key .. ": on the page") end
 	-- Fish for Cooking applies only while Gather It Yourself is on.

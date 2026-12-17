@@ -1352,3 +1352,8 @@ L["%s: owned ones listed by where they came from: %s, %s or %s."] = "%s: 보유�
 L["%s under the profession window while something is queued, with %s."] = "%s: 대기열에 항목이 있으면 전문 기술 창 아래에 %s 버튼과 함께 표시됩니다."
 L["%s: stays folded while it would cover the Auction House."] = "%s: 경매장을 가릴 때는 접힌 채로 있습니다."
 L["%s tooltip: each herb and ore in the zone, with its spawn points."] = "%s 툴팁: 지역의 약초와 광석마다 생성 지점을 표시합니다."
+-- 2026-12-16: Craft From Bags above the route's steps; Plan From Bags (BETA) (RoutePlan.lua, RoutePage.lua).
+L["Craft From Bags"] = "가방에서 제작"
+L["Plan From Bags"] = "가방 기준 계획"
+L["Owned materials steer the route. May Change Routes Erratically - BETA"] = "보유 재료가 경로를 정합니다. 경로가 불규칙하게 바뀔 수 있음 - 베타"
+L["May Change Routes Erratically - BETA"] = "경로가 불규칙하게 바뀔 수 있음 - 베타"

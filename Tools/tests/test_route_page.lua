@@ -411,6 +411,53 @@ T.case("5.2.0 the route's switches on the page: one press each", function()
 	Rules(d, "switches")
 end)
 
+-- 2026-12-16 (owner decision): Plan From Bags, off by default, with the owner's disclaimer under it;
+-- Craft From Bags above the steps (plan.bags, RoutePlan's BagCrafts), in both modes.
+T.case("Plan From Bags switch: off, the owner's disclaimer under it, one press", function()
+	local w = World({ [197] = PG.Plan() })
+	local set = {}
+	w.ns.Get = function(k) return set[k] end
+	w.ns.Set = function(k, v) set[k] = v return true end
+	local d = w.Draw()
+	local b = d:Find("Plan From Bags")
+	T.ok(b ~= nil, "the switch is on the page")
+	T.eq(b and b.right, "Off", "off by default")
+	T.eq(b and b.sub, "May Change Routes Erratically - BETA", "the owner's words under it")
+	T.eq(b and b.subInk, "WARN", "as a warning")
+	b.onClick()
+	T.eq(set.routeOwned, true, "a press turns it on (a controller stop)")
+	T.eq(w.Draw():Find("Plan From Bags").right, "On", "drawn on")
+	Rules(d, "plan from bags")
+end)
+
+T.case("Craft From Bags: above the steps, its chance and how many; none, no block", function()
+	for _, mode in ipairs({ "buy", "gather" }) do
+		local plan = PG.Plan()
+		plan.mode = mode
+		plan.bags = { { spell = 3914, chance = 1, can = 20 }, { spell = 2394, chance = 0.4, can = 3 } }
+		local d = World({ [197] = plan }).Draw()
+		local head = d:Find("Craft From Bags")
+		T.ok(head and head.right == "Chance", mode .. ": the block's heading, its column")
+		local a, b = d:Find("Spell 3914"), d:Find("Spell 2394")
+		T.ok(a and a.right == "100%" and a.sub == "Can Make 20", mode .. ": a sure one, how many the bags make")
+		T.ok(b and b.right == "40%" and b.sub == "Can Make 3", mode .. ": then by chance")
+		T.ok(a and a.onClick ~= nil, mode .. ": a click shows the recipe (a controller stop)")
+		local at, steps
+		for i, e in ipairs(d.items) do
+			if e == head then at = i end
+			if e.kind == "row" and e.left == "Steps" then steps = i end
+		end
+		T.ok(at and steps and at < steps, mode .. ": above the steps")
+		Rules(d, "craft from bags " .. mode)
+	end
+	local plan = PG.Plan()
+	T.eq(World({ [197] = plan }).Draw():Find("Craft From Bags"), nil, "nothing owned: no block")
+	plan.steps = { { from = 150, to = 300, crafts = 0, gap = true } }
+	plan.bags = { { spell = 3914, chance = 1, can = 2 } }
+	plan.fallbacks = { { spell = 3914, chance = 1, can = 2 } }
+	T.eq(World({ [197] = plan }).Draw():Find("Craft From Bags"), nil, "no step to do: the card's list says it, not twice")
+end)
+
 T.case("the step list, ranks, gap row and totals", function()
 	local w = World({ [197] = PG.Plan() })
 	local d = w.Draw()

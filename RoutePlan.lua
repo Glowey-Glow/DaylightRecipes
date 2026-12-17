@@ -133,6 +133,24 @@ local function HeldKey(held)
 	return table.concat(list, ",")
 end
 
+-- Plan From Bags (routeOwned, off by default; owner decision 2026-12-16, "May Change Routes
+-- Erratically - BETA"): every material of the guide's recipes the character owns (Have: bags, bank,
+-- mail, as Still to Buy counts), for RouteSolver's opts.owned.
+local function OwnedMats(guide)
+	local owned, seen = {}, {}
+	for _, r in pairs(guide.recipes) do
+		for _, pair in ipairs(r.reagents or {}) do
+			local item = pair[1]
+			if not seen[item] then
+				seen[item] = true
+				local n = Have(item)
+				if n > 0 then owned[item] = n end
+			end
+		end
+	end
+	return owned
+end
+
 -- The player's profession lines and ranks (for Gather It Yourself: who gathers or makes what).
 local function Skills()
 	local out = {}
@@ -202,6 +220,16 @@ local function Context(line)
 		heldMemo[line] = memo
 	end
 	local held = memo.held
+	-- (Plan From Bags: what is owned steers the pick, its signature in the key, so the plan follows
+	-- the bags. Off: never read, the key as before.)
+	local owned, ownedKey
+	if Get("routeOwned") == true then
+		if not memo.owned then
+			memo.owned = OwnedMats(guide)
+			memo.ownedKey = "o" .. HeldKey(memo.owned)
+		end
+		owned, ownedKey = memo.owned, memo.ownedKey
+	end
 	local gather = Get("routeGather") == true
 	local RS = ns.RouteSourcing
 	local soldOut = RS and RS.SoldOut(line) or {}
@@ -211,14 +239,14 @@ local function Context(line)
 	local TF, Calc = ns.TrainerFacts, ns.Calc
 	local ctx = { line = line, skill = skill, cap = cap, level = Level(), guide = guide, learned = learned,
 		held = held, gather = gather, fishing = gather and Get("routeFish") ~= false, soldOut = soldOut,
-		skills = Skills() }
+		skills = Skills(), owned = owned, ownedKey = ownedKey, version = version }
 	local enchantKey
 	ctx.enchantNeeds, enchantKey, ctx.enchantCold = EnchantNeeds(line, ctx.skills)
 	if Calc and Calc.Expire then Calc.Expire() end
 	ctx.key = table.concat({ line, skill, cap, ctx.level or 0, LearnedKey(learned), HeldKey(held),
 		gather and 1 or 0, ctx.fishing and 1 or 0, Get("routeEnchant") == false and 0 or 1, enchantKey or "",
 		table.concat(soldKey, ","), ns.RouteSpecs and ns.RouteSpecs.HeldKey(line) or "",
-		Calc and Calc.version or 0, ns.RouteData.version, TF and TF.version or 0, forgets }, "|")
+		Calc and Calc.version or 0, ns.RouteData.version, TF and TF.version or 0, forgets, ownedKey or "" }, "|")
 	return ctx
 end
 
@@ -319,7 +347,7 @@ Route.EnchantCredit = EnchantCredit   -- (the tests')
 -- ---------------------------------------------------------------------------------------------
 
 local function SettingsKey(ctx)
-	return (ctx.gather and "g" or "b") .. (ctx.fishing and "f" or "")
+	return (ctx.gather and "g" or "b") .. (ctx.fishing and "f" or "") .. (ctx.owned and "o" or "")
 end
 
 -- A step of the kept route can still be done from `from`: its recipe is allowed and gives a point.
@@ -499,19 +527,25 @@ end
 -- No step applies (the route's end, or no allowed recipe gives the next point): the learned
 -- recipes that still give points at the skill, sure ones first, then those the bags can make now,
 -- then by name (Professionally Lost's Fallback.Rank). { { spell, chance, can } }, at most 8.
+-- `bags` (Craft From Bags, BagCrafts below): only those the owned materials make now (can > 0),
+-- sure ones first, then by chance, then the most crafts, at most `most`; `skip` a recipe left out.
 Route.FALLBACK_MAX = 8
-local function Fallbacks(ctx)
+local function Fallbacks(ctx, bags, most, skip)
 	local guide, skill, out = ctx.guide, ctx.skill, {}
 	for id in pairs(ctx.learned) do
-		local r = guide.recipes[id]
+		local r = id ~= skip and guide.recipes[id]
 		local chance = r and r.yellow and r.grey and Guide.Chance(r, skill) or 0
+		-- (Craft From Bags is a suggestion: Ignore Camping Crafts leaves those out, as everywhere.)
+		if chance > 0 and bags and ns.Ignore and ns.Ignore.Craft(id) then chance = 0 end
 		if chance > 0 then
 			local can = huge
 			for _, pair in ipairs(r.reagents or {}) do
 				can = min(can, floor(Have(pair[1]) / max(1, pair[2])))
 			end
 			if can == huge then can = 0 end
-			out[#out + 1] = { spell = id, chance = chance, can = can, name = ns.SpellName and ns.SpellName(id) or tostring(id) }
+			if not bags or can > 0 then
+				out[#out + 1] = { spell = id, chance = chance, can = can, name = ns.SpellName and ns.SpellName(id) or tostring(id) }
+			end
 		end
 	end
 	table.sort(out, function(a, b)
@@ -519,14 +553,27 @@ local function Fallbacks(ctx)
 		if ao ~= bo then return ao end
 		if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
 		if a.chance ~= b.chance then return a.chance > b.chance end
+		if bags and a.can ~= b.can then return a.can > b.can end
 		if a.name ~= b.name then return a.name < b.name end
 		return a.spell < b.spell
 	end)
-	for i = #out, Route.FALLBACK_MAX + 1, -1 do out[i] = nil end
+	for i = #out, (most or Route.FALLBACK_MAX) + 1, -1 do out[i] = nil end
 	for _, e in ipairs(out) do e.name = nil end
 	return out
 end
 Route.Fallbacks = Fallbacks   -- (the tests')
+
+-- Craft From Bags (owner decision 2026-12-16, both modes, whatever the route picks): the learned
+-- recipes that still give points at the skill and that the owned materials (Have: what Still to
+-- Buy counts) make now, sure ones first, then by chance, then the most crafts. The current step's
+-- own recipe is left out (the card above says it). { { spell, chance, can } } or nil when none.
+Route.BAGS_MAX = 5
+local function BagCrafts(ctx, plan)
+	local first = plan.steps[1]
+	local list = Fallbacks(ctx, true, Route.BAGS_MAX, first and first.spell or nil)
+	return list[1] and list or nil
+end
+Route.BagCrafts = BagCrafts   -- (the tests')
 
 -- "Changed because..." (Professionally Lost's CAUSE_* lines, GuideTab.lua; RouteSolver's opts.plain):
 -- the character without its other professions (no other gathering or crafting skill, no fishing, no
@@ -597,6 +644,9 @@ local function Solve(ctx, pause)
 	local price = ctx.gather and GatherPrice(guide, ctx) or BuyPrice(guide)
 	local saved = RS.Saved(ctx.line)
 	local committed = saved and type(saved.committed) == "table" and saved.committed[SettingsKey(ctx)] or nil
+	-- (Plan From Bags: the shown route was planned from other owned materials. A new one is taken as
+	-- it comes, its first step too: the setting's "May Change Routes Erratically".)
+	if ctx.owned and committed and committed.owned ~= ctx.ownedKey then committed = nil end
 	local old = Thaw(committed, ctx.skill)
 	local locks = Locks(ctx, allow, old)
 	local fixed, cuts = FixedOf(old, locks)
@@ -605,7 +655,7 @@ local function Solve(ctx, pause)
 	local prefer = {}
 	local opts = { fees = not ctx.gather, fillGaps = true, rareFromStock = ctx.gather, locked = locked,
 		candidate = candidate, maker = maker, fixed = fixed, cuts = cuts, yield = pause,
-		maxSkill = ctx.cap, level = ctx.level }  -- (the last two: RouteSolver's TRAINER TRIPS, the ranks)
+		maxSkill = ctx.cap, level = ctx.level, owned = ctx.owned }  -- (the last two: RouteSolver's TRAINER TRIPS, the ranks)
 	opts.credit, opts.creditTake, opts.creditRun = EnchantCredit(ctx, price)
 	if ctx.gather then opts.craftPrice, opts.unit = GATHER_CRAFT, 0.01 end
 	opts.offers = AuctionPatterns(ctx, price)
@@ -1060,6 +1110,32 @@ function Route.Keep(guide, steps)
 	end
 end
 
+-- What hangs on the owned materials, worked out again on every bag, bank or mail read (Store.version;
+-- Route.Get calls it on a kept plan): the no-step list or Craft From Bags, each step's have and Still
+-- to Buy (Dress), and Gather It Yourself's side crafts and supplements.
+local function DressOwned(ctx, plan)
+	local steps = plan.steps
+	-- (No step to do from the skill: the learned recipes that still give points. Else Craft From Bags.)
+	if not (steps[1] and steps[1].spell) then
+		plan.fallbacks, plan.bags = Fallbacks(ctx), nil
+	else
+		plan.fallbacks, plan.bags = nil, BagCrafts(ctx, plan)
+	end
+	Dress(ctx, plan)
+	-- Side crafts and supplements (RouteExtras.lua), with what every route still needs: the other
+	-- kept routes' and this one's.
+	local X = ns.RouteExtras
+	if X and X.Dress and ctx.gather then
+		for _, st in ipairs(steps) do st.side, st.supplements = nil, nil end
+		local needs = {}
+		for item, e in pairs(Route.Needs(true, ctx.line)) do needs[item] = e.need end
+		for _, st in ipairs(steps) do
+			for item, n in pairs(st.all and st.all.need or {}) do needs[item] = (needs[item] or 0) + n end
+		end
+		X.Dress(ctx, plan, Have, needs)
+	end
+end
+
 local function Make(ctx, shown, alt, altBought, offer, pause)
 	local guide = ctx.guide
 	local steps, target = {}, ctx.skill
@@ -1083,20 +1159,7 @@ local function Make(ctx, shown, alt, altBought, offer, pause)
 	local visits = Guide.TrainStops(guide, steps, ctx.learned, ctx.skill, ctx.held)
 	local plan = { line = ctx.line, skill = ctx.skill, cap = ctx.cap, target = target, mode = ctx.gather and "gather" or "buy",
 		solvedAt = GetTime and GetTime() or 0, steps = steps, visits = visits, ranks = RankRows(ctx, steps, visits) }
-	-- (No step to do from the skill: the learned recipes that still give points.)
-	if not (steps[1] and steps[1].spell) then plan.fallbacks = Fallbacks(ctx) end
-	Dress(ctx, plan)
-	-- Side crafts and supplements (RouteExtras.lua), with what every route still needs: the other
-	-- kept routes' and this one's.
-	local X = ns.RouteExtras
-	if X and X.Dress and ctx.gather then
-		local needs = {}
-		for item, e in pairs(Route.Needs(true, ctx.line)) do needs[item] = e.need end
-		for _, st in ipairs(plan.steps) do
-			for item, n in pairs(st.all and st.all.need or {}) do needs[item] = (needs[item] or 0) + n end
-		end
-		X.Dress(ctx, plan, Have, needs)
-	end
+	DressOwned(ctx, plan)
 	-- What another route costs in all, its training and patterns with it (a route cheaper in materials
 	-- can cost more to learn); nil when a price is missing.
 	local function InAll(total)
@@ -1144,10 +1207,10 @@ local function Run(line, ctx, pause)
 		local t = ns.RouteSourcing.Saved(line, true)
 		if t then
 			t.committed = type(t.committed) == "table" and t.committed or {}
-			t.committed[SettingsKey(ctx)] = { steps = Freeze(shown), skill = ctx.skill }
+			t.committed[SettingsKey(ctx)] = { steps = Freeze(shown), skill = ctx.skill, owned = ctx.ownedKey }
 		end
 	end
-	kept[line] = { key = ctx.key, plan = plan, alt = alt, ctx = ctx }
+	kept[line] = { key = ctx.key, plan = plan, alt = alt, ctx = ctx, dressed = ctx.version }
 	Route.version = Route.version + 1
 	return plan
 end
@@ -1220,6 +1283,14 @@ function Route.Get(line, cachedOnly)
 	if cachedOnly and not k then return nil, "stale" end
 	local ctx, why = Context(line)
 	if not ctx then return nil, why end
+	-- (The bags, bank or mail read again since the kept plan was dressed (Store.version, bumped only
+	-- by a read that changed something): its have, Still to Buy and Craft From Bags follow, without
+	-- a solve. Plan From Bags also changes the key below: a new solve follows.)
+	if k and k.dressed ~= ctx.version then
+		k.dressed = ctx.version
+		DressOwned(k.ctx, k.plan)
+		Route.version = Route.version + 1
+	end
 	if k and k.key == ctx.key then
 		k.plan.stale = nil
 		return k.plan
@@ -1436,7 +1507,7 @@ function Route.Switch(line)
 	local t = ns.RouteSourcing.Saved(line, true)
 	if not t then return false end
 	t.committed = type(t.committed) == "table" and t.committed or {}
-	t.committed[SettingsKey(k.ctx)] = { steps = Freeze(k.alt), skill = k.ctx.skill }
+	t.committed[SettingsKey(k.ctx)] = { steps = Freeze(k.alt), skill = k.ctx.skill, owned = k.ctx.ownedKey }
 	Route.Forget("switch")
 	return true
 end

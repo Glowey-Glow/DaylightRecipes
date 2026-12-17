@@ -1352,3 +1352,8 @@ L["%s: owned ones listed by where they came from: %s, %s or %s."] = "%s : ceux p
 L["%s under the profession window while something is queued, with %s."] = "%s sous la fenêtre de métier tant que quelque chose est en file, avec %s."
 L["%s: stays folded while it would cover the Auction House."] = "%s : reste replié tant qu'il couvrirait l'hôtel des ventes."
 L["%s tooltip: each herb and ore in the zone, with its spawn points."] = "Infobulle de %s : chaque herbe et minerai de la zone, avec ses points d'apparition."
+-- 2026-12-16: Craft From Bags above the route's steps; Plan From Bags (BETA) (RoutePlan.lua, RoutePage.lua).
+L["Craft From Bags"] = "Fabriquer depuis les sacs"
+L["Plan From Bags"] = "Planifier depuis les sacs"
+L["Owned materials steer the route. May Change Routes Erratically - BETA"] = "Les matériaux possédés orientent la route. Peut changer les routes de façon erratique - BÊTA"
+L["May Change Routes Erratically - BETA"] = "Peut changer les routes de façon erratique - BÊTA"
