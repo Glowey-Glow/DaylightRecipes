@@ -223,7 +223,8 @@ for i, step in ipairs(window.steps) do
 	end
 end
 for _, title in ipairs({ "Professions", "Recipes", "Crafting", "Details", "Roll Up",
-	"Queue", "Missing Recipes", "The Swap Button", "Cost and Profit", "Settings" }) do
+	"Queue", "To Learn", "The Swap Button", "Cost and Profit", "Settings" }) do
+
 	T.ok(titles[title] ~= nil, "the window's tour has the step: " .. title)
 end
 -- What is new is said where it is met.
@@ -234,7 +235,7 @@ T.eq(titles["Leveling Guide"], nil, "no step about the Leveling Guide: it is gon
 T.eq(titles["Materials"], nil, "nor about its Materials tab")
 T.eq(titles["Professionally Lost"], nil, "no step about Professionally Lost: it is part of Glowey's Recipes now")
 T.ok(words(titles["Queue"]):find("strips at vendors", 1, true), "the queue's step says its materials are on the strips")
-T.ok(keyOf(titles["Missing Recipes"]):find("pin it on the map", 1, true), "the Missing step's key point says how to find a source")
+T.ok(keyOf(titles["To Learn"]):find("pin it on the map", 1, true), "the To Learn step's key point says how to find a source")
 -- A missing part is no error: the card stands alone (a part of a window that is not open).
 parts.roll, parts.summary, parts.details = nil, nil, nil
 for i, step in ipairs(window.steps) do

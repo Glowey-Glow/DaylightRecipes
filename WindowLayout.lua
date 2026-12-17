@@ -1091,7 +1091,8 @@ local function PaintTabs(win, bz, outL, outB)
 		t:ClearAllPoints()
 		t:SetPoint("TOPLEFT", win, "BOTTOMLEFT", x0 + xs[i], y0)
 		t.holder:SetShown(not bz)
-		local picked = p.key ~= nil and p.key == W.tab
+		-- (A view lights the tab it lives in: To Learn, the Recipes tab. WindowState.TabOf)
+		local picked = p.key ~= nil and p.key == ns.WinState.TabOf(W.tab)
 		local a = bz and TabArt(t) or t.art
 		if a then
 			a.Left:SetShown(bz and not picked)
@@ -1794,9 +1795,21 @@ function Lay.Shape(P)
 	local search = W.search
 	search:ClearAllPoints()
 	search:SetPoint("TOPLEFT", listBox, "TOPLEFT", 13, -8)
-	search:SetPoint("RIGHT", fb, "LEFT", -4, 0)
 	search:SetShown(recipes and open)
 	for _, b in ipairs(W.filters) do b:Hide() end
+	-- The To Learn switch (Window.lua's, routes redesign 9a): left of Filter on the Recipes list, where
+	-- Filter is on To Learn; the view's search box ends at it.
+	local learn = W.learn
+	local learnOn = open and not other and (recipes or W.tab == "missing")
+	learn:ClearAllPoints()
+	if recipes then
+		learn:SetPoint("RIGHT", fb, "LEFT", -4, 0)
+	else
+		learn:SetPoint("TOPRIGHT", listBox, "TOPRIGHT", -8, -11)
+	end
+	learn:SetShown(learnOn)
+	learn.Paint()
+	search:SetPoint("RIGHT", learnOn and learn or fb, "LEFT", -4, 0)
 	local sh = search:GetHeight()
 	sh = (sh and sh > 0) and sh or 24
 	local list = W.list
@@ -1811,6 +1824,8 @@ function Lay.Shape(P)
 		box:SetPoint("TOPLEFT", listBox, "TOPLEFT", 13, -8)
 		box:SetPoint("RIGHT", listBox, "RIGHT", -8, 0)
 	end
+	if learnOn and W.tab == "missing" then pageSearch:SetPoint("RIGHT", learn, "LEFT", -4, 0) end
+
 	pageSearch:SetShown(not other and W.tab == "missing")
 	altDoc.search:SetShown(W.alt ~= nil)
 	pageDoc.scroll:SetShown(not other and not (recipes and open))

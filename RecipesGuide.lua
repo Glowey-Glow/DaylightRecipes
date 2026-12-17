@@ -552,11 +552,16 @@ Guide.AddTour("window", {
 		  text = L["What you plan to craft, on this character. Profession picks whose entries show. The materials of the whole queue are listed on the strips at vendors and the Auction House."],
 		  key = L["Make the next one here or from the rolled-up window."],
 		  enter = OnTab("queue"), part = TabPage("queue") },
-		-- Missing
-		{ title = L["Missing Recipes"],
+		-- To Learn (the Recipes tab's view since 2026-12-16; was the Missing tab): its switch lit.
+		{ title = L["To Learn"],
 		  text = L["Every recipe you don't know, with its source: trainers, vendors, drops, quests. With TomTom, the pin is a TomTom waypoint. The search box narrows the list."],
 		  key = L["Click a place to pin it on the map."],
-		  enter = OnTab("missing"), part = TabPage("missing") },
+		  enter = OnTab("missing"), part = function()
+			local p = Parts()
+			if p.learn and p.body then return { p.learn, p.body } end
+			return p.body
+		  end },
+
 		-- (Camping's page, told while it shows.)
 		{ title = L["Camping"],
 		  text = L["Camping items of your professions; the rest under Other Professions. Click a profession's name to fold its items."],

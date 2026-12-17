@@ -113,8 +113,6 @@ L["Materials"] = "Материалы"
 L["Materials for the Queue"] = "Материалы для очереди"
 L["Prices materials, sales and disenchants from the Auction House: DaylightMogul's if loaded, else what you browsed or scanned. Off: vendor prices only."] = "Оценивает материалы, продажи и распыление по аукциону: цены DaylightMogul, если он загружен, иначе то, что вы просмотрели или просканировали. Выключено: только цены торговцев."
 L["Mining"] = "Горное дело"
-L["Missing"] = "Неизученные"
-L["Missing Recipes"] = "Недостающие рецепты"
 L["Move Down"] = "Ниже"
 L["Move Up"] = "Выше"
 L["Needs %s"] = "Нужно: %s"
@@ -598,8 +596,8 @@ L["Recipes That Sell for More"] = "Рецепты, что продаются д�
 L["Queue 1"] = "В очередь 1"
 -- 2026-11-27 additions (Glowey's Recipes: Data missing or turned off: Pages.lua's notice, Core.lua's login line)
 L["%s is missing or turned off."] = "%s отсутствует или отключён."
-L["%s is missing or off: the Missing tab and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "%s отсутствует или отключён: он нужен вкладке «Неизученные» и источникам рецептов. Включите его в списке аддонов или переустановите Glowey's Recipes."
-L["Known recipes still craft. The Missing tab and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "Известные рецепты по-прежнему создаются. Он нужен вкладке «Неизученные» и источникам рецептов: включите его в списке аддонов или переустановите Glowey's Recipes."
+L["%s is missing or off: To Learn and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "%s отсутствует или отключён: он нужен разделу «К изучению» и источникам рецептов. Включите его в списке аддонов или переустановите Glowey's Recipes."
+L["Known recipes still craft. To Learn and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "Известные рецепты по-прежнему создаются. Он нужен разделу «К изучению» и источникам рецептов: включите его в списке аддонов или переустановите Glowey's Recipes."
 -- 2026-11-27 additions (Help > Credits and Licenses: Core.lua)
 L["Credits and Licenses"] = "Авторы и лицензии"
 L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under their GPLv3 terms)."] = "Glowey's Recipes создан Glowey, все права защищены (версии до 3.4.0 выходили под GPL-3.0). Данные о рецептах, источниках, NPC, лагере и распылении — отдельный аддон в той же загрузке, %s (GPL-3.0), собранный из ForeverRecipes от Ismail (GPL-3.0), Polestar от авторов Polestar (GPL-3.0) и QuestieDB от команды Questie (на их условиях GPLv3)."
@@ -705,7 +703,7 @@ L["or click to pick one from bags or worn gear"] = "или щелкните, ч�
 
 -- 2026-11-27 additions (Sold in This Zone: Where.lua, Pages.lua, Core.lua's option)
 L["Sold in This Zone"] = "Продается в этой зоне"
-L["Only recipes a vendor in this zone sells (also a switch on the Missing tab). Follows you zone to zone."] = "Только рецепты, которые продаёт торговец в этой зоне (также переключатель на вкладке «Неизученные»). Следует за вами из зоны в зону."
+L["Only recipes a vendor in this zone sells (also a switch on To Learn). Follows you zone to zone."] = "Только рецепты, которые продаёт торговец в этой зоне (также переключатель в разделе «К изучению»). Следует за вами из зоны в зону."
 L["No missing recipe is sold in %s."] = "Ни один недостающий рецепт не продается в зоне «%s»."
 L["No missing recipe is sold in this zone."] = "Ни один недостающий рецепт не продается в этой зоне."
 L["Sold by vendors in %s."] = "Продаются торговцами в зоне «%s»."
@@ -1404,3 +1402,5 @@ L["Vendor Has %d"] = "У торговца %d"
 L["%s each"] = "%s за шт."
 L["Reset Buy Instead Answers"] = "Сбросить ответы о покупке"
 L["Last seen %s"] = "Последний раз %s"
+-- 2026-12-16: the Missing tab became the Recipes tab's To Learn view (WindowState.lua, Window.lua, Pane.lua).
+L["To Learn"] = "К изучению"

@@ -109,8 +109,6 @@ L["Materials"] = "재료"
 L["Materials for the Queue"] = "대기열 재료"
 L["Prices materials, sales and disenchants from the Auction House: DaylightMogul's if loaded, else what you browsed or scanned. Off: vendor prices only."] = "재료, 판매, 마력 추출을 경매장 가격으로 계산: DaylightMogul이 있으면 그 가격, 없으면 둘러보거나 검색한 가격. 끄면 상점 가격만."
 L["Mining"] = "채광"
-L["Missing"] = "미습득"
-L["Missing Recipes"] = "미습득 제조법"
 L["Move Down"] = "아래로"
 L["Move Up"] = "위로"
 L["Needs %s"] = "%s 필요"
@@ -591,8 +589,8 @@ L["Recipes That Sell for More"] = "재료비보다 비싸게 팔리는 제조법
 L["Queue 1"] = "1개 대기열"
 -- 2026-11-27 additions (Glowey's Recipes: Data missing or turned off: Pages.lua's notice, Core.lua's login line)
 L["%s is missing or turned off."] = "%s 애드온이 없거나 꺼져 있습니다."
-L["%s is missing or off: the Missing tab and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "%s 애드온이 없거나 꺼져 있습니다: 미습득 탭과 제조법 획득처에 필요합니다. 애드온 목록에서 켜거나 Glowey's Recipes를 다시 설치하세요."
-L["Known recipes still craft. The Missing tab and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "알고 있는 제조법은 계속 만들 수 있습니다. 미습득 탭과 제조법 획득처에 필요합니다: 애드온 목록에서 켜거나 Glowey's Recipes를 다시 설치하세요."
+L["%s is missing or off: To Learn and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "%s 애드온이 없거나 꺼져 있습니다: 배울 것과 제조법 획득처에 필요합니다. 애드온 목록에서 켜거나 Glowey's Recipes를 다시 설치하세요."
+L["Known recipes still craft. To Learn and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "알고 있는 제조법은 계속 만들 수 있습니다. 배울 것과 제조법 획득처에 필요합니다: 애드온 목록에서 켜거나 Glowey's Recipes를 다시 설치하세요."
 -- 2026-11-27 additions (Help > Credits and Licenses: Core.lua)
 L["Credits and Licenses"] = "제작진 및 라이선스"
 L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under their GPLv3 terms)."] = "Glowey's Recipes는 Glowey가 만들었으며 모든 권리를 보유합니다(3.4.0까지의 버전은 GPL-3.0). 제조법, 획득처, NPC, 캠핑, 마력 추출 데이터는 같은 다운로드에 들어 있는 별도 애드온 %s(GPL-3.0)이며, Ismail의 ForeverRecipes(GPL-3.0), Polestar 제작진의 Polestar(GPL-3.0), Questie 팀의 QuestieDB(그들의 GPLv3 조건에 따라)로 만들었습니다."
@@ -694,7 +692,7 @@ L["or click to pick one from bags or worn gear"] = "또는 클릭해서 가방�
 
 -- 2026-11-27 additions (Sold in This Zone: Where.lua, Pages.lua, Core.lua's option)
 L["Sold in This Zone"] = "이 지역에서 판매"
-L["Only recipes a vendor in this zone sells (also a switch on the Missing tab). Follows you zone to zone."] = "이 지역 상인이 파는 제조법만(미습득 탭에도 스위치가 있습니다). 지역을 옮기면 따라 바뀝니다."
+L["Only recipes a vendor in this zone sells (also a switch on To Learn). Follows you zone to zone."] = "이 지역 상인이 파는 제조법만(배울 것에도 스위치가 있습니다). 지역을 옮기면 따라 바뀝니다."
 L["No missing recipe is sold in %s."] = "%s에서 파는 누락 제조법이 없습니다."
 L["No missing recipe is sold in this zone."] = "이 지역에서 파는 누락 제조법이 없습니다."
 L["Sold by vendors in %s."] = "%s의 상인이 판매합니다."
@@ -1372,3 +1370,5 @@ L["Vendor Has %d"] = "상인 재고 %d"
 L["%s each"] = "개당 %s"
 L["Reset Buy Instead Answers"] = "구매 응답 초기화"
 L["Last seen %s"] = "마지막 확인 %s"
+-- 2026-12-16: the Missing tab became the Recipes tab's To Learn view (WindowState.lua, Window.lua, Pane.lua).
+L["To Learn"] = "배울 것"

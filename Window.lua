@@ -556,7 +556,9 @@ end
 -- The tabs
 -- ---------------------------------------------------------------------------------------------
 
-local TAB_WORDS = { recipes = L["Recipes"], queue = L["Queue"], missing = L["Missing"] }
+-- (missing: the Recipes tab's To Learn view since 2026-12-16, State.VIEWS: no button shows these words;
+-- they name it where a tab's words are asked for, as a saved tab's check.)
+local TAB_WORDS = { recipes = L["Recipes"], queue = L["Queue"], missing = L["To Learn"] }
 
 -- A tab's words: ours, or a plugin's own tab's (ns.ExtraTabs, API.lua's RegisterTab).
 function Window.TabWord(key)
@@ -628,7 +630,8 @@ local function PaintTabs()
 		b:ClearAllPoints()
 		b:SetSize(t.w, 26)
 		b:SetPoint("BOTTOMLEFT", tabRow, "TOPLEFT", t.x, -(t.row * State.TABS))
-		if b.key == W.tab then
+		-- (A view lights the tab it lives in: To Learn, the Recipes tab. State.TabOf)
+		if b.key == State.TabOf(W.tab) then
 			b.text:SetTextColor(Color("VALUE"))
 			b.line:SetColorTexture(API.Accent())
 			b.line:Show()
@@ -654,7 +657,7 @@ function MakeTab(i, key)
 	b:SetScript("OnClick", function() Window.SetTab(b.key) end)
 	b:SetScript("OnEnter", function() b.text:SetTextColor(Color("VALUE")) end)
 	b:SetScript("OnLeave", function()
-		if b.key ~= W.tab then b.text:SetTextColor(Color("LABEL")) end
+		if b.key ~= State.TabOf(W.tab) then b.text:SetTextColor(Color("LABEL")) end
 	end)
 	tabButtons[i] = b
 	tabOf[key] = b
@@ -712,7 +715,9 @@ local function BuildPad()
 		for _, b in ipairs(W.Lay and W.Lay.Active() and W.Lay.Tabs() or tabButtons) do
 			if b:IsVisible() then
 				list[#list + 1] = b
-				if b.key == W.tab then at = #list end
+				-- (A view is at its tab: To Learn at Recipes. State.TabOf)
+				if b.key == State.TabOf(W.tab) then at = #list end
+
 			end
 		end
 		return list, at
@@ -1271,6 +1276,7 @@ Render = function()
 	local list = W.list
 	if rolled then
 		W.search:Hide()
+		W.learn:Hide()
 		for _, b in ipairs(W.filters) do b:Hide() end
 		list:Hide()
 		pageSearch:Hide()
@@ -1306,6 +1312,21 @@ Render = function()
 	end
 	list:SetShown(recipes)
 	pageSearch:SetShown(not other and W.tab == "missing")
+	-- The To Learn switch, right of the view's search box (the Recipes list's or To Learn's): the box
+	-- ends where it starts. Only on your own profession's open window, as the list's search.
+	local learnOn = open and not other and (recipes or W.tab == "missing")
+	W.learn:SetShown(learnOn)
+	W.learn.Paint()
+	local box = W.tab == "missing" and pageSearch or W.search
+	-- (On the body, level with the box's middle (the box: 8 down, 24 high; the switch 20): never on the
+	-- box itself, which is anchored to it.)
+	W.learn:ClearAllPoints()
+	W.learn:SetPoint("TOPRIGHT", body, "TOPRIGHT", -(PAD - 2), -10)
+
+	for _, b in ipairs({ W.search, pageSearch }) do
+		b:SetPoint("RIGHT", body, "RIGHT", -(PAD - 2), 0)
+	end
+	if learnOn then box:SetPoint("RIGHT", W.learn, "LEFT", -4, 0) end
 	pageDoc.scroll:SetShown(not other and not recipes)
 	altDoc.scroll:SetShown(other)
 	altDoc.search:SetShown(W.alt ~= nil)
@@ -1331,6 +1352,7 @@ Render = function()
 		if not open then
 			list:Hide()
 			W.search:Hide()
+			W.learn:Hide()
 			for _, b in ipairs(W.filters) do b:Hide() end
 			pageDoc.scroll:Show()
 			pageDoc.scroll:ClearAllPoints()
@@ -1499,6 +1521,8 @@ function Window.Dirty()
 end
 
 function Window.SetTab(key)
+	-- (Another name for a view: "learn", the To Learn view's. State.ALIASES)
+	key = State.ALIASES[key] or key
 	if W.tab == key and want == key and not Other() then return end
 	want = key
 	W.alt, W.gather = nil, nil
@@ -1572,7 +1596,8 @@ function Window.TourParts()
 	local bar = (not W.named and W.chipBar and W.chipBar:IsShown()) and W.chipBar or nameButton
 	if lay then bar = W.Lay.Bar() or bar end
 	return { win = win, side = bar, menu = bar, tabs = tabs, tabOf = lay and W.Lay.TabOf() or tabOf, list = W.list,
-		craft = W.craftBar, body = body, swap = win and win.swapButton, tab = W.tab,
+		craft = W.craftBar, body = body, swap = win and win.swapButton, tab = W.tab, learn = W.learn,
+
 		details = detailsButton, roll = rollButton, summary = W.summary,
 		detail = lay and side or nil, link = lay and W.Lay.Link() or nil,
 		-- (The Route tab and its page, for the route's tour: RecipesGuide.lua.)

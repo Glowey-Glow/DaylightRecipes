@@ -140,21 +140,39 @@ end
 -- Tabs
 -- ---------------------------------------------------------------------------------------------
 
--- The tabs that show, in order.
+-- A view that lives inside a tab, by its key -> that tab. The recipes you don't know ("missing", the
+-- Missing tab until 2026-12-16) are the Recipes tab's To Learn view (routes redesign phase 9a, owner
+-- answer 9): no tab button of their own; the Recipes tab is lit while they show. The key stays
+-- "missing", so a saved tab, API.Showing("missing") and ctx.pickMissing keep working as they were.
+State.VIEWS = { missing = "recipes" }
+-- Other names a caller may use for a view (API.Showing("learn"), Window.SetTab("learn")).
+State.ALIASES = { learn = "missing" }
+
+-- The tabs that show, in order (a view inside a tab has no button).
 function State.Tabs()
 	local out = {}
-	for _, key in ipairs(State.TAB_KEYS) do out[#out + 1] = key end
+	for _, key in ipairs(State.TAB_KEYS) do
+		if not State.VIEWS[key] then out[#out + 1] = key end
+	end
 	return out
 end
 
--- The tab to show when `tab` was asked for: itself while it shows, else Recipes (a tab saved by an
--- older version, such as the Leveling Guide's, is no tab now).
+-- The tab a page belongs to: its own, or the tab a view lives in (the one lit on the tab row).
+function State.TabOf(key)
+	return State.VIEWS[key] or key
+end
+
+-- The tab (or view) to show when `tab` was asked for: itself while it shows (an alias read as its
+-- view), else Recipes (a tab saved by an older version, such as the Leveling Guide's, is no tab now).
 function State.TabFor(tab)
+	tab = State.ALIASES[tab] or tab
+	if State.VIEWS[tab] then return tab end
 	for _, key in ipairs(State.Tabs()) do
 		if key == tab then return key end
 	end
 	return "recipes"
 end
+
 
 State.TAB_PAD, State.TAB_MIN_PAD, State.TAB_GAP, State.TAB_EDGE = 9, 4, 4, 8
 

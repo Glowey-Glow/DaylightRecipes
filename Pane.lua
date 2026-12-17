@@ -277,7 +277,10 @@ local function Build()
 	-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
 	root:SetScript("OnHide", function() if ns.SecureOver then ns.SecureOver.Hide() end end)
 	root.tabs = {}
-	for i, spec in ipairs({ { "recipe", L["Recipe"] }, { "missing", L["Missing"] }, { "route", L["Route"] } }) do
+	-- (missing: the recipes not known, named To Learn as in the window since 2026-12-16; the key stays,
+	-- for API.Showing("missing").)
+	for i, spec in ipairs({ { "recipe", L["Recipe"] }, { "missing", L["To Learn"] }, { "route", L["Route"] } }) do
+
 		local b = CreateFrame("Button", nil, root)
 		b.key = spec[1]
 		b:SetHeight(26)

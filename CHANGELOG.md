@@ -23,6 +23,7 @@
 - Queue and Recipe details: each material reads its name and where it comes from (In Bags, Gather, Vendor, Auction House, Made by a profession, "Needs Herbalism 70", No Price Yet), with the amount on the right.
 - Route: new Reset Buy Instead Answers under Route Switches, shown while answers are saved: forgets every Buy Instead / Keep answer, so the route asks again.
 - Professions page: an alt's cards say when they were last seen ("Last seen 3 days ago").
+- Window: the Missing tab is now the Recipes tab's To Learn view. A To Learn switch right of the search box flips between the known recipes and the ones to learn, in the compact window and the Blizzard Layout; the Recipes tab stays lit on both. A window left on Missing opens on To Learn. The docked pane's Missing tab is named To Learn, and the Options group Missing Recipes is now To Learn.
 
 ## 5.6.1
 

@@ -801,6 +801,31 @@ function List.Build(body)
 	W.filters = { Toggle(body, L["Can Make"], "canMake"), Toggle(body, L["Skill-ups"], "skillUps") }
 	W.filters[1]:SetPoint("TOPLEFT", search, "BOTTOMLEFT", -6, -4)
 	W.filters[2]:SetPoint("LEFT", W.filters[1], "RIGHT", 4, 0)
+	-- The To Learn switch (routes redesign 9a, 2026-12-16: the Missing tab became the Recipes tab's
+	-- To Learn view): the filters' look, lit while the recipes not known show; a press flips between
+	-- them. Right of the search box on both views (Window.lua, WindowLayout.lua place it).
+	local learn = Toggle(body, L["To Learn"], "toLearn")
+	function learn.Paint()
+		local on = W.tab == "missing"
+		if on then
+			learn.text:SetTextColor(API.Accent())
+			learn.line:SetColorTexture(API.Accent())
+			learn.line:Show()
+		else
+			learn.text:SetTextColor(Color(learn:IsMouseOver() and "VALUE" or "LABEL"))
+			learn.line:Hide()
+		end
+		learn:SetWidth(math.ceil(learn.text:GetStringWidth()) + 14)
+		if W.Blz then W.Blz.Toggle(learn, on) end
+	end
+	learn:SetScript("OnEnter", learn.Paint)
+	learn:SetScript("OnLeave", learn.Paint)
+	learn:SetScript("OnClick", function()
+		if ns.Window then ns.Window.SetTab(W.tab == "missing" and "recipes" or "missing") end
+	end)
+	learn:Hide()
+	W.learn = learn
+
 
 	listFrame = CreateFrame("Frame", nil, body)
 	listFrame:EnableMouseWheel(true)

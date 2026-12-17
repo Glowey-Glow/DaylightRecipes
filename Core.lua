@@ -502,7 +502,7 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		-- Glowey's Recipes: Data missing or turned off (DataLink.lua): one line a session, here.
 		if not ns.HasData() then
-			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or off: the Missing tab and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."]
+			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or off: To Learn and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."]
 				:format("|cff66ccff" .. ns.DATA_TITLE .. "|r"))
 		end
 		local M = _G.DaylightMogul
@@ -711,11 +711,13 @@ local pages = {
 			{ type = "toggle", key = "marks", label = L["Mark the Route Step"],
 			  desc = L["Marks the route's recipe to craft now in the recipe list."] },
 		} },
-		{ label = L["Missing Recipes"], items = {
+		-- (The Recipes tab's To Learn view: the Missing tab until 2026-12-16, routes redesign 9a.)
+		{ label = L["To Learn"], items = {
+
 			{ type = "toggle", key = "learnableOnly", label = L["Only Learnable Now"],
 			  desc = L["Hides recipes your skill is too low to learn."] },
 			{ type = "toggle", key = "soldHere", label = L["Sold in This Zone"],
-			  desc = L["Only recipes a vendor in this zone sells (also a switch on the Missing tab). Follows you zone to zone."] },
+			  desc = L["Only recipes a vendor in this zone sells (also a switch on To Learn). Follows you zone to zone."] },
 			{ type = "toggle", key = "tomtom", label = L["Waypoints with TomTom"],
 			  desc = L["Clicking a place sets a TomTom waypoint if TomTom is installed. Off or without it: the game's map pin."] },
 		} },

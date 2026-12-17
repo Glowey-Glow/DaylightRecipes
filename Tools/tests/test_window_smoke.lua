@@ -794,8 +794,8 @@ Window.SetTab("missing")
 Flush()
 Hover("missing")
 eq(DaylightRecipesDB.win.tab, "missing", "the last tab is remembered")
--- The tab row: Recipes, Queue, Missing and Route, side by side (no gap where the Leveling Guide's
--- and Materials' tabs were).
+-- The tab row: Recipes, Queue and Route, side by side (no gap where the Leveling Guide's and
+-- Materials' tabs were, nor Missing's: the Recipes tab's To Learn view since 2026-12-16, lit as Recipes).
 do
 	local keys, prev = {}, nil
 	for _, b in ipairs(W.tabButtons) do
@@ -806,8 +806,26 @@ do
 			prev = b
 		end
 	end
-	eq(table.concat(keys, ","), "recipes,queue,missing,route", "the page tabs")
+	eq(table.concat(keys, ","), "recipes,queue,route", "the page tabs")
+	eq(W.tab, "missing", "on the To Learn view")
+	local lit
+	for _, b in ipairs(W.tabButtons) do if b:IsShown() and b.line:IsShown() then lit = b.key end end
+	eq(lit, "recipes", "the Recipes tab is lit for it")
+	ok(W.learn:IsVisible(), "the To Learn switch shows")
+	eq(strip(W.learn.text.textValue), "To Learn", "its words")
+	ok(W.learn.line:IsShown(), "lit on the To Learn view")
+	ok(W.learn:GetWidth() >= W.learn.text:GetStringWidth(), "never cut")
+	W.learn:Click()
+	Flush()
+	eq(W.tab, "recipes", "a press: the Learned recipes")
+	ok(W.learn:IsVisible() and not W.learn.line:IsShown(), "the switch stays, unlit")
+	ok(W.search:IsVisible(), "the recipe list's search")
+	W.learn:Click()
+	Flush()
+	eq(W.tab, "missing", "a press again: To Learn")
+	eq(DaylightRecipesDB.win.tab, "missing", "remembered as before (a saved Missing tab is this view)")
 end
+
 -- Missing, compact: a pick opens its sources under its row, as before.
 local vest = DocRow("Crimson Silk Vest")
 ok(vest and vest.onClick, "a missing recipe's row")
@@ -1028,7 +1046,7 @@ do
 end
 Window.OpenProfession(197, 197)
 Flush()
-eq(#Window.TourParts().tabs, 4, "back on your profession: four tabs")
+eq(#Window.TourParts().tabs, 3, "back on your profession: three tabs (Missing is Recipes' To Learn view since 2026-12-16)")
 -- The "more" menu on a profession: Link to Chat and Unlearn, neither only in a tooltip. It opens
 -- from the row's three-dot button, a right-click, or a controller's Y (the row's padMore).
 Menu.Open(true, W.nameButton)
@@ -1054,7 +1072,7 @@ do
 	Window.SetTab("route")
 	Flush()
 	eq(W.tab, "route", "the Route tab opens")
-	eq(#Window.TourParts().tabs, 4, "Recipes, Queue, Missing, Route")
+	eq(#Window.TourParts().tabs, 3, "Recipes, Queue, Route")
 	local parts = Window.TourParts()
 	ok(parts.routeTab and parts.routeTab.key == "route" and parts.routeTab:IsShown(), "the tours get the Route tab")
 	ok(parts.routePage and parts.routePage:IsVisible(), "and its page")
@@ -1906,7 +1924,7 @@ Case("L12: with the menu open, the window's own keys do nothing underneath", fun
 	ok(keyX.key == "X" and keyY.key == "Y", "the window's X and Y")
 	ok(keyX.when() == true and keyY.when(nil) == true, "menu shut: X is Create, Y is Details")
 	local list = win.padTabs()
-	eq(#list, 4, "and LB / RB step the four tabs")
+	eq(#list, 3, "and LB / RB step the three tabs (To Learn is a view of Recipes since 2026-12-16)")
 	Menu.Open(true, W.nameButton)
 	ok(keyX.when() == false, "menu open: X does not press Create under it")
 	ok(keyY.when(nil) == false, "nor Y open the details")
@@ -1915,7 +1933,7 @@ Case("L12: with the menu open, the window's own keys do nothing underneath", fun
 	eq(#CRAFTED, made, "X run all the same crafts nothing")
 	eq(#(win.padTabs()), 0, "and LB / RB have no tab to step to")
 	Menu.Close()
-	ok(keyX.when() == true and #(win.padTabs()) == 4, "menu shut: they are back")
+	ok(keyX.when() == true and #(win.padTabs()) == 3, "menu shut: they are back")
 end, function() Menu.Close() end)
 
 -- ---- L13: someone's linked recipes always say whose they are ----------------------------------------
@@ -3601,7 +3619,7 @@ Case("3.0.2: your professions are chips across the title bar", function()
 	ok(attrs and attrs.type == "spell" and attrs.spell == 5041, "A on Cooking's chip casts its spell")
 	eq(keyA.label(cook), nil, "its hint is Daylight UI's Select")
 	eq(keyA.secure(ChipOf("Herbalism")), nil, "A on a gathering chip is the chip's own press")
-	eq(#(win.padTabs()), 4, "LB / RB still step the window's four tabs")
+	eq(#(win.padTabs()), 3, "LB / RB still step the window's three tabs")
 	-- The "more" chip: the Professions page (5.3.0), never a dropdown; again: back off it.
 	-- (A menu's rows never read Unlearn or Link to Chat: the "+N" and name menus, Rows below.)
 	local function Rows(what)
@@ -4021,7 +4039,8 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	MENU.catcher:Hide()
 	-- The page tabs under the window, left to right.
 	local ltabs = Lay.Tabs()
-	eq(#ltabs, 4, "four page tabs under the window (Route the fourth)")
+	eq(#ltabs, 3, "three page tabs under the window (Route the third; To Learn is a view of Recipes)")
+
 	local x = -1
 	for _, t in ipairs(ltabs) do
 		local at = t.points[1]
@@ -4031,9 +4050,20 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 		ok(t.w >= 6 * #strip(t.text.textValue) + 24, "a tab holds its words: " .. tostring(t.text.textValue))
 	end
 	local padList = win.padTabs()
-	eq(#padList, 4, "LB / RB step through them")
+	eq(#padList, 3, "LB / RB step through them")
 	eq(Window.TourParts().tabs[1], ltabs[1], "the tours light them")
+	-- (The To Learn switch here too, routes redesign 9a: left of Filter on the list, at its place on To Learn.)
+	ok(W.learn:IsVisible() and not W.learn.line:IsShown(), "the To Learn switch on the Recipes list, unlit")
+	W.learn:Click()
+	Flush()
+	eq(W.tab, "missing", "a press: To Learn")
+	ok(W.learn:IsVisible(), "the switch stays")
+	eq(Lay.Tabs()[1].key, "recipes", "and the first page tab is still Recipes")
+	W.learn:Click()
+	Flush()
+	eq(W.tab, "recipes", "a press again: back on the list")
 	ltabs[2]:Click()
+
 	Flush()
 	eq(W.tab, "queue", "a page tab's press opens its page")
 	Window.SetTab("recipes")
@@ -4200,10 +4230,11 @@ Case("Blizzard Layout in Blizzard Style: tabs off the art's edges, the clamp rou
 	ok(side[1].art and side[1].art.bg:IsShown(), "on the game's side tab art")
 	ok(not side[1].holder:IsShown(), "the look's own shell away")
 	local ltabs = Lay.Tabs()
-	ok(#ltabs == 4, "the page tabs")
-	eq(ltabs[1].key .. "," .. ltabs[2].key .. "," .. ltabs[3].key .. "," .. ltabs[4].key, "recipes,queue,missing,route",
-		"Recipes, Queue, Missing, Route")
-	for i = 2, 4 do
+	ok(#ltabs == 3, "the page tabs")
+	eq(ltabs[1].key .. "," .. ltabs[2].key .. "," .. ltabs[3].key, "recipes,queue,route",
+		"Recipes, Queue, Route (To Learn is a view of Recipes since 2026-12-16)")
+	for i = 2, 3 do
+
 		eq(ltabs[i].points[1][4], ltabs[i - 1].points[1][4] + ltabs[i - 1].w + Lay.TAB_SPACING, "no gap before tab " .. i)
 	end
 	eq(ltabs[1].points[1][4], 22 - 9, "22 in from the art's left")
@@ -4464,7 +4495,16 @@ Case("API.Showing: a tab on show now, in the window or the docked pane", functio
 	Flush()
 	eq(R.Showing("plugin"), false, "another tab picked: not showing")
 	eq(R.Showing("recipes"), true, "the Recipes tab is")
+	-- (Routes redesign 9a, 2026-12-16: the To Learn view keeps "missing", and answers to "learn" too.)
+	Window.SetTab("learn")
+	Flush()
+	eq(W.tab, "missing", "SetTab(\"learn\"): the To Learn view")
+	eq(R.Showing("missing"), true, "Showing(\"missing\"): the To Learn view is on show")
+	eq(R.Showing("learn"), true, "Showing(\"learn\"): the same")
+	eq(R.Showing("recipes"), false, "the Learned list isn't, meanwhile")
+	eq(R.RegisterTab("learn", "Learn", function() end), false, "a plugin can't take the view's other name")
 	Window.SetTab("plugin")
+
 	Flush()
 	Window.ShowAlt("Player-1", 171)
 	Flush()
@@ -4495,7 +4535,7 @@ Case("API.Showing: a tab on show now, in the window or the docked pane", functio
 	-- window beside it: Blizzard's skipGamepadAutoFocus, framecontrolsmanager.lua:419, 433, 565.)
 	eq(Pane.Root and Pane.Root() and Pane.Root().skipGamepadAutoFocus, true, "the pane never takes the controller's focus")
 	eq(R.Showing("recipe"), true, "the pane's Recipe tab: showing")
-	eq(R.Showing("missing"), false, "its Missing tab isn't")
+	eq(R.Showing("missing"), false, "its To Learn tab isn't")
 	eq(R.Showing("plugin"), false, "nor a plugin's tab (the pane has none)")
 	Pane.SetFolded(true)
 	for _ = 1, 10 do Tick(0.05) end

@@ -24,7 +24,7 @@ ns.Pages = Pages
 function Pages.NoData(d)
 	if ns.HasData() then return false end
 	d:Line(L["%s is missing or turned off."]:format(ns.DATA_TITLE), "body", "WARN")
-	d:Line(L["Known recipes still craft. The Missing tab and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."], "small", "TEXT")
+	d:Line(L["Known recipes still craft. To Learn and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."], "small", "TEXT")
 	return true
 end
 

@@ -50,12 +50,15 @@
 --                             draw(d, ctx) draws its page
 --                             on our doc (Doc.lua's d:Line, d:Heading, d:Row, d:Buttons,
 --                             d:Pickers, d:Gap, d.state); ctx.pick(spell) shows a recipe,
---                             ctx.pickMissing(spell) one you don't know (on the Missing tab;
---                             newer than 4.2.0: check it's there), ctx.redraw() draws the page again
+--                             ctx.pickMissing(spell) one you don't know (on the Recipes tab's
+--                             To Learn view, the Missing tab before 2026-12-16; newer than 4.2.0:
+--                             check it's there), ctx.redraw() draws the page again
 --   SetTab(key)               shows a tab
 --   Showing(key)              whether that tab is on show right now: ours or a plugin's in our
 --                             window (open, not rolled up, not an alt's page), or one of the docked
 --                             pane's ("recipe", "missing"; not folded away). true or false.
+--                             "missing" is the Recipes tab's To Learn view (also asked as "learn").
+
 --                             (4.1.1: check it's there before calling it on an older Recipes)
 --   Redraw()                  draws what's open again (on the next frame)
 --   OnPrices(fn)              fn() after prices change (once things are quiet), never in a burst
@@ -206,7 +209,8 @@ function API.RegisterTab(key, label, draw)
 	if type(key) ~= "string" or type(draw) ~= "function" then return false end
 	ns.ExtraTabs = ns.ExtraTabs or {}
 	-- (A key taken, ours or another plugin's, is refused: one page a tab.)
-	if ns.ExtraTabs[key] or (ns.Window and ns.Window.TabWord and ns.Window.TabWord(key)) then return false end
+	if ns.ExtraTabs[key] or (ns.Window and ns.Window.TabWord and ns.Window.TabWord(key))
+		or (ns.WinState and ns.WinState.ALIASES and ns.WinState.ALIASES[key]) then return false end
 	ns.ExtraTabs[key] = { label = tostring(label or key), draw = draw }
 	if ns.WinState then ns.WinState.AddTab(key) end
 	if ns.Window and ns.Window.Shown() then ns.Changed() end
@@ -215,6 +219,9 @@ end
 function API.SetTab(key) if ns.Window and ns.Window.SetTab then ns.Window.SetTab(key) end end
 function API.Showing(key)
 	if type(key) ~= "string" then return false end
+	-- ("learn": the To Learn view's other name; "missing" stays its key. WindowState.ALIASES)
+	local alias = ns.WinState and ns.WinState.ALIASES and ns.WinState.ALIASES[key]
+	if alias then key = alias end
 	if ns.Window and ns.Window.Showing and ns.Window.Showing(key) then return true end
 	return (ns.Pane and ns.Pane.Showing and ns.Pane.Showing(key)) and true or false
 end
