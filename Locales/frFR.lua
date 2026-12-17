@@ -278,9 +278,7 @@ L["Mark Recipes at Vendors"] = "Marquer les recettes"
 L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] = "Un petit carré sur les recettes de marchand que vous ou un reroll pouvez apprendre : vif si apprenable maintenant."
 
 -- 2026-11-16 additions
-L["Tell Me When a Newer Version Is Out"] = "Me prévenir quand une nouvelle version sort"
 L["Updates"] = "Mises à jour"
-L["Your copy tells others in your guild and group which version it is, and you hear about a newer one (once a session). Off: nothing is sent or heard."] = "Votre copie indique sa version aux membres de votre guilde et de votre groupe, et vous signale une version plus récente (une fois par session). Désactivé : rien n'est envoyé ni reçu."
 
 -- 2026-11-16 additions (tours, welcome)
 L["A profession window with costs, skill-up chances, a crafting queue and missing recipes. Open a profession, or type /recipes."] = "Une fenêtre de métier avec coûts, chances de progression, file de fabrication et recettes manquantes. Ouvrez un métier, ou tapez /recipes."

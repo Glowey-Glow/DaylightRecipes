@@ -283,9 +283,7 @@ L["Mark Recipes at Vendors"] = "Метки рецептов у торговце�
 L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] = "Небольшой квадрат на рецептах у торговца, которые можете выучить вы или альт: яркий, если можно сейчас."
 
 -- 2026-11-16 additions
-L["Tell Me When a Newer Version Is Out"] = "Сообщать о новой версии"
 L["Updates"] = "Обновления"
-L["Your copy tells others in your guild and group which version it is, and you hear about a newer one (once a session). Off: nothing is sent or heard."] = "Ваша копия сообщает другим в гильдии и группе свою версию, а вы узнаёте о более новой (раз за сеанс). Выкл.: ничего не отправляется и не принимается."
 
 -- 2026-11-16 additions (tours, welcome)
 L["A profession window with costs, skill-up chances, a crafting queue and missing recipes. Open a profession, or type /recipes."] = "Окно профессии: цены, шансы роста навыка, очередь создания и недостающие рецепты. Откройте профессию или введите /recipes."

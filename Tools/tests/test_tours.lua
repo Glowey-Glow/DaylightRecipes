@@ -64,7 +64,11 @@ DaylightRecipesDB.guide.welcomed = nil
 Guide.Offer("shop")
 T.run(6)
 T.eq(offered().shop, nil, "the toast waits for the welcome")
+-- (Answered: the welcome note hides and our busy flag clears, the moment Guide.Offer asks again; no
+-- retry every 2 s. Stood in for by a Hold let go, which clears the same flag: Guide.lua Mark.)
+Guide.Hold("welcome", true)
 DaylightRecipesDB.guide.welcomed = true
+Guide.Hold("welcome", false)
 T.run(6)
 T.eq(offered().shop, true, "and comes once it is answered")
 

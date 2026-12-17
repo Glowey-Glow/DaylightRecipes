@@ -157,6 +157,9 @@ T.case("never over another plugin's guide", function()
 	T.ok(not NoteUp(), "the note waits while another guide is up")
 	T.eq(DaylightRecipesDB.guide.newsSeen, "1.0.0", "newsSeen not set while waiting")
 	DaylightGuides.Other = nil
+	-- (A guide that tells nobody as it frees the flag, as an older plugin release's: Guide.lua asks
+	-- again at the next click, GLOBAL_MOUSE_UP, not every 5 s.)
+	Fire("GLOBAL_MOUSE_UP")
 	T.run(6)
 	T.ok(NoteUp(), "then shows")
 	DaylightGuides.Other = true

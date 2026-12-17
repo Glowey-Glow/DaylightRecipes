@@ -271,6 +271,9 @@ T.case("another Daylight plugin's guide is waited for too", function()
 		Play(40)
 		T.ok(not NoteUp(), "the question waits for another plugin's guide")
 		DaylightGuides.DaylightFishing = nil
+		-- (No GloweyLib Guide here: a guide that tells nobody as it frees the flag, as an older
+		-- plugin release's. Guide.lua asks again at the next click, GLOBAL_MOUSE_UP, not every 5 s.)
+		Fire("GLOBAL_MOUSE_UP")
 		Play(10)
 		T.ok(Asking(), "and comes after it")
 	end)

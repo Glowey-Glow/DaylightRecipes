@@ -278,9 +278,7 @@ L["Mark Recipes at Vendors"] = "标记商人的配方"
 L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] = "在你或小号能学会的商人配方上显示小方块：现在就能学时为亮色。"
 
 -- 2026-11-16 additions
-L["Tell Me When a Newer Version Is Out"] = "有新版本时通知我"
 L["Updates"] = "更新"
-L["Your copy tells others in your guild and group which version it is, and you hear about a newer one (once a session). Off: nothing is sent or heard."] = "你安装的这个插件会向公会和队伍中的其他人告知其版本，有更新版本时也会通知你（每次登录一次）。关闭：不发送也不接收任何内容。"
 
 -- 2026-11-16 additions (tours, welcome)
 L["A profession window with costs, skill-up chances, a crafting queue and missing recipes. Open a profession, or type /recipes."] = "带成本、技能提升几率、制作队列和缺少配方的专业窗口。打开一个专业，或输入 /recipes。"

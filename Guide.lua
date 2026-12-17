@@ -65,6 +65,7 @@
 -- the D-pad (ns.Pad, below): it starts on Next (or the main button), A presses, B skips the tour
 -- (Done on its last card) or closes the note.
 -- luacheck: read globals CreateFrame UIParent C_Timer InCombatLockdown GetScreenWidth GetScreenHeight
+-- luacheck: read globals GetTime geterrorhandler
 local ADDON, ns = ...
 
 -- ---------------------------------------------------------------------------------------------
@@ -420,6 +421,154 @@ local function DaylightBusy()
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- Waiting without polling (as GloweyLib's Guide.lua MINOR 7, I.Wait, ported by hand). Wait(try,
+-- seconds): try() is asked again, a frame after each moment what held it can have gone, until it
+-- says true (done, or nothing left to do) or `seconds` have passed (then dropped at the next
+-- moment, as the old retry loops gave up). The moments:
+--   PLAYER_REGEN_ENABLED                 a fight is over (UnitDocumentation.lua:3893)
+--   our own busy flag clearing (Mark)    a note hidden, a tour over, a Guide.Hold let go
+--   OnHide of Daylight UI's setup guide and tour windows (DaylightUIInstaller: DaylightUI
+--     InstallerUI.lua:319; DaylightUITour / DaylightUITourAsk: Tour.lua:42-43),
+--     hooked once each, out of a fight, pcall'd
+--   another plugin's guide freeing its flag: GloweyLib's Guide MINOR 7 or newer wakes its own waits
+--     (impl.Freed), and one of them wakes ours (Bridge)
+--   GLOBAL_MOUSE_UP (SystemDocumentation.lua:76), only while a guide that tells nobody (an older
+--     GloweyLib copy's) holds _G.DaylightGuides
+-- Nothing listens while nothing waits. Ours tells too: as our flag clears it calls
+-- _G.GloweyGuide.impl.Freed() and sets GloweyGuide.state.heard[ADDON], so the library's guides
+-- keep no click watch for it.
+-- ---------------------------------------------------------------------------------------------
+local DUI_WINDOWS = { "DaylightUIInstaller", "DaylightUITour", "DaylightUITourAsk" }
+local waits, waiter, wakeQueued, waking = {}, nil, false, false
+local hookedWindows = {}
+local bridgeTill, bridging   -- (until when the library's waits wake ours; inside that wake)
+local Wake, Freed
+
+local function Lib()
+	local lib = rawget(_G, "GloweyGuide")
+	return type(lib) == "table" and lib or nil
+end
+
+-- GloweyLib's guides (MINOR 7): ours tells as its flag clears, no click watch for it.
+local function Heard()
+	local lib = Lib()
+	local st = lib and lib.state
+	if type(st) ~= "table" then return end
+	if type(st.heard) ~= "table" then st.heard = {} end
+	st.heard[ADDON] = true
+end
+
+-- Whether another guide that tells nobody when it's done holds the shared flag.
+local function Unheard()
+	local lib = Lib()
+	local st = lib and type(lib.state) == "table" and lib.state or {}
+	local heard = type(st.heard) == "table" and st.heard or {}
+	local guides = type(st.guides) == "table" and st.guides or {}
+	local wakes = lib and type(lib.impl) == "table" and type(lib.impl.Wait) == "function"
+	for name, on in pairs(Busy) do
+		if on and name ~= ADDON and heard[name] ~= true then
+			local tells = false
+			if wakes then
+				for _, g in ipairs(guides) do
+					if type(g) == "table" and g.addon == name and g.wakes then tells = true break end
+				end
+			end
+			if not tells then return true end
+		end
+	end
+	return false
+end
+
+-- Asked by the library's wake (another plugin's guide freed its flag): ours are asked too.
+local function Bridge()
+	bridging = true
+	local ok, err = pcall(Wake)
+	bridging = false
+	if not ok and geterrorhandler then geterrorhandler()(err) end
+	if #waits == 0 then
+		bridgeTill = nil
+		return true
+	end
+	return false
+end
+
+local function Arm()
+	if #waits == 0 then
+		if waiter then
+			waiter:UnregisterEvent("PLAYER_REGEN_ENABLED")
+			waiter:UnregisterEvent("GLOBAL_MOUSE_UP")
+		end
+		return
+	end
+	if not waiter then
+		waiter = CreateFrame("Frame")
+		waiter:SetScript("OnEvent", function() Freed() end)
+	end
+	waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+	if Unheard() then waiter:RegisterEvent("GLOBAL_MOUSE_UP") else waiter:UnregisterEvent("GLOBAL_MOUSE_UP") end
+	-- (Another plugin's guide of GloweyLib MINOR 7 or newer tells the library's waits as it frees
+	-- its flag: one of them, as long as ours last, asks ours.)
+	local lib = Lib()
+	local impl = lib and lib.impl
+	if not bridging and type(impl) == "table" and type(impl.Wait) == "function" then
+		local last = 0
+		for _, w in ipairs(waits) do
+			if w.till > last then last = w.till end
+		end
+		if not bridgeTill or last > bridgeTill then
+			local left = last - GetTime()
+			if left > 0 then
+				bridgeTill = last
+				local ok, err = pcall(impl.Wait, Bridge, left)
+				if not ok then
+					bridgeTill = nil
+					if geterrorhandler then geterrorhandler()(err) end
+				end
+			end
+		end
+	end
+	if InCombatLockdown() then return end
+	for _, name in ipairs(DUI_WINDOWS) do
+		local w = _G[name]
+		if not hookedWindows[name] and type(w) == "table" and type(w.HookScript) == "function" then
+			if pcall(w.HookScript, w, "OnHide", function() Freed() end) then hookedWindows[name] = true end
+		end
+	end
+end
+
+Wake = function()
+	wakeQueued = false
+	local list, now = waits, GetTime()
+	waits = {}
+	-- (A try that frees our flag and still waits wakes nothing more: no wake every frame.)
+	waking = true
+	for _, w in ipairs(list) do
+		if now <= w.till then
+			local ok, done = pcall(w.try)
+			if not ok then
+				if geterrorhandler then geterrorhandler()(done) end
+			elseif not done then
+				waits[#waits + 1] = w
+			end
+		end
+	end
+	waking = false
+	Arm()
+end
+
+-- Something that held a wait can have gone: the waits are asked a frame later (once).
+Freed = function()
+	if #waits == 0 or wakeQueued or waking then return end
+	wakeQueued = true
+	C_Timer.After(0, function() Wake() end)
+end
+
+local function Wait(try, seconds)
+	waits[#waits + 1] = { try = try, till = GetTime() + (seconds or 0) }
+	Arm()
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- The tour's layer: the dim around the lit part, its edge, and the card
 -- ---------------------------------------------------------------------------------------------
 
@@ -434,7 +583,21 @@ end
 local greeted = false   -- the login's welcome / What's New has had its turn (Greet)
 
 Mark = function()
+	local was = Busy[ADDON]
 	Busy[ADDON] = (S ~= nil or (note ~= nil and note:IsShown()) or next(holds) ~= nil) or nil
+	if Busy[ADDON] then
+		Heard()
+	elseif was then
+		-- (Freed: our waits, and every plugin's guide of GloweyLib MINOR 7 or newer, are asked again.)
+		Heard()
+		Freed()
+		local lib = Lib()
+		local impl = lib and lib.impl
+		if type(impl) == "table" and type(impl.Freed) == "function" then
+			local ok, err = pcall(impl.Freed)
+			if not ok and geterrorhandler then geterrorhandler()(err) end
+		end
+	end
 end
 
 -- A window of the plugin's own that should not be covered by another Daylight plugin's welcome or
@@ -1061,20 +1224,20 @@ function Guide.Offer(id)
 		return g.offered
 	end
 	if not tours[tour] or G().tours[tour] or G().tours[id] or Told()[tour] then return end
-	local tries = 0
+	-- (Something else up for now, a note, a tour, a fight, the welcome not answered yet: asked
+	-- again as it goes, for 60 s at most. No retry every 2 s: Wait.)
 	local function try()
-		tries = tries + 1
-		if not tours[tour] or G().tours[tour] or Told()[tour] then return end
-		-- (Something else is up for now: a note, a tour, a fight, the welcome not answered yet. A
-		-- while longer.)
+		if not tours[tour] or G().tours[tour] or Told()[tour] then return true end
 		if S or InCombatLockdown() or DaylightBusy() or (note and note:IsShown()) or next(holds) or not G().welcomed then
-			if tries < 30 then C_Timer.After(2, try) end
-			return
+			return false
 		end
 		Told()[tour] = true
 		Toast(string.format(L["Take the Tour: %s"], Guide.Pop(spec.help or (spec.name or ""))))
+		return true
 	end
-	C_Timer.After(0.5, try)
+	C_Timer.After(0.5, function()
+		if not try() then Wait(try, 60) end
+	end)
 end
 
 function Guide.AddTour(id, def) tours[id] = def end
@@ -1381,16 +1544,15 @@ local setupAdded = false
 
 -- fn() once Daylight UI's setup guide (and anything else of a guide) is gone and no fight is on.
 local function AfterSetup(fn)
-	local tries = 0
+	-- (Asked again as what held it goes, for ten minutes at most. No retry every 1 s: Wait.)
 	local function try()
-		tries = tries + 1
-		if InCombatLockdown() or DaylightBusy() then
-			if tries < 600 then C_Timer.After(1, try) end
-			return
-		end
+		if InCombatLockdown() or DaylightBusy() then return false end
 		pcall(fn)
+		return true
 	end
-	C_Timer.After(0.5, try)
+	C_Timer.After(0.5, function()
+		if not try() then Wait(try, 600) end
+	end)
 end
 
 local function Me()
@@ -1506,15 +1668,9 @@ function Guide.News(all)
 		spec.tour and { L["Retake Tour"], StartTour } or nil)
 end
 
-local greetTries = 0
+-- True once done (shown, or nothing to show); false while something else is up.
 local function Greet()
-	if InCombatLockdown() or DaylightBusy() then
-		-- (Asked again every 5 s for ten minutes at most: still busy then, it waits for the next
-		-- login.)
-		greetTries = greetTries + 1
-		if greetTries <= 120 then C_Timer.After(5, Greet) end
-		return
-	end
+	if InCombatLockdown() or DaylightBusy() then return false end
 	-- (From here on Guide.Busy answers by what is up: a note shown below counts until it is closed.)
 	greeted = true
 	local g = G()
@@ -1525,14 +1681,15 @@ local function Greet()
 		if spec.wasExisting then
 			g.welcomed = true
 			if latest and g.newsSeen ~= latest then Guide.News(false) end
-			return
+			return true
 		end
 		-- (With Daylight UI, in its setup window when it can show it there: one welcome, its way.)
-		if ShowInSetup() then return end
+		if ShowInSetup() then return true end
 		Guide.Welcome()
 	elseif latest and g.newsSeen ~= latest then
 		Guide.News(false)
 	end
+	return true
 end
 
 -- Whether the welcome hasn't been answered yet (the plugin's own first-launch questions wait for it).
@@ -1569,7 +1726,11 @@ function Guide.Setup(s)
 			-- (Before Daylight UI shows the plugins' setup guides, 1 s after login: InstallerPlugins.lua:
 			-- 236-238. At login, so the welcome lists what its modules turned on.)
 			if not G().welcomed and not spec.wasExisting then pcall(AddToSetup) end
-			C_Timer.After(4, Greet)
+			-- (Held, asked again as what held it goes, for ten minutes at most: still held then, it
+			-- waits for the next login. No retry every 5 s: Wait.)
+			C_Timer.After(4, function()
+				if not Greet() then Wait(Greet, 600) end
+			end)
 		elseif S then
 			Finish(nil)   -- (a fight: put everything back at once, the tour runs again another time)
 		end

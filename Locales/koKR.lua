@@ -278,9 +278,7 @@ L["Mark Recipes at Vendors"] = "상인 제조법 표시"
 L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] = "나나 부캐릭터가 배울 수 있는 상인의 제조법에 작은 사각형. 지금 배울 수 있으면 밝게 표시됩니다."
 
 -- 2026-11-16 additions
-L["Tell Me When a Newer Version Is Out"] = "새 버전이 나오면 알림"
 L["Updates"] = "업데이트"
-L["Your copy tells others in your guild and group which version it is, and you hear about a newer one (once a session). Off: nothing is sent or heard."] = "설치된 애드온이 길드원과 파티원에게 자신의 버전을 알리고, 더 새로운 버전이 나오면 알려 줍니다(세션당 한 번). 끄면 아무것도 보내거나 받지 않습니다."
 
 -- 2026-11-16 additions (tours, welcome)
 L["A profession window with costs, skill-up chances, a crafting queue and missing recipes. Open a profession, or type /recipes."] = "비용, 숙련도 상승 확률, 제작 대기열, 미습득 제조법을 담은 전문 기술 창입니다. 전문 기술을 열거나 /recipes를 입력하세요."
