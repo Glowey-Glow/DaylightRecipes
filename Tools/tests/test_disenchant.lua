@@ -523,4 +523,21 @@ do
 	Reset()
 end
 
+
+-- Routes research B16 (2026-12-16): GetProfessions answers its 7 slots with nil holes (Forever's
+-- Camelot professions frame, Blizzard_ProfessionsFrame.lua:4); ipairs stopped at the first, so a
+-- character without a first primary had no Enchanting skill here.
+T.todo("[phase 2] DE.Skill reads Enchanting from the second primary slot behind an empty first", function()
+	GetProfessions = function() return nil, 42, nil, nil, 45, nil, nil end
+	GetProfessionInfo = function(i)
+		if i == 42 then return "Enchanting", "icon", 120, 150, 2, 0, 333 end
+		if i == 45 then return "Cooking", "icon", 10, 75, 2, 0, 185 end
+	end
+	S.line = nil
+	local skill, cap = DE.Skill()
+	GetProfessions, GetProfessionInfo = nil, nil
+	T.eq(skill, 120, "Enchanting's skill")
+	T.eq(cap, 150, "its cap")
+end)
+
 return T.done()

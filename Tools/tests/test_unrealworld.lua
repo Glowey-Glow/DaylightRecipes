@@ -357,6 +357,30 @@ T.case("Loop Color: the accent by default, the picked color with Loop in Accent 
 	Done()
 end)
 
+-- Routes research B11/B13 (2026-12-16; owner answer 4): the layer pins and loops only what this
+-- character can gather now, through GatherMap's SpotList and GatherLoop's Kept, the same filter as
+-- the world map's.
+T.todo("[phase 1] the layer on the continent: Herbalism unlearned, no herb pins and no kept loop", function()
+	local ns = Fresh()
+	FakeUnreal(true)
+	local _, canvas = FakeMap(EK)
+	Fire("PLAYER_LOGIN")
+	local l = layers[ns.GatherLayer.KEY]
+	l.draw(View(canvas, EK, 2, 2))
+	local lines, _, pins = ns.GatherLayer.Drawn()
+	T.ok(lines > 0 and pins >= 1, "Herbalism 75: the loop and the herb pins")
+	local keep = GetProfessionInfo
+	GetProfessionInfo = function(i) if i == 1 then return "Skinning", "icon", 75, 150, 0, 0, 393 end end
+	Fire("SKILL_LINES_CHANGED")
+	fighting = true   -- (in a fight only the kept loop is drawn: GatherLayer never solves then)
+	l.draw(View(canvas, EK, 2, 2))
+	lines, _, pins = ns.GatherLayer.Drawn()
+	GetProfessionInfo = keep
+	T.eq(pins, 0, "no herb pins for a Skinning-only character")
+	T.eq(lines, 0, "no kept loop drawn")
+	Done()
+end)
+
 C_Map, C_Spell, C_Item, GetProfessions, GetProfessionInfo, InCombatLockdown, GameTooltip = nil, nil, nil, nil, nil, nil, nil
 IsInInstance, issecretvalue, CreateVector2D = nil, nil, nil
 return T.done()

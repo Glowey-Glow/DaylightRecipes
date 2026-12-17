@@ -651,6 +651,22 @@ function T.case(name, fn)
 	ERRORS = {}
 	if not ok then T.failed[#T.failed + 1] = name .. " [" .. tostring(err) .. "]" end
 end
+-- A case for a fix not built yet (the routes redesign's phases, 2026-12-16): it runs, and its failure
+-- is counted, not failed; once it passes it fails, so it is turned into a T.case with its fix.
+T.todos = {}
+function T.todo(name, fn)
+	local ok, err = pcall(fn)
+	if ok and #ERRORS > 0 then ok, err = false, "an error reached the error handler: " .. ERRORS[1] end
+	ERRORS = {}
+	if ok then
+		T.failed[#T.failed + 1] = name .. " [passes now: make it a T.case]"
+	else
+		T.todos[#T.todos + 1] = name .. " [" .. tostring(err) .. "]"
+	end
+end
+-- A case that can't run here (its outside data is missing): said in the ok line with its reason.
+T.skipped = {}
+function T.skip(reason) T.skipped[#T.skipped + 1] = reason end
 -- Plays the timers forward by `seconds`, in order.
 function T.run(seconds)
 	local stop = GAME.now + (seconds or 0)
@@ -740,7 +756,12 @@ end
 function T.done()
 	if #T.failed > 0 then error(#T.failed .. " case(s) failed: " .. table.concat(T.failed, " || "), 2) end
 	if #ERRORS > 0 then error("errors reached the error handler: " .. ERRORS[1], 2) end
-	return ("ok, %d checks"):format(T.n)
+	local extra = ""
+	if #T.todos > 0 then extra = extra .. (", %d to do"):format(#T.todos) end
+	-- (SHOW_TODO=1: what each one still fails on.)
+	if #T.todos > 0 and os.getenv and os.getenv("SHOW_TODO") then extra = extra .. "\n    " .. table.concat(T.todos, "\n    ") end
+	if #T.skipped > 0 then extra = extra .. ", skipped: " .. table.concat(T.skipped, "; ") end
+	return ("ok, %d checks%s"):format(T.n, extra)
 end
 
 -- Run by run.py once the plugin's files have loaded: the real Calc.lua's sources of prices are
