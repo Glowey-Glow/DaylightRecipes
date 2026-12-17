@@ -86,6 +86,7 @@ local PROTECTED = { SetPoint = true, ClearAllPoints = true, SetSize = true, SetW
 -- AddMaskTexture, SimpleTextureAPIDocumentation.lua:10. GetObjectType, the secure stand-in's page
 -- rect: SimpleFrameScriptObjectAPIDocumentation.lua; GetName, the W11 cast notes, the same file:107. ClearFocus and
 -- SetFocus, the Unlearn box's word: SimpleEditBoxAPIDocumentation.lua:20, 668.)
+-- (SetMotionScriptsWhileDisabled, an off button's tooltip: SimpleButtonAPIDocumentation.lua:403.)
 local VERIFIED = {}
 for name in ([[
 ClearAllPoints Click CreateTexture EnableMouse EnableMouseWheel GetBottom GetEffectiveScale
@@ -101,6 +102,7 @@ StartMoving StopMovingOrSizing UnregisterEvent
 CreateMaskTexture AddMaskTexture SetClampRectInsets
 GetObjectType GetName SetMouseClickEnabled IsMouseClickEnabled
 ClearFocus SetFocus
+SetMotionScriptsWhileDisabled
 ]]):gmatch("%S+") do VERIFIED[name] = true end
 local IMPL = {}
 local MT = {}

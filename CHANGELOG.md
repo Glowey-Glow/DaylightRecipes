@@ -1,5 +1,11 @@
 # Glowey's Recipes
 
+## Unreleased
+
+- Route: pointing at a step's Learn Pattern row now shows the pattern's own tooltip, with the skill the game asks to learn it.
+- Route: a step whose pattern or materials are in the bank now starts with Go to Bank: what to take and the nearest banker of the character's side, with a Go button. What only the mailbox holds says Go to Mailbox.
+- A grayed button now says why when pointed at, such as Take Pattern with the bank closed.
+
 ## 5.7.0
 
 - Route: new Craft From Bags list above the steps, in Buy and Gather It Yourself alike. It names up to 5 known recipes that still give skill points and that owned materials (bags, bank, mail) make now, sure ones first, then by chance, with how many can be made. A click shows the recipe.

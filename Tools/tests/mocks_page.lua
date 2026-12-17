@@ -35,7 +35,7 @@ function PG.Doc(ns)
 	D.DiffColor = function() return 1, 1, 1 end
 	D.ChanceColor = function() return 1, 1, 1 end
 	D.Pct = function(v) return math.floor((v or 0) * 100 + 0.5) .. "%" end
-	D.ItemTip = function() return function() end end
+	D.ItemTip = function(id) return function(tip) if tip.SetItemByID then tip:SetItemByID(id) end end end
 	D.SpellTip = function() return function() end end
 	D.Ago = function() return "2 days ago" end
 	D.GlowStyle = function() return false end

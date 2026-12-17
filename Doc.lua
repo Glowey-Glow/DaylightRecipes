@@ -693,6 +693,23 @@ function D:Buttons(list, indent, opts)
 		-- runs once it's done, spec.tip(tooltip) is its tooltip. Pooled buttons drop it when drawn
 		-- for anything else.)
 		if ns.SecureOver then ns.SecureOver.Arm(b, (not spec.off) and spec.secure or nil, spec.after, spec.tip) end
+		-- (A plain button's tooltip, and an off one's: why it is off. SecureOver shows a secure one's
+		-- over it. Motion scripts while disabled: SimpleButtonAPI SetMotionScriptsWhileDisabled, as
+		-- Blizzard_Menu's MenuTemplates.lua sets it for its disabled entries.)
+		b.docTip = (spec.off or not spec.secure) and spec.tip or nil
+		if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(b.docTip ~= nil) end
+		if not b.docTipHooked and b.HookScript then
+			b.docTipHooked = true
+			b:HookScript("OnEnter", function(btn)
+				if not btn.docTip then return end
+				GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+				pcall(btn.docTip, GameTooltip)
+				GameTooltip:Show()
+			end)
+			b:HookScript("OnLeave", function(btn)
+				if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+			end)
+		end
 		x = x + b:GetWidth() + gap
 	end
 	self.y = self.y + tall + gap

@@ -230,6 +230,49 @@ local function RepNeed(rep)
 end
 RoutePage.RepNeed = RepNeed
 
+-- The bank (or mailbox) stop before a step: what of it is there and not in the bags, the step's
+-- pattern (one not known yet) and its materials short in the bags, as "Go to Bank" with the nearest
+-- banker of the character's side (Data/Banks.lua) and a Go button; "Go to Mailbox" for what only the
+-- mail holds. (Owner report 2026-12-17: a pattern "In Bank" under Learn Pattern, with a grayed Take
+-- Pattern, never said to go to the bank.) Counts only: Craft From Bags plans nothing here.
+local function BankRows(d, st)
+	local bankList, mailList = {}, {}
+	local function add(item, short)
+		if short <= 0 then return end
+		local bank, mail = Stored(item)
+		local name = Doc.ItemName(item, d) or "?"
+		local fromBank = math.min(bank, short)
+		if fromBank > 0 then bankList[#bankList + 1] = fromBank > 1 and ("%s x%d"):format(name, fromBank) or name end
+		local fromMail = math.min(mail, short - fromBank)
+		if fromMail > 0 then mailList[#mailList + 1] = fromMail > 1 and ("%s x%d"):format(name, fromMail) or name end
+	end
+	local learn = st.learn
+	if learn and learn.item and not Known(st.spell) and Holds(learn.item) == 0 then add(learn.item, 1) end
+	local all = st.all or {}
+	for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do
+		local need = all.need and all.need[m[1]]
+		if need then add(m[1], need - Holds(m[1])) end
+	end
+	if #bankList > 0 then
+		local side = ns.Faction and ns.Faction() or nil
+		local banks = {}
+		for _, id in ipairs(ns.Banks or {}) do
+			local rec = ns.Npcs and ns.Npcs[id]
+			local s = type(rec) == "table" and rec[2]
+			if not side or not s or s == side then banks[#banks + 1] = id end
+		end
+		local name, place, where = Npc(banks)
+		local sub = table.concat(bankList, ", ")
+		if where then sub = sub .. " · " .. where end
+		d:Row({ left = L["Go to Bank"], leftInk = "WARN", sub = sub, subInk = "TEXT" })
+		local go = GoButton(name, place)
+		if go then d:Buttons({ go }, 4) end
+	end
+	if #mailList > 0 then
+		d:Row({ left = L["Go to Mailbox"], leftInk = "WARN", sub = table.concat(mailList, ", "), subInk = "TEXT" })
+	end
+end
+
 -- The learn row of a step the character doesn't know yet: how, the fee (a trainer's or the
 -- pattern's, what this character pays; a currency's count where the vendor asks one), who and a Go
 -- button; a reputation pattern says the standing it needs; a pattern in the bags gets Learn Pattern
@@ -253,7 +296,10 @@ local function LearnRows(d, st)
 	parts[#parts + 1] = RepNeed(learn.rep)
 	if bank > 0 or mail > 0 then word = L["Learn Pattern"] else parts[#parts + 1] = where end
 	local sub = #parts > 0 and table.concat(parts, " · ") or nil
-	d:Row({ left = word, leftInk = "LABEL", right = right, sub = sub, subInk = "TEXT" })
+	-- (A pattern's own tooltip: the game's "Requires <profession> (n)" for learning it, beside the
+	-- recipe's spell tooltip on the step row.)
+	d:Row({ left = word, leftInk = "LABEL", right = right, sub = sub, subInk = "TEXT",
+		tip = learn.item and Doc.ItemTip(learn.item) or nil })
 	local buttons = {}
 	if inBags then
 		local item = learn.item
@@ -830,6 +876,7 @@ local function DrawCard(d, plan, ctx, line, page)
 	end
 	-- (A gap-fill step: the solve's filter refused its recipe, but nothing else gives these points.)
 	if st.gapfill then d:Row({ left = L["Not Available Now"], leftInk = "WARN" }) end
+	BankRows(d, st)
 	if st.learn then LearnRows(d, st) end
 	if st.tools then ToolRows(d, st) end
 	-- (Where it is made: an anvil, a forge, a loom; PL's crafting stations.)

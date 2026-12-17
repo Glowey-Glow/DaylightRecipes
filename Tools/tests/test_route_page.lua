@@ -365,6 +365,10 @@ T.case("5.2.0 a pattern in the bank or the mailbox: Take Pattern; a material sho
 	local d = w.Draw()
 	local learn = d:Find("Learn Pattern")
 	T.ok(learn and learn.sub == "In Bank" and learn.right == nil, "bought already: in the bank, no price")
+	local shown
+	T.ok(learn and type(learn.tip) == "function", "the learn row has the pattern's tooltip")
+	if learn and learn.tip then learn.tip({ SetItemByID = function(_, id) shown = id end }) end
+	T.eq(shown, 7114, "its tooltip is the pattern item's own (its learn skill)")
 	local take = d:Button("Take Pattern")
 	T.ok(take and take.off, "Take Pattern, off with the bank shut")
 	T.eq(d:Button("Go"), nil, "no trip to the vendor")
@@ -379,6 +383,47 @@ T.case("5.2.0 a pattern in the bank or the mailbox: Take Pattern; a material sho
 	d = w.Draw()
 	T.eq(d:Find("Learn Pattern").sub, "In Mail", "in the mailbox")
 	Rules(d, "fetch")
+end)
+
+-- Owner report 2026-12-17: step 1's pattern sat in the bank ("Learn Pattern / In Bank", a grayed Take
+-- Pattern) and nothing said to go to the bank. Now a Go to Bank stop comes first, naming what to take
+-- (the pattern, the materials the bags are short) and the nearest banker of the character's side.
+T.case("a pattern and materials in the bank: Go to Bank before the step, the nearest banker, a Go button", function()
+	local plan = PG.Plan()
+	plan.steps[1].learn = { how = "vendor", fee = 5500, npcs = { 3004 }, item = 7114 }
+	plan.steps[1].gate = nil
+	local w = World({ [197] = plan })
+	local held = { [7114] = { bank = 1 }, [4306] = { bags = 2, bank = 30 } }
+	w.ns.Store = { Count = function(id) local h = held[id] or {} return { bags = h.bags or 0, bank = h.bank or 0, mail = h.mail or 0 } end,
+		BankOpen = function() return false end, MailOpen = function() return false end }
+	w.ns.Faction = function() return "A" end
+	w.ns.Banks = { 2460, 3309 }
+	w.ns.Npcs = { [2460] = { "Barnum Stonemantle", "A" }, [3309] = { "Karus", "H" } }
+	local asked
+	w.ns.Where.Nearest = function(ids)
+		if ids[1] ~= 3004 then asked = ids end
+		if ids[1] == 3004 then return "Tepa", { zone = "Thunder Bluff", mapID = 1456, x = 44, y = 45 }, 3004 end
+		return "Barnum Stonemantle", { zone = "Ironforge", mapID = 1455, x = 35, y = 58.4 }, ids[1]
+	end
+	local d = w.Draw()
+	local bank = d:Find("Go to Bank")
+	T.ok(bank, "a Go to Bank row")
+	local order = {}
+	for i, e in ipairs(d.items) do if e.kind == "row" then order[e.left] = order[e.left] or i end end
+	T.ok(bank and order["Go to Bank"] < order["Learn Pattern"], "before the step's Learn Pattern")
+	T.ok(bank and bank.sub:find("Item 7114", 1, true), "takes the pattern: " .. tostring(bank and bank.sub))
+	T.ok(bank and bank.sub:find("Item 4306", 1, true), "and the material short in the bags")
+	T.ok(bank and bank.sub:find("Barnum Stonemantle, Ironforge", 1, true), "the nearest banker")
+	T.ok(asked and #asked == 1 and asked[1] == 2460, "of the character's side only")
+	local go
+	for _, e in ipairs(d.items) do if e.kind == "button" and e.text == "Go" then go = e break end end
+	T.ok(go, "a Go button")
+	go.onClick()
+	T.eq(w.went, "Barnum Stonemantle", "to the banker")
+	held = { [7114] = { mail = 1 }, [4306] = { bags = 99 } }
+	d = w.Draw()
+	T.eq(d:Find("Go to Bank"), nil, "nothing in the bank: no bank stop")
+	T.ok(d:Find("Go to Mailbox") and d:Find("Go to Mailbox").sub:find("Item 7114", 1, true), "the mail's: Go to Mailbox")
 end)
 
 T.case("5.2.0 keep for later and skill-ups: on the card and in the list", function()
