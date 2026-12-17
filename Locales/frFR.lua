@@ -649,7 +649,6 @@ L["Level it in %s"] = "À monter à : %s"
 L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."] = "Aucun métier de récolte : apprenez Herboristerie, Minage, Dépeçage ou Pêche auprès de leurs maîtres."
 L["Other Materials"] = "Autres matériaux"
 L["Nothing here for %s."] = "Rien ici pour %s."
-L["Right-click: show its page"] = "Clic droit : afficher sa page"
 
 -- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
 L["Each skill band with the zones giving the most points at your level: from gathering guides, your faction's leveling path and what spawns there. Click a zone for a waypoint."] = "Chaque tranche de compétence avec les zones qui donnent le plus de points à votre niveau : d'après les guides de récolte, le parcours de niveau de votre faction et ce qui y apparaît. Cliquez sur une zone pour un point de passage."

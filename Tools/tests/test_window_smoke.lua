@@ -939,35 +939,28 @@ do
 	Flush()
 	DocRow("Herbalism").scripts.OnClick(DocRow("Herbalism"), "RightButton")
 	Flush()
-	eq(W.gather, 182, "a right-click on it: Herbalism's own page")
-	-- (Its card, as on the Professions page: its rank by name from Ranks.lua under it, skill / cap on
-	-- the right; no "Skill" heading or sentence.)
-	local card = DocRow("Herbalism")
-	ok(card ~= nil, "the page's header: Herbalism's card")
-	eq(card and strip(card.right.textValue), "96 / 150", "skill / cap on its right")
-	eq(card and strip(card.sub.textValue), "Journeyman", "its rank under it")
-	for _, o in ipairs(ALL) do
-		if o.kind == "FontString" and o:IsVisible() then
-			ok(strip(o.textValue or "") ~= "Journeyman: skill 96 of 150.", "no skill sentence")
-		end
-	end
-	-- (Plan Another Zone: a heading folded to start, on the real Doc; a press opens it, with its
-	-- zone picker, and Hide on its right.)
-	local plan = DocRow("Plan Another Zone")
-	ok(plan ~= nil, "Plan Another Zone: a heading row")
-	eq(plan and strip(plan.right.textValue), "Show", "folded to start: Show")
-	plan.scripts.OnClick(plan, "LeftButton")
+	eq(W.gather, W.GATHERING, "a right-click: no other page (one Gathering page since 2026-12-16)")
+	-- (Routes redesign 9b: Herbalism's own page is the Gathering page, opened on Herbalism's section,
+	-- with what its page had: Leveling (folded) under its heading, skill / cap on the right.)
+	Window.ShowGather(182)
 	Flush()
-	plan = DocRow("Plan Another Zone")
-	eq(plan and strip(plan.right.textValue), "Hide", "pressed: open, Hide")
-	local zoneWord
-	for _, o in ipairs(ALL) do
-		if o.kind == "FontString" and o:IsVisible() and strip(o.textValue or "") == "Pick a zone to see what your gathering professions find there." then zoneWord = o end
-	end
-	ok(zoneWord ~= nil, "its picker's line shows once open")
-	plan.scripts.OnClick(plan, "LeftButton")
+	eq(W.gather, 182, "Herbalism's page")
+	local head = DocRow("Herbalism")
+	ok(head ~= nil, "its section's heading")
+	eq(head and strip(head.right.textValue), "96 / 150", "skill / cap on its right")
+	eq(head and head.hover and head.hover.text, "Hide", "its section open")
+	ok(DocRow("Fishing") ~= nil, "the other professions' sections too: one page")
+	ok(DocRow("Plan Another Zone") == nil, "one zone picker, no Plan Another Zone heading")
+	local level = DocRow("Leveling")
+	ok(level ~= nil, "Leveling: a heading in its section")
+	eq(level and strip(level.right.textValue), "Show", "folded to start")
+	level.scripts.OnClick(level, "LeftButton")
+	Flush()
+	eq(DocRow("Leveling") and strip(DocRow("Leveling").right.textValue), "Hide", "pressed: open")
+	DocRow("Leveling").scripts.OnClick(DocRow("Leveling"), "LeftButton")
 	Flush()
 	Hover("a gathering profession with its zones")
+
 	-- The Blacklist (Ignore.lua), on the real Doc: the options' Farming Blacklist opens the Gathering
 	-- page with it open; a material's row Shift-clicked goes on it; a press on its Remove row takes it off.
 	do

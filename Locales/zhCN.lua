@@ -649,7 +649,6 @@ L["Level it in %s"] = "升级地点：%s"
 L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."] = "没有采集专业：可向训练师学习草药学、采矿、剥皮或钓鱼。"
 L["Other Materials"] = "其他材料"
 L["Nothing here for %s."] = "这里没有%s可采集的。"
-L["Right-click: show its page"] = "右键点击：显示其页面"
 
 -- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
 L["Each skill band with the zones giving the most points at your level: from gathering guides, your faction's leveling path and what spawns there. Click a zone for a waypoint."] = "每个技能段及在你当前等级下提升最多的区域：依据采集指南、你阵营的升级路线和那里的刷新。点击区域设置路径点。"

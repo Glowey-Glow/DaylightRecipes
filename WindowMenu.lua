@@ -1456,19 +1456,23 @@ function Menu.GatherPage(d)
 		d:Line(L["That profession is no longer known."], "body", "OFF")
 		return
 	end
-	-- Its card, as on the Professions page: icon, name, rank, skill / cap and the bar.
-	d:Gap(4)
-	Card(d, { key = p.game, icon = p.icon, name = p.name, skill = p.skill or 0, max = p.max or 0 })
-	-- The next rank (GatherPage.lua: trained at the cap; Fishing's Expert is a book and its Artisan
-	-- a quest), and for a gathering profession where to level it, what this zone gives and a planner
-	-- (GP.Sections), with its camping items or how to open its recipes between them.
 	local GP = ns.GatherPage
 	local gathering = GP ~= nil and GP.GATHER[p.game] == true
+	if not gathering then
+		-- Its card, as on the Professions page: icon, name, rank, skill / cap and the bar.
+		d:Gap(4)
+		Card(d, { key = p.game, icon = p.icon, name = p.name, skill = p.skill or 0, max = p.max or 0 })
+	end
+	-- The next rank (GatherPage.lua: trained at the cap; Fishing's Expert is a book and its Artisan
+	-- a quest), with its camping items or how to open its recipes.
 	local function Middle()
+
 		Menu.GatherMiddle(d, p, gathering)
 	end
+	-- (A gathering profession: the one Gathering page, opened on its section, routes redesign 9b. Its
+	-- card, Leveling, camping items, zones and Leveling Guide are that section's: GP.PartPage.)
 	if gathering then
-		GP.Sections(d, p, Middle)
+		return GP.PartPage(d, p.game)
 	else
 		if GP then GP.TrainStop(d, p) end
 		Middle()

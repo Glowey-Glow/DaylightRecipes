@@ -16,8 +16,10 @@
 --                      be gathered (Route.Needs, cached only: display, never a buy list).
 -- And the Gathering page (GP.PartPage, an entry beside Camping): one zone picker (Plan Another Zone),
 -- then a section that folds for each gathering profession of yours in the game's order (its heading
--- is its row: icon, skill, where to level it; a right-click opens its page), each with only what it
--- gathers In This Zone, in the zone planned and from Route Needs; then Other Materials (what none of
+-- is its row: icon, skill, where to level it), each with its Leveling and Leveling Guide (folded), its
+-- camping items, and only what it gathers In This Zone, in the zone planned and from Route Needs; then
+-- Other Materials (what none of
+
 -- them gathers: cloth, a kill's meat, the rest). GP.PartSections sorts them, GP.DrawSection draws one.
 -- Nothing here runs by itself: the page is drawn when it is shown, and again when the game says
 -- you went into another zone (Gathering.lua's G.OnZone) or your skills changed (Core.lua).
@@ -34,6 +36,8 @@ local HERB, MINE, SKIN, FISH = 182, 186, 393, 356
 GP.LINES = { HERB, MINE, SKIN, FISH }
 local GATHER = { [HERB] = true, [MINE] = true, [SKIN] = true, [FISH] = true }
 GP.GATHER = GATHER
+local PART_INDENT = 8    -- (the Gathering page's lists under a profession's section)
+
 
 local function Win() return ns.Win end
 local function Redraw()
@@ -305,9 +309,10 @@ end
 
 -- Leveling: the next train stop (in one line while it isn't due yet), then the zones where your skill
 -- gives points now, a row each.
-function GP.Leveling(d, p)
+-- (noHead: under a heading of its own already, the Gathering page's section.)
+function GP.Leveling(d, p, noHead)
 	local G = ns.Gathering
-	d:Heading(L["Leveling"])
+	if not noHead then d:Heading(L["Leveling"]) end
 	GP.TrainStop(d, p, true)
 	if not (G and G.Has()) then return end
 	local skill, cap = p.skill or 0, p.max or 0
@@ -758,7 +763,8 @@ end
 -- stretches from your skill to 300 (G.Ladder), each with its zones for your level now (a press: a
 -- waypoint on the busiest spot of what gives the points), how many finds or catches it takes (a
 -- count, never effort), and the train stops where they fall. The stretch you're in is marked.
-function GP.Guide(d, p)
+-- key: its fold's key (one per profession on the Gathering page), else "guide"; indent: under a section.
+function GP.Guide(d, p, key, indent)
 	local G = ns.Gathering
 	if not (G and G.Has()) then return end
 	local line, skill = p.game, p.skill or 0
@@ -766,7 +772,7 @@ function GP.Guide(d, p)
 	local bands = G.Stretches(line, math.max(1, skill))
 	if #bands == 0 then return end
 	-- (Folded to start: a heading that opens, with how it is made in its tooltip.)
-	if not d:Fold({ key = "guide", title = L["Leveling Guide"], redraw = Redraw,
+	if not d:Fold({ key = key or "guide", title = L["Leveling Guide"], redraw = Redraw, indent = indent,
 		count = Plural(#bands, "%d band", "%d bands"):format(#bands),
 		tip = function(tip)
 			tip:SetText(L["Leveling Guide"])
@@ -1016,9 +1022,14 @@ local function Short(p)
 end
 
 -- The page: one zone picker, then a section that folds for each of your gathering professions (its
--- heading its row: a press folds it, a right-click or a controller's Y opens its own page, with its
--- Leveling Guide), the first still gaining points open; then Other Materials.
-function GP.PartPage(d)
+-- heading its row: a press folds it), the first still gaining points open; then Other Materials.
+-- Since 2026-12-16 (routes redesign 9b, owner answer 9) it is the ONE Gathering page: a gathering
+-- profession's own page (its chip, its row on the Professions page: Menu.GatherPage) is this page with
+-- that profession's section open (focus: its line), and each section holds what that page had:
+-- Leveling (the train stop and the zones giving points now) and the Leveling Guide (both folded), its
+-- camping items, then its zones and Route Needs.
+local focused       -- the profession the page last opened on (its section opened once for it)
+function GP.PartPage(d, focus)
 	local G = ns.Gathering
 	local mine = GP.Mine()
 	if not (G and G.Has()) then
@@ -1050,6 +1061,14 @@ function GP.PartPage(d)
 	DropPlanned()
 	local secs, skip = GP.PartSections(mine, here, planned)
 	local first = GP.LevelingFirst(mine)
+	-- (Opened on a profession: its section open, once each time it is asked for; folded by a press after.)
+	if focus ~= focused then
+		focused = focus
+		if focus and type(d.state) == "table" then
+			d.state.fold = d.state.fold or {}
+			d.state.fold["gather/" .. focus] = true
+		end
+	end
 	for _, s in ipairs(secs) do
 		local p = s.prof
 		local key = "gather/" .. (p and p.game or "other")
@@ -1057,21 +1076,33 @@ function GP.PartPage(d)
 		local open
 		if p then
 			local sub, ink = Short(p)
-			open = d:Fold({ key = key, title = p.name, icon = p.icon, leftInk = "VALUE", open = p == first,
+			open = d:Fold({ key = key, title = p.name, icon = p.icon, leftInk = "VALUE",
+				open = (focus and p.game == focus) or (not focus and p == first),
 				right = (p.max or 0) > 0 and ("%d / %d"):format(p.skill or 0, p.max) or tostring(p.skill or 0),
 				sub = sub, subInk = ink, count = count, redraw = Redraw,
 				tip = function(tip)
 					tip:SetText(p.name)
 					tip:AddLine(sub, 1, 1, 1, true)
-					tip:AddLine(L["Right-click: show its page"], Color("LABEL"))
-				end,
-				alt = function() if ns.Window then ns.Window.ShowGather(p.game) end end })
+				end })
 		else
 			open = d:Fold({ key = key, title = L["Other Materials"], count = count, redraw = Redraw })
 		end
-		if open then GP.DrawSection(d, s, key, skip) end
+		if open then
+			if p then GP.SectionTop(d, p, key) end
+			GP.DrawSection(d, s, key, skip)
+			if p then GP.Guide(d, p, key .. "/guide", PART_INDENT) end
+		end
 	end
 	GP.Patterns(d)
+end
+
+-- A profession's section, before its zones: Leveling (folded: the train stop and the zones giving
+-- points now, as its own page had them) and its camping items (Camp.lua's, open).
+function GP.SectionTop(d, p, key)
+	if d:Fold({ key = key .. "/level", title = L["Leveling"], redraw = Redraw, indent = PART_INDENT, gap = 4 }) then
+		GP.Leveling(d, p, true)
+	end
+	if ns.Camp and ns.Camp.Has and ns.Camp.Has(p.game) then ns.Camp.Section(d, p.game, Redraw) end
 end
 
 -- The profession the Gathering page opens to start: the first of yours (game order) still gaining
@@ -1153,8 +1184,8 @@ end
 -- A section's lists under its heading (s: PartSections' entry; key: its fold key): In This Zone,
 -- Plan Another Zone and Route Needs, each a heading that folds only when the section has more than
 -- one of them (else just its rows); its rows by category, its own category's first with no heading.
-local PART_INDENT = 8
 function GP.DrawSection(d, s, key, skip)
+
 	local G = ns.Gathering
 	local line = s.prof and s.prof.game or nil
 	local o = { indent = PART_INDENT, own = s.own }

@@ -649,7 +649,6 @@ L["Level it in %s"] = "숙련 장소: %s"
 L["No gathering profession: learn Herbalism, Mining, Skinning or Fishing from their trainers."] = "채집 전문 기술이 없습니다: 약초채집, 채광, 무두질, 낚시는 각 상급자에게 배웁니다."
 L["Other Materials"] = "기타 재료"
 L["Nothing here for %s."] = "여기에는 %s 재료가 없습니다."
-L["Right-click: show its page"] = "오른쪽 클릭: 페이지 보기"
 
 -- 2026-11-27 additions (the gathering Leveling Guides: GatherPage.lua)
 L["Each skill band with the zones giving the most points at your level: from gathering guides, your faction's leveling path and what spawns there. Click a zone for a waypoint."] = "숙련도 구간마다 현재 레벨에서 가장 많이 오르는 지역: 채집 가이드, 진영의 레벨업 경로, 그곳에 생성되는 것 기준. 지역을 클릭하면 경유지를 표시합니다."
