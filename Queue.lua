@@ -8,6 +8,9 @@
 -- The Route tab's Queue This Step and Queue to Skill N add entries tagged with the step
 -- (`route = { line, to }`): once the skill reaches the step's end the entry goes, and the current
 -- step's count follows the route (Queue.Trim). Entries the player added are never touched by that.
+-- A step's Make n More crafts (Route.QueueStep / Queue) are an entry of their own, `route.more`: the
+-- skill passing their step doesn't take them (later steps use what they make); they go as they are
+-- made, removed, or once the skill passes the last step they feed (`route.till`).
 -- Entries of a profession the character no longer has (Character.lua's live list, routes redesign
 -- invariant I7, owner answer 3 of 2026-12-16) stay in the queue but apart: Queue.Of, Lines, Needs and
 -- NeedsByLine leave them out (so no buy list, strip or bag mark asks for their materials), Queue.Unlearned
@@ -153,6 +156,8 @@ end
 -- Whether two route tags are the same step: the same end, or skill ranges that overlap (the step
 -- worked out again since it was queued: a new price or a cheaper route moved its end).
 local function SameStep(a, b)
+	-- (A step's Make n More entry is never its own crafts' entry.)
+	if (a.more and true or false) ~= (b.more and true or false) then return false end
 	if a.to == b.to then return true end
 	return a.from ~= nil and b.from ~= nil and a.to ~= nil and b.to ~= nil and a.from < b.to and b.from < a.to
 end
@@ -173,6 +178,7 @@ function Queue.Add(spell, count, tag)
 			-- Queue This Step, queues the step once. The player's own adds still add up.)
 			if route and e.route.to ~= route.to then
 				e.count, e.route.from, e.route.to = count, route.from, route.to
+				if route.more then e.route.till = route.till end
 			elseif route then
 				e.count = math.max(e.count, count)
 				e.route.from = e.route.from or route.from
@@ -186,7 +192,8 @@ function Queue.Add(spell, count, tag)
 	local data = ns.Recipes and ns.Recipes[spell]
 	local line = data and data[1] or (route and route.line) or ns.state.line
 	q[#q + 1] = { spell = spell, count = count, line = line,
-		route = route and { line = route.line or line, from = route.from, to = route.to } or nil }
+		route = route and { line = route.line or line, from = route.from, to = route.to,
+			more = route.more and true or nil, till = route.more and route.till or nil } or nil }
 	Changed()
 end
 
@@ -206,7 +213,13 @@ function Trim(q)
 		local e = q[i]
 		local r = type(e.route) == "table" and e.route or nil
 		local skill = r and SkillOf(r.line or e.line)
-		if r and skill and r.to and skill >= r.to then
+		if r and r.more then
+			-- (Make n More: needed until the last step it feeds is passed.)
+			if skill and r.till and skill >= r.till then
+				table.remove(q, i)
+				gone = true
+			end
+		elseif r and skill and r.to and skill >= r.to then
 			table.remove(q, i)
 			gone = true
 		elseif r and skill and ns.Route and ns.Route.Step then

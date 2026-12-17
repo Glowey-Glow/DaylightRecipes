@@ -863,7 +863,11 @@ function Pages.Queue(d, ctx)
 		-- (Each row's profession only where several are listed.)
 		local sub = not view and QueueLine(line) or nil
 		if can then sub = (sub and sub .. " · " or "") .. L["you can make %d"]:format(can) end
-		d:Row({ left = ("%s x %d"):format(RecipeName(e.spell), e.count), leftInk = mine and "VALUE" or "TEXT",
+		-- (A step's Make n More crafts say so: "Bronze Tube · Make 10 More".)
+		local more = type(e.route) == "table" and e.route.more
+		local left = more and ("%s · %s"):format(RecipeName(e.spell), L["Make %d More"]:format(e.count))
+			or ("%s x %d"):format(RecipeName(e.spell), e.count)
+		d:Row({ left = left, leftInk = mine and "VALUE" or "TEXT",
 			marked = i == at, sub = sub, subInk = "OFF", rightClick = true,
 			tip = function(tip)
 				tip:SetSpellByID(e.spell)

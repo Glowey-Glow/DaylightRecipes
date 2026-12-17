@@ -6,6 +6,7 @@
 -- makes them, and its materials in all and the costs follow; a part cheaper bought (RouteSolver's
 -- steps.bought) stays bought. A gap-fill step (the solve's filter refused its recipe; nothing else
 -- gives the points) says "Not Available Now". Every case fails on 0d03b49.
+-- luacheck: globals C_TradeSkillUI GetTime
 -- luacheck: read globals T ADDON_ROOT
 local RW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_route.lua")
 local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
@@ -160,6 +161,121 @@ T.case("Tailoring, bolts cheaper bought (v5.6.1's 144 Bolt of Silk case): still 
 	-- (The rule is written down where the plan reads it.)
 	local src = io.open(ADDON_ROOT .. "/RoutePlan.lua", "rb"):read("*a")
 	T.ok(src:find("MAKE N MORE", 1, true) ~= nil, "RoutePlan.lua's Make n More rule")
+end)
+
+-- ---- Make n More in the queue and on the craft button (owner decision, 2026-12-16) ---------------------
+-- Queueing a step queues its Make n More crafts too, in an entry of their own the queue names as the extra
+-- ones; the craft button's count includes them; the skill passing the step doesn't take them (later steps
+-- use them); making them takes them off; a step without makeMore queues as before. Each fails on af6ef83.
+
+-- The Engineering world with the Bronze Tube step current, and the real Craft.lua over a game that
+-- records the count Create asks for.
+local function TubeWorld()
+	local w, plan = Solve(ENGINEERING, "A", NoAH)
+	local st = StepOf(plan, BRONZE_TUBE_SPELL)
+	w.SetSkill(st.from, 300)
+	local asked = {}
+	C_TradeSkillUI.GetCraftableCount = function() return 999 end
+	C_TradeSkillUI.CraftRecipe = function(spell, count) asked[#asked + 1] = { spell = spell, count = count } end
+	GetTime = GetTime or function() return 0 end
+	w.ns.Changed = function() end
+	assert(loadfile(ADDON_ROOT .. "/Craft.lua"))("DaylightRecipes", w.ns)
+	w.Craft, w.asked = w.ns.Craft, asked
+	return w, st
+end
+local function Entries(w, spell)
+	local own, more = nil, nil
+	for _, e in ipairs(w.char.queue or {}) do
+		if e.spell == spell and e.route then
+			if e.route.more then more = e else own = e end
+		end
+	end
+	return own, more
+end
+
+T.case("Queue This Step on the Bronze Tube step: its crafts and the 10 more, the extra ones apart", function()
+	local w, st = TubeWorld()
+	local cur = w.Route.Step(ENGINEERING)
+	T.eq(cur and cur.spell, BRONZE_TUBE_SPELL, "the tube step is current")
+	T.eq(cur and cur.makeMore and cur.makeMore.crafts, 10, "with Make 10 More")
+	T.eq(w.Route.QueueStep(ENGINEERING), st.crafts + 10, "queued: the step's crafts and the 10 more")
+	local own, more = Entries(w, BRONZE_TUBE_SPELL)
+	T.eq(own and own.count, st.crafts, "the step's own entry")
+	T.eq(more and more.count, 10, "an entry of the 10 more")
+	-- (Pressed again: set, never stacked.)
+	w.Route.QueueStep(ENGINEERING)
+	more = select(2, Entries(w, BRONZE_TUBE_SPELL))
+	T.eq(more and more.count, 10, "pressed twice: still 10 more")
+	local n = 0
+	for _, e in ipairs(w.char.queue) do if e.spell == BRONZE_TUBE_SPELL then n = n + 1 end end
+	T.eq(n, 2, "two entries for the recipe")
+	-- The Queue tab names them as the extra ones.
+	local ns = w.ns
+	PG.Doc(ns)
+	ns.Tips = { LineName = function() return "Engineering" end }
+	ns.state.line = ENGINEERING
+	PG.Load(ns, "Pages.lua")
+	ns.Craft = w.Craft
+	local d = PG.NewDoc()
+	ns.Pages.Queue(d, {})
+	local name = w.ns.RecipeNames[BRONZE_TUBE_SPELL]
+	T.ok(d:Find(name .. " · Make 10 More") ~= nil, "the queue row: " .. name .. " · Make 10 More")
+	T.ok(d:Find(name .. " x " .. st.crafts) ~= nil, "the step's own row as before")
+end)
+
+T.case("the craft button's count on the Bronze Tube step includes the 10 more", function()
+	local w, st = TubeWorld()
+	local n, need = w.Craft.StepCount(BRONZE_TUBE_SPELL)
+	T.eq(need, st.crafts + 10, "the step's need: its crafts and the 10 more")
+	T.eq(n, st.crafts + 10, "materials for 999: all of them")
+	T.ok(w.Craft.Make(BRONZE_TUBE_SPELL, 999), "Create pressed")
+	T.eq(w.asked[1] and w.asked[1].count, st.crafts + 10, "asks the game for the step's crafts and the 10 more")
+	w.Craft.Cancel()
+end)
+
+T.case("the skill passing the Bronze Tube step keeps the 10 more; making them clears them", function()
+	local w, st = TubeWorld()
+	w.Route.QueueStep(ENGINEERING)
+	w.SetSkill(st.to, 300)
+	w.Fire("SKILL_LINES_CHANGED")
+	w.Queue.SkillMoved()
+	w.Queue.List()
+	local own, more = Entries(w, BRONZE_TUBE_SPELL)
+	T.eq(own, nil, "the step's own entry goes as the skill passes the step")
+	T.eq(more and more.count, 10, "the 10 more stay: later steps use them")
+	T.ok(more and more.route.till and more.route.till > st.to, "kept until the last step they feed ends")
+	for _ = 1, 10 do w.Queue.Made(BRONZE_TUBE_SPELL, more) end
+	more = select(2, Entries(w, BRONZE_TUBE_SPELL))
+	T.eq(more, nil, "made: gone")
+end)
+
+T.case("Queue to Skill N through the Bronze Tube step queues the 10 more too", function()
+	local w, st = TubeWorld()
+	w.Route.Queue(ENGINEERING, st.to)
+	local own, more = Entries(w, BRONZE_TUBE_SPELL)
+	T.eq(own and own.count, st.crafts, "the step's own entry")
+	T.eq(more and more.count, 10, "and the 10 more")
+end)
+
+T.case("a step without Make n More queues as before", function()
+	local w = TubeWorld()
+	local plan = w.Route.Get(ENGINEERING, true)
+	local plain
+	for _, s in ipairs(plan.steps) do
+		if s.spell and not s.makeMore and (s.crafts or 0) > 0 and s.crafts < math.huge then plain = s break end
+	end
+	T.ok(plain ~= nil, "a step without Make n More")
+	w.SetSkill(plain.from, 300)
+	local cur = w.Route.Step(ENGINEERING)
+	T.eq(cur and cur.spell, plain.spell, "it is current")
+	local q0 = #(w.char.queue or {})
+	T.eq(w.Route.QueueStep(ENGINEERING), cur.crafts, "its crafts alone")
+	T.eq(#w.char.queue, q0 + 1, "one entry")
+	local e = w.char.queue[#w.char.queue]
+	T.eq(e.route.more, nil, "not a Make n More entry")
+	T.eq(e.count, cur.crafts, "its count")
+	-- (StepCount: the step's crafts alone; Craft.lua needs the game's CraftRecipe stand-in above.)
+	T.eq(select(2, w.Craft.StepCount(plain.spell)), math.ceil(cur.crafts), "the craft button: its crafts alone")
 end)
 
 -- ---- Not Available Now ---------------------------------------------------------------------------------

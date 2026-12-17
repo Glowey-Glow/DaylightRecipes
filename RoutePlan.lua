@@ -1722,12 +1722,30 @@ function Route.LearnHere(npc)
 	return out
 end
 
--- Queues the current step's crafts (tagged, so the queue trims it as the skill passes the step).
+-- A step's Make n More crafts (st.makeMore, owner decision 2026-12-16) queued beside its own: an entry
+-- of their own, tagged `more`, so the skill passing the step doesn't take them (the later steps they
+-- feed still need them). `till`: the end of the last step they feed (past it they are needed no more).
+-- Answers the crafts queued.
+local function QueueMore(line, plan, st)
+	local mm = st.makeMore
+	local crafts = mm and mm.crafts or 0
+	if crafts <= 0 or crafts == huge then return 0 end
+	local feeds, till = {}, nil
+	for _, spell in ipairs(mm.spells or {}) do feeds[spell] = true end
+	for _, s in ipairs(plan and plan.steps or {}) do
+		if s.spell and feeds[s.spell] and s.from >= st.from and (not till or s.to > till) then till = s.to end
+	end
+	ns.Queue.Add(st.spell, crafts, { route = { line = line, from = st.from, to = st.to, more = true, till = till } })
+	return crafts
+end
+
+-- Queues the current step's crafts (tagged, so the queue trims it as the skill passes the step), and
+-- its Make n More crafts (QueueMore).
 function Route.QueueStep(line)
 	local st = Route.Step(line)
 	if not (st and st.spell and ns.Queue) or (st.crafts or 0) <= 0 then return 0 end
 	ns.Queue.Add(st.spell, st.crafts, { route = { line = line, from = st.from, to = st.to } })
-	return st.crafts
+	return st.crafts + QueueMore(line, Route.Get(line, true), st)
 end
 
 -- Queues every step up to skill `toSkill`.
@@ -1744,7 +1762,7 @@ function Route.Queue(line, toSkill)
 			if r and (st.to > toSkill or from ~= st.from) then crafts = Guide.Crafts(r, from, min(st.to, toSkill)) end
 			if crafts > 0 and crafts < huge then
 				ns.Queue.Add(st.spell, crafts, { route = { line = line, from = from, to = min(st.to, toSkill) } })
-				added = added + crafts
+				added = added + crafts + QueueMore(line, plan, st)
 			end
 		end
 	end

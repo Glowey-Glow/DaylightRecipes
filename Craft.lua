@@ -304,7 +304,8 @@ end
 -- now: RouteGuide.Crafts, the expected crafts point by point at Calc.ChanceFor's chance (the recipe
 -- page's "About N crafts a point" is the same chance), rounded up once for the step. Never more than
 -- the materials in the bags make (Craft.Count), while they make at least one.
--- Returns the count to make, and the step's own need.
+-- Returns the count to make, and the step's own need. The step's Make n More crafts (st.makeMore:
+-- made here for later steps, no skill points) count in its need.
 -- (The game's repeat can't be stopped from an addon: see the file's header. So a run of a route
 -- step asks for no more than the step takes, rather than casting on past its end.)
 function Craft.StepCount(spell)
@@ -315,6 +316,8 @@ function Craft.StepCount(spell)
 	if not (ok and type(st) == "table" and st.spell == spell) then return nil end
 	local need = tonumber(st.crafts)
 	if not need or need < 1 or need == math.huge then return nil end
+	local more = type(st.makeMore) == "table" and tonumber(st.makeMore.crafts) or 0
+	if more > 0 and more < math.huge then need = need + more end
 	need = math.ceil(need)
 	local can = Craft.Count(spell)
 	if can > 0 and can < need then return can, need end
