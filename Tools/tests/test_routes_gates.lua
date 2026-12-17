@@ -61,7 +61,7 @@ end
 
 -- ---- no Fishing: nothing fish-related (B3) ----------------------------------------------------------
 
-T.todo("[phase 2] no Fishing, Gather It Yourself: plan.fishing is false, no fish to catch", function()
+T.case("no Fishing, Gather It Yourself: plan.fishing is false, no fish to catch", function()
 	local w = Cook{ gather = true }
 	local plan = w.Route.Solve(COOKING)
 	T.ok(plan and plan.mode == "gather" and #plan.steps > 0, "a gather-mode Cooking route")
@@ -69,7 +69,7 @@ T.todo("[phase 2] no Fishing, Gather It Yourself: plan.fishing is false, no fish
 	T.eq(Fishy(w, plan), 0, "fish listed to catch: " .. table.concat(ToGather(w, plan), ","))
 end)
 
-T.todo("[phase 2] no Fishing: the page says nothing of fishing in either mode", function()
+T.case("no Fishing: the page says nothing of fishing in either mode", function()
 	for _, gather in ipairs({ false, true }) do
 		local w = Cook{ gather = gather }
 		local d = Page(w)
@@ -84,7 +84,7 @@ end)
 
 -- ---- Fishing known: the question, its answer per character (owner answer 5) -------------------------
 
-T.todo("[phase 2] Fishing known, Cooking: the page asks 'Gather all with Fishing?' (Yes / No); unanswered plans no catch", function()
+T.case("Fishing known, Cooking: the page asks 'Gather all with Fishing?' (Yes / No); unanswered plans no catch", function()
 	local w = Cook{ fishing = 75 }
 	local d = Page(w)
 	T.ok(d:Has("Gather all with Fishing?"), "the question on the route page")
@@ -94,7 +94,7 @@ T.todo("[phase 2] Fishing known, Cooking: the page asks 'Gather all with Fishing
 	T.eq(Fishy(w, plan), 0, "unanswered: nothing fished")
 end)
 
-T.todo("[phase 2] Yes: fish planned to catch, in Buy mode and in Gather It Yourself; the question goes", function()
+T.case("Yes: fish planned to catch, in Buy mode and in Gather It Yourself; the question goes", function()
 	for _, gather in ipairs({ false, true }) do
 		local w = Cook{ fishing = 300, gather = gather, skill = 1 }
 		local d = Page(w)
@@ -110,7 +110,7 @@ T.todo("[phase 2] Yes: fish planned to catch, in Buy mode and in Gather It Yours
 	end
 end)
 
-T.todo("[phase 2] No: no fish to catch, the switch row Off; a press of the row turns it On", function()
+T.case("No: no fish to catch, the switch row Off; a press of the row turns it On", function()
 	local w = Cook{ fishing = 300 }
 	local d = Page(w)
 	d:Click("No")
@@ -125,7 +125,7 @@ T.todo("[phase 2] No: no fish to catch, the switch row Off; a press of the row t
 	T.eq(w.Route.Solve(COOKING).fishing, true, "and fish are planned")
 end)
 
-T.todo("[phase 2] the Fishing Route row: only on Cooking, only with Fishing", function()
+T.case("the Fishing Route row: only on Cooking, only with Fishing", function()
 	local w = Cook{}
 	T.ok(not Page(w):Find("Fishing Route"), "no Fishing: no row")
 	local f = Cook{ fishing = 50 }
@@ -138,7 +138,7 @@ T.todo("[phase 2] the Fishing Route row: only on Cooking, only with Fishing", fu
 	T.ok(not d:Has("Gather all with Fishing?"), "Alchemy: never asked")
 end)
 
-T.todo("[phase 2] migration: a saved routeFish from before is no answer (asked, nothing fished)", function()
+T.case("migration: a saved routeFish from before is no answer (asked, nothing fished)", function()
 	local w = Cook{ fishing = 100, gather = true }
 	w.settings.routeFish = true   -- (5.6.1's profile setting, default on)
 	local d = Page(w)
@@ -146,7 +146,7 @@ T.todo("[phase 2] migration: a saved routeFish from before is no answer (asked, 
 	T.eq(w.Route.Get(COOKING).fishing, false, "no fish planned until Yes")
 end)
 
-T.todo("[phase 2] answers are per character (keyed on the character's record)", function()
+T.case("answers are per character (keyed on the character's record)", function()
 	local w = Cook{ fishing = 100 }
 	Page(w):Click("Yes")
 	T.eq(w.char.fishRoute, true, "this character: Yes")
@@ -156,7 +156,7 @@ end)
 
 -- ---- B5: "To gather" only what the character can gather -----------------------------------------------
 
-T.todo("[phase 2] Alchemy without Herbalism, Gather It Yourself: no herb listed to gather", function()
+T.case("Alchemy without Herbalism, Gather It Yourself: no herb listed to gather", function()
 	local w = RW.World{ line = ALCHEMY, skill = 1, max = 300, gatherData = true }
 	w.settings.routeGather = true
 	w.PriceAll(10)
@@ -172,7 +172,7 @@ end)
 
 -- ---- B17: fish recipes fill a gap only after the rest -------------------------------------------------
 
-T.todo("[phase 2] the solve gets opts.lastResort: a recipe on fish is a last resort", function()
+T.case("the solve gets opts.lastResort: a recipe on fish is a last resort", function()
 	local w = Cook{ gather = true }
 	local seen
 	local real = w.Solver.Plan
@@ -195,7 +195,7 @@ end)
 
 -- ---- B16: GetProfessions' nil holes never hide a profession --------------------------------------------
 
-T.todo("[phase 2] no ipairs over GetProfessions in any file (it stops at the first empty slot)", function()
+T.case("no ipairs over GetProfessions in any file (it stops at the first empty slot)", function()
 	local files = {}
 	local p = io.popen('dir /b "' .. ADDON_ROOT:gsub("/", "\\") .. '\\*.lua" 2>nul')
 	if p then
@@ -213,7 +213,7 @@ T.todo("[phase 2] no ipairs over GetProfessions in any file (it stops at the fir
 	T.eq(#bad, 0, "files walking GetProfessions with ipairs: " .. table.concat(bad, ", "))
 end)
 
-T.todo("[phase 2] Craft's live skill reads First Aid behind two empty primary slots", function()
+T.case("Craft's live skill reads First Aid behind two empty primary slots", function()
 	local w = RW.World{ line = 129, skill = 40, max = 75, professions = { { 129, 40, 75 } } }
 	GetTime = GetTime or function() return 0 end
 	w.ns.Changed = function() end

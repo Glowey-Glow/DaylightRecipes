@@ -48,6 +48,7 @@ local GATHER_VENDOR = 0.1    -- a vendor good's steer weight under Gather It You
 local GATHER_CRAFTED = 1     -- a material another profession of the player's makes
 local GATHER_CRAFT = 0.1     -- what one craft counts for under Gather It Yourself, in loots (RouteSolver's CRAFT_PRICE)
 local ENCHANTING = 333
+local COOKING, FISHING = 185, 356
 local MIN_SHARE = 0.25       -- a credited craft still steers at no less than this share of its cost
 
 local kept = {}      -- line -> { key, plan, alt (the cheaper route not taken), costs }
@@ -165,6 +166,52 @@ local function Skills()
 	return out
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- The Fishing Route (owner, 2026-12-16): a character with Fishing on the Cooking route is asked
+-- "Gather all with Fishing?" on the route page; Yes plans the fish it catches, in Buy and in Gather It
+-- Yourself alike, No plans none. Without Fishing nothing fish-related is planned or said.
+-- Saved per character (chars[guid].fishRoute: true / false / nil, nil = not answered yet), as Fishing
+-- itself is: a profile setting is shared by characters with and without it. 5.6.1's profile setting
+-- routeFish ("Fish for Cooking", default on, only under Gather It Yourself) is not read: an existing
+-- player is asked once, never turned into a silent Yes (migration, routes research B3).
+-- ---------------------------------------------------------------------------------------------
+
+-- This character's Fishing rank now, from the game's list (Gathering.lua's live G.Skills), or nil.
+function Route.FishingRank()
+	local G = ns.Gathering
+	local rank = G and G.Skills and G.Skills()[FISHING]
+	return type(rank) == "number" and rank or nil
+end
+
+-- The answer: true (Yes), false (No) or nil (not asked yet).
+function Route.FishingRoute()
+	local c = Char()
+	local v = c and c.fishRoute
+	if v == true or v == false then return v end
+	return nil
+end
+
+function Route.SetFishingRoute(on)
+	local c = Char()
+	if not c then return end
+	c.fishRoute = on == true
+	Route.Forget("fishRoute")
+	if ns.Changed then ns.Changed() end
+end
+
+-- Whether `line`'s route page asks the question: Cooking, Fishing known, not answered.
+function Route.AskFishing(line)
+	return line == COOKING and Route.FishingRank() ~= nil and Route.FishingRoute() == nil
+end
+
+-- Whether `line`'s plan has the character catch its fish: Fishing known AND, on the Cooking route,
+-- answered Yes (any mode); on another route (Alchemy's oily fish), under Gather It Yourself.
+local function Fishing(line, gather)
+	if not Route.FishingRank() then return false end
+	if line == COOKING then return Route.FishingRoute() == true end
+	return gather == true
+end
+
 local function Level()
 	local level = UnitLevel and Plain(UnitLevel("player"))
 	return type(level) == "number" and level or nil
@@ -238,7 +285,7 @@ local function Context(line)
 	table.sort(soldKey)
 	local TF, Calc = ns.TrainerFacts, ns.Calc
 	local ctx = { line = line, skill = skill, cap = cap, level = Level(), guide = guide, learned = learned,
-		held = held, gather = gather, fishing = gather and Get("routeFish") ~= false, soldOut = soldOut,
+		held = held, gather = gather, fishing = Fishing(line, gather), soldOut = soldOut,
 		skills = Skills(), owned = owned, ownedKey = ownedKey, version = version }
 	local enchantKey
 	ctx.enchantNeeds, enchantKey, ctx.enchantCold = EnchantNeeds(line, ctx.skills)
@@ -257,10 +304,16 @@ end
 -- Buy mode: Calc.RoutePrice (buy-only: a vendor or the Auction House, no make chain). A price over
 -- three days old ("old") steers no more than none does (PLAN-FINAL 3.3: the solver's own UNKNOWN_PRICE
 -- weight), so a weeks-old cheap listing never pulls the route onto a recipe whose cost can't be shown.
-local function BuyPrice(guide)
+local function BuyPrice(guide, ctx)
 	local Calc = ns.Calc
 	local RoutePrice = Calc and Calc.RoutePrice
+	local RD = ns.RouteData
 	return function(item)
+		-- (The Fishing Route in Buy mode: a fish the character catches costs no gold; it steers at its
+		-- loots a unit, a few copper, as a gathered one does under Gather It Yourself.)
+		if ctx and ctx.fishing and RD and RD.Gather and RD.Gather(item) == "fish" then
+			return RD.SteerWeight(item) or 1
+		end
 		if RoutePrice then
 			local ok, p, how, grade = pcall(RoutePrice, item)
 			if ok and type(p) == "number" and grade ~= "old" then return p, how end
@@ -586,7 +639,7 @@ local function PlainCtx(ctx, guide, opts, allow, price)
 	for k, v in pairs(ctx) do pctx[k] = v end
 	pctx.skills, pctx.fishing, pctx.enchantNeeds = { [ctx.line] = ctx.skill }, false, nil
 	local pAllow = RS.Filter(guide, pctx)
-	local pPrice = ctx.gather and GatherPrice(guide, pctx) or BuyPrice(guide)
+	local pPrice = ctx.gather and GatherPrice(guide, pctx) or BuyPrice(guide, pctx)
 	-- (GatherPrice wrote each item's steer source on the guide: the same for both.)
 	local credit = opts.credit
 	local memo = {}
@@ -630,6 +683,17 @@ local function PlainCtx(ctx, guide, opts, allow, price)
 		why = Why }
 end
 
+-- A recipe with a fish among its materials (RouteSolver's opts.lastResort: such a gap filler is tried
+-- after the rest).
+local function UsesFish(_, r)
+	local RD = ns.RouteData
+	if not (RD and RD.Gather) then return false end
+	for _, pair in ipairs(r and r.reagents or {}) do
+		if RD.Gather(pair[1]) == "fish" then return true end
+	end
+	return false
+end
+
 -- Solves `ctx` (the solver's per-point loop; `pause` spreads it over frames). Returns the steps,
 -- the candidate route (nil when it is the shown one), whether it was taken, the parts it buys, and the
 -- Auction House patterns that would save (RouteSolver's steps.offer).
@@ -641,7 +705,7 @@ local function Solve(ctx, pause)
 	Guide.boost = 1 + (tonumber(overtime) or 0)
 	local RS = ns.RouteSourcing
 	local allow, candidate, locked, maker = RS.Filter(guide, ctx)
-	local price = ctx.gather and GatherPrice(guide, ctx) or BuyPrice(guide)
+	local price = ctx.gather and GatherPrice(guide, ctx) or BuyPrice(guide, ctx)
 	local saved = RS.Saved(ctx.line)
 	local committed = saved and type(saved.committed) == "table" and saved.committed[SettingsKey(ctx)] or nil
 	-- (Plan From Bags: the shown route was planned from other owned materials. A new one is taken as
@@ -658,6 +722,9 @@ local function Solve(ctx, pause)
 		maxSkill = ctx.cap, level = ctx.level, owned = ctx.owned }  -- (the last two: RouteSolver's TRAINER TRIPS, the ranks)
 	opts.credit, opts.creditTake, opts.creditRun = EnchantCredit(ctx, price)
 	if ctx.gather then opts.craftPrice, opts.unit = GATHER_CRAFT, 0.01 end
+	-- (A recipe on fish fills a gap only after the rest: RouteSolver's last resort, never passed before
+	-- 2026-12-16, routes research B17.)
+	opts.lastResort = UsesFish
 	opts.offers = AuctionPatterns(ctx, price)
 	-- (The extras read the same filter and steer prices: RouteExtras.lua, after Dress.)
 	ctx.allow, ctx.price = allow, price
@@ -797,6 +864,22 @@ local function SureCraft(ctx, st)
 end
 
 -- Each step's money, materials and gates, and the route's totals.
+-- Whether the plan has the character gather `item` ("To gather", left out of Still to Buy): a fish
+-- only with the plan's Fishing (ctx.fishing: Fishing known, and on Cooking the Fishing Route); under
+-- Gather It Yourself a herb, ore or skin only with its gathering profession known now, and loot anyone
+-- gets (cloth, drops); never a vendor good. (Was: any gathered kind under Gather It Yourself, with no
+-- skill check, routes research B5, 2026-12-16.)
+local function Gathered(ctx, guide, item)
+	local RD = ns.RouteData
+	local kind = RD and RD.Gather and RD.Gather(item)
+	if not kind then return false end
+	if kind == "fish" then return ctx.fishing == true end
+	if not ctx.gather then return false end
+	if guide.items[item] and guide.items[item].unlimited then return false end
+	local line = RD.KIND_LINE[kind]
+	return line == nil or (ctx.skills ~= nil and ctx.skills[line] ~= nil)
+end
+
 local function Dress(ctx, plan)
 	local guide = ctx.guide
 	local made = {}       -- items a step of the route makes
@@ -870,7 +953,6 @@ local function Dress(ctx, plan)
 		end
 	end
 	local unpricedAll, oldAll, seenNone, seenOld = {}, {}, {}, {}
-	local RD = ns.RouteData
 	for _, st in ipairs(plan.steps) do
 		local r = st.spell and guide.recipes[st.spell]
 		if not r then
@@ -921,7 +1003,7 @@ local function Dress(ctx, plan)
 					end
 				end
 				if need > 0 then
-					local gathered = ctx.gather and RD.Gather(item) ~= nil and not (guide.items[item] and guide.items[item].unlimited)
+					local gathered = Gathered(ctx, guide, item)
 					if gathered then all.gather[item] = need - have end
 					local c, exact, grade = Next(used, item, need)
 					all.grade = Worse(all.grade, grade)
@@ -1125,6 +1207,9 @@ local function DressOwned(ctx, plan)
 	-- Side crafts and supplements (RouteExtras.lua), with what every route still needs: the other
 	-- kept routes' and this one's.
 	local X = ns.RouteExtras
+	-- (The Fishing Route in Buy mode, Fishing known: Cooking's fish rows. Under Gather It Yourself
+	-- X.Dress does it.)
+	if X and X.Fish and not ctx.gather and Route.FishingRank() then X.Fish(ctx, plan) end
 	if X and X.Dress and ctx.gather then
 		for _, st in ipairs(steps) do st.side, st.supplements = nil, nil end
 		local needs = {}

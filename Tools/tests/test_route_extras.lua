@@ -188,6 +188,8 @@ T.case("Cooking's fish: a recipe without fish beside a fish step; with fish left
 	local w = RW.World{ line = 185, skill = 100 }
 	local X = w.ns.RouteExtras
 	w.ns.RouteData.Gather = function(item) return item == 6289 and "fish" or nil end
+	-- (A character with Fishing: without it nothing of fishing is said, test_routes_gates.lua.)
+	w.ns.Route.FishingRank = function() return 100 end
 	local guide = { recipes = {
 		[1] = { learn = 90, yellow = 120, green = 130, grey = 140, reagents = { { 6289, 1 } }, src = "trainer" },   -- fish
 		[2] = { learn = 80, yellow = 105, green = 115, grey = 125, reagents = { { 2672, 1 } }, src = "trainer" },   -- meat

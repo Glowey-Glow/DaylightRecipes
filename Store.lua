@@ -521,7 +521,7 @@ function Store.SaveGathering()
 	if not c or type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return end
 	local list = { GetProfessions() }
 	local now = {}
-	for i = 1, 6 do
+	for i = 1, 7 do
 		local index = list[i]
 		if index then
 			local ok, _, _, rank, max, _, _, line = pcall(GetProfessionInfo, index)

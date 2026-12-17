@@ -209,7 +209,10 @@ end
 function DE.Skill()
 	if S.line == DE.LINE and not S.linked and S.skill then return S.skill, S.max or 0 end
 	if not (GetProfessions and GetProfessionInfo) then return nil end
-	for _, index in ipairs({ GetProfessions() }) do
+	-- (Its 7 slots, nil where none: ipairs stopped at the first hole, routes research B16.)
+	local list = { GetProfessions() }
+	for i = 1, 7 do
+		local index = list[i]
 		if index then
 			local ok, _, _, skill, cap, _, _, line = pcall(GetProfessionInfo, index)
 			if ok and line == DE.LINE then return skill, cap end

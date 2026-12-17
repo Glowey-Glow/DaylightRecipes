@@ -269,7 +269,11 @@ local function LiveSkill(line)
 	local skill
 	if S.line == line and not S.linked and type(S.skill) == "number" then skill = S.skill end
 	if GetProfessions and GetProfessionInfo then
-		for _, index in ipairs({ GetProfessions() }) do
+		-- (Its 7 slots, nil where none (Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua:4):
+		-- ipairs stopped at the first hole, routes research B16.)
+		local list = { GetProfessions() }
+		for i = 1, 7 do
+			local index = list[i]
 			if index then
 				local ok, _, _, rank, _, _, _, id = pcall(GetProfessionInfo, index)
 				if ok and id == line and type(rank) == "number" then skill = math.max(skill or 0, rank) end
@@ -278,6 +282,7 @@ local function LiveSkill(line)
 	end
 	return skill
 end
+Craft.LiveSkill = LiveSkill   -- (the tests')
 
 -- Whether the run under way has made its route step: the skill at the step's end. The run is
 -- marked (run.stepDone), never dropped: the game keeps casting the rest of its count, and the

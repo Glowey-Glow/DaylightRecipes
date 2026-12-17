@@ -456,7 +456,6 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 	T.ok(module ~= nil, "Core.lua registered its options")
 	local want = {
 		routeGather = { "Route", "Gather It Yourself", false },
-		routeFish = { "Route", "Fish for Cooking", true },
 		routeEnchant = { "Route", "Plan for Enchanting", true },
 		-- (2026-12-16: Plan From Bags, the owner's BETA switch, off.)
 		routeOwned = { "Route", "Plan From Bags", false },
@@ -504,13 +503,9 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 		end
 	end
 	for key in pairs(want) do T.ok(seen[key], key .. ": on the page") end
-	-- Fish for Cooking applies only while Gather It Yourself is on.
-	for _, r in ipairs(Rows()) do
-		if r.item.key == "routeFish" then
-			T.eq(r.item.disabled(function(k) return k == "routeGather" and false or nil end), true, "greyed with Gather It Yourself off")
-			T.eq(r.item.disabled(function(k) return k == "routeGather" and true or nil end), false, "on with it on")
-		end
-	end
+	-- (2026-12-16: Fish for Cooking is gone from the options: the Fishing Route is each character's
+	-- answer on the Cooking route page and its switches, RoutePlan.lua.)
+	for _, r in ipairs(Rows()) do T.ok(r.item.key ~= "routeFish", "no Fish for Cooking row") end
 	-- A floor picked from the options is what Recipes reads.
 	DUI:Set(ADDON, "profitCraft", 10000)
 	T.eq(ns.Get("profitCraft"), 10000, "Least per Craft: 1g, once picked")

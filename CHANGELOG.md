@@ -8,6 +8,11 @@
 - Map: recorded herb and ore spots (the account's own, GatherMate2's and Professionally Lost's) are pinned only when the character can gather them now: the gathering profession known and its skill high enough for the node. More pins appear as the skill rises. Before, every spot showed, gray or red when it couldn't be gathered. The same on UnrealWorld's map.
 - Map: a spot saved by name only, of a node the gathering data doesn't know, is no longer pinned. It stays saved.
 - Map: the Gathering Loop no longer shows a loop with ore stops after Mining is unlearned (or herb stops after Herbalism), on other zones or in a fight.
+- Route: without Fishing, nothing on a route is about fishing: no fish to catch, no "Fish N in" zone rows, no "Buy or Fish" and no "With Fishing: Or Craft". Before, Cooking under Gather It Yourself planned fish to catch for characters without Fishing.
+- Route: a character with Fishing is asked on the Cooking route "Gather all with Fishing?" (Yes / No). Yes plans the fish it catches, in Buy and in Gather It Yourself alike; until answered, no fish are planned to catch. The answer is kept per character and can be changed with the Fishing Route switch under Route Switches (Cooking, with Fishing only). It replaces the Fish for Cooking option: an earlier setting is not carried over, so every fisher is asked once.
+- Route: under Gather It Yourself, a material is listed To Gather only when the character has the gathering profession for it. Before, herbs and ore showed there without Herbalism or Mining.
+- Route: a recipe on fish fills a gap in the route only when nothing else can.
+- Crafting and Disenchanting: a profession is read from the game's list even when a slot before it is empty (no first primary profession). Before, the route step's end and the Enchanting skill could go unread.
 
 ## 5.6.1
 

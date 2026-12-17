@@ -320,6 +320,7 @@ end)
 T.case("5.2.0 Cooking's fish: where it bites, or bought; the no-fish and with-fish rows", function()
 	local plan = PG.Plan({ gather = true })
 	plan.fishing = true
+	plan.fishKnown = true   -- (Fishing known: without it nothing of fishing is said, test_routes_gates.lua)
 	plan.steps[1].noFish = { spell = 2545, crafts = 9, upto = 160, learned = false }
 	local w = World({ [197] = plan })
 	w.ns.RouteExtras = { IsFish = function(item) return item == 4306 end,
@@ -402,12 +403,13 @@ T.case("5.2.0 the route's switches on the page: one press each", function()
 	local g = d:Find("Gather It Yourself")
 	T.eq(g and g.right, "Off", "Gather It Yourself: off")
 	T.eq(d:Find("Plan for Enchanting").right, "On", "Plan for Enchanting: on")
-	T.eq(d:Find("Fish for Cooking"), nil, "not Cooking: no fish switch")
+	T.eq(d:Find("Fishing Route"), nil, "not Cooking: no fish switch")
 	g.onClick()
 	T.eq(set.routeGather, true, "a press turns it on")
 	d = w.Draw(185)
 	T.eq(d:Find("Gather It Yourself").right, "On", "drawn on")
-	T.ok(d:Find("Fish for Cooking"), "Cooking with Gather It Yourself: the fish switch")
+	-- (2026-12-16: the Fishing Route row only with Fishing known; this character has none.)
+	T.eq(d:Find("Fishing Route"), nil, "Cooking without Fishing: no fish switch")
 	Rules(d, "switches")
 end)
 

@@ -80,8 +80,10 @@ local DEFAULTS = {
 	-- profile: nothing reads them.)
 	-- The route (RouteData.lua, RoutePlan.lua; PL's "collect", "fishCook" and "deEnchant"):
 	-- routeGather plans with what the player gathers (counts to gather, gold only for buys; off by
-	-- default, the owner's decision 2026-12-07); routeFish lets a Cooking route plan fish the player
-	-- catches (only with routeGather); routeEnchant favors crafts that disenchant into what
+	-- default, the owner's decision 2026-12-07); routeFish (5.6.1's "Fish for Cooking") is no longer
+	-- read: the Fishing Route is each character's answer to "Gather all with Fishing?" (chars[guid].
+	-- fishRoute, RoutePlan.lua, 2026-12-16), so an old saved value never becomes a Yes; the key stays
+	-- so saved profiles still validate; routeEnchant favors crafts that disenchant into what
 	-- Enchanting needs. routeOwned (Plan From Bags, BETA, off by default: owner decision 2026-12-16):
 	-- owned materials steer the route's pick (RouteSolver's opts.owned).
 	routeGather = false,
@@ -587,8 +589,6 @@ local function NoDaylight() return ns.standalone == true end
 local function WindowOff(get) return get("window") ~= "recipes" end
 local function FollowOpacity(get) return get("duiOpacity") ~= false end
 
--- The route's fish plan applies only while it plans with what the player gathers.
-local function NoGather(get) return get("routeGather") ~= true end
 -- (The Map group's layers: grayed while Draw on Maps is off.)
 local function MapOff(get) return get("mapDraw") == false end
 
@@ -724,8 +724,6 @@ local pages = {
 		{ label = L["Route"], items = {
 			{ type = "toggle", key = "routeGather", label = L["Gather It Yourself"],
 			  desc = L["Routes plan with gathered materials; gold only for what's bought."] },
-			{ type = "toggle", key = "routeFish", label = L["Fish for Cooking"], disabled = NoGather,
-			  desc = L["With Fishing, Cooking routes plan fish you catch."] },
 			{ type = "toggle", key = "routeEnchant", label = L["Plan for Enchanting"],
 			  desc = L["Other routes favor crafts that disenchant into what Enchanting needs."] },
 			{ type = "toggle", key = "routeOwned", label = L["Plan From Bags"],
@@ -873,7 +871,7 @@ end)
 
 -- The route's own switches: the next route asked for is planned again (RoutePlan.lua's Forget only
 -- flags; nothing is solved here).
-local ROUTE_KEYS = { routeGather = true, routeFish = true, routeEnchant = true, routeOwned = true, ignoreCamping = true }
+local ROUTE_KEYS = { routeGather = true, routeEnchant = true, routeOwned = true, ignoreCamping = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the list's lit step's too.
