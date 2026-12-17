@@ -325,6 +325,9 @@ function IMPL.HookScript(self, name, fn)
 end
 function IMPL.SetEnabled(self, on) rawset(self, "enabled", on and true or false) end
 function IMPL.IsEnabled(self) return self.enabled end
+-- (A disabled button's OnEnter/OnLeave run only with this on: SimpleButtonAPI.)
+function IMPL.SetMotionScriptsWhileDisabled(self, on) rawset(self, "motionOff", on and true or false) end
+function IMPL.GetMotionScriptsWhileDisabled(self) return self.motionOff == true end
 function IMPL.Click(self)
 	if self.enabled and self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end
 end

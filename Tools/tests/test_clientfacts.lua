@@ -124,4 +124,19 @@ T.case("Polestar's recipe items: only items the client has", function()
 	T.eq(ns.PolestarTeach[8895], 7192, "Goblin Rocket Boots keeps its schematic")
 end)
 
+-- Data/Banks.lua (owner report 2026-12-17: a Dwarf in Ironforge sent to the bank): the open world's
+-- bankers, each in ns.Npcs with its side and a place, Where.Nearest's way. Ironforge's Vault is there.
+T.case("bankers: every one placed, Ironforge's for the Alliance", function()
+	T.ok(type(ns.Banks) == "table" and #ns.Banks >= 20, "the bankers: " .. tostring(ns.Banks and #ns.Banks))
+	local ironforge
+	for _, id in ipairs(ns.Banks) do
+		local rec = ns.Npcs[id]
+		T.ok(type(rec) == "table" and type(rec[3]) == "table" and rec[3][2] and rec[3][3], "banker " .. id .. " has a place")
+		if rec and rec[3] and rec[3][2] == 1455 and rec[2] == "A" then ironforge = id end
+	end
+	T.ok(ironforge, "an Alliance banker in Ironforge (uiMap 1455)")
+	local name, place = ns.Where.Nearest(ns.Banks)
+	T.ok(name and place and place.mapID, "Where.Nearest places one")
+end)
+
 return T.done()
