@@ -167,7 +167,7 @@ end)
 
 -- ---- B11/B12: pins only of skills the character has now (owner answer 4) ---------------------------
 
-T.todo("[phase 1] R2a herbalist without Mining: no ore pin", function()
+T.case("R2a herbalist without Mining: no ore pin", function()
 	local ns, map = World({ { 182, 75 } })
 	local names = Drawn(ns, map)
 	T.ok(names:find("Peacebloom", 1, true), "the Peacebloom spot is pinned: " .. names)
@@ -175,20 +175,20 @@ T.todo("[phase 1] R2a herbalist without Mining: no ore pin", function()
 	Done()
 end)
 
-T.todo("[phase 1] Mining-only character: no herb pins", function()
+T.case("Mining-only character: no herb pins", function()
 	local ns, map = World({ { 186, 50 } })
 	T.eq(Drawn(ns, map), "Copper Vein", "only the ore spot")
 	Done()
 end)
 
-T.todo("[phase 1] Skinning and Cooking only (the owner's Tavra): no herb or ore pins", function()
+T.case("Skinning and Cooking only (the owner's Tavra): no herb or ore pins", function()
 	local ns, map = World({ { 393, 33 }, { 185, 5 } })
 	T.eq(Drawn(ns, map), "", "no recorded-spot pins")
 	T.eq(Listed(ns), "", "SpotList (the UnrealWorld layer's too) lists none")
 	Done()
 end)
 
-T.todo("[phase 1] R2b Mining unlearned: after SKILL_LINES_CHANGED the ore pin goes", function()
+T.case("R2b Mining unlearned: after SKILL_LINES_CHANGED the ore pin goes", function()
 	local ns, map = World({ { 182, 75 }, { 186, 75 } })
 	T.ok(Drawn(ns, map):find("Copper", 1, true), "with Mining: the ore pin")
 	Has({ { 182, 75 } })
@@ -198,7 +198,7 @@ T.todo("[phase 1] R2b Mining unlearned: after SKILL_LINES_CHANGED the ore pin go
 	Done()
 end)
 
-T.todo("[phase 1] R2c neither skill: no loop and no pins", function()
+T.case("R2c neither skill: no loop and no pins", function()
 	local ns, map = World({})
 	local names = Drawn(ns, map)
 	local _, dots, n = ns.GatherMap.Drawn()
@@ -207,7 +207,7 @@ T.todo("[phase 1] R2c neither skill: no loop and no pins", function()
 	Done()
 end)
 
-T.todo("[phase 1] owner answer 4: a node the skill doesn't reach yet is not pinned; it comes as the skill rises", function()
+T.case("owner answer 4: a node the skill doesn't reach yet is not pinned; it comes as the skill rises", function()
 	local ns, map = World({ { 182, 30 } })
 	T.eq(Drawn(ns, map), "Peacebloom", "Herbalism 30: Peacebloom (1) only, not Briarthorn (70) or Liferoot (150)")
 	Has({ { 182, 70 } })
@@ -219,7 +219,7 @@ T.todo("[phase 1] owner answer 4: a node the skill doesn't reach yet is not pinn
 	Done()
 end)
 
-T.todo("[phase 1] no gray pins: every pin listed has a gathering color at the skill now", function()
+T.case("no gray pins: every pin listed has a gathering color at the skill now", function()
 	local ns = World({ { 182, 75 }, { 186, 1 } })
 	for _, s in ipairs(ns.GatherMap.SpotList(WESTFALL)) do
 		T.ok(type(s.look.diff) == "number" and s.look.diff > 0, s.look.name .. ": a color, not gray or red (" .. tostring(s.look.diff) .. ")")
@@ -227,7 +227,7 @@ T.todo("[phase 1] no gray pins: every pin listed has a gathering color at the sk
 	Done()
 end)
 
-T.todo("[phase 1] a spot saved by name only: pinned only when the name is a node of a skill known now", function()
+T.case("a spot saved by name only: pinned only when the name is a node of a skill known now", function()
 	Has({ { 186, 75 } })
 	local ns = Fresh({})
 	db.finds[WESTFALL] = { ["Peacebloom"] = { ns.GatherFinds.Pack(0.2, 0.2) }, ["Copper Vein"] = { ns.GatherFinds.Pack(0.6, 0.6) },
@@ -240,7 +240,7 @@ end)
 
 -- ---- B13: the kept loop goes with the skills it was solved for ------------------------------------
 
-T.todo("[phase 1] R2d Loop.Kept after unlearning both: no loop", function()
+T.case("R2d Loop.Kept after unlearning both: no loop", function()
 	local ns = World({ { 182, 75 }, { 186, 75 } })
 	local res = ns.GatherLoop.For(WESTFALL)
 	T.ok(res and res.loop and #res.loop >= 2, "with both: a loop is solved and kept")
@@ -251,15 +251,24 @@ T.todo("[phase 1] R2d Loop.Kept after unlearning both: no loop", function()
 	Done()
 end)
 
-T.todo("[phase 1] Loop.Kept after Mining alone is unlearned: the herb-and-ore loop isn't served", function()
-	local ns = World({ { 182, 75 }, { 186, 75 } })
-	T.ok(ns.GatherLoop.For(WESTFALL), "a loop with both")
+T.case("Loop.Kept after Mining alone is unlearned: the herb-and-ore loop isn't served", function()
+	-- (No map up: nothing solves on the event, only what is kept is read: a fight, another zone's loop
+	-- on UnrealWorld's layer, the cast event.)
+	Has({ { 182, 75 }, { 186, 75 } })
+	local ns = Fresh({})
+	db.finds[WESTFALL] = Spots(ns)
+	Fire("PLAYER_LOGIN")
+	local both = ns.GatherLoop.For(WESTFALL)
+	T.ok(both, "a loop with both")
 	Has({ { 182, 75 } })
 	Fire("SKILL_LINES_CHANGED")
-	T.eq(ns.GatherLoop.Kept(WESTFALL), nil, "the kept loop (with ore stops) is not drawn for a herbalist")
+	T.eq(ns.GatherLoop.Kept(WESTFALL), nil, "the kept loop with ore stops is not served to a herbalist")
 	local again = ns.GatherLoop.For(WESTFALL)
-	T.ok(again ~= nil, "solved again for Herbalism alone")
+	T.ok(again ~= nil and again ~= both, "solved again for Herbalism alone")
 	T.eq(ns.GatherLoop.Kept(WESTFALL), again, "and that one is kept")
+	Has({ { 182, 76 } })
+	Fire("SKILL_LINES_CHANGED")
+	T.eq(ns.GatherLoop.Kept(WESTFALL), again, "a skill-up keeps it (drawn until solved again)")
 	Done()
 end)
 
@@ -284,7 +293,7 @@ end)
 
 -- ---- the matrix (REPORT B18): every profession set, no pin of a line it lacks or a node it can't reach ---
 
-T.todo("[phase 1] matrix: no pin of a skill line the set lacks, none the skill can't reach", function()
+T.case("matrix: no pin of a skill line the set lacks, none the skill can't reach", function()
 	local sets = { {}, { { 356, 50 } }, { { 182, 75 } }, { { 186, 75 } }, { { 182, 75 }, { 186, 75 } }, { { 393, 100 } } }
 	for _, set in ipairs(sets) do
 		local ns = World(set)

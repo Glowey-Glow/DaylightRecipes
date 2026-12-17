@@ -183,15 +183,17 @@ T.case("a herb picked while the map shows: pinned at once; the zoom keeps the si
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 
-T.case("a spot the data has no node for, in a zone the data lacks: a question-mark pin by name", function()
+-- (Was, to 5.6.1: a question-mark pin by its saved name. Routes research B11, owner answer 4 of
+-- 2026-12-16: a pin only for what the character can gather now, and a node the data doesn't know has no
+-- skill to check: not pinned, kept in the save.)
+T.case("a spot the data has no node for, in a zone the data lacks: kept, not pinned", function()
 	local ns = Fresh()
 	db.finds[4242] = { ["Ghost Bloom"] = { ns.GatherFinds.Pack(0.5, 0.5) } }
 	local map = FakeMap(4242)
 	Fire("PLAYER_LOGIN")
 	map.providers[1]:RefreshAllData(true)
-	local pin = ns.GatherMap.Pin(1)
-	T.ok(pin and pin.name == "Ghost Bloom", "named as saved")
-	T.ok(pin and tostring(pin.icon.file):find("QuestionMark", 1, true) ~= nil, "the question mark")
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "no pin")
+	T.ok(db.finds[4242]["Ghost Bloom"] ~= nil, "the spot stays saved")
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 

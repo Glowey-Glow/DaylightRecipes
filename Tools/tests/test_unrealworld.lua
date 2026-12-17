@@ -360,7 +360,7 @@ end)
 -- Routes research B11/B13 (2026-12-16; owner answer 4): the layer pins and loops only what this
 -- character can gather now, through GatherMap's SpotList and GatherLoop's Kept, the same filter as
 -- the world map's.
-T.todo("[phase 1] the layer on the continent: Herbalism unlearned, no herb pins and no kept loop", function()
+T.case("the layer on the continent: Herbalism unlearned, no herb pins and no kept loop", function()
 	local ns = Fresh()
 	FakeUnreal(true)
 	local _, canvas = FakeMap(EK)

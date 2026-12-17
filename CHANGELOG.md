@@ -5,6 +5,9 @@
 - Route: new Craft From Bags list above the steps, in Buy and Gather It Yourself alike. It names up to 5 known recipes that still give skill points and that the materials you own (bags, bank, mail) make now, sure ones first, then by chance, with how many you can make. A click shows the recipe.
 - Route: new Plan From Bags switch (Options > Route, and the Route tab's switches), off by default, marked "May Change Routes Erratically - BETA". On, the materials you own steer the route: a recipe you can make from them comes first while it is orange or yellow, and the route changes as your bags do.
 - Route: what you own, Still to Buy and Craft From Bags now follow your bags, bank and mail as they change, without planning the route again. Before, they kept the counts from when the route was planned.
+- Map: recorded herb and ore spots (the account's own, GatherMate2's and Professionally Lost's) are pinned only when the character can gather them now: the gathering profession known and its skill high enough for the node. More pins appear as the skill rises. Before, every spot showed, gray or red when it couldn't be gathered. The same on UnrealWorld's map.
+- Map: a spot saved by name only, of a node the gathering data doesn't know, is no longer pinned. It stays saved.
+- Map: the Gathering Loop no longer shows a loop with ore stops after Mining is unlearned (or herb stops after Herbalism), on other zones or in a fight.
 
 ## 5.6.1
 

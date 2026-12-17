@@ -19,6 +19,8 @@
 --   G.UnitLoot(npc, skills, level) what a creature (of that level) gives your gathering professions:
 --                                  { { line, need, difficulty, loot = flat { item, chance, count } }, ... }
 --   G.NodeLoot(entry, skills)      the same for a node (one entry, its own line)
+--   G.CanNode(entry, name)         whether this character can gather that node now: its line known
+--                                  and the skill at its need (the map's pins: owner, 2026-12-16)
 --   G.NodeByName(name)             a node's entry from the name a tooltip shows (English, or a herb's
 --                                  own name in the client's language), or nil. A node's GUID is the
 --                                  surer way (G.ObjectOf): the tooltips use it whenever the game's
@@ -112,8 +114,9 @@ function G.Skills()
 	if skills then return skills end
 	skills = {}
 	if type(GetProfessions) == "function" and type(GetProfessionInfo) == "function" then
+		-- (Its 7 slots, nil where none: Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua:4.)
 		local list = { GetProfessions() }
-		for i = 1, 6 do
+		for i = 1, 7 do
 			local index = list[i]
 			if index then
 				local ok, _, _, rank, _, _, _, line = pcall(GetProfessionInfo, index)
@@ -308,6 +311,20 @@ function G.NodeByName(name)
 	name = plain(name)
 	if type(name) ~= "string" or name == "" or not G.Has() then return nil end
 	return Names()[name]
+end
+
+-- Whether this character can gather node `entry` (or the node a spot saved by `name` only is) now:
+-- its skill line is one the game lists now and the skill reaches the node's need (a fishing pool,
+-- need false, asks Fishing only). Recorded spots are the account's (every alt's casts, GatherMate2
+-- and Professionally Lost imports), so the map shows only these (routes research B11/B12, owner
+-- answer 4 of 2026-12-16: no gray "no skill" pins, no red "not yet" ones; they come as the skill rises).
+function G.CanNode(entry, name)
+	if not entry and name then entry = G.NodeByName(name) end
+	local node = entry and ns.GatherNodes and ns.GatherNodes[entry]
+	if type(node) ~= "table" then return false end
+	local rank = G.Skills()[node[3]]
+	if type(rank) ~= "number" then return false end
+	return type(node[1]) ~= "number" or rank >= node[1]
 end
 
 -- ---------------------------------------------------------------------------------------------
