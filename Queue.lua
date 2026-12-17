@@ -8,6 +8,11 @@
 -- The Route tab's Queue This Step and Queue to Skill N add entries tagged with the step
 -- (`route = { line, to }`): once the skill reaches the step's end the entry goes, and the current
 -- step's count follows the route (Queue.Trim). Entries the player added are never touched by that.
+-- Entries of a profession the character no longer has (Character.lua's live list, routes redesign
+-- invariant I7, owner answer 3 of 2026-12-16) stay in the queue but apart: Queue.Of, Lines, Needs and
+-- NeedsByLine leave them out (so no buy list, strip or bag mark asks for their materials), Queue.Unlearned
+-- lists them for the Queue tab's Unlearned Professions section and its Clear. Relearning the profession
+-- brings them back as they were. Nothing deletes them without a press.
 local _, ns = ...
 if not ns.ok then return end
 
@@ -49,18 +54,52 @@ local function LineOf(e)
 end
 Queue.LineOf = LineOf
 
+-- Whether a profession is one the character no longer has: only on the game's own list read now
+-- (Character.Has); before the game gives its list (Character.Ready), none is.
+local function Gone(line)
+	local C = rawget(ns, "Character")
+	if not (line and C and C.Ready and C.Has) then return false end
+	return C.Ready() and not C.Has(line)
+end
+Queue.LineGone = Gone
+local function Kept(e) return not Gone(LineOf(e)) end
+
 local function OpenLine()
 	local S = ns.state
 	return not S.linked and S.line or nil
 end
 
 -- The entries of a profession (nil: every one), in order: { { entry, its place in the queue }, ... }.
+-- (An unlearned profession's entries are never among them: Queue.Unlearned.)
 function Queue.Of(line)
 	local out = {}
 	for i, e in ipairs(Queue.List()) do
-		if not line or LineOf(e) == line then out[#out + 1] = { e, i } end
+		if (not line or LineOf(e) == line) and Kept(e) then out[#out + 1] = { e, i } end
 	end
 	return out
+end
+
+-- The entries of professions the character no longer has, in order: { { entry, its place }, ... }.
+function Queue.Unlearned()
+	local out = {}
+	for i, e in ipairs(Queue.List()) do
+		if not Kept(e) then out[#out + 1] = { e, i } end
+	end
+	return out
+end
+
+-- Takes every unlearned profession's entries out of the queue (their section's Clear).
+function Queue.ClearUnlearned()
+	local q = List()
+	if not q then return end
+	local gone = false
+	for i = #q, 1, -1 do
+		if not Kept(q[i]) then
+			table.remove(q, i)
+			gone = true
+		end
+	end
+	if gone then Changed() end
 end
 
 -- The professions with something queued, in the queue's order, and how many entries each has:
@@ -68,7 +107,7 @@ end
 function Queue.Lines()
 	local order, count = {}, {}
 	for _, e in ipairs(Queue.List()) do
-		local line = LineOf(e)
+		local line = Kept(e) and LineOf(e) or nil
 		if line then
 			if not count[line] then order[#order + 1] = line end
 			count[line] = (count[line] or 0) + 1
@@ -270,7 +309,7 @@ local function Made()
 	local made = {}
 	for _, e in ipairs(Queue.List()) do
 		local itemID, each
-		if ns.Calc.Output then itemID, each = ns.Calc.Output(e.spell) end
+		if Kept(e) and ns.Calc.Output then itemID, each = ns.Calc.Output(e.spell) end
 		if itemID then
 			local lo = math.floor(each or 1)
 			made[itemID] = (made[itemID] or 0) + math.max(1, lo) * e.count
@@ -287,7 +326,7 @@ function Queue.NeedsByLine()
 	local out = {}
 	local order = Queue.Lines()
 	for _, e in ipairs(Queue.List()) do
-		local line = LineOf(e)
+		local line = Kept(e) and LineOf(e) or nil
 		if line then
 			out[line] = out[line] or {}
 			for _, m in ipairs(ns.Calc.Materials(e.spell)) do
@@ -310,11 +349,12 @@ function Queue.NeedsByLine()
 	return out
 end
 
--- What the whole queue takes: itemID -> count (less what it makes itself).
+-- What the whole queue takes: itemID -> count (less what it makes itself). Never an unlearned
+-- profession's entries (they are crafted by no one: nothing is bought for them).
 function Queue.Needs()
 	local out = {}
 	for _, e in ipairs(Queue.List()) do
-		for _, m in ipairs(ns.Calc.Materials(e.spell)) do
+		for _, m in ipairs(Kept(e) and ns.Calc.Materials(e.spell) or {}) do
 			out[m[1]] = (out[m[1]] or 0) + m[2] * e.count
 		end
 	end

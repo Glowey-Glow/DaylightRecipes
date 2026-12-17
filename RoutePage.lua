@@ -1192,6 +1192,14 @@ function RoutePage.Switches(d, line)
 				onClick = function() if s.set then s.set(not on) else ns.Set(s.key, not on) end end })
 		end
 	end
+	-- (The Buy Instead / Keep answers of "Can't Be Gathered", saved per character (Can.lua): forgotten in
+	-- one press, so the route asks again. Only while some are saved; the right side says how many.)
+	local Can = ns.Can
+	local n = Can and Can.BuyInsteadCount and Can.BuyInsteadCount() or 0
+	if n > 0 then
+		d:Row({ left = L["Reset Buy Instead Answers"], leftInk = "TEXT", right = tostring(n), rightInk = "VALUE",
+			onClick = function() Can.ResetBuyInstead() end })
+	end
 end
 
 -- ---------------------------------------------------------------------------------------------

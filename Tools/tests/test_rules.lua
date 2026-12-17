@@ -272,10 +272,12 @@ GetProfessions = function() return 1, 2, nil, 4, nil end
 GetProfessionInfo = function(i) local p = INFO[i] return p[1], 1, p[2], p[3], 0, 0, p[4] end
 Store.SaveGathering()
 local mine = db.chars[W.guid].gather
-T.eq(dump(mine), "{182={max=150,skill=120},356={max=75,skill=40}}", "Herbalism and Fishing kept, with skill and max; Alchemy left to SaveProfession")
+-- (at: when it was read, for the alts' view, "Last seen ...", since 2026-12-16: routes redesign phase 7.)
+T.eq(dump(mine), "{182={at=1700000000,max=150,skill=120},356={at=1700000000,max=75,skill=40}}", "Herbalism and Fishing kept, with skill, max and when; Alchemy left to SaveProfession")
 INFO[1] = { "Skinning", 5, 75, 393 }
 Store.SaveGathering()
-T.eq(dump(db.chars[W.guid].gather), "{356={max=75,skill=40},393={max=75,skill=5}}", "a profession unlearned goes, a new one comes")
+T.eq(dump(db.chars[W.guid].gather), "{356={at=1700000000,max=75,skill=40},393={at=1700000000,max=75,skill=5}}", "a profession unlearned goes, a new one comes")
+
 GetProfessions, GetProfessionInfo = nil, nil
 
 DaylightRecipesDB = nil

@@ -159,11 +159,12 @@ local unlearning        -- the profession just unlearned, until the game says it
 
 local function Abandon() return (C_SkillInfo and C_SkillInfo.AbandonSkill) or _G.AbandonSkill end
 
--- The profession is gone from your list: its saved skill, recipes, queue entries
--- and reminders are forgotten, and the window shows another page.
+-- The profession is gone from the game's list: its saved skill, recipes and reminders are forgotten,
+-- and the window shows another page. Its queue entries stay, apart under Unlearned Professions with
+-- their own Clear (owner answer 3, 2026-12-16: never deleted without a press; relearning brings them
+-- back: Queue.Unlearned).
 local function Forgotten(p)
 	if ns.Store then ns.Store.ForgetProfession(p.line) end
-	if ns.Queue then ns.Queue.ForgetLine(p.line) end
 	if ns.Tips and ns.Tips.ForgetLine then ns.Tips.ForgetLine(p.line) end
 	if W.gather == p.game then W.gather = nil end
 	if S.line == p.line then
@@ -1356,6 +1357,24 @@ end)
 
 Menu.altFilter = ""
 
+-- How old an alt's snapshot is: "Last seen 3 days ago", from the newest read of its professions (`at`:
+-- Character.Reconcile, Store.SaveProfession/SaveGathering, since 2026-12-16; DESIGN 3.2 "each alt
+-- snapshot carries its date"); a record saved before then has none: "As of their last visit".
+local function SnapshotLine(c)
+	local at = 0
+	for _, t in ipairs({ type(c) == "table" and c.prof, type(c) == "table" and c.gather }) do
+		if type(t) == "table" then
+			for _, p in pairs(t) do
+				local stamp = type(p) == "table" and tonumber(p.at) or nil
+				if stamp and stamp > at then at = stamp end
+			end
+		end
+	end
+	if at > 0 then return L["Last seen %s"]:format(Doc.Ago(at)) end
+	return L["As of their last visit"]
+end
+Menu.SnapshotLine = SnapshotLine
+
 function Menu.AltPage(d)
 	local alt = W.alt
 	local c = ns.Store and ns.Store.Alts()[alt.guid]
@@ -1383,7 +1402,7 @@ function Menu.AltPage(d)
 	end
 	table.sort(all, function(a, b) return ns.NameLess(a.name, b.name) end)
 	d:Line(Plural(#all, "%d recipe known", "%d recipes known"):format(#all), "small", "LABEL")
-	d:Line(L["As of their last visit"], "tiny", "OFF")
+	d:Line(SnapshotLine(c), "tiny", "OFF")
 	d:Gap(2)
 	-- On the recipe list's shelves (Shelves.lua: the game's category order, armor by type and slot),
 	-- headers that don't fold; as one list by name when the data addon has no categories, or the
@@ -1856,7 +1875,7 @@ end
 -- An alt's cards, as last seen: no spells, no X; a press on one with recipes shows the recipes they
 -- know (a gathering one has none: no press).
 local function AltCards(d, guid, c)
-	d:Line(L["As of their last visit"], "tiny", "OFF")
+	d:Line(SnapshotLine(c), "tiny", "OFF")
 	d:Gap(4)
 	local profs = AltLines(c)
 	local lines = {}

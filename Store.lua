@@ -504,7 +504,7 @@ function Store.SaveProfession(line, skill, max)
 	if not line then return end
 	local c = Store.Char()
 	if not c then return end
-	c.prof[line] = { skill = skill or 0, max = max or 0 }
+	c.prof[line] = { skill = skill or 0, max = max or 0, at = time() }
 end
 
 -- This character's gathering professions (Herbalism, Mining, Skinning, Fishing), for its alts'
@@ -526,7 +526,8 @@ function Store.SaveGathering()
 		if index then
 			local ok, _, _, rank, max, _, _, line = pcall(GetProfessionInfo, index)
 			if ok and type(line) == "number" and GATHER_LINES[line] then
-				now[line] = { skill = tonumber(rank) or 0, max = tonumber(max) or 0 }
+				-- (at: when it was read, for the alts' view: "As of 3 days ago".)
+				now[line] = { skill = tonumber(rank) or 0, max = tonumber(max) or 0, at = time() }
 			end
 		end
 	end

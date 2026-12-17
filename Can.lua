@@ -178,6 +178,26 @@ function Can.SetBuyInstead(item, on)
 	if ns.Changed then ns.Changed() end
 end
 
+-- How many Buy Instead / Keep answers the character has saved.
+function Can.BuyInsteadCount()
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	local n = 0
+	for _, v in pairs(c and type(c.buyInstead) == "table" and c.buyInstead or {}) do
+		if v == true or v == false then n = n + 1 end
+	end
+	return n
+end
+
+-- Every answer forgotten (the route switches' Reset Buy Instead Answers, phase 7): the route asks again.
+function Can.ResetBuyInstead()
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	if not (c and type(c.buyInstead) == "table" and next(c.buyInstead)) then return false end
+	c.buyInstead = nil
+	if ns.Route and ns.Route.Forget then ns.Route.Forget("buyInstead") end
+	if ns.Changed then ns.Changed() end
+	return true
+end
+
 -- How many one visit to a vendor sells (phase 5's data): nil, no limit known.
 function Can.Stock() return nil end
 

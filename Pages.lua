@@ -116,6 +116,37 @@ function Pages.StaleText(age)
 	return L["Stale, seen %s"]:format(Doc.Ago(time() - (age or 0)))
 end
 
+-- The material row grammar (routes redesign, DESIGN 2.1: one form on the Route, Queue and Recipe
+-- detail): the name and ONE source word on the left, only an amount on the right. The word, first that
+-- holds: In Bags (the bags hold enough), Gather (Gather It Yourself on and the character gathers it now:
+-- Can.Gather), Vendor Has %d (a vendor's, one visit's stock known: Can.Stock) or Vendor, Auction House,
+-- Made by %s (a recipe of a profession had makes it: Calc.Cost's "make"), Needs %s %d (a herb, ore, skin
+-- or fish the character can't gather: Can.Reason), else No Price Yet.
+-- kind: where its price comes from ("vendor" | "ah" | "make" | nil: Calc.Unit, Calc.Cost); spell: the
+-- maker recipe of "make"; old: its only price is over three days old (an Auction House one); bags, need:
+-- held in the bags and needed (nil: not said).
+function Pages.SourceWord(itemID, kind, spell, old, bags, need)
+	if bags and need and need > 0 and bags >= need then return L["In Bags"] end
+	local Can = rawget(ns, "Can")
+	local g = Can and Can.Gather and Can.Gather(itemID)
+	if g and g.ok and (g.how == "gather" or g.how == "fish") and ns.Get and ns.Get("routeGather") == true then
+		return L["Gather"]
+	end
+	if kind == "vendor" then
+		local stock = Can and Can.Stock and Can.Stock(itemID)
+		if type(stock) == "number" and stock > 0 then return L["Vendor Has %d"]:format(stock) end
+		return L["Vendor"]
+	end
+	if kind == "ah" or old then return L["Auction House"] end
+	if kind == "make" then
+		local data = spell and ns.Recipes and ns.Recipes[spell]
+		local name = data and ns.Tips and ns.Tips.LineName and ns.Tips.LineName(data[1])
+		if name then return L["Made by %s"]:format(name) end
+	end
+	local why = g and Can.Reason and Can.Reason(g)
+	return why or L["No Price Yet"]
+end
+
 -- opts.have: each material says what you hold of it (the window's recipe page).
 -- opts.handed: the total is Daylight UI's window's to show (the pane docked to it, Pane.lua's
 -- ProfitHanded): the materials with their prices and the cost per skill point stay, the Total row
@@ -123,11 +154,13 @@ end
 -- A material's second line: where its price comes from, and with `have` what you hold of it and an
 -- alt's alert ("86 in the bank · Vendor, 1s each · [Mira Has 4]"). sub, its ink. Also the Blizzard
 -- Layout's reagent slots' line (WindowLayout.lua).
-function Pages.MaterialSub(m, have)
+-- worded: the row's left says the source already (Pages.SourceWord): the line under it says only the
+-- price each (never "Auction House" twice), and nothing for no price.
+function Pages.MaterialSub(m, have, worded)
 	local sub
 	local stale
 	if m.kind == "ah" then
-		sub = L["Auction House, %s each"]:format(Calc.Money(m.unit))
+		sub = worded and L["%s each"]:format(Calc.Money(m.unit)) or L["Auction House, %s each"]:format(Calc.Money(m.unit))
 		-- (Seen over a day ago: said, with how long ago, in the warning ink. Calc.Stale.)
 		local old, age = Calc.Stale(m.itemID)
 		if old == true then
@@ -147,16 +180,16 @@ function Pages.MaterialSub(m, have)
 		-- (Its only price is over three days old: never in an amount, Calc.Grade.)
 		sub = L["Price over 3 days old"]
 		stale = true
-	else
+	elseif not worded then
 		sub = L["No price yet"]
 	end
 	local subInk = stale and "WARN" or m.unit and "TEXT" or "OFF"
 	if have then
 		local text, held = HaveText(m.itemID)
 		local bags = held and held.bags or 0
-		if text then sub = text .. " · " .. sub end
+		if text then sub = sub and (text .. " · " .. sub) or text end
 		local alert = bags < m.count and Pages.AltAlert(held)
-		if alert then sub = sub .. " · " .. alert end
+		if alert then sub = sub and (sub .. " · " .. alert) or alert end
 		-- (Short in your bags, where crafting takes them from: said in the warning ink.)
 		if bags < m.count then subInk = "WARN" end
 	end
@@ -172,8 +205,11 @@ function Pages.Cost(d, spell, chance, opts)
 	end
 	for _, m in ipairs(cost.rows) do
 		local name, icon = ItemName(m.itemID, d)
-		local sub, subInk = Pages.MaterialSub(m, opts and opts.have)
-		d:Row({ icon = icon, left = name .. (m.count > 1 and ("  x" .. m.count) or ""),
+		local sub, subInk = Pages.MaterialSub(m, opts and opts.have, true)
+		-- (The source word after the name, DESIGN 2.1; In Bags only where the page says what is held.)
+		local held = opts and opts.have and ns.Store and ns.Store.Count(m.itemID) or nil
+		local word = Pages.SourceWord(m.itemID, m.kind, m.spell, m.old, held and held.bags, held and m.count)
+		d:Row({ icon = icon, left = name .. (m.count > 1 and ("  x" .. m.count) or "") .. " · " .. word,
 			right = m.total and Calc.Money(m.total) or nil, rightInk = "VALUE",
 			sub = sub, subInk = subInk, tip = ItemTip(m.itemID) })
 	end
@@ -681,10 +717,18 @@ local function MaterialParts(itemID, need, have, madeBefore)
 	return parts, done
 end
 
-local function MaterialRow(d, itemID, need, indent)
+-- (word: the source word after the name, DESIGN 2.1's grammar (Pages.SourceWord); Camp.lua's rows
+-- pass none.)
+local function MaterialRow(d, itemID, need, indent, word)
 	local name, icon = ItemName(itemID, d)
 	local have = Held(itemID)
 	local parts, done = MaterialParts(itemID, need, have)
+	if word == true then
+		local _, kind = Calc.Unit(itemID)
+		local old = kind == "ah" and Calc.Stale(itemID) == true
+		word = Pages.SourceWord(itemID, kind, nil, old, have.bags, need)
+	end
+	if word then name = name .. " · " .. word end
 	d:Row({ icon = icon, indent = indent, left = name, right = ("%d / %d"):format(math.min(have.mine, need), need),
 		rightInk = done and "GOOD" or "WARN", sub = #parts > 0 and table.concat(parts, " · ") or nil,
 		subInk = done and "TEXT" or "WARN", tip = ItemTip(itemID) })
@@ -724,7 +768,7 @@ local function QueuePicker(d, ctx, view)
 	Put(view)
 	for _, line in ipairs(lines) do Put(line) end
 	keys[#keys + 1] = "all"
-	values.all = ("%s (%d)"):format(L["All Professions"], Q.Count())
+	values.all = ("%s (%d)"):format(L["All Professions"], #Q.Of(nil))
 	d:Pickers({ { label = L["Profession"], keys = keys, values = values, current = view and tostring(view) or "all",
 		onPick = function(key)
 			Q.SetView(tonumber(key) or "all")
@@ -741,11 +785,30 @@ local function QueuePicker(d, ctx, view)
 	end
 end
 
+-- Entries of professions the character no longer has (Queue.Unlearned; owner answer 3, 2026-12-16):
+-- apart, grayed, with their own Clear. No buy list asks for their materials; relearning the profession
+-- brings them back to its queue.
+local function UnlearnedRows(d, gone)
+	if not gone[1] then return end
+	local Q = ns.Queue
+	d:Gap(6)
+	d:Heading(L["Unlearned Professions"])
+	d:Buttons({ { text = L["Clear"], onClick = function() Q.ClearUnlearned() end } })
+	for _, it in ipairs(gone) do
+		local e = it[1]
+		d:Row({ left = ("%s (%s)"):format(RecipeName(e.spell), QueueLine(Q.LineOf(e))), leftInk = "OFF",
+			right = tostring(e.count), rightInk = "OFF", tip = function(tip) tip:SetSpellByID(e.spell) end })
+	end
+end
+Pages.UnlearnedRows = UnlearnedRows
+
 function Pages.Queue(d, ctx)
 	local Q, Craft = ns.Queue, ns.Craft
-	if Q.Count() == 0 then
+	local gone = Q.Unlearned and Q.Unlearned() or {}
+	if Q.Count() - #gone <= 0 then
 		d:Line(L["Nothing queued."], "body", "OFF")
-		d:Line(L["Queue a recipe from the Recipes tab."], "small", "OFF")
+		if not gone[1] then d:Line(L["Queue a recipe from the Recipes tab."], "small", "OFF") end
+		UnlearnedRows(d, gone)
 		d:Gap(6)
 		Pages.Prices(d)
 		return
@@ -783,6 +846,7 @@ function Pages.Queue(d, ctx)
 	end
 	if #list == 0 then
 		d:Line(L["Nothing queued for %s."]:format(QueueLine(view)), "body", "OFF")
+		UnlearnedRows(d, gone)
 		d:Gap(6)
 		Pages.Prices(d)
 		return
@@ -818,8 +882,9 @@ function Pages.Queue(d, ctx)
 	if #items > 0 then
 		table.sort(items, function(a, b) return a.n > b.n end)
 		d:Heading(view and L["Materials for %s"]:format(QueueLine(view)) or L["Materials for the Queue"])
-		for _, it in ipairs(items) do MaterialRow(d, it.itemID, it.n, 0) end
+		for _, it in ipairs(items) do MaterialRow(d, it.itemID, it.n, 0, true) end
 	end
+	UnlearnedRows(d, gone)
 	-- (Where the queue's prices come from, and Glowey's Recipes' own Auction House scan.)
 	d:Gap(6)
 	Pages.Prices(d)

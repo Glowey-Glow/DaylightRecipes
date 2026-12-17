@@ -11,6 +11,8 @@
 --   Character.Lines()          { [line] = { rank, max, slot } } now (an empty read is never kept)
 --   Character.Rank(line)       rank, max, or nil when the line isn't known now
 --   Character.Has(line)        whether the line is known now
+--   Character.Ready()          whether the game has given its list (a non-empty read): before that no
+--                              line is called unlearned (the Queue's Unlearned Professions, Queue.lua)
 --   Character.version          +1 whenever the list read differs from the last one
 --   Character.Reconcile(event) the saved tables (chars[guid].prof/known/route: the alts' snapshot,
 --                              Store.lua) brought to the list read now (below)
@@ -104,6 +106,12 @@ function C.Has(line)
 	return C.Lines()[line] ~= nil
 end
 
+-- (Before the game gives its list, at loading, nothing is unlearned: DESIGN 3.2, "not ready" plans
+-- nothing and hides nothing.)
+function C.Ready()
+	return next(C.Lines()) ~= nil
+end
+
 -- The next ask reads the game's list again.
 function C.Forget()
 	lines = nil
@@ -150,6 +158,8 @@ function C.Reconcile(event)
 				c.prof[line] = saved
 			end
 			saved.skill, saved.max = p.rank, p.max
+			-- (When this snapshot was read: the alts' view says how old it is. DESIGN 7, step 2.)
+			saved.at = time()
 		end
 	end
 	local gone = {}

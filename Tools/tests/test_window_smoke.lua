@@ -3108,6 +3108,52 @@ end, function()
 	Flush()
 end)
 
+-- ---- 2026-12-16 (routes redesign phase 7): an alt's snapshot says how old it is ------------------
+-- (DESIGN 3.2: each alt snapshot carries its date. Character.Reconcile, Store.SaveProfession and
+-- SaveGathering stamp `at`; the Character picker's cards say "Last seen 3 days ago" from the newest;
+-- a record saved before has none: "As of their last visit", as before.)
+Case("phase 7: an alt's cards say when they were last seen", function()
+	altsWas = ns.Store.Alts
+	ns.Store.Alts = function() return {
+		["Player-1"] = { name = "Mira", class = "MAGE", prof = { [171] = { skill = 140, max = 150, at = 1700000000 - 3 * 86400 } },
+			gather = { [356] = { skill = 60, max = 75, at = 1700000000 - 5 * 86400 } }, known = {} },
+		["Player-2"] = { name = "Toma", class = "DRUID", prof = {}, gather = { [182] = { skill = 80, max = 150 } }, known = {} } } end
+	W.alt = nil
+	Window.OpenProfession(197, 197)
+	Flush()
+	W.chipMore:Click()
+	Flush()
+	local picker
+	for _, f in ipairs(ALL) do
+		if rawget(f, "label") and rawget(f, "button") and f:IsVisible() and strip(f.label.textValue or "") == "Character" then picker = f end
+	end
+	ok(picker ~= nil, "the Character picker")
+	local function Said(text)
+		for _, o in ipairs(ALL) do
+			if o.kind == "FontString" and o:IsVisible() and strip(o.textValue or "") == text then return true end
+		end
+		return false
+	end
+	MENU = nil
+	picker.button:Click()
+	MENU.onPick("Player-1")
+	Flush()
+	ok(Said("Last seen 3 days ago"), "Mira's cards: the newest read, 3 days ago")
+	ok(not Said("As of their last visit"), "not the undated line")
+	MENU = nil
+	picker.button:Click()
+	MENU.onPick("Player-2")
+	Flush()
+	ok(Said("As of their last visit"), "Toma's record has no date: the line as before")
+end, function()
+	ns.Store.Alts = altsWas
+	Menu.profsWho = nil
+	if MENU and MENU.catcher then MENU.catcher:Hide() end
+	W.alt = nil
+	Window.OpenProfession(197, 197)
+	Flush()
+end)
+
 -- ---- 5.3.0: a rogue's Poisons card ---------------------------------------------------------------------
 -- (Owner, 2026-12-10.) Poisons is a class skill (not in GetProfessions): a rogue who knows its spell
 -- (2842) gets a card, its press casting 2842, which opens its recipes; its rank the open trade skill's,

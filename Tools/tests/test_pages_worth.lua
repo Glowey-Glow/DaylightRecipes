@@ -164,8 +164,10 @@ T.case("the materials: per Craft in the heading; an old price named, never price
 	w2.Own(MAT, 300, 5 * DAY)
 	local d2 = PG.NewDoc()
 	w2.Pages.Cost(d2, 500)
-	local row = d2:Find("Item " .. MAT)
+	-- (Its source word after the name since 2026-12-16, DESIGN 2.1's grammar: an old Auction House price.)
+	local row = d2:Find("Item " .. MAT .. " · Auction House")
 	T.ok(row and row.right == nil, "no amount from a price over three days old")
+
 	T.eq(row.sub, "Price over 3 days old", "said so under it")
 	-- (Said once: its row says it, so no "Prices Over 3 Days Old" line names it again under the
 	-- cost, and no "Estimate · Prices 5 Days Old" line restates its age.)

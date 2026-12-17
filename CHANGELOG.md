@@ -19,6 +19,10 @@
 - Route, Gather It Yourself: a herb, ore, skin or fish counts as gatherable only with the profession known and its skill high enough for it (a vein or herb that asks more is not), and a material another profession makes only once that profession can make it (Thorium Bar needs Mining 250). A vendor selling a raw fish no longer stands in for Fishing.
 - Route, Gather It Yourself: a step whose materials can't be gathered says so, with what it needs ("Needs Herbalism 70"). A new Can't Be Gathered list on the Route tab names each such material with Buy Instead and Keep. Buy Instead plans and prices it as bought (Still to Buy); Keep leaves the step marked. Each answer is kept per character and material.
 - Route: a kept route is checked against the character's professions and skills each time it is shown again; a step that no longer holds is marked and the route is planned again once.
+- Queue: entries of a profession the character no longer has move to a new Unlearned Professions section, grayed, with its own Clear. Shopping lists, vendor and Auction House strips, bag marks and the Gathering page no longer ask for their materials. Relearning the profession brings them back. Unlearning in Recipes no longer deletes them.
+- Queue and Recipe details: each material reads its name and where it comes from (In Bags, Gather, Vendor, Auction House, Made by a profession, "Needs Herbalism 70", No Price Yet), with the amount on the right.
+- Route: new Reset Buy Instead Answers under Route Switches, shown while answers are saved: forgets every Buy Instead / Keep answer, so the route asks again.
+- Professions page: an alt's cards say when they were last seen ("Last seen 3 days ago").
 
 ## 5.6.1
 
