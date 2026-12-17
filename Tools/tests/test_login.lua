@@ -61,7 +61,7 @@ local function From252()
 	return { guide = { welcomed = true, reset = "2026-11-16", newsSeen = "2.5.0", tours = {} }, chars = {}, lastLine = 197,
 		win = { point = { "CENTER", 0, 0 } } }
 end
-local LATEST = "5.6.0"
+local LATEST = "5.7.0"
 DaylightRecipesDB = From252()
 
 for _, file in ipairs({ "Guide.lua", "RecipesGuide.lua" }) do
@@ -271,6 +271,9 @@ T.case("another Daylight plugin's guide is waited for too", function()
 		Play(40)
 		T.ok(not NoteUp(), "the question waits for another plugin's guide")
 		DaylightGuides.DaylightFishing = nil
+		-- (No GloweyLib Guide here: a guide that tells nobody as it frees the flag, as an older
+		-- plugin release's. Guide.lua asks again at the next click, GLOBAL_MOUSE_UP, not every 5 s.)
+		Fire("GLOBAL_MOUSE_UP")
 		Play(10)
 		T.ok(Asking(), "and comes after it")
 	end)

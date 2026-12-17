@@ -187,9 +187,10 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 -- Professionally Lost's switches, by its key: its default, and the Recipes setting it becomes.
--- (Its "collect" is not one: Gather It Yourself starts off for everyone, decision 2026-12-07.)
+-- (Its "collect" is not one: Gather It Yourself starts off for everyone, decision 2026-12-07. Nor
+-- is "fishCook": the Fishing Route is each character's own answer, chars[guid].fishRoute, asked
+-- once of every fisher, RoutePlan.lua; routeFish is read by nothing.)
 local SWITCHES = {
-	{ pl = "fishCook", default = true, key = "routeFish" },
 	{ pl = "deEnchant", default = true, key = "routeEnchant" },
 	{ pl = "itemTooltip", default = true, key = "farmTips" },
 	{ pl = "unitTooltip", default = true, key = "gatherTips" },

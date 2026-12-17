@@ -424,8 +424,30 @@ local function GateRows(d, st, plan)
 	end
 end
 
+-- A material a vendor sells only a few of a visit (Can.Stock: EG Link's limited stock): where the step's
+-- bought units come from, under its row. "Vendor Has 5" (the units planned from it: one visit's stock in
+-- all, no restock assumed), then the Auction House's, or No Price Yet, for the rest (DESIGN 2.1, 5.2).
+-- "(Max Qty Unknown)": nobody recorded that vendor's stock; the smallest seen elsewhere (owner, 2026-12-16).
+local function StockRows(d, item, src)
+	local Can = ns.Can
+	local stock, guess
+	if Can and Can.Stock then stock, guess = Can.Stock(item) end
+	if type(stock) ~= "number" or type(src) ~= "table" then return end
+	if not ((src.vendor or 0) > 0 or (src.ah or 0) > 0 or (src.none or 0) > 0) then return end
+	if (src.vendor or 0) > 0 then
+		local word = guess and L["Vendor Has %d (Max Qty Unknown)"] or L["Vendor Has %d"]
+		d:Row({ left = word:format(stock), leftInk = "TEXT", indent = 8, right = tostring(src.vendor), rightInk = "VALUE" })
+	end
+	if (src.ah or 0) > 0 then
+		d:Row({ left = L["Auction House"], leftInk = "TEXT", indent = 8, right = tostring(src.ah), rightInk = "VALUE" })
+	end
+	if (src.none or 0) > 0 then
+		d:Row({ left = L["No Price Yet"], leftInk = "WARN", indent = 8, right = tostring(src.none), rightInk = "WARN" })
+	end
+end
+
 -- The materials of a step in all: have/need on the right, the count a craft takes under it.
-local function MaterialRows(d, st, gather, fishing)
+local function MaterialRows(d, st, fishing, fishKnown)
 	local all = st.all or {}
 	local X = ns.RouteExtras
 	for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do
@@ -434,9 +456,14 @@ local function MaterialRows(d, st, gather, fishing)
 		local name, icon = Doc.ItemName(item, d)
 		local sub = L["%d per craft"]:format(n)
 		if made then sub = sub .. " · " .. L["Made on the route"] end
-		if gather and all.gather and all.gather[item] then sub = sub .. " · " .. L["To gather"] end
-		-- (Cooking's fish, under Gather It Yourself: where it bites, or bought when fish aren't planned.)
-		if gather and X and X.IsFish and X.IsFish(item) then
+		if all.gather and all.gather[item] then sub = sub .. " · " .. L["To gather"] end
+		-- (A material the character can't get under Gather It Yourself: its reason, Can.lua.)
+		for _, e in ipairs(st.needs and st.needs.items or {}) do
+			if e.item == item and e.text then sub = sub .. " · " .. e.text break end
+		end
+		-- (Cooking's fish, with Fishing known (plan.fishKnown; nothing of fishing without it, 2026-12-16):
+		-- where it bites, or bought when fish aren't planned.)
+		if fishKnown and X and X.IsFish and X.IsFish(item) then
 			local short = (need or 0) - (all.have and all.have[item] or 0)
 			local _, zone = X.FishWater(item)
 			if fishing and short > 0 and zone then
@@ -453,6 +480,7 @@ local function MaterialRows(d, st, gather, fishing)
 		if bank > 0 then sub = sub .. " · " .. L["%d in Bank"]:format(bank) end
 		d:Row({ icon = icon, left = name, right = right, rightInk = "VALUE", sub = sub, subInk = "OFF",
 			tip = Doc.ItemTip(item) })
+		StockRows(d, item, all.src and all.src[item])
 	end
 end
 
@@ -595,6 +623,23 @@ local function FallbackRows(d, plan, ctx, line)
 		d:Row({ left = Doc.RecipeName(spell), leftInk = "TEXT", right = Doc.Pct(math.min(1, e.chance or 0)),
 			rightInk = (e.chance or 0) >= 1 and "GOOD" or "VALUE",
 			sub = (e.can or 0) > 0 and L["Can Make %d"]:format(e.can) or nil, subInk = "OFF", tip = Doc.SpellTip(spell),
+			onClick = function() RoutePage.Pick(line, spell, ctx) end })
+	end
+end
+
+-- Craft From Bags (plan.bags: RoutePlan's BagCrafts, owner decision 2026-12-16): above the steps, in
+-- both modes, the learned recipes that still give points and that the owned materials make now, each
+-- with its skill-up chance and how many. A click shows the recipe, as a fallback row's does.
+local function BagRows(d, plan, ctx, line)
+	local list = plan.bags
+	if type(list) ~= "table" or #list == 0 then return end
+	d:Gap(6)
+	d:Row({ left = L["Craft From Bags"], leftInk = "LABEL", right = L["Chance"], rightInk = "LABEL" })
+	for _, e in ipairs(list) do
+		local spell = e.spell
+		d:Row({ left = Doc.RecipeName(spell), leftInk = "TEXT", right = Doc.Pct(math.min(1, e.chance or 0)),
+			rightInk = (e.chance or 0) >= 1 and "GOOD" or "VALUE",
+			sub = L["Can Make %d"]:format(e.can or 0), subInk = "OFF", tip = Doc.SpellTip(spell),
 			onClick = function() RoutePage.Pick(line, spell, ctx) end })
 	end
 end
@@ -776,6 +821,15 @@ local function DrawCard(d, plan, ctx, line, page)
 		for _, spell in ipairs(st.keep.spells) do names[#names + 1] = Doc.RecipeName(spell) end
 		d:Row({ left = L["Keep %d for Later"]:format(st.keep.count), leftInk = "WARN", sub = table.concat(names, ", "), subInk = "TEXT" })
 	end
+	-- (Make n More: extra crafts for the later steps that use more than the step's crafts make. No
+	-- skill points; their materials are in the step's Materials in All. RoutePlan's MakeMore.)
+	if st.makeMore then
+		local names = {}
+		for _, spell in ipairs(st.makeMore.spells) do names[#names + 1] = Doc.RecipeName(spell) end
+		d:Row({ left = L["Make %d More"]:format(st.makeMore.crafts), leftInk = "WARN", sub = table.concat(names, ", "), subInk = "TEXT" })
+	end
+	-- (A gap-fill step: the solve's filter refused its recipe, but nothing else gives these points.)
+	if st.gapfill then d:Row({ left = L["Not Available Now"], leftInk = "WARN" }) end
 	if st.learn then LearnRows(d, st) end
 	if st.tools then ToolRows(d, st) end
 	-- (Where it is made: an anvil, a forge, a loom; PL's crafting stations.)
@@ -784,7 +838,7 @@ local function DrawCard(d, plan, ctx, line, page)
 	if st.gate then GateRows(d, st, plan) end
 	local gather = plan.mode == "gather"
 	d:Heading(L["Materials in All"])
-	MaterialRows(d, st, gather, plan.fishing)
+	MaterialRows(d, st, plan.fishing, plan.fishKnown)
 	MoneyRows(d, st, gather)
 	local per = st.perCraft or {}
 	RoutePage.PriceState(d, { exact = st.all and st.all.exact, unpriced = per.unpriced, old = per.old, items = StepItems(st),
@@ -937,9 +991,14 @@ local function StepList(d, plan, ctx, line, card)
 			if st.keep and not (card and st == current) then
 				sub = (sub and (sub .. " · ") or "") .. L["Keep %d for Later"]:format(st.keep.count)
 			end
+			if st.makeMore and not (card and st == current) then
+				sub = (sub and (sub .. " · ") or "") .. L["Make %d More"]:format(st.makeMore.crafts)
+			end
+			if st.gapfill and not (card and st == current) then sub = (sub and (sub .. " · ") or "") .. L["Not Available Now"] end
 			if st.cause and not (card and st == current) then
 				sub = (sub and (sub .. " · ") or "") .. L["Changed by %s"]:format(CauseWords(st.cause))
 			end
+			if st.needs and st.needs.text then sub = (sub and (sub .. " · ") or "") .. st.needs.text end
 			-- (A side craft from stock on hand, said on the card for the current step.)
 			if st.side and st.side.spell and not (card and st == current) then
 				sub = (sub and (sub .. " · ") or "") .. L["Or Craft: %s"]:format(Doc.RecipeName(st.side.spell))
@@ -1142,10 +1201,18 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 local COOKING = 185
+-- (The Fishing Route: this character's answer to "Gather all with Fishing?", saved on the character, not
+-- a setting: RoutePlan.lua. Its row only on Cooking with Fishing known.)
+local function FishingOn() return Route() ~= nil and Route().FishingRoute ~= nil and Route().FishingRoute() == true end
+local function SetFishing(on) if Route() and Route().SetFishingRoute then Route().SetFishingRoute(on) end end
+local function FishingKnown() return Route() ~= nil and Route().FishingRank ~= nil and Route().FishingRank() ~= nil end
 local SWITCHES = {
 	{ key = "routeGather", label = "Gather It Yourself" },
-	{ key = "routeFish", label = "Fish for Cooking", show = function(line) return line == COOKING and ns.Get("routeGather") == true end },
+	{ text = L["Fishing Route"], get = FishingOn, set = SetFishing,
+	  show = function(line) return line == COOKING and FishingKnown() end },
 	{ key = "routeEnchant", label = "Plan for Enchanting" },
+	-- (Plan From Bags: the owner's own words under it, 2026-12-16.)
+	{ key = "routeOwned", label = "Plan From Bags", beta = true },
 }
 
 function RoutePage.Switches(d, line)
@@ -1154,10 +1221,20 @@ function RoutePage.Switches(d, line)
 	d:Row({ left = L["Route Switches"], leftInk = "LABEL" })
 	for _, s in ipairs(SWITCHES) do
 		if not s.show or s.show(line) then
-			local on = ns.Get(s.key) == true
-			d:Row({ left = L[s.label], leftInk = "TEXT", right = on and L["On"] or L["Off"], rightInk = on and "GOOD" or "OFF",
-				onClick = function() ns.Set(s.key, not on) end })
+			local on
+			if s.get then on = s.get() else on = ns.Get(s.key) == true end
+			d:Row({ left = s.text or L[s.label], leftInk = "TEXT", right = on and L["On"] or L["Off"], rightInk = on and "GOOD" or "OFF",
+				sub = s.beta and L["May Change Routes Erratically - BETA"] or nil, subInk = s.beta and "WARN" or nil,
+				onClick = function() if s.set then s.set(not on) else ns.Set(s.key, not on) end end })
 		end
+	end
+	-- (The Buy Instead / Keep answers of "Can't Be Gathered", saved per character (Can.lua): forgotten in
+	-- one press, so the route asks again. Only while some are saved; the right side says how many.)
+	local Can = ns.Can
+	local n = Can and Can.BuyInsteadCount and Can.BuyInsteadCount() or 0
+	if n > 0 then
+		d:Row({ left = L["Reset Buy Instead Answers"], leftInk = "TEXT", right = tostring(n), rightInk = "VALUE",
+			onClick = function() Can.ResetBuyInstead() end })
 	end
 end
 
@@ -1191,6 +1268,54 @@ local function PlanOr(d, line)
 	end
 	if plan.stale then d:Line(L["Updating the route..."], "tiny", "OFF") end
 	return plan
+end
+
+-- "Gather all with Fishing?" (owner's words, 2026-12-16): asked on the Cooking route of a character
+-- with Fishing until answered; Yes / No are the page's own buttons (the controller's cursor reaches
+-- them like every Doc button; no popup). The answer: the Fishing Route, RoutePlan.lua.
+local function FishingAsk(d, line)
+	local R = Route()
+	if not (R and R.AskFishing and R.AskFishing(line)) then return end
+	d:Row({ left = L["Gather all with Fishing?"], leftInk = "WARN" })
+	d:Buttons({ { text = L["Yes"], onClick = function() R.SetFishingRoute(true) end },
+		{ text = L["No"], onClick = function() R.SetFishingRoute(false) end } }, 4)
+end
+
+-- Owner answer 6 (2026-12-16): under Gather It Yourself, the materials the route's steps need that the
+-- character can't gather (their steps marked "Needs ...": RoutePlan's Mark), not answered yet, in the
+-- order the steps need them: { { item, text } }.
+function RoutePage.CantGather(line)
+	local R, Can = Route(), ns.Can
+	local k = R and R.Kept and R.Kept(line)
+	local plan = k and k.plan
+	local out, seen = {}, {}
+	if not (plan and plan.mode == "gather" and Can) then return out end
+	for _, st in ipairs(plan.steps or {}) do
+		for _, e in ipairs(st.needs and st.needs.items or {}) do
+			if not seen[e.item] and Can.BuyInstead(e.item) == nil then
+				seen[e.item] = true
+				out[#out + 1] = { item = e.item, text = e.text }
+			end
+		end
+	end
+	return out
+end
+
+-- The alert: "Can't Be Gathered", each material with its reason and Buy Instead / Keep, the page's
+-- own buttons (the controller's cursor reaches them like every Doc button; no popup). The answer is
+-- saved on the character per item (Can.SetBuyInstead): Buy Instead plans and prices it as bought;
+-- Keep leaves its steps marked.
+local function CantGatherAsk(d, line)
+	local list = RoutePage.CantGather(line)
+	if not list[1] then return end
+	local Can = ns.Can
+	d:Heading(L["Can't Be Gathered"])
+	for _, e in ipairs(list) do
+		local name, icon = Doc.ItemName(e.item, d)
+		d:Row({ left = name, icon = icon, leftInk = "TEXT", sub = e.text, subInk = "WARN" })
+		d:Buttons({ { text = L["Buy Instead"], onClick = function() Can.SetBuyInstead(e.item, true) end },
+			{ text = L["Keep"], onClick = function() Can.SetBuyInstead(e.item, false) end } }, 4)
+	end
 end
 
 -- The step a click picked for the detail column: shown there (the details opened), or, without a
@@ -1252,6 +1377,10 @@ function RoutePage.Draw(d, ctx, line)
 	-- say again, and the one Check Prices reads the whole route.)
 	local page = { said = {}, check = RouteItems(plan, CurrentStep(plan)) }
 	DrawCard(d, plan, ctx, line, page)
+	FishingAsk(d, line)
+	CantGatherAsk(d, line)
+	-- (Above the steps, only with a step to do: without one, the card lists the same recipes.)
+	if CurrentStep(plan) then BagRows(d, plan, ctx, line) end
 	StepList(d, plan, ctx, line, true)
 	Totals(d, plan, ctx, line, page.said)
 	RoutePage.Switches(d, line)

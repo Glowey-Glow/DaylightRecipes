@@ -846,6 +846,68 @@ function Calc.Vendor(itemID)
 	if v then return v.unit, v.who, v.npc end
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Vendor stock (routes research 2026-12-16, REPORT B1; owner answers 2, 2b and 7)
+-- ---------------------------------------------------------------------------------------------
+-- What players' own merchant windows showed (Data/EGLink.lua: Data from Efficient Games,
+-- https://efficient.games, licensed under CC BY 4.0): ns.VendorStock[item][npc] = the most one visit
+-- holds, ns.VendorUnlimited[item] = { npc... } seen without a limit, ns.VendorStockFloor[item] = the
+-- smallest stock seen of an item every recorded seller limits. No restock time is known (none recorded),
+-- so a plan counts ONE visit's stock; units past it are the Auction House's (or have no price).
+
+local unlimitedAt = {}   -- [item] = { [npc] = true }, from ns.VendorUnlimited (the data never changes)
+local function UnlimitedAt(itemID)
+	local set = unlimitedAt[itemID]
+	if set then return set end
+	set = {}
+	local list = ns.VendorUnlimited and ns.VendorUnlimited[itemID]
+	for _, npc in ipairs(type(list) == "table" and list or {}) do set[npc] = true end
+	unlimitedAt[itemID] = set
+	return set
+end
+
+-- One seller's stock of an item: n (the most one visit holds), false (seen for sale without a limit) or
+-- nil (nobody recorded it). Second answer true: n is a guess, the smallest stock seen of an item every
+-- recorded seller limits, for a seller nobody recorded ("(Max Qty Unknown)", owner 2026-12-16).
+function Calc.SellerStock(itemID, npc)
+	local at = ns.VendorStock and ns.VendorStock[itemID]
+	local n = type(at) == "table" and npc and at[npc]
+	if type(n) == "number" and n > 0 then return n, false end
+	if npc and UnlimitedAt(itemID)[npc] then return false, false end
+	local least = ns.VendorStockFloor and ns.VendorStockFloor[itemID]
+	if type(least) == "number" and least > 0 then return least, true end
+	return nil, false
+end
+
+-- What one visit to the vendor Calc.Vendor names sells: n and whether n is a guess (above). nil while a
+-- vendor this character can buy from has no limit, or has none recorded of an item not limited
+-- everywhere (thread, flux, vials: unlimited, as before).
+function Calc.VendorStock(itemID)
+	if type(itemID) ~= "number" then return nil end
+	if type(ns.VendorStock) ~= "table" and type(ns.VendorStockFloor) ~= "table" then return nil end
+	local v = Kept("vstock:" .. itemID, function()
+		local mine = ns.Faction and ns.Faction()
+		local least, any
+		for _, seller in ipairs(ns.VendorSellers and ns.VendorSellers[itemID] or {}) do
+			if seller.price and seller.price > 0 and SellerAllowed(seller, mine) then
+				local n = Calc.SellerStock(itemID, seller.npc)
+				if type(n) ~= "number" then return nil end
+				any = true
+				if not least or n < least then least = n end
+			end
+		end
+		if not any then return nil end
+		local _, _, npc = Calc.Vendor(itemID)
+		if npc then
+			local n, guess = Calc.SellerStock(itemID, npc)
+			if type(n) == "number" then return { n = n, guess = guess } end
+		end
+		-- (A price from a vendor visited, or DaylightMogul's: no NPC named. The least any of them holds.)
+		return { n = least, guess = true }
+	end)
+	if v then return v.n, v.guess end
+end
+
 -- An item's price steps on the Auction House as last read, while they're fresh (Prices.Steps):
 -- { at, list = { { q, p }, ... } cheapest first, full }, an empty list when none were for sale.
 -- nil when not read lately, with Auction House prices off, or with DaylightMogul's prices in use
@@ -906,7 +968,9 @@ end
 -- What n of an item cost bought the cheapest way, and whether that is exact (worked out from
 -- fresh steps) or the old estimate, n times Calc.Unit's price. With steps: the Auction House's
 -- ones cheaper than a vendor, the rest at the vendor's price; with no vendor, what isn't for sale
--- is counted at the dearest step read (then not exact). nil when the item has no price.
+-- is counted at the dearest step read (then not exact). A vendor with limited stock (Calc.VendorStock)
+-- sells one visit's worth; the rest go up the Auction House's dearer steps (then the dearest read: not
+-- exact). nil when the item has no price.
 -- skip: as Calc.AHCost's.
 function Calc.BuyCost(itemID, n, skip)
 	local vendor = Calc.Vendor(itemID)
@@ -918,7 +982,16 @@ function Calc.BuyCost(itemID, n, skip)
 	end
 	local rest = n - covered
 	if rest <= 0 then return cost, true end
-	if vendor then return floor(cost + rest * vendor + 0.5), true end
+	local stock = vendor and Calc.VendorStock(itemID)
+	if vendor and not (stock and rest > stock) then return floor(cost + rest * vendor + 0.5), true end
+	if stock then
+		-- (One visit's stock at the vendor's price, the rest past the cheap steps already taken.)
+		local more, moreCovered, _, moreUsed = Calc.AHCost(itemID, rest - stock, nil, (skip or 0) + covered)
+		cost = cost + stock * vendor + (more or 0)
+		rest = rest - stock - (moreCovered or 0)
+		if rest <= 0 then return floor(cost + 0.5), true end
+		if moreUsed and moreUsed[#moreUsed] then used = moreUsed end
+	end
 	local last = used[#used] and used[#used].p
 	if not last then
 		local steps = Calc.Steps(itemID)
@@ -968,11 +1041,21 @@ end
 local function BuyEstimate(itemID, n, steer)
 	n = max(0, n or 0)
 	local vendor = Calc.Vendor(itemID)
+	-- (A vendor with limited stock sells one visit's worth, Calc.VendorStock; past it the Auction House's
+	-- price, or none. The solver steers by the unit past that stock: a few units can't carry a route.)
+	local stock = vendor and Calc.VendorStock(itemID)
 	if Calc.Steps(itemID) then
+		if steer and stock then
+			local past, exact = Calc.BuyCost(itemID, stock + 1)
+			local upTo = Calc.BuyCost(itemID, stock)
+			if not (past and upTo) then return nil, false, "none" end
+			return past - upTo, exact, exact and "exact" or "stale", "auction"
+		end
 		local copper, exact = Calc.BuyCost(itemID, n)
 		if not copper then return nil, false, "none" end
 		local ah = Calc.Split(itemID, n)
-		return copper, exact, exact and "exact" or "stale", (ah or 0) > 0 and "auction" or "vendor"
+		local past = stock and n - (ah or 0) > stock
+		return copper, exact, exact and "exact" or "stale", ((ah or 0) > 0 or past) and "auction" or "vendor"
 	end
 	local info = Calc.PriceInfo(itemID)
 	local grade = info and info.price and info.grade or "none"
@@ -985,6 +1068,14 @@ local function BuyEstimate(itemID, n, steer)
 	end
 	if unit and (not vendor or unit < vendor) then
 		return floor(unit * n + 0.5), false, grade, "auction"
+	end
+	if vendor and stock and (steer or n > stock) then
+		-- (Past one visit's stock: the Auction House at the basis (the solver: the price now), else no
+		-- price for the whole: never a part sum read as the whole.)
+		local past = info and info.price and (Calc.Usable(grade) or steer) and (info.basis or (steer and info.price)) or nil
+		if not past then return nil, false, grade end
+		if steer then return floor(past * n + 0.5), false, grade, "auction" end
+		return floor(stock * vendor + (n - stock) * past + 0.5), false, grade, "auction"
 	end
 	if vendor then return floor(vendor * n + 0.5), true, "exact", "vendor" end
 	return nil, false, grade

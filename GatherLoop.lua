@@ -800,6 +800,13 @@ local function BandKey(zone)
 	return table.concat(parts, "")
 end
 
+-- Which of Herbalism and Mining the character knows now: "h", "m", "hm" or "" (Loop.Kept's key).
+local function LinesKey()
+	local G = ns.Gathering
+	local sk = G and G.Skills and G.Skills() or {}
+	return (sk[HERB] and "h" or "") .. (sk[MINE] and "m" or "")
+end
+
 -- What a zone's loop rests on: the nodes' color bands, the needs, the player's spots, and whether
 -- the player stands in the zone (a loop solved from away is solved again once, on entering).
 local function KeyFor(zone)
@@ -826,7 +833,8 @@ function Loop.For(zone)
 	if not (G and G.Available and G.Available()) then return nil end
 	-- (Without Herbalism or Mining nothing is drawn, and the gathering data isn't loaded for it.)
 	local sk = G.Skills and G.Skills() or {}
-	if not (sk[182] or sk[186]) then return nil end
+	-- (Nor is a loop kept for them: Loop.Kept serves none. Routes research B13.)
+	if not (sk[182] or sk[186]) then kept[zone] = nil return nil end
 	local key = KeyFor(zone)
 	local k = kept[zone]
 	if k and k.key == key and not k.stale then return k.result end
@@ -845,16 +853,22 @@ function Loop.For(zone)
 			result.mode, result.zone = mode, zone
 		end
 	end
-	kept[zone] = { key = key, result = result }
+	kept[zone] = { key = key, result = result, lines = LinesKey() }
 	version = version + 1
 	return result
 end
 
 -- The loop kept for `zone` (nothing worked out), stale or not: for a fight, when only drawing is
 -- allowed, and for the cast event (GatherFollow.lua), which never solves.
+-- Only while the gathering skills it was solved for are the ones known now (Herbalism and Mining
+-- learned or not; a skill-up keeps it): a loop of ore stops is never drawn for a herbalist who
+-- unlearned Mining (routes research B13, 2026-12-16).
 function Loop.Kept(zone)
 	local k = kept[zone]
-	return k and k.result or nil
+	if not k then return nil end
+	local lines = LinesKey()
+	if lines == "" or k.lines ~= lines then return nil end
+	return k.result
 end
 
 -- Whether `zone`'s kept loop must be worked out again (forgotten, or what it rests on changed).

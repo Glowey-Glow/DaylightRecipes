@@ -13,7 +13,8 @@
 --     src ("auto" | "trainer" | "vendor" | "reputation" | "pattern" | "quest"), step (a static
 --     candidate), npcs (trainers or the pattern's vendors of your side), fee, fees ({ [npc] = copper }
 --     where trainers differ), pattern (the recipe item), limited, level, faction, standing, cooldown }
---   guide.items[item] = { unlimited (a vendor of your side always has it), vendor (copper),
+--   guide.items[item] = { unlimited (a vendor of your side always has it), vendor (copper), stock (sold
+--     only in limited stock: the most one visit holds),
 --     craftedBy ({ line }), stockOnly, cooldown, campOnly (made only by ignored camping crafts) }
 --   guide.prep[item] = spell (a material the line makes and the route makes itself: bolts, hides)
 --   guide.craftOnly[item] = true (gear the line makes that a later recipe takes: made by the route)
@@ -186,18 +187,29 @@ function RD.Limited(spell)
 	return true, out
 end
 
--- A material's vendor: whether a vendor of your side always has it, and the lowest price the data
--- gives (your discounts are Calc's).
+-- A material's vendor: whether a vendor of your side always has it, the lowest price the data gives
+-- (your discounts are Calc's), and, sold only in limited stock, the most one visit to one of them holds.
+-- (Always: some seller has no limit (Calc.SellerStock false), or none recorded of an item not limited
+-- everywhere. Before 2026-12-16 every seller was "always", and raw fish sold 5 a visit steered routes that
+-- need hundreds: routes research B1.)
 local function VendorOf(item, side)
-	local best
+	local best, always, most
+	local Calc = ns.Calc
 	for _, v in ipairs(ns.VendorSellers and ns.VendorSellers[item] or {}) do
 		local f = type(v) == "table" and v.faction
 		if type(v) == "table" and (not f or f == side or f == "N") and type(v.price) == "number" then
 			local each = v.price / math.max(1, v.stack or 1)
 			if not best or each < best then best = each end
+			local n = Calc and Calc.SellerStock and Calc.SellerStock(item, v.npc)
+			if type(n) == "number" then
+				if not most or n > most then most = n end
+			else
+				always = true
+			end
 		end
 	end
-	return best ~= nil, best
+	if best == nil then return false, nil end
+	return always == true, best, not always and most or nil
 end
 
 -- The recipes that make an item: item -> { spell... } (made once).
@@ -322,7 +334,7 @@ local function Build(line, side)
 		for _, pair in ipairs(r.reagents) do
 			local item = pair[1]
 			if not g.items[item] then
-				local unlimited, vendor = VendorOf(item, side)
+				local unlimited, vendor, stock = VendorOf(item, side)
 				local lines, cooldownOnly, any, camped = {}, true, false, false
 				for _, spell in ipairs(by[item] or {}) do
 					if Ignored(spell) then
@@ -333,7 +345,7 @@ local function Build(line, side)
 						if not Excluded(spell) then cooldownOnly = false end
 					end
 				end
-				local info = { unlimited = unlimited or nil, vendor = vendor, craftedBy = #lines > 0 and lines or nil,
+				local info = { unlimited = unlimited or nil, vendor = vendor, stock = stock, craftedBy = #lines > 0 and lines or nil,
 					campOnly = camped and not any or nil }
 				if any and cooldownOnly and not unlimited then info.cooldown, info.stockOnly = true, true end
 				g.items[item] = info

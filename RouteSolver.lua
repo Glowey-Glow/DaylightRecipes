@@ -625,6 +625,7 @@ local function Whole(guide, skill, cap, own)
 				if p > 0 then c, n, t = c + (p < 1 and w or 1) / (p * ups), n + 1 / (p * ups), t + 1 / (q * ups) end
 			end
 			local bill, uses, steer = newBill(), {}, 0
+			local plainMats = own.owned and {} or nil
 			for _, pair in ipairs(r.reagents) do
 				local item = pair[1]
 				if prep[item] or craftOnly[item] or own.rare(item) then
@@ -633,9 +634,12 @@ local function Whole(guide, skill, cap, own)
 				end
 				if not (prep[item] or craftOnly[item]) then
 					billAdd(bill, own.priceOf(item) * pair[2], own.kindOf(item))
+					if plainMats and own.owned[item] then plainMats[#plainMats + 1] = pair end
 				end
 			end
 			x = { id = id, lo = lo, hi = hi, C = C, L = L, T = T, raw = billSum(bill), uses = uses, r = r }
+			-- (Plan From Bags: the owned plain materials, free up to where the recipe turns green.)
+			if plainMats and plainMats[1] then x.owns, x.green = plainMats, G.GreenFrom(r) end
 			x.steer = x.raw + steer
 			if r.makes and (prep[r.makes] or craftOnly[r.makes]) then x.out, x.yield = r.makes, r.yield or 1 end
 			for _, key in ipairs(r.tools or {}) do
@@ -666,6 +670,7 @@ local function Whole(guide, skill, cap, own)
 	-- What the picks cost in all: money (or loots) and crafts.
 	local runId, runFrom, runTo = {}, {}, {}
 	local supply, know = {}, {}
+	local ownedLeft = own.owned and {} or nil   -- (Plan From Bags: what each sum has left of the owned)
 	local bought
 	-- (`curve`: which crafts count: "C" as the search weighs them, "L" the chance line, "T" 75% / 25%.)
 	function W.Cost(picks, curve)
@@ -677,6 +682,10 @@ local function Whole(guide, skill, cap, own)
 		for k in pairs(know) do know[k] = nil end
 		local total, crafts = 0, 0
 		local spent = own.creditRun and {} or nil
+		if ownedLeft then
+			for k in pairs(ownedLeft) do ownedLeft[k] = nil end
+			for item, v in pairs(own.owned) do ownedLeft[item] = v end
+		end
 		for k = 1, n do
 			local id = runId[k]
 			local x = id and rowOf(id)
@@ -685,6 +694,19 @@ local function Whole(guide, skill, cap, own)
 				local c = x[curve][b] - x[curve][a]
 				crafts = crafts + c
 				local pays = x.raw * c
+				-- (Plan From Bags: owned units free over the run's orange and yellow crafts, then used up
+				-- by its green ones too.)
+				for i = 1, x.owns and #x.owns or 0 do
+					local item, per = x.owns[i][1], x.owns[i][2]
+					local left = ownedLeft[item] or 0
+					if left > 0 then
+						local g = math.min(b, x.green)
+						local early = g > a and (x[curve][g] - x[curve][a]) or 0
+						local free = math.min(left, per * early)
+						pays = math.max(0, pays - free * own.priceOf(item))
+						ownedLeft[item] = math.max(0, left - per * c)
+					end
+				end
 				if not know[id] then
 					know[id] = true
 					total = total + feeOf(id)
@@ -958,9 +980,17 @@ end
 -- `learned` is a set of known recipe ids; known recipes are usable whatever their
 -- learn level, others from their learn level on. `allow(id, recipe)`, when given,
 -- drops recipes the player can't use (Sourcing.Filter). Every point goes to the
--- recipe that costs least per expected skill-up at `priceFn`'s prices; what the
--- player owns only lowers the shopping list, never the pick, so crafting or buying
--- materials doesn't reshuffle the guide. `prefer`, when given, is the last plan as
+-- recipe that costs least per expected skill-up at `priceFn`'s prices. THE RULE (the
+-- default): what the player owns only lowers the shopping list, never the pick, so
+-- crafting or buying materials doesn't reshuffle the guide (the route page's Craft From
+-- Bags block, RoutePlan's BagCrafts, names what the bags can make for points instead).
+-- THE EXCEPTION, `opts.owned` (item -> count owned, the Plan From Bags setting, routeOwned,
+-- off by default, owner decision 2026-12-16: "May Change Routes Erratically - BETA"): the
+-- owned units of a plain material cost 0 (already paid for: a sunk cost, so an owned
+-- material with no price at all is used too), only while the recipe is orange or yellow
+-- at that point (a green craft is never picked for free materials), drawn down by every
+-- pick in skill order, in the point-by-point pass and the whole-route sums alike.
+-- `prefer`, when given, is the last plan as
 -- skill -> recipe id; its pick stays while within STICKY of the best. A material in
 -- `guide.craftOnly` comes only from earlier steps: a recipe needing it is usable only
 -- while what earlier picks made, plus `held` (craft-only item -> count in the
@@ -1068,6 +1098,19 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		if craftOnly[item] or prep[item] or rare(item) then made[item] = n end
 		if prep[item] then stock[item] = n end
 	end
+	-- Plain materials owned (`opts.owned`, Plan From Bags only): free while orange or yellow, drawn
+	-- down by each pick (THE EXCEPTION, above).
+	local ownedLeft = opts and opts.owned and {} or nil
+	if ownedLeft then
+		for item, n in pairs(opts.owned) do
+			if not (craftOnly[item] or prep[item]) and n > 0 then ownedLeft[item] = n end
+		end
+	end
+	local ownedStart
+	if ownedLeft then
+		ownedStart = {}
+		for item, n in pairs(ownedLeft) do ownedStart[item] = n end
+	end
 
 	-- The current step: the last plan's recipe at `skill`, through the end of its run.
 	-- Prep in the bags is free only after it, so bolts made for later steps don't hand
@@ -1137,6 +1180,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 	local spent = credit and opts.creditTake and {} or nil
 	local function pointCost(r, p, s)
 		billClear(bill)
+		local free = ownedLeft and not isGreen(r, s)
 		for _, pair in ipairs(r.reagents) do
 			local item, use = pair[1], pair[2] / p
 			if craftOnly[item] then
@@ -1146,7 +1190,9 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 				if short > 0 and not prepCost(item, s, short, bill) then return nil end
 			else
 				if rareSet[item] and (made[item] or 0) + 1e-9 < use then return nil end
-				billAdd(bill, use * (prices[item] or priceOf(item)), kindOf(item))
+				local pay = use
+				if free and ownedLeft[item] then pay = math.max(0, use - ownedLeft[item]) end
+				billAdd(bill, pay * (prices[item] or priceOf(item)), kindOf(item))
 			end
 		end
 		local total = billSum(bill)
@@ -1174,6 +1220,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 	end
 
 	local picks, prev = {}, nil
+	local ownedPins   -- (Plan From Bags: skill -> the recipe the owned materials won there)
 	local boost = G.boost
 	-- (A slice ends every YIELD_EVERY points when the caller spreads the solve over frames.)
 	local pause = opts and opts.yield
@@ -1273,6 +1320,14 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 					made[item] = math.max(0, (made[item] or 0) - use)
 				end
 				if stock[item] then stock[item] = math.max(0, stock[item] - use) end
+				if ownedLeft and ownedLeft[item] then
+					-- (Plan From Bags: a point made from owned units while orange or yellow is pinned below.)
+					if ownedLeft[item] > 0 and not fixed[s] and not isGreen(r, s) then
+						ownedPins = ownedPins or {}
+						ownedPins[s] = best
+					end
+					ownedLeft[item] = math.max(0, ownedLeft[item] - use)
+				end
 			end
 			if r.makes and (craftOnly[r.makes] or prep[r.makes]) then
 				made[r.makes] = (made[r.makes] or 0) + (r.yield or 1) / bestP
@@ -1280,6 +1335,17 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		end
 		picks[s] = best or false
 		prev = best
+	end
+	-- Plan From Bags: the points the owned materials won stay as picked, as a locked step's do
+	-- (`fixed`): the later passes steer by prices that don't know what is owned. A copy: the caller's
+	-- opts.fixed is the plain plan's too.
+	local settleOpts = opts
+	if ownedPins then
+		local all = {}
+		for at, id in pairs(fixed) do all[at] = id end
+		for at, id in pairs(ownedPins) do all[at] = id end
+		fixed = all
+		settleOpts = setmetatable({ fixed = fixed }, { __index = opts })
 	end
 
 	-- Every recipe the point-by-point pass picked, before later passes move points.
@@ -1289,7 +1355,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 	end
 
 	if pause then pause() end
-	if Solver.SETTLE ~= false then settle(guide, skill, cap, picks, learned, makerUsable, held, opts, holdId, holdEnd) end
+	if Solver.SETTLE ~= false then settle(guide, skill, cap, picks, learned, makerUsable, held, settleOpts, holdId, holdEnd) end
 	if pause then pause() end
 
 	-- RETURNS (A-B-A): a recipe crafted, left for others, then crafted again (Cloak, then Armor
@@ -1542,7 +1608,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		local whole = Whole(guide, skill, cap, { learned = learned, held = held, fees = opts and opts.fees, price = priceFn,
 			priceOf = priceOf, kindOf = kindOf, rare = rare, makes = makerUsable, credit = credit,
 			creditRun = credit and opts.creditRun or nil, craftPrice = opts and opts.craftPrice or Solver.CRAFT_PRICE,
-			unsure = Solver.UNSURE, unit = unit, offers = opts and opts.offers })
+			unsure = Solver.UNSURE, unit = unit, offers = opts and opts.offers, owned = ownedStart })
 		local filler = {}
 		for s = skill, cap - 1 do filler[s] = not (picks[s] and allowed[picks[s]]) end
 		local function frozen(s) return fixed[s] ~= nil or filler[s] or (holdEnd > skill and s < holdEnd) end

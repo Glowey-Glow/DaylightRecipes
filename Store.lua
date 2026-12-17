@@ -504,7 +504,7 @@ function Store.SaveProfession(line, skill, max)
 	if not line then return end
 	local c = Store.Char()
 	if not c then return end
-	c.prof[line] = { skill = skill or 0, max = max or 0 }
+	c.prof[line] = { skill = skill or 0, max = max or 0, at = time() }
 end
 
 -- This character's gathering professions (Herbalism, Mining, Skinning, Fishing), for its alts'
@@ -521,12 +521,13 @@ function Store.SaveGathering()
 	if not c or type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return end
 	local list = { GetProfessions() }
 	local now = {}
-	for i = 1, 6 do
+	for i = 1, 7 do
 		local index = list[i]
 		if index then
 			local ok, _, _, rank, max, _, _, line = pcall(GetProfessionInfo, index)
 			if ok and type(line) == "number" and GATHER_LINES[line] then
-				now[line] = { skill = tonumber(rank) or 0, max = tonumber(max) or 0 }
+				-- (at: when it was read, for the alts' view: "As of 3 days ago".)
+				now[line] = { skill = tonumber(rank) or 0, max = tonumber(max) or 0, at = time() }
 			end
 		end
 	end
@@ -535,12 +536,22 @@ end
 
 -- A profession this character unlearned: its skill and known recipes are forgotten (its alts' view
 -- and the trainer's strip read them).
+-- (Character.Prune since 2026-12-16: its route goes with it.)
 function Store.ForgetProfession(line)
+	local Ch = ns.Character
+	if Ch and Ch.Prune then return Ch.Prune(line) end
 	local c = Store.Char()
 	if not c or not line then return end
 	if type(c.prof) == "table" then c.prof[line] = nil end
 	if type(c.known) == "table" then c.known[line] = nil end
 	Store.version = Store.version + 1
+end
+
+-- The saved professions brought to the game's list now (Character.Reconcile: lines added, skills
+-- and caps updated, a line pruned only on a second read on another event).
+function Store.ReconcileProfessions(event)
+	local Ch = ns.Character
+	if Ch and Ch.Reconcile then Ch.Reconcile(event) end
 end
 
 -- set: spell -> true, every recipe of `line` this character knows.

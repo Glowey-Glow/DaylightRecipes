@@ -134,8 +134,9 @@ local function Clear()
 	ClearPins()
 end
 
--- The loop's line: the player's own color with "Loop in Accent Color" off ("loopColor": { r, g, b }
--- as the settings' color row keeps it, array or r/g/b keys), else Daylight UI's accent.
+-- The loop's line: the player's own color once one is picked on the Loop Color row ("loopAccent"
+-- false, "loopColor": { r, g, b }, array or r/g/b keys), else Daylight UI's accent. Map.LineColor:
+-- the Loop Color row's value (Core.lua, 9c).
 local function LineColor()
 	if ns.Get and ns.Get("loopAccent") == false then
 		local c = ns.Get("loopColor")
@@ -152,6 +153,7 @@ local function LineColor()
 end
 
 local function Combat() return InCombatLockdown and InCombatLockdown() or false end
+
 
 -- The loop of the zone the map shows, drawn again (nothing while the setting is off or the zone has
 -- none). In a fight only a loop worked out before is drawn.
@@ -460,14 +462,25 @@ function Map.SpotList(zone, looks)
 	local color = ns.GatherTips and ns.GatherTips.Color
 	looks = looks or {}
 	local list = {}
-	for i = 1, math.min(#spots, Map.MAX_PINS) do
-		local spot = spots[i]
+	-- (Only spots this character can gather now: its skill line known and high enough. Spots are the
+	-- account's, every alt's and the imports'; one saved by name only is pinned once the name is a
+	-- node's. Routes research B11, owner answer 4 of 2026-12-16. GatherLayer.lua draws this list too.)
+	local can = G and G.CanNode
+	local entries = {}
+	for _, spot in ipairs(spots) do
+		local entry = spot[3] or (spot[4] and G and G.NodeByName and G.NodeByName(spot[4])) or nil
+		if entry and can and can(entry) then
+			entries[#entries + 1] = { spot, entry }
+		end
+	end
+	for i = 1, math.min(#entries, Map.MAX_PINS) do
+		local spot, entry = entries[i][1], entries[i][2]
 		local key = spot[3] or spot[4]
 		local look = looks[key]
 		if not look then
-			local icon, name = NodeLook(spot[3], spot[4])
-			local diff = NodeDifficulty(spot[3])
-			local node = spot[3] and ns.GatherNodes and ns.GatherNodes[spot[3]]
+			local icon, name = NodeLook(entry, spot[4])
+			local diff = NodeDifficulty(entry)
+			local node = ns.GatherNodes and ns.GatherNodes[entry]
 			look = { key = key, icon = icon, name = name, diff = diff,
 				need = type(node) == "table" and type(node[1]) == "number" and node[1] or nil,
 				color = diff and color and color(diff) or { 0.85, 0.85, 0.85 } }
@@ -1057,8 +1070,10 @@ if ns.GatherFinds and ns.GatherFinds.Listen then ns.GatherFinds.Listen(function(
 
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
+	-- (SKILL_LINES_CHANGED through Character.lua's dispatcher when loaded, after the gathering skills
+	-- are read again: Map.LinesChanged.)
 	for _, e in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED" }) do
-		pcall(f.RegisterEvent, f, e)
+		if e ~= "SKILL_LINES_CHANGED" or not rawget(ns, "Character") then pcall(f.RegisterEvent, f, e) end
 	end
 	f:SetScript("OnEvent", function(_, event, name)
 		if event == "ADDON_LOADED" and name ~= "Blizzard_WorldMap" then return end
@@ -1066,4 +1081,9 @@ if type(CreateFrame) == "function" then
 		if event == "PLAYER_LOGIN" or event == "SKILL_LINES_CHANGED" then Map.RegisterOpenMap() end
 		if event == "PLAYER_REGEN_ENABLED" or event == "SKILL_LINES_CHANGED" then Map.Refresh() end
 	end)
+	function Map.LinesChanged()
+		if not provider then Map.Install() end
+		Map.RegisterOpenMap()
+		Map.Refresh()
+	end
 end

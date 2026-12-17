@@ -88,12 +88,16 @@ local DEFAULTS = {
 	-- profile: nothing reads them.)
 	-- The route (RouteData.lua, RoutePlan.lua; PL's "collect", "fishCook" and "deEnchant"):
 	-- routeGather plans with what the player gathers (counts to gather, gold only for buys; off by
-	-- default, the owner's decision 2026-12-07); routeFish lets a Cooking route plan fish the player
-	-- catches (only with routeGather); routeEnchant favors crafts that disenchant into what
-	-- Enchanting needs.
+	-- default, the owner's decision 2026-12-07); routeFish (5.6.1's "Fish for Cooking") is no longer
+	-- read: the Fishing Route is each character's answer to "Gather all with Fishing?" (chars[guid].
+	-- fishRoute, RoutePlan.lua, 2026-12-16), so an old saved value never becomes a Yes; the key stays
+	-- so saved profiles still validate; routeEnchant favors crafts that disenchant into what
+	-- Enchanting needs. routeOwned (Plan From Bags, BETA, off by default: owner decision 2026-12-16):
+	-- owned materials steer the route's pick (RouteSolver's opts.owned).
 	routeGather = false,
 	routeFish = true,
 	routeEnchant = true,
+	routeOwned = false,
 	-- specNotes: a note when a specialization is learned or unlearned (RouteSpecs.lua, 5.2.0).
 	specNotes = true,
 	-- Professionally Lost's gathering extras (5.1.0): a profession icon on bag and bank slots holding
@@ -506,7 +510,7 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		-- Glowey's Recipes: Data missing or turned off (DataLink.lua): one line a session, here.
 		if not ns.HasData() then
-			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or off: the Missing tab and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."]
+			DEFAULT_CHAT_FRAME:AddMessage(L["%s is missing or off: To Learn and recipe sources need it. Turn it on in the AddOns list, or reinstall Glowey's Recipes."]
 				:format("|cff66ccff" .. ns.DATA_TITLE .. "|r"))
 		end
 		local M = _G.DaylightMogul
@@ -593,10 +597,47 @@ local function NoDaylight() return ns.standalone == true end
 local function WindowOff(get) return get("window") ~= "recipes" end
 local function FollowOpacity(get) return get("duiOpacity") ~= false end
 
--- The route's fish plan applies only while it plans with what the player gathers.
-local function NoGather(get) return get("routeGather") ~= true end
 -- (The Map group's layers: grayed while Draw on Maps is off.)
 local function MapOff(get) return get("mapDraw") == false end
+local function LoopOff(get) return get("mapDraw") == false or get("mapLoop") == false end
+
+-- Two merged rows (routes redesign 9c, 2026-12-16). Both keep their two saved keys, read as before
+-- (GatherMap.lua LineColor, GatherFinds.On, GatherMap.PinsOn); nothing saved is deleted.
+-- Loop Color: one color row, the accent until a color is picked. Its value is the color drawn now;
+-- a pick saves loopColor and turns loopAccent off; Daylight UI's reset on the row (reset + isSet:
+-- Options/Registry.lua IsDefault / ResetItem, a nil set) or Use Accent Color without Daylight UI
+-- turns loopAccent back on.
+local function LoopOwn() return ns.Get("loopAccent") == false end
+local function RGB(c)
+	if type(c) ~= "table" then return nil end
+	local r, g, b = c[1] or c.r, c[2] or c.g, c[3] or c.b
+	if type(r) == "number" and type(g) == "number" and type(b) == "number" then return { r, g, b } end
+end
+local function LoopColorGet()
+	local Map = ns.GatherMap
+	if Map and Map.LineColor then
+		local r, g, b = Map.LineColor()
+		return { r, g, b }
+	end
+	return (LoopOwn() and RGB(ns.Get("loopColor"))) or { 1, 0.82, 0 }
+end
+local function LoopColorSet(v)
+	local c = RGB(v)
+	if not c then
+		ns.Set("loopAccent", true)
+		return
+	end
+	ns.Set("loopColor", c)
+	ns.Set("loopAccent", false)
+end
+-- Recorded Spots: one switch, record and show (recordFinds and mapFinds). On while both are; a press
+-- sets both.
+local function FindsGet() return ns.Get("recordFinds") ~= false and ns.Get("mapFinds") ~= false end
+local function FindsSet(v)
+	v = v and true or false
+	ns.Set("recordFinds", v)
+	ns.Set("mapFinds", v)
+end
 
 -- Money in the floors' choices, in the game's coin icons (no word to translate).
 local function Coins(copper)
@@ -728,11 +769,13 @@ local pages = {
 			{ type = "toggle", key = "marks", label = L["Mark the Route Step"],
 			  desc = L["Marks the route's recipe to craft now in the recipe list."] },
 		} },
-		{ label = L["Missing Recipes"], items = {
+		-- (The Recipes tab's To Learn view: the Missing tab until 2026-12-16, routes redesign 9a.)
+		{ label = L["To Learn"], items = {
+
 			{ type = "toggle", key = "learnableOnly", label = L["Only Learnable Now"],
 			  desc = L["Hides recipes your skill is too low to learn."] },
 			{ type = "toggle", key = "soldHere", label = L["Sold in This Zone"],
-			  desc = L["Only recipes a vendor in this zone sells (also a switch on the Missing tab). Follows you zone to zone."] },
+			  desc = L["Only recipes a vendor in this zone sells (also a switch on To Learn). Follows you zone to zone."] },
 			{ type = "toggle", key = "tomtom", label = L["Waypoints with TomTom"],
 			  desc = L["Clicking a place sets a TomTom waypoint if TomTom is installed. Off or without it: the game's map pin."] },
 		} },
@@ -741,10 +784,10 @@ local pages = {
 		{ label = L["Route"], items = {
 			{ type = "toggle", key = "routeGather", label = L["Gather It Yourself"],
 			  desc = L["Routes plan with gathered materials; gold only for what's bought."] },
-			{ type = "toggle", key = "routeFish", label = L["Fish for Cooking"], disabled = NoGather,
-			  desc = L["With Fishing, Cooking routes plan fish you catch."] },
 			{ type = "toggle", key = "routeEnchant", label = L["Plan for Enchanting"],
 			  desc = L["Other routes favor crafts that disenchant into what Enchanting needs."] },
+			{ type = "toggle", key = "routeOwned", label = L["Plan From Bags"],
+			  desc = L["Owned materials steer the route. May Change Routes Erratically - BETA"] },
 			{ type = "toggle", key = "specNotes", label = L["Specialization Notes"],
 			  desc = L["A note when a specialization is learned or unlearned."] },
 		} },
@@ -761,8 +804,9 @@ local pages = {
 		{ label = L["Gathering"], items = {
 			{ type = "toggle", key = "bagMarks", label = L["Mark Materials in Bags"],
 			  desc = L["A profession icon on bag and bank items a route or the queue needs."] },
-			{ type = "toggle", key = "recordFinds", label = L["Record Gathering Spots"],
-			  desc = L["Saves where herbs and ore are gathered; the map loop uses them."] },
+			{ type = "toggle", label = L["Recorded Spots"], alsoKeys = { "recordFinds", "mapFinds" },
+			  get = FindsGet, set = FindsSet, default = function() return true end,
+			  desc = L["Saves herb and ore spots; the loop and map pins use them."] },
 			{ type = "toggle", key = "zoneVendors", label = L["Pattern Vendor Alerts"],
 			  desc = L["Chat line and merchant prompt for route patterns sold here."] },
 			{ type = "button", label = L["GatherMate2 Spots"], text = L["Import"], alsoKeys = { "gm2Import" },
@@ -779,14 +823,13 @@ local pages = {
 			  desc = L["Off: hides every loop, pin and button on the world map and minimap."] },
 			{ type = "toggle", key = "mapLoop", label = L["Gathering Loop"], disabled = MapOff,
 			  desc = L["World map: a herb and ore loop for route needs, else skill-ups."] },
-			{ type = "toggle", key = "loopAccent", label = L["Loop in Accent Color"],
-			  disabled = function(get) return get("mapDraw") == false or get("mapLoop") == false end,
-			  desc = L["Off: the loop's line in Loop Color."] },
-			{ type = "color", key = "loopColor", label = L["Loop Color"],
-			  disabled = function(get) return get("mapDraw") == false or get("mapLoop") == false or get("loopAccent") ~= false end,
-			  desc = L["The loop's line on the world map."] },
-			{ type = "toggle", key = "mapFinds", label = L["Recorded Spots"], disabled = MapOff,
-			  desc = L["World map: a pin on each recorded herb and ore spot."] },
+			{ type = "color", label = L["Loop Color"], alsoKeys = { "loopAccent", "loopColor" },
+			  get = LoopColorGet, set = LoopColorSet, reset = true, isSet = LoopOwn, disabled = LoopOff,
+			  desc = L["The loop's line on the world map; the accent until one is picked."] },
+			{ type = "button", label = L["Use Accent Color"], disabled = LoopOff,
+			  hidden = function(get) return not (ns.standalone == true and get("loopAccent") == false) end,
+			  func = function() LoopColorSet(nil) end },
+
 			{ type = "toggle", key = "mapGrind", label = L["Skinning Grind Spots"], disabled = MapOff,
 			  desc = L["World map: the best Skinning patches in the zone shown."] },
 			{ type = "toggle", key = "mapVendors", label = L["Pattern Vendor Pins"], disabled = MapOff,
@@ -888,7 +931,7 @@ end)
 
 -- The route's own switches: the next route asked for is planned again (RoutePlan.lua's Forget only
 -- flags; nothing is solved here).
-local ROUTE_KEYS = { routeGather = true, routeFish = true, routeEnchant = true, ignoreCamping = true }
+local ROUTE_KEYS = { routeGather = true, routeEnchant = true, routeOwned = true, ignoreCamping = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the list's lit step's too.

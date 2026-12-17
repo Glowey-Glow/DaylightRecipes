@@ -11,6 +11,7 @@ local function World(enchantOn)
 	local w = RW.World{ line = 197, skill = 1, max = 300 }
 	w.settings.routeEnchant = enchantOn
 	w.char.prof[333] = { skill = 1, max = 300 }
+	w.Learn(333, 1, 300)   -- (in the game's list: a saved-only Enchanting no longer counts, 2026-12-16)
 	for _, data in pairs(w.ns.Recipes) do
 		if data[1] == 333 or data[1] == 197 then
 			for i = 1, #data[3], 2 do w.price[data[3][i]] = w.price[data[3][i]] or 10 end
@@ -73,6 +74,8 @@ T.case("the steer changes the Tailoring pick toward greens that disenchant into 
 	none.Route.Solve(333)
 	none.price[DUST] = 2000
 	none.char.prof[333] = nil
+	none.Unlearn(333)
+	none.Fire("SKILL_LINES_CHANGED")
 	local alone = select(1, Uses(none.Route.Solve(197), none.ns))
 	T.eq(alone, offSteps, "no Enchanting: the plain route")
 end)

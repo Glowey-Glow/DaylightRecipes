@@ -101,7 +101,7 @@ local function Learned()
 	learned = {}
 	if GetProfessions and GetProfessionInfo then
 		local list = { GetProfessions() }
-		for i = 1, 6 do
+		for i = 1, 7 do
 			local index = list[i]
 			if index then
 				local ok, _, _, _, _, _, _, line = pcall(GetProfessionInfo, index)

@@ -183,15 +183,17 @@ T.case("a herb picked while the map shows: pinned at once; the zoom keeps the si
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 
-T.case("a spot the data has no node for, in a zone the data lacks: a question-mark pin by name", function()
+-- (Was, to 5.6.1: a question-mark pin by its saved name. Routes research B11, owner answer 4 of
+-- 2026-12-16: a pin only for what the character can gather now, and a node the data doesn't know has no
+-- skill to check: not pinned, kept in the save.)
+T.case("a spot the data has no node for, in a zone the data lacks: kept, not pinned", function()
 	local ns = Fresh()
 	db.finds[4242] = { ["Ghost Bloom"] = { ns.GatherFinds.Pack(0.5, 0.5) } }
 	local map = FakeMap(4242)
 	Fire("PLAYER_LOGIN")
 	map.providers[1]:RefreshAllData(true)
-	local pin = ns.GatherMap.Pin(1)
-	T.ok(pin and pin.name == "Ghost Bloom", "named as saved")
-	T.ok(pin and tostring(pin.icon.file):find("QuestionMark", 1, true) ~= nil, "the question mark")
+	T.eq(select(3, ns.GatherMap.Drawn()), 0, "no pin")
+	T.ok(db.finds[4242]["Ghost Bloom"] ~= nil, "the spot stays saved")
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 
@@ -515,8 +517,21 @@ end)
 -- load order has it (Recipes before OpenMap). The stitched art's top: its start + 80 (Stitch.lua
 -- BuildNow, S.artTop = artLevel + range). Before: our frame kept the dig-site level it read at
 -- install, 2014, inside the art (2003-2083): drawn under it.
-local GAMEDATA = ROOT .. "/../gamedata/1.60.1.71346/interface/addons/"
+-- (The client's export: DAYLIGHT_GAMEDATA, else beside the repo, else the owner's E:/daylight/gamedata. Without
+-- it the case is skipped with its reason, never failed: a worktree elsewhere has no ../gamedata.)
+local GAME_BUILD = "1.60.1.71346"
+local GAMEDATA
+for _, base in ipairs({ os.getenv and os.getenv("DAYLIGHT_GAMEDATA") or false, ROOT .. "/../gamedata", "E:/daylight/gamedata" }) do
+	if base and not GAMEDATA then
+		local probe = io.open(base .. "/" .. GAME_BUILD .. "/interface/addons/blizzard_worldmap/blizzard_worldmap.lua", "rb")
+		if probe then
+			probe:close()
+			GAMEDATA = base .. "/" .. GAME_BUILD .. "/interface/addons/"
+		end
+	end
+end
 local function ReadGame(rel)
+	if not GAMEDATA then return nil end
 	local f = io.open(GAMEDATA .. rel, "rb")
 	if not f then return nil end
 	local src = f:read("*a")
@@ -552,6 +567,10 @@ local function OpenMapSetup(fl)
 end
 
 T.case("OpenMap: the loop's frame and pins sit over its stitched art, added after ours", function()
+	if not GAMEDATA then
+		T.skip("OpenMap stitched-art case: no client export (gamedata " .. GAME_BUILD .. "; set DAYLIGHT_GAMEDATA)")
+		return
+	end
 	local fl, count = GameLevels()
 	T.ok(fl and count > 30, "the client's levels manager and the world map's level order are read")
 	if not fl then return end

@@ -121,11 +121,17 @@ end
 -- ---- the tabs -----------------------------------------------------------------------------------
 do
 	local all = State.Tabs()
-	T.eq(table.concat(all, " "), "recipes queue missing route", "four, in order: Route after Missing (the Leveling Guide and Materials went with the guide)")
+	-- (Missing is the Recipes tab's To Learn view since 2026-12-16, routes redesign 9a: no tab of its own.)
+	T.eq(table.concat(all, " "), "recipes queue route", "three, in order (the Leveling Guide and Materials went with the guide; Missing became To Learn)")
 	T.eq(State.TabFor("route"), "route", "Route")
 	T.ok(State.HasDetails("route", false), "the Route tab has a detail column (its step's recipe)")
 	T.eq(State.TabFor("queue"), "queue", "Queue")
-	T.eq(State.TabFor("missing"), "missing", "Missing")
+	T.eq(State.TabFor("missing"), "missing", "a saved Missing tab opens the To Learn view")
+	T.eq(State.TabFor("learn"), "missing", "learn: the same view")
+	T.eq(State.TabOf("missing"), "recipes", "and the Recipes tab is lit for it")
+	T.eq(State.TabOf("queue"), "queue", "a tab is its own")
+	T.ok(State.HasDetails("missing", false), "To Learn keeps its detail column")
+
 	T.eq(State.TabFor("guide"), "recipes", "a Leveling Guide tab saved by an older version is Recipes")
 	T.eq(State.TabFor("materials"), "recipes", "so is a saved Materials tab")
 	T.eq(State.TabFor("nonsense"), "recipes", "an unknown tab is Recipes")

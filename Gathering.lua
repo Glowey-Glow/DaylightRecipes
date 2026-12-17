@@ -19,6 +19,8 @@
 --   G.UnitLoot(npc, skills, level) what a creature (of that level) gives your gathering professions:
 --                                  { { line, need, difficulty, loot = flat { item, chance, count } }, ... }
 --   G.NodeLoot(entry, skills)      the same for a node (one entry, its own line)
+--   G.CanNode(entry, name)         whether this character can gather that node now: its line known
+--                                  and the skill at its need (the map's pins: owner, 2026-12-16)
 --   G.NodeByName(name)             a node's entry from the name a tooltip shows (English, or a herb's
 --                                  own name in the client's language), or nil. A node's GUID is the
 --                                  surer way (G.ObjectOf): the tooltips use it whenever the game's
@@ -110,10 +112,22 @@ end
 local skills
 function G.Skills()
 	if skills then return skills end
+	-- (The one live reader, Character.lua, when loaded: its answer filtered to the gathering lines. An
+	-- empty read isn't kept there, nor here.)
+	local Ch = rawget(ns, "Character")
+	if Ch and Ch.Lines then
+		local out = {}
+		for line, p in pairs(Ch.Lines()) do
+			if GATHER[line] then out[line] = p.rank end
+		end
+		if next(Ch.Lines()) then skills = out end
+		return out
+	end
 	skills = {}
 	if type(GetProfessions) == "function" and type(GetProfessionInfo) == "function" then
+		-- (Its 7 slots, nil where none: Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua:4.)
 		local list = { GetProfessions() }
-		for i = 1, 6 do
+		for i = 1, 7 do
 			local index = list[i]
 			if index then
 				local ok, _, _, rank, _, _, _, line = pcall(GetProfessionInfo, index)
@@ -136,21 +150,25 @@ local function Forget()
 end
 G.Forget = Forget
 local keptFor            -- your gathering skills and level the kept answers were made for
+-- SKILL_LINES_CHANGED's part: the skills read again; the kept answers go only when the gathering
+-- skills or the level differ. (Character.lua's dispatcher calls it in its order, when loaded.)
+function G.LinesChanged()
+	skills = nil
+	local key = G.SkillKey() .. "@" .. tostring(type(UnitLevel) == "function" and plain(UnitLevel("player")) or "")
+	if key == keptFor then return end
+	keptFor = key
+	Forget()
+end
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
-	f:RegisterEvent("SKILL_LINES_CHANGED")
+	if not rawget(ns, "Character") then f:RegisterEvent("SKILL_LINES_CHANGED") end
 	f:RegisterEvent("PLAYER_LEVEL_UP")
 	-- (A herb's name the game didn't have yet: GloweyLib's Items.lua, G.NameArrived below. Going
 	-- into another zone: Zone.lua tells G.Moved, below.)
 	f:SetScript("OnEvent", function(_, event)
 		-- (The game says so for any skill line, a weapon's in a fight among them: only a change of
 		-- your gathering skills or your level sends the answers kept here away.)
-		if event == "SKILL_LINES_CHANGED" then
-			skills = nil
-			local key = G.SkillKey() .. "@" .. tostring(type(UnitLevel) == "function" and plain(UnitLevel("player")) or "")
-			if key == keptFor then return end
-			keptFor = key
-		end
+		if event == "SKILL_LINES_CHANGED" then return G.LinesChanged() end
 		Forget()
 	end)
 end
@@ -308,6 +326,20 @@ function G.NodeByName(name)
 	name = plain(name)
 	if type(name) ~= "string" or name == "" or not G.Has() then return nil end
 	return Names()[name]
+end
+
+-- Whether this character can gather node `entry` (or the node a spot saved by `name` only is) now:
+-- its skill line is one the game lists now and the skill reaches the node's need (a fishing pool,
+-- need false, asks Fishing only). Recorded spots are the account's (every alt's casts, GatherMate2
+-- and Professionally Lost imports), so the map shows only these (routes research B11/B12, owner
+-- answer 4 of 2026-12-16: no gray "no skill" pins, no red "not yet" ones; they come as the skill rises).
+function G.CanNode(entry, name)
+	if not entry and name then entry = G.NodeByName(name) end
+	local node = entry and ns.GatherNodes and ns.GatherNodes[entry]
+	if type(node) ~= "table" then return false end
+	local rank = G.Skills()[node[3]]
+	if type(rank) ~= "number" then return false end
+	return type(node[1]) ~= "number" or rank >= node[1]
 end
 
 -- ---------------------------------------------------------------------------------------------

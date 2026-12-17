@@ -99,8 +99,10 @@ for _, loc in ipairs({ "deDE", "frFR", "esES", "ruRU", "koKR", "zhCN" }) do
 		local src = f:read("*a")
 		f:close()
 		for _, key in ipairs(KEYS) do
-			-- ("Fish" is a word again since 2026-12-10: the gathering pages' Fish category, GatherPage.lua.)
-			if key ~= "Fish" then T.ok(not src:find('\nL%["' .. key .. '"%] ='), key .. " is gone") end
+			-- ("Fish" is a word again since 2026-12-10: the gathering pages' Fish category, GatherPage.lua.
+			-- "Gather" since 2026-12-16: a material's source word, Pages.SourceWord, routes redesign phase 7.)
+			if key ~= "Fish" and key ~= "Gather" then T.ok(not src:find('\nL%["' .. key .. '"%] ='), key .. " is gone") end
+
 		end
 	end)
 end

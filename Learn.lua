@@ -33,7 +33,7 @@ local function LiveSkills()
 	live = {}
 	if GetProfessions and GetProfessionInfo then
 		local list = { GetProfessions() }
-		for i = 1, 6 do
+		for i = 1, 7 do
 			local index = list[i]
 			if index then
 				local ok, _, _, skill, _, _, _, line = pcall(GetProfessionInfo, index)

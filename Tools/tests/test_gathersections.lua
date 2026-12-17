@@ -214,7 +214,9 @@ T.case("one heading a gathering profession, in the game's order, then Other Mate
 	T.eq(herb.right, "100 / 150", "its skill on the right")
 	T.eq(herb.icon, 2, "its icon")
 	T.ok(type(herb.sub) == "string" and herb.sub ~= "", "where to level it (or why not) under it: " .. tostring(herb.sub))
-	T.ok(herb.alt ~= nil, "a right-click: its own page")
+	-- (No right-click to "its own page" since 2026-12-16, routes redesign 9b: this is the one Gathering
+	-- page, and a profession's own page opens it on its section.)
+	T.eq(herb.alt, nil, "no right-click to another page")
 	T.eq(d.pickers, 1, "one zone picker for every section")
 	for _, e in ipairs(d.items) do
 		T.ok(not (e.kind == "line" and e.text == "Gathering Professions"), "no separate Gathering Professions list")
@@ -311,4 +313,59 @@ T.case("a planned zone: each section lists what its profession finds there", fun
 	Restore()
 end)
 
+-- ---- routes redesign 9b (2026-12-16, owner answer 9): one Gathering page --------------------------
+-- A gathering profession's own page is this page opened on its section, and each section holds what
+-- that page had: Leveling (the train stop and the zones giving points now) and the Leveling Guide.
+-- Fails on v5.6.1 (PartPage took no profession; no Leveling in the sections).
+T.case("9b: each open section has its Leveling, folded, keyed per profession", function()
+	-- (The game's wipe, which Where.lua's rank lookup uses.)
+	if not rawget(_G, "wipe") then rawset(_G, "wipe", function(t) for k in pairs(t) do t[k] = nil end return t end) end
+	local _, _, GP = World()
+
+	local d = NewDoc(AllOpen())
+	GP.PartPage(d)
+	for _, k in ipairs({ "186", "182", "356" }) do
+		local f = Fold(d, "gather/" .. k .. "/level")
+		T.ok(f ~= nil and f.title == "Leveling", "section " .. k .. ": a Leveling heading")
+		T.eq(f and f.open, false, "folded to start")
+	end
+	T.eq(Fold(d, "gather/other/level"), nil, "Other Materials: none")
+	local d2 = NewDoc(AllOpen())
+	d2.state.fold["gather/182/level"] = true
+	GP.PartPage(d2)
+	local lines = {}
+	for _, e in ipairs(Section(d2, "gather/182").lines) do lines[#lines + 1] = e.text end
+	local said = table.concat(lines, " | ")
+	T.ok(said:find("Journeyman", 1, true) or said:find("zone gives points", 1, true) or said:find("Expert", 1, true),
+		"opened: its train stop or leveling zones, as its own page had: " .. said)
+	Restore()
+end)
+
+T.case("9b: opened on a profession, its section is open (once), the others as they were", function()
+	local _, _, GP = World()
+	local d = NewDoc()
+	GP.PartPage(d, FISH)
+	T.eq(Fold(d, "gather/356").open, true, "Fishing's page: Fishing's section open")
+	T.eq(Fold(d, "gather/182").open, false, "Herbalism folded (only the asked one opens)")
+	Fold(d, "gather/356").press()
+	local d2 = NewDoc(d.state)
+	GP.PartPage(d2, FISH)
+	T.eq(Fold(d2, "gather/356").open, false, "folded by a press: stays folded while the same page shows")
+	GP.PartPage(NewDoc(d.state), nil)
+	local d3 = NewDoc(d.state)
+	GP.PartPage(d3, FISH)
+	T.eq(Fold(d3, "gather/356").open, true, "asked for again: open again")
+	Restore()
+end)
+
+T.case("9b: a gathering profession's own page is the Gathering page", function()
+	local f = assert(io.open(ROOT .. "/WindowMenu.lua", "rb"))
+	local src = f:read("*a")
+	f:close()
+	local body = src:match("function Menu%.GatherPage%(d%)(.-)\nend")
+	T.ok(body and body:find("GP.PartPage(d, p.game)", 1, true), "Menu.GatherPage draws GP.PartPage on its profession")
+	T.ok(not body:find("GP.Sections", 1, true), "never the old per-profession sections")
+end)
+
 return T.done()
+

@@ -540,15 +540,20 @@ end
 -- Cooking's steps: a step on fish gets a recipe without fish (st.noFish: "No Fish? Or Craft"); with
 -- fish left out of the plan (Fish for Cooking off, no Fishing), a step gets the fish recipe that
 -- would give its points (st.withFish: "With Fishing: Or Craft").
+-- (2026-12-16: in Buy mode too, for the Fishing Route; nothing of fishing without Fishing known:
+-- plan.fishKnown, routes research B3.)
 function X.Fish(ctx, plan)
 	if ctx.line ~= COOKING or not plan or not plan.steps then return end
 	plan.fishing = ctx.fishing == true
+	local R = ns.Route
+	plan.fishKnown = R ~= nil and R.FishingRank ~= nil and R.FishingRank() ~= nil
 	for i, st in ipairs(plan.steps) do
 		local r = st.spell and ctx.guide.recipes[st.spell]
 		local nextSpell = plan.steps[i + 1] and plan.steps[i + 1].spell
+		st.noFish, st.withFish = nil, nil
 		if r and UsesFish(r) then
 			st.noFish = Stand(ctx, st, function(id, alt) return not UsesFish(alt) and ctx.allow(id, alt) end, nextSpell)
-		elseif r and not ctx.fishing then
+		elseif r and not ctx.fishing and plan.fishKnown then
 			st.withFish = Stand(ctx, st, function(_, alt) return UsesFish(alt) end, nextSpell)
 		end
 	end
