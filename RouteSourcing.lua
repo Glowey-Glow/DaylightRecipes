@@ -288,7 +288,12 @@ end
 -- profession of theirs makes it, or no one gathers it (a drop or cloth: anyone can). Never by
 -- gathering what the player blacklisted (Gathering.lua's G.Blocked), nor a material only a camp
 -- station makes while camping crafts are ignored (info.campOnly).
+-- (Since 2026-12-16 Can.lua's answer, when loaded: the skill and its rank count, and no vendor
+-- shortcut comes before them for a herb, ore, skin or fish (routes research B2/B9). The body below
+-- is the old rule, for a load without Can.lua.)
 function RS.CanGet(guide, item, skills, fishing)
+	local Can = rawget(ns, "Can")
+	if Can and Can.Get then return Can.Get(guide, item, skills, fishing, true).ok end
 	local info = guide.items and guide.items[item]
 	if info and info.unlimited then return true end
 	local RD = ns.RouteData

@@ -348,7 +348,17 @@ local function GatherPrice(guide, ctx)
 		local _, src = RD.SteerWeight(item)
 		info.src = src
 	end
+	local Can = ns.Can
 	return function(item, info)
+		-- (Can.lua: a vendor's good at its small weight; a material the character answered Buy Instead
+		-- for at a made one's; the rest at its loots.)
+		if Can then
+			local a = Can.Get(guide, item, ctx.skills, ctx.fishing, true)
+			if not a.ok then return nil end
+			if a.how == "vendor" then return GATHER_VENDOR, "collect" end
+			if a.how == "buy" then return GATHER_CRAFTED, "collect" end
+			return RD.SteerWeight(item) or GATHER_CRAFTED, "collect"
+		end
 		if info and info.unlimited then return GATHER_VENDOR, "collect" end
 		if RS.CanGet(guide, item, ctx.skills, ctx.fishing) then
 			local weight = RD.SteerWeight(item)
@@ -888,10 +898,17 @@ local function Gathered(ctx, guide, item)
 	local RD = ns.RouteData
 	local kind = RD and RD.Gather and RD.Gather(item)
 	if not kind then return false end
-	if kind == "fish" then return ctx.fishing == true end
+	if kind == "fish" and not ctx.gather then return ctx.fishing == true end
 	if not ctx.gather then return false end
-	if guide.items[item] and guide.items[item].unlimited then return false end
 	local line = RD.KIND_LINE[kind]
+	-- (Can.lua: gathered only when the skill reaches it; a Buy Instead answer, or a maker, is not.)
+	local Can = ns.Can
+	if Can and line then
+		local a = Can.Get(guide, item, ctx.skills, ctx.fishing, true)
+		return a.ok and (a.how == "gather" or a.how == "fish")
+	end
+	if kind == "fish" then return ctx.fishing == true end
+	if guide.items[item] and guide.items[item].unlimited then return false end
 	return line == nil or (ctx.skills ~= nil and ctx.skills[line] ~= nil)
 end
 
@@ -1207,6 +1224,35 @@ function Route.Keep(guide, steps)
 	end
 end
 
+-- The marks on steps the solve's own filter refuses (routes research B4, 2026-12-16): RouteSolver's
+-- gap-fill plans such a recipe where nothing allowed gives the points (a trainer filler, a true gap).
+-- st.needs = { items = { { item, line, need, why, text } }, text }: under Gather It Yourself, the
+-- materials the character can't get (Can.lua), each with the page's reason ("Needs Herbalism 70");
+-- st.gapfill: refused for another reason (its recipe isn't to be had now). Never unmarked.
+local function Mark(ctx, plan)
+	local guide, allow, Can = ctx.guide, ctx.allow, ns.Can
+	for _, st in ipairs(plan.steps or {}) do
+		st.needs, st.gapfill = nil, nil
+		local r = st.spell and guide.recipes[st.spell]
+		if r and allow and not allow(st.spell, r) then
+			local items = {}
+			if ctx.gather and Can then
+				for _, pair in ipairs(r.reagents or {}) do
+					local a = Can.Get(guide, pair[1], ctx.skills, ctx.fishing, true)
+					if not a.ok then
+						items[#items + 1] = { item = pair[1], line = a.line, need = a.need, why = a.why, text = Can.Reason(a) }
+					end
+				end
+			end
+			if items[1] then
+				st.needs = { items = items, text = items[1].text }
+			else
+				st.gapfill = true
+			end
+		end
+	end
+end
+
 -- What hangs on the owned materials, worked out again on every bag, bank or mail read (Store.version;
 -- Route.Get calls it on a kept plan): the no-step list or Craft From Bags, each step's have and Still
 -- to Buy (Dress), and Gather It Yourself's side crafts and supplements.
@@ -1219,6 +1265,8 @@ local function DressOwned(ctx, plan)
 		plan.fallbacks, plan.bags = nil, BagCrafts(ctx, plan)
 	end
 	Dress(ctx, plan)
+	Mark(ctx, plan)
+	if Route.Check then Route.Check(ctx.line, plan) end
 	-- Side crafts and supplements (RouteExtras.lua), with what every route still needs: the other
 	-- kept routes' and this one's.
 	local X = ns.RouteExtras
@@ -1636,6 +1684,44 @@ function Route.Specs(line)
 	end
 	local skill = Route.SkillOf(line) or 0
 	return ns.RouteSpecs and ns.RouteSpecs.Rows(line, skill, function(id) return used[id] end) or {}
+end
+
+-- Plan.Check (DESIGN 3.6, owner answer 10): whether `line`'s plan still holds for the character as it
+-- is now (Character.lua, Can.lua), whatever event was missed: the profession still had, every material
+-- it plans to gather still gatherable. A step that breaks it gets its st.needs mark; the kept plan is
+-- then solved again at the next ask, at most once per key (a second failure on the same key only
+-- marks: no loop). No chat line. Answers how many steps broke.
+local checked = {}
+function Route.Check(line, plan)
+	local k = kept[line]
+	plan = plan or (k and k.plan)
+	if not plan then return 0 end
+	local Ch, Can = ns.Character, ns.Can
+	local had = not Ch or Ch.Has(line)
+	local guide = k and k.ctx and k.ctx.guide or { items = {} }
+	local bad = 0
+	for _, st in ipairs(plan.steps or {}) do
+		if st.spell then
+			local broken = not had
+			for item, n in pairs(Can and st.all and st.all.gather or {}) do
+				if n > 0 then
+					local a = Can.Get(guide, item, nil, plan.fishing, true)
+					if not a.ok then
+						broken = true
+						st.needs = st.needs or { items = {} }
+						st.needs.items[#st.needs.items + 1] = { item = item, line = a.line, need = a.need, why = a.why, text = Can.Reason(a) }
+						st.needs.text = st.needs.text or Can.Reason(a)
+					end
+				end
+			end
+			if broken then bad = bad + 1 end
+		end
+	end
+	if bad > 0 and k and k.plan == plan and k.key and not checked[k.key] then
+		checked[k.key] = true
+		k.key = nil
+	end
+	return bad
 end
 
 -- Every kept route is old (a setting, an item answer, a sold-out pattern, prices): the next ask

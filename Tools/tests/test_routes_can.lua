@@ -52,13 +52,13 @@ end
 
 -- ---- B2 / B9: no shortcut before the skill, and the rank counts -------------------------------------
 
-T.todo("[phase 4] Gather It Yourself, no Fishing: a vendor-listed raw fish is not gettable", function()
+T.case("Gather It Yourself, no Fishing: a vendor-listed raw fish is not gettable", function()
 	local w = Gatherer(COOKING, { { COOKING, 1, 75 } })
 	local guide = w.RD.Build(COOKING)
 	T.eq(w.RS.CanGet(guide, 6303, {}, true), false, "Raw Slitherskin Mackerel without Fishing")
 end)
 
-T.todo("[phase 4] Mining 1 neither gathers Thorium Ore nor smelts Thorium Bar", function()
+T.case("Mining 1 neither gathers Thorium Ore nor smelts Thorium Bar", function()
 	local w = Gatherer(BLACKSMITHING, { { BLACKSMITHING, 1, 75 }, { MINING, 1, 75 } })
 	local guide = w.RD.Build(BLACKSMITHING)
 	T.eq(w.RS.CanGet(guide, 10620, { [MINING] = 1 }, false), false, "Mining 1 can't gather Thorium Ore (Small Thorium Vein asks 245)")
@@ -68,7 +68,7 @@ T.todo("[phase 4] Mining 1 neither gathers Thorium Ore nor smelts Thorium Bar", 
 	T.eq(w.RS.CanGet(guide, 2770, { [MINING] = 1 }, false), true, "Copper Ore: yes")
 end)
 
-T.todo("[phase 4] Can: every no says why, in the page's words", function()
+T.case("Can: every no says why, in the page's words", function()
 	local w = Gatherer(ALCHEMY, { { ALCHEMY, 1, 75 } })
 	local Can = w.ns.Can
 	T.ok(Can and Can.Gather and Can.Reason, "Can.lua")
@@ -91,13 +91,13 @@ end)
 
 -- ---- B4: gap-fill never plans a refused recipe without a mark -------------------------------------------
 
-T.todo("[phase 4] Alchemy, no Herbalism, Gather It Yourself: every refused step is marked", function()
+T.case("Alchemy, no Herbalism, Gather It Yourself: every refused step is marked", function()
 	local w = Gatherer(ALCHEMY, { { ALCHEMY, 1, 300 } })
 	local bad = Unmarked(w, ALCHEMY)
 	T.eq(#bad, 0, "unmarked refused steps: " .. table.concat(bad, "; "))
 end)
 
-T.todo("[phase 4] Blacksmithing, no Mining, Gather It Yourself: every refused step is marked", function()
+T.case("Blacksmithing, no Mining, Gather It Yourself: every refused step is marked", function()
 	local w = Gatherer(BLACKSMITHING, { { BLACKSMITHING, 1, 300 } })
 	local bad = Unmarked(w, BLACKSMITHING)
 	T.eq(#bad, 0, "unmarked refused steps: " .. table.concat(bad, "; "))
@@ -111,7 +111,7 @@ end)
 
 -- ---- owner answer 6: can't be gathered -> asked, Buy Instead / Keep -------------------------------------
 
-T.todo("[phase 4] Alchemy without Herbalism: the page says what can't be gathered and asks Buy Instead / Keep", function()
+T.case("Alchemy without Herbalism: the page says what can't be gathered and asks Buy Instead / Keep", function()
 	local w = Gatherer(ALCHEMY, { { ALCHEMY, 1, 300 } })
 	local d = Page(w, ALCHEMY)
 	T.ok(d:Has("Can't Be Gathered"), "the alert")
@@ -124,7 +124,7 @@ T.todo("[phase 4] Alchemy without Herbalism: the page says what can't be gathere
 	T.ok(marked, "a step marked Needs ...")
 end)
 
-T.todo("[phase 4] Buy Instead: saved for this character and item, planned and priced as bought", function()
+T.case("Buy Instead: saved for this character and item, planned and priced as bought", function()
 	local w = Gatherer(ALCHEMY, { { ALCHEMY, 1, 300 } })
 	local d = Page(w, ALCHEMY)
 	local first = w.ns.RoutePage.CantGather and w.ns.RoutePage.CantGather(ALCHEMY)[1]
@@ -140,7 +140,7 @@ T.todo("[phase 4] Buy Instead: saved for this character and item, planned and pr
 	for _, e in ipairs(d2.items) do T.ok(not (e.kind == "row" and e.item == first.item and e.ask), "not asked again") end
 end)
 
-T.todo("[phase 4] Keep: saved, not asked again, its steps keep the Needs mark", function()
+T.case("Keep: saved, not asked again, its steps keep the Needs mark", function()
 	local w = Gatherer(ALCHEMY, { { ALCHEMY, 1, 300 } })
 	local d = Page(w, ALCHEMY)
 	local first = w.ns.RoutePage.CantGather(ALCHEMY)[1]
@@ -152,7 +152,7 @@ end)
 
 -- ---- Plan.Check (owner answer 10): marks, solves again once per key, no chat line --------------------------
 
-T.todo("[phase 4] Plan.Check: a step on a line the character lost is marked; one re-solve per key; no chat line", function()
+T.case("Plan.Check: a step on a line the character lost is marked; one re-solve per key; no chat line", function()
 	local w = Gatherer(BLACKSMITHING, { { BLACKSMITHING, 1, 300 }, { MINING, 100, 300 } })
 	local printed = 0
 	w.ns.Print = function() printed = printed + 1 end
@@ -174,7 +174,7 @@ end)
 
 -- ---- the matrix (REPORT B18): no step needs a kind or line the set lacks, unless marked ---------------------
 
-T.todo("[phase 4] matrix: every set x line x mode: refused steps marked, nothing to gather without the skill", function()
+T.case("matrix: every set x line x mode: refused steps marked, nothing to gather without the skill", function()
 	local sets = { {}, { 356 }, { 182 }, { 186 }, { 182, 186 } }
 	for _, line in ipairs({ ALCHEMY, BLACKSMITHING, COOKING }) do
 		for _, set in ipairs(sets) do

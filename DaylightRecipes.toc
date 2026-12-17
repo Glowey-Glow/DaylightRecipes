@@ -46,6 +46,7 @@ Retire.lua
 Calc.lua
 Store.lua
 Character.lua
+Can.lua
 Origins.lua
 Ignore.lua
 Prices.lua

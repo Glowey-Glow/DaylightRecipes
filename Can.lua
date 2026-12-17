@@ -1,0 +1,231 @@
+-- Whether this character can get a material, and how (routes research 2026-12-16, REPORT B2/B4/B9,
+-- DESIGN 3.3; owner answer 6): the one place that says yes or no to gathering, fishing and making,
+-- from the setting AND the profession known now AND its skill. Every no says why, in the page's words
+-- (Can.Reason: "Needs Herbalism 70").
+--
+--   Can.Gather(item, skills)            a herb, ore or skin: Gather It Yourself on, its line known, the
+--                                       skill at least the lowest a node or creature of it asks
+--   Can.Fish(item, skills, fishing)     a fish: the plan fishes (ctx.fishing), Fishing known, a water
+--                                       whose catch it is asks no more than the skill
+--   Can.Make(item, skills, line)        another profession of the character's makes it: the recipe
+--                                       known, or its learn skill reached (the route's own line: known)
+--   Can.Get(guide, item, skills, fishing, gather)
+--                                       Gather It Yourself's whole answer (below); Buy mode: yes
+--   Can.BuyInstead(item)                the character's answer for a material it can't gather: true
+--                                       (Buy Instead), false (Keep) or nil (not asked yet)
+--
+-- An answer: { ok, how = "gather"|"fish"|"make"|"vendor"|"buy"|"loot", why = "setting"|"noskill"|
+-- "rank"|"blocked"|"camp"|"none", line, need }. `skills`: line -> rank (the solve's ctx.skills, the game's
+-- list now: Character.lua); nil reads Character.lua.
+--
+-- Vendor stock (how many one visit sells) is the next part of the redesign (DESIGN 5.2): Can.Stock is its
+-- seam and answers nil (no limit known) until that data ships.
+local _, ns = ...
+local L = ns.L
+
+local Can = {}
+ns.Can = Can
+
+local LINE_NAME = { [182] = "Herbalism", [186] = "Mining", [393] = "Skinning", [356] = "Fishing" }
+
+local needs = {}      -- [item] = { [line] = lowest skill asked } (the gathering data's; it never changes)
+local answers = {}    -- [item] = Can.Gather's / Can.Fish's answer, while the character's list is the same
+local answersFor      -- the Character.version they were made for
+
+function Can.Forget()
+	for k in pairs(answers) do answers[k] = nil end
+	answersFor = nil
+end
+
+local function Ch() return rawget(ns, "Character") end
+
+local function Version()
+	local C = Ch()
+	if not C then return 0 end
+	C.Lines()   -- (read again when forgotten: the version follows the game's list)
+	return C.version
+end
+
+local function Rank(line, skills)
+	if skills then return skills[line] end
+	local C = Ch()
+	return C and (C.Rank(line)) or nil
+end
+
+local function Setting(key)
+	return ns.Get and ns.Get(key) == true
+end
+
+-- The lowest skill a source of `item` asks, by line (nil: the gathering data isn't loaded or has no
+-- source of it; then the line alone answers, as before 2026-12-16).
+local function Needs(item)
+	local n = needs[item]
+	if n then return n end
+	local G = ns.Gathering
+	local list = G and G.Sources and G.Sources(item)
+	if not list then return nil end
+	n = {}
+	for _, src in ipairs(list) do
+		local line, need = G.Need(src)
+		if line then
+			need = tonumber(need) or 1
+			if not n[line] or need < n[line] then n[line] = need end
+		end
+	end
+	needs[item] = n
+	return n
+end
+
+-- Gathering or fishing `item` by skill, without the setting (kept per item while the list is the same).
+local function BySkill(item, line, skills)
+	local key = skills and nil or item
+	if key then
+		local v = Version()
+		if answersFor ~= v then Can.Forget() answersFor = v end
+		if answers[key] then return answers[key] end
+	end
+	local need = Needs(item)
+	need = need and need[line] or nil
+	local rank = Rank(line, skills)
+	local a
+	local G = ns.Gathering
+	if G and G.Blocked and G.Blocked(item) then
+		a = { ok = false, why = "blocked", line = line, need = need }
+	elseif not rank then
+		a = { ok = false, why = "noskill", line = line, need = need }
+	elseif need and rank < need then
+		a = { ok = false, why = "rank", line = line, need = need }
+	else
+		a = { ok = true, how = line == 356 and "fish" or "gather", line = line, need = need }
+	end
+	if key then answers[key] = a end
+	return a
+end
+
+local function Kind(item)
+	local RD = ns.RouteData
+	local kind = RD and RD.Gather and RD.Gather(item)
+	return kind, kind and RD.KIND_LINE and RD.KIND_LINE[kind] or nil
+end
+
+function Can.Gather(item, skills)
+	local kind, line = Kind(item)
+	if not kind then return { ok = false, why = "none" } end
+	if not line then return { ok = true, how = "loot" } end
+	if line == 356 then return Can.Fish(item, skills, true) end
+	if not Setting("routeGather") then
+		local a = BySkill(item, line, skills)
+		return { ok = false, why = "setting", line = line, need = a.need }
+	end
+	return BySkill(item, line, skills)
+end
+
+-- `fishing`: whether the plan fishes (RoutePlan's ctx.fishing: Fishing known, and on Cooking the
+-- Fishing Route answered Yes).
+function Can.Fish(item, skills, fishing)
+	local a = BySkill(item, 356, skills)
+	if a.ok and not fishing then return { ok = false, why = "setting", line = 356, need = a.need } end
+	return a
+end
+
+-- A maker recipe of `item` in a line the character has: known, or its learn skill reached. A maker of
+-- the route's own line (`own`) counts while the line is had: the solve plans when it is made.
+-- `lines`: the guide's craftedBy, read (the line had) when the data names no maker recipe.
+function Can.Make(item, skills, own, lines)
+	local RD, R = ns.RouteData, ns.Recipes
+	local makers = RD and RD.Makers and RD.Makers(item)
+	if not (makers and makers[1]) then
+		for _, line in ipairs(lines or {}) do
+			if Rank(line, skills) then return { ok = true, how = "make", line = line } end
+		end
+		return { ok = false, why = "noskill", line = lines and lines[1] or nil }
+	end
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	local best
+	for _, spell in ipairs(makers or {}) do
+		local data = R and R[spell]
+		local line = data and data[1]
+		local rank = line and Rank(line, skills)
+		if rank then
+			if line == own then return { ok = true, how = "make", line = line } end
+			local learn = type(data[2]) == "table" and tonumber(data[2][1]) or 1
+			local known = c and type(c.known) == "table" and type(c.known[line]) == "table" and c.known[line][spell]
+			if known or rank >= learn then return { ok = true, how = "make", line = line } end
+			if not best or learn < best.need then best = { ok = false, why = "rank", line = line, need = learn } end
+		elseif line and not best then
+			best = { ok = false, why = "noskill", line = line }
+		end
+	end
+	return best or { ok = false, why = "none" }
+end
+
+function Can.BuyInstead(item)
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	local t = c and c.buyInstead
+	if type(t) ~= "table" then return nil end
+	local v = t[item]
+	if v == true or v == false then return v end
+	return nil
+end
+
+-- Saved on the character (chars[guid].buyInstead[item]): true Buy Instead, false Keep.
+function Can.SetBuyInstead(item, on)
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	if not (c and item) then return end
+	if type(c.buyInstead) ~= "table" then c.buyInstead = {} end
+	c.buyInstead[item] = on == true
+	if ns.Route and ns.Route.Forget then ns.Route.Forget("buyInstead") end
+	if ns.Changed then ns.Changed() end
+end
+
+-- How many one visit to a vendor sells (phase 5's data): nil, no limit known.
+function Can.Stock() return nil end
+
+-- Gather It Yourself's answer for a material (RouteSourcing.CanGet's, which wraps it):
+-- 1. a herb, ore, skin or fish: gathered (Can.Gather / Can.Fish), else made by a profession had, else
+--    bought when the character answered Buy Instead; else no, with the gathering's reason. A vendor
+--    selling it is no way round the skill (B2: a vendor's raw fish under Gather It Yourself without
+--    Fishing);
+-- 2. anything else: a vendor's (Can.Stock: no limit known yet), else made by a profession had (Can.Make),
+--    else loot anyone gets (cloth, meat, drops); never what only a camp station makes while camping
+--    crafts are ignored, nor what the player blacklisted.
+-- Buy mode (`gather` false): yes, the Auction House's.
+function Can.Get(guide, item, skills, fishing, gather)
+	if gather == false then return { ok = true, how = "ah" } end
+	local info = guide and guide.items and guide.items[item]
+	local kind, line = Kind(item)
+	local own = guide and guide.line
+	if kind and line then
+		local a
+		if line == 356 then a = Can.Fish(item, skills, fishing) else a = BySkill(item, line, skills) end
+		-- (Gatherable and a vendor's too: bought, as before; Can.Stock's limit comes with phase 5. Not a
+		-- fish: its vendors sell a few a visit (EG Link's limited stock, REPORT B1); the Fishing Route
+		-- catches it.)
+		if a.ok and line ~= 356 and info and info.unlimited then return { ok = true, how = "vendor", line = line, limit = Can.Stock(item) } end
+		if a.ok then return a end
+		if info and info.craftedBy then
+			local m = Can.Make(item, skills, own, info.craftedBy)
+			if m.ok then return m end
+		end
+		if Can.BuyInstead(item) == true then return { ok = true, how = "buy", line = line, need = a.need } end
+		return a
+	end
+	if info and info.unlimited then return { ok = true, how = "vendor", limit = Can.Stock(item) } end
+	if kind then return { ok = true, how = "loot" } end
+	local m = info and info.craftedBy and Can.Make(item, skills, own, info.craftedBy)
+	if m and m.ok then return m end
+	local G = ns.Gathering
+	if info and info.campOnly then return { ok = false, why = "camp" } end
+	if G and G.Blocked and G.Blocked(item) then return { ok = false, why = "blocked" } end
+	return m or { ok = true, how = "loot" }
+end
+
+-- The page's words for a no: "Needs Herbalism 70" (nil for a no the page doesn't explain).
+function Can.Reason(a)
+	if not a or a.ok or not a.line then return nil end
+	if a.why ~= "noskill" and a.why ~= "rank" then return nil end
+	local Tips = rawget(ns, "Tips")
+	local name = Tips and Tips.LineName and Tips.LineName(a.line) or L[LINE_NAME[a.line] or ""] or tostring(a.line)
+	if a.need then return L["Needs %s %d"]:format(name, a.need) end
+	return L["Needs %s"]:format(name)
+end

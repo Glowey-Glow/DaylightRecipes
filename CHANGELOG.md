@@ -16,6 +16,9 @@
 - Route: professions are read from the game's list as it is now, not from what was saved when a profession's window last opened. A profession dropped in the game's book or at a trainer gets no route and no longer steers other routes (Gather It Yourself, Plan for Enchanting); a skill or rank gained with the window shut is planned from at once; a profession whose window never opened gets its route.
 - Alts' view: a character's saved professions follow the game's list at login and as skills change (new ones added, skills and ranks updated). A profession the game no longer lists is forgotten, with its recipes and route, once two separate reads miss it.
 - Trainer window: Learn All Recommended reads the profession's skill and rank from the game's list now.
+- Route, Gather It Yourself: a herb, ore, skin or fish counts as gatherable only with the profession known and its skill high enough for it (a vein or herb that asks more is not), and a material another profession makes only once that profession can make it (Thorium Bar needs Mining 250). A vendor selling a raw fish no longer stands in for Fishing.
+- Route, Gather It Yourself: a step whose materials can't be gathered says so, with what it needs ("Needs Herbalism 70"). A new Can't Be Gathered list on the Route tab names each such material with Buy Instead and Keep. Buy Instead plans and prices it as bought (Still to Buy); Keep leaves the step marked. Each answer is kept per character and material.
+- Route: a kept route is checked against the character's professions and skills each time it is shown again; a step that no longer holds is marked and the route is planned again once.
 
 ## 5.6.1
 
