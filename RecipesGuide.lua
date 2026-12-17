@@ -292,11 +292,166 @@ local TOUR_5_4_0 = {
 }
 ns.WhatsNewTour54 = TOUR_5_4_0   -- (for the tests)
 
+-- ---- What's New in 5.7.0: the routes redesign (2026-12-16) ---------------------------------------
+-- Each card lights the row it tells of, found by its words on the page under the tabs (Guide.FindText),
+-- so a card whose row isn't drawn (no Craft From Bags list, no Cooking route with Fishing, nothing that
+-- can't be gathered, no limited vendor, nothing unlearned queued) is left out by the engine. A row
+-- below the page's view lights its tab and the page.
+
+-- The frame holding a visible text that matches pattern under root (Guide.FindText's walk, for words
+-- with a number in them: "Vendor Has 5"), or nil.
+local function FindLike(root, pattern)
+	if type(root) ~= "table" or not (root.IsVisible and root:IsVisible()) then return nil end
+	local seen, budget = {}, 3000
+	local function walk(f)
+		budget = budget - 1
+		if budget < 0 or seen[f] then return nil end
+		seen[f] = true
+		for _, r in ipairs({ f:GetRegions() }) do
+			if r.GetText and r.IsVisible and r:IsVisible() then
+				local ok, t = pcall(r.GetText, r)
+				if ok and type(t) == "string" and t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find(pattern) then return f end
+			end
+		end
+		for _, c in ipairs({ f:GetChildren() }) do
+			if c.IsVisible and c:IsVisible() then
+				local got = walk(c)
+				if got then return got end
+			end
+		end
+		return nil
+	end
+	return walk(root)
+end
+
+-- A format string ("Vendor Has %d") as a pattern for the start of its text ("^Vendor Has %d+").
+local function Starts(fmt)
+	local pat = fmt:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%d", "%%d+")
+	return "^" .. pat
+end
+
+-- A tab's button with the row find(body) returns, the page when the row is below its view; nil
+-- without the row.
+local function RowOn(tabKey, find)
+	return function()
+		local p = Parts()
+		local row = p.body and find(p.body)
+		if not row then return nil end
+		if not Inside(row, p.body) then row = p.body end
+		local tab = p.tabOf and p.tabOf[tabKey]
+		if tab then return { tab, row } end
+		return row
+	end
+end
+local function Words(text) return function(body) return Guide.FindText(body, text) end end
+-- (A vendor's stock as the route says it, for an example: "Vendor Has 5".)
+local function Five(fmt) return Pop(fmt:format(5)) end
+
+local TOUR_5_7_0 = {
+	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
+	finished = Lower,
+	steps = {
+		-- The Recipes tab's To Learn switch (was the Missing tab): WindowList.lua's W.learn.
+		{ title = L["To Learn"],
+		  text = L["The switch beside the search box lists recipes not known yet, with their sources. It replaces the Missing tab."],
+		  key = L["Press it again for the known recipes."],
+		  when = OwnWindow,
+		  open = function() Raise("recipes") end,
+		  target = function()
+			local p = Parts()
+			return p.learn and p.learn:IsVisible() and p.learn or nil
+		  end },
+		-- Route tab: Craft From Bags (RoutePage.lua's BagRows), only with a list drawn.
+		{ title = L["Craft From Bags"],
+		  text = L["Known recipes that still give skill points and that owned materials make now, sure ones first."],
+		  key = L["Click one to show the recipe."],
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RowOn("route", Words(L["Craft From Bags"])) },
+		-- The Cooking route of a character with Fishing: the question, else its switch (RoutePage.lua).
+		{ title = L["Fishing Route"],
+		  text = function()
+			return L["With Fishing, the Cooking route asks %s. Yes plans the fish caught."]:format(Pop(L["Gather all with Fishing?"]))
+		  end,
+		  key = function() return L["%s under %s changes the answer."]:format(Pop(L["Fishing Route"]), Pop(L["Route Switches"])) end,
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RowOn("route", function(body)
+			return Guide.FindText(body, L["Gather all with Fishing?"]) or Guide.FindText(body, L["Fishing Route"])
+		  end) },
+		-- Gather It Yourself: what the character can't gather (RoutePage.lua's CantGatherAsk).
+		{ title = L["Can't Be Gathered"],
+		  text = function()
+			return L["Materials this character can't gather. %s plans and prices one as bought; %s leaves its step marked."]:format(Pop(L["Buy Instead"]), Pop(L["Keep"]))
+		  end,
+		  key = L["Each answer is kept per character."],
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RowOn("route", Words(L["Can't Be Gathered"])) },
+		-- A limited vendor's stock under a step's material (RoutePage.lua's StockRows).
+		{ title = L["Vendor Stock"],
+		  text = function()
+			return L["A vendor selling a few at a time counts for one visit: %s. The rest comes from the Auction House."]:format(Five(L["Vendor Has %d"]))
+		  end,
+		  key = function() return L["%s: no one recorded that vendor's stock."]:format(Five(L["Vendor Has %d (Max Qty Unknown)"])) end,
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RowOn("route", function(body) return FindLike(body, Starts(L["Vendor Has %d"])) end) },
+		-- The Queue's Unlearned Professions section (Pages.lua's UnlearnedRows).
+		{ title = L["Unlearned Professions"],
+		  text = L["Queued recipes of a profession no longer known wait here, grayed. Shopping lists leave them out."],
+		  key = function() return L["Relearn the profession to bring them back, or press %s."]:format(Pop(L["Clear"])) end,
+		  when = OwnWindow,
+		  open = function() Raise("queue") end,
+		  target = RowOn("queue", Words(L["Unlearned Professions"])) },
+		-- The one Gathering page (GatherPage.lua's PartPage), from the professions menu.
+		{ title = L["Gathering"],
+		  text = L["One page for every gathering profession: each section holds its leveling, its guide, camping items and zones."],
+		  key = L["A gathering profession's chip opens its section."],
+		  when = function()
+			return OwnWindow() and ns.GatherPage ~= nil and ns.GatherPage.Has ~= nil and ns.GatherPage.Has() == true
+		  end,
+		  open = function()
+			Raise()
+			local W = ns.Win
+			if W and W.GATHERING and ns.Window.ShowGather then ns.Window.ShowGather(W.GATHERING) end
+		  end,
+		  close = function()
+			if ns.Win and ns.Win.gather and ns.Window and ns.Window.tourRaised then ns.Window.TourRaise() end
+		  end,
+		  target = function()
+			local W, p = ns.Win, Parts()
+			if not (W and W.gather ~= nil and W.gather == W.GATHERING and p.body and p.body:IsVisible()) then return nil end
+			if p.menu then return { p.menu, p.body } end
+			return p.body
+		  end },
+		-- Options > Route: Plan From Bags, with the owner's words.
+		OptionStep({ title = L["Plan From Bags"], optKey = "routeOwned",
+		  text = function()
+			return L["%s. On: owned materials steer the route, which changes as the bags do."]:format(Pop(L["May Change Routes Erratically - BETA"]))
+		  end,
+		  key = L["Off by default."] }),
+	},
+}
+ns.WhatsNewTour57 = TOUR_5_7_0   -- (for the tests)
+
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	-- (5.7.0: the routes redesign of 2026-12-16; its key is the release's number, CHANGELOG.md's heading.)
+	{ version = "5.7.0", tour = TOUR_5_7_0, lines = {
+		function() return L["%s: known recipes that owned materials make now, for skill points."]:format(Pop(L["Craft From Bags"])) end,
+		function() return L["%s (BETA, off by default): owned materials steer the route."]:format(Pop(L["Plan From Bags"])) end,
+		function() return L["%s: with Fishing known, the Cooking route asks %s."]:format(Pop(L["Fishing Route"]), Pop(L["Gather all with Fishing?"])) end,
+		function() return L["%s: %s or %s for each material the character can't gather."]:format(Pop(L["Can't Be Gathered"]), Pop(L["Buy Instead"]), Pop(L["Keep"])) end,
+		function() return L["%s: a limited vendor counts for one visit's stock; the rest at the Auction House."]:format(Five(L["Vendor Has %d"])) end,
+		function() return L["%s: a switch beside the search box, in place of the Missing tab."]:format(Pop(L["To Learn"])) end,
+		function() return L["%s: one page; each profession's section holds its leveling and guide."]:format(Pop(L["Gathering"])) end,
+		function() return L["%s on the %s tab: entries of professions no longer known."]:format(Pop(L["Unlearned Professions"]), Pop(L["Queue"])) end,
+		function() return L["%s: herb and ore pins only where the skill can gather them."]:format(Pop(L["Map"])) end,
+	} },
 	{ version = "5.6.0", lines = {
 		function() return L["%s: material totals read like a receipt; %s is the bottom line."]:format(Pop(L["Route"]), Pop(L["Total Purchase Cost"])) end,
 		function() return L["%s: owned ones listed by where they came from: %s, %s or %s."]:format(Pop(L["Materials"]), Pop(L["Gathered (Saves)"]), Pop(L["Bought Earlier"]), Pop(L["Owned, Origin Unknown"])) end,

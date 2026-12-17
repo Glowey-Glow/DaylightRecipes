@@ -91,7 +91,7 @@ local function value(v) if type(v) == "function" then return v() end return v en
 
 -- ---- the note ---------------------------------------------------------------------------------------
 local tour
-T.case("after the update: 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
+T.case("after the update: 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
 	Guide.News(false)
 	local n = Note()
 	T.ok(n and n:IsShown(), "the What's New note shows")
@@ -99,7 +99,11 @@ T.case("after the update: 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's a
 	T.ok(text:find("5.3.0", 1, true) and text:find("5.2.0", 1, true) and text:find("5.1.0", 1, true) and text:find("5.0.0", 1, true),
 		"it names 5.3.0, 5.2.0, 5.1.0 and 5.0.0")
 	T.ok(text:find("5.4.0", 1, true) < text:find("5.3.0", 1, true) and text:find("5.3.0", 1, true) < text:find("5.2.0", 1, true), "5.4.0 first, then 5.3.0")
-	T.ok(text:find("5.6.0", 1, true) < text:find("5.5.0", 1, true), "5.6.0 first")
+	T.ok(text:find("5.7.0", 1, true) < text:find("5.6.0", 1, true), "5.7.0 first")
+	T.ok(text:find("Craft From Bags|r: known recipes that owned materials make now, for skill points.", 1, true), "5.7.0: Craft From Bags")
+	T.ok(text:find("Fishing Route|r: with Fishing known, the Cooking route asks |c%x+Gather all with Fishing%?|r."), "5.7.0: the owner's question, accented")
+	T.ok(text:find("Vendor Has 5|r: a limited vendor counts for one visit's stock; the rest at the Auction House.", 1, true), "5.7.0: Vendor Has 5")
+	T.ok(text:find("5.6.0", 1, true) < text:find("5.5.0", 1, true), "5.6.0 next")
 	T.ok(text:find("Docked Pane|r: stays folded while it would cover the Auction House.", 1, true), "5.6.0: the Docked Pane folds")
 	T.ok(text:find("5.5.0", 1, true) < text:find("5.4.0", 1, true), "5.5.0 next")
 	T.ok(text:find("Queue|r: each recipe and queued entry keeps its own amount.", 1, true), "5.5.0: the queue's amounts")
@@ -135,15 +139,15 @@ T.case("after the update: 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's a
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 5 + 4 + 2 + 9 + 8 + 6 + 8, "five lines, four, two, nine, eight, six and eight")
+	T.eq(bullets, 9 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "nine lines, five, four, two, nine, eight, six and eight")
 	T.ok(text:find("farm loop, minimap pin", 1, true), "5.2.0: the gathering extras, one line")
 	T.ok(text:find("patterns from bank or mail", 1, true), "5.2.0: the route extras, one line")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
 	T.eq(n.main.text:GetText(), "Start Tour", "Start Tour: a step can run")
-	T.eq(DaylightRecipesDB.guide.newsSeen, "5.6.0", "read")
+	T.eq(DaylightRecipesDB.guide.newsSeen, "5.7.0", "read")
 	n:Hide()
 	tour = Guide.Tour(Guide.NEWS_TOUR)
-	T.ok(tour and tour.news and #tour.steps == 11, "the tour of 5.4.0, 5.3.0, 5.1.0 and 5.0.0: one step, three, two and five (" .. tostring(tour and #tour.steps) .. ")")
+	T.ok(tour and tour.news and #tour.steps == 19, "the tour of 5.7.0, 5.4.0, 5.3.0, 5.1.0 and 5.0.0: eight steps, one, three, two and five (" .. tostring(tour and #tour.steps) .. ")")
 end)
 tour = tour or Guide.Tour(Guide.NEWS_TOUR)
 
@@ -290,7 +294,8 @@ local function Run()
 	local seen = {}
 	for _ = 1, 30 do
 		if not Guide.Running() then break end
-		T.run(2)
+		-- (Long enough for every left-out step before a card: about 0.9 s each, 5.7.0's eight here.)
+		T.run(10)
 		if not Guide.Running() then break end
 		seen[#seen + 1] = Guide._Card().title:GetText()
 		Guide.Next()

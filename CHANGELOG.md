@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Route: new Craft From Bags list above the steps, in Buy and Gather It Yourself alike. It names up to 5 known recipes that still give skill points and that the materials you own (bags, bank, mail) make now, sure ones first, then by chance, with how many you can make. A click shows the recipe.
-- Route: new Plan From Bags switch (Options > Route, and the Route tab's switches), off by default, marked "May Change Routes Erratically - BETA". On, the materials you own steer the route: a recipe you can make from them comes first while it is orange or yellow, and the route changes as your bags do.
-- Route: what you own, Still to Buy and Craft From Bags now follow your bags, bank and mail as they change, without planning the route again. Before, they kept the counts from when the route was planned.
+- Route: new Craft From Bags list above the steps, in Buy and Gather It Yourself alike. It names up to 5 known recipes that still give skill points and that owned materials (bags, bank, mail) make now, sure ones first, then by chance, with how many can be made. A click shows the recipe.
+- Route: new Plan From Bags switch (Options > Route, and the Route tab's switches), off by default, marked "May Change Routes Erratically - BETA". On, owned materials steer the route: a recipe they make comes first while it is orange or yellow, and the route changes as the bags do.
+- Route: owned counts, Still to Buy and Craft From Bags now follow the bags, bank and mail as they change, without planning the route again. Before, they kept the counts from when the route was planned.
 - Map: recorded herb and ore spots (the account's own, GatherMate2's and Professionally Lost's) are pinned only when the character can gather them now: the gathering profession known and its skill high enough for the node. More pins appear as the skill rises. Before, every spot showed, gray or red when it couldn't be gathered. The same on UnrealWorld's map.
 - Map: a spot saved by name only, of a node the gathering data doesn't know, is no longer pinned. It stays saved.
 - Map: the Gathering Loop no longer shows a loop with ore stops after Mining is unlearned (or herb stops after Herbalism), on other zones or in a fight.
@@ -24,11 +24,10 @@
 - Route: new Reset Buy Instead Answers under Route Switches, shown while answers are saved: forgets every Buy Instead / Keep answer, so the route asks again.
 - Professions page: an alt's cards say when they were last seen ("Last seen 3 days ago").
 - Options: Loop in Accent Color and Loop Color are one Loop Color row in Map. It shows the accent until a color is picked; its reset goes back to the accent (without Daylight UI: Use Accent Color). Record Gathering Spots and Recorded Spots are one Recorded Spots switch in Gathering, for recording and the map pins. Saved settings carry over.
-- Gathering: one Gathering page.
- A gathering profession's own page (its chip, or its card on the Professions page) now opens the Gathering page with that profession's section open. Each section holds what its own page had: Leveling (the next rank and the zones giving points now) and the Leveling Guide, both folded, and its camping items, above its zones and Route Needs. The right-click to a separate page is gone.
-- Window: the Missing tab is now the Recipes tab's To Learn view.
- A To Learn switch right of the search box flips between the known recipes and the ones to learn, in the compact window and the Blizzard Layout; the Recipes tab stays lit on both. A window left on Missing opens on To Learn. The docked pane's Missing tab is named To Learn, and the Options group Missing Recipes is now To Learn.
+- Gathering: one Gathering page. A gathering profession's own page (its chip, or its card on the Professions page) now opens the Gathering page with that profession's section open. Each section holds what its own page had: Leveling (the next rank and the zones giving points now) and the Leveling Guide, both folded, and its camping items, above its zones and Route Needs. The right-click to a separate page is gone.
+- Window: the Missing tab is now the Recipes tab's To Learn view. A To Learn switch right of the search box flips between the known recipes and the ones to learn, in the compact window and the Blizzard Layout; the Recipes tab stays lit on both. A window left on Missing opens on To Learn. The docked pane's Missing tab is named To Learn, and the Options group Missing Recipes is now To Learn.
 - Route: a vendor that sells a material only a few at a time (raw fish, Strange Dust, Earthroot and 24 more, as players' own vendor windows recorded them) counts for one visit's stock. The rest is bought at the Auction House, or has no price yet, and the route steers by that price. The step's material shows "Vendor Has 5" with the count from the vendor, then "Auction House" (or "No Price Yet") with the rest; the Queue and recipe pages say "Vendor Has 5" too. A vendor nobody recorded, of a material every recorded vendor limits, is taken to hold the smallest stock seen elsewhere and says "(Max Qty Unknown)". Before, every vendor counted as always stocked, and a Cooking route to 300 could plan 437 raw fish from vendors that sell 5. Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.
+- Help: What's New lists these changes, with a tour card for each where it shows (To Learn, Craft From Bags, Fishing Route, Can't Be Gathered, Vendor Stock, Unlearned Professions, Gathering, Plan From Bags).
 
 ## 5.6.1
 

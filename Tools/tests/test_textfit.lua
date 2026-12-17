@@ -6,7 +6,7 @@
 
 local LANGS = { "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }
 local KEYS = { "winPlace", "winReset", "priceBasis", "zoneVendors", "mapDraw", "mapLoop", "mapFinds",
-	"mapGrind", "mapVendors", "mapButton", "followLoop", "profitDays", "loopColor" }
+	"mapGrind", "mapVendors", "mapButton", "followLoop", "profitDays", "loopColor", "routeOwned" }
 local MAX = 70
 
 local function Read(path)

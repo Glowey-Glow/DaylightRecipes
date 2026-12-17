@@ -40,17 +40,20 @@ Advance(0.5)
 local TOUR = ns.WhatsNewTour
 check("the 5.0.0 tour is there", type(TOUR) == "table" and type(TOUR.steps) == "table", TOUR)
 local TOUR53 = ns.WhatsNewTour53
+local TOUR57 = ns.WhatsNewTour57
+check("the 5.7.0 tour is there", type(TOUR57) == "table" and type(TOUR57.steps) == "table", TOUR57)
 check("the 5.3.0 tour is there", type(TOUR53) == "table" and type(TOUR53.steps) == "table", TOUR53)
 local steps = {}
--- (5.3.0's that apply with the game's window (Window Placement is the Recipes Window's), then 5.0.0's.)
-for _, t in ipairs({ TOUR53, TOUR }) do
+-- (5.7.0's Plan From Bags, then 5.3.0's that apply with the game's window (Window Placement is the
+-- Recipes Window's), then 5.0.0's.)
+for _, t in ipairs({ TOUR57, TOUR53, TOUR }) do
 	for _, s in ipairs(t and t.steps or {}) do
 		if s.optionsStep and (not s.when or s.when()) then steps[#steps + 1] = s end
 	end
 end
-check("three options steps", #steps == 3, #steps)
+check("four options steps", #steps == 4, #steps)
 local L = ns.L
-local want = { { L["Price Basis"] }, { L["Draw on Maps"] }, { L["Enchant Next Key"] } }
+local want = { { L["Plan From Bags"] }, { L["Price Basis"] }, { L["Draw on Maps"] }, { L["Enchant Next Key"] } }
 
 -- Each step alone, motion off (a closed window is gone at once).
 D.Motion.On = function() return false end
@@ -146,8 +149,9 @@ for _ = 1, 10 do
 	Guide.Next()
 	Advance(1.5)
 end
--- (Since 5.6.0 the newest three are 5.6.0, 5.5.0 and 5.4.0: 5.4.0's step is the only one Help reaches.)
-check("it walked 5.4.0's options step from Help", table.concat(titles, ", ") == L["Ignore Camping Crafts"], table.concat(titles, ", "))
+-- (Since 5.7.0 the newest three are 5.7.0, 5.6.0 and 5.5.0: with the game's window, 5.7.0's Plan From
+-- Bags is the only step Help reaches; its route, queue and window cards are the Recipes Window's.)
+check("it walked 5.7.0's options step from Help", table.concat(titles, ", ") == L["Plan From Bags"], table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())
 check("skip: it starts again", start())
 check("skip: step 1 on the options", optionsOpen())
