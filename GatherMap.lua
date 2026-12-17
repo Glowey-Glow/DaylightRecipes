@@ -1066,8 +1066,10 @@ if ns.GatherFinds and ns.GatherFinds.Listen then ns.GatherFinds.Listen(function(
 
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
+	-- (SKILL_LINES_CHANGED through Character.lua's dispatcher when loaded, after the gathering skills
+	-- are read again: Map.LinesChanged.)
 	for _, e in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED" }) do
-		pcall(f.RegisterEvent, f, e)
+		if e ~= "SKILL_LINES_CHANGED" or not rawget(ns, "Character") then pcall(f.RegisterEvent, f, e) end
 	end
 	f:SetScript("OnEvent", function(_, event, name)
 		if event == "ADDON_LOADED" and name ~= "Blizzard_WorldMap" then return end
@@ -1075,4 +1077,9 @@ if type(CreateFrame) == "function" then
 		if event == "PLAYER_LOGIN" or event == "SKILL_LINES_CHANGED" then Map.RegisterOpenMap() end
 		if event == "PLAYER_REGEN_ENABLED" or event == "SKILL_LINES_CHANGED" then Map.Refresh() end
 	end)
+	function Map.LinesChanged()
+		if not provider then Map.Install() end
+		Map.RegisterOpenMap()
+		Map.Refresh()
+	end
 end

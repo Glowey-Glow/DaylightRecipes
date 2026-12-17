@@ -49,6 +49,7 @@ local GATHER_CRAFTED = 1     -- a material another profession of the player's ma
 local GATHER_CRAFT = 0.1     -- what one craft counts for under Gather It Yourself, in loots (RouteSolver's CRAFT_PRICE)
 local ENCHANTING = 333
 local COOKING, FISHING = 185, 356
+local POISONS = 40   -- (a rogue's, never in the game's professions list: Character.Has asks WindowMenu)
 local MIN_SHARE = 0.25       -- a credited craft still steers at no less than this share of its cost
 
 local kept = {}      -- line -> { key, plan, alt (the cheaper route not taken), costs }
@@ -70,18 +71,25 @@ local function Char()
 	return ns.Store and ns.Store.Char and ns.Store.Char() or nil
 end
 
--- The skill and cap of `line`: the open profession's live ones, else the last saved.
+-- The skill and cap of `line`: the open profession's live ones, else the game's list now
+-- (Character.lua), nil when the character doesn't have it. (Was: the last saved, which went stale
+-- with a profession dropped outside Recipes or a skill moved with its window shut: routes research
+-- B6/B8, 2026-12-16. The saved table is the alts' view; read here only without Character.lua.)
 function Route.SkillOf(line)
 	local S = ns.state or {}
-	if S.line == line and not S.linked and S.skill then return S.skill, S.max or 0 end
+	local Ch = ns.Character
+	if S.line == line and not S.linked and S.skill and (not Ch or Ch.Has(line)) then return S.skill, S.max or 0 end
+	if Ch then return Ch.Rank(line) end
 	local c = Char()
 	local p = c and type(c.prof) == "table" and c.prof[line]
 	if type(p) == "table" then return tonumber(p.skill) or 0, tonumber(p.max) or 0 end
 	return nil
 end
 
--- The recipes the character knows of `line`.
+-- The recipes the character knows of `line` (none of a line it no longer has).
 local function Learned(line)
+	local Ch = ns.Character
+	if Ch and not Ch.Has(line) then return {} end
 	local S = ns.state or {}
 	if S.line == line and not S.linked and ns.Where and ns.Where.KnownSet then return ns.Where.KnownSet() end
 	local c = Char()
@@ -152,9 +160,15 @@ local function OwnedMats(guide)
 	return owned
 end
 
--- The player's profession lines and ranks (for Gather It Yourself: who gathers or makes what).
+-- The player's profession lines and ranks (for Gather It Yourself: who gathers or makes what): the
+-- game's list now (Character.lua; a saved line the game no longer lists never counts, B7).
 local function Skills()
 	local out = {}
+	local Ch = ns.Character
+	if Ch then
+		for line, p in pairs(Ch.Lines()) do out[line] = p.rank end
+		return out
+	end
 	local c = Char()
 	for line, p in pairs(c and type(c.prof) == "table" and c.prof or {}) do
 		if type(p) == "table" then out[line] = tonumber(p.skill) or 0 end
@@ -293,7 +307,8 @@ local function Context(line)
 	ctx.key = table.concat({ line, skill, cap, ctx.level or 0, LearnedKey(learned), HeldKey(held),
 		gather and 1 or 0, ctx.fishing and 1 or 0, Get("routeEnchant") == false and 0 or 1, enchantKey or "",
 		table.concat(soldKey, ","), ns.RouteSpecs and ns.RouteSpecs.HeldKey(line) or "",
-		Calc and Calc.version or 0, ns.RouteData.version, TF and TF.version or 0, forgets, ownedKey or "" }, "|")
+		Calc and Calc.version or 0, ns.RouteData.version, TF and TF.version or 0, forgets, ownedKey or "",
+		ns.Character and ns.Character.version or 0 }, "|")
 	return ctx
 end
 
@@ -1505,7 +1520,15 @@ end
 function Route.All()
 	local out = {}
 	local c = Char()
-	for line in pairs(c and type(c.prof) == "table" and c.prof or {}) do
+	-- (The game's list now: a profession whose window never opened is in it, a dropped one isn't, B10.)
+	local Ch = ns.Character
+	local lines = Ch and Ch.Lines() or (c and type(c.prof) == "table" and c.prof) or {}
+	if Ch and Ch.Has(POISONS) then
+		local copy = { [POISONS] = true }
+		for line in pairs(lines) do copy[line] = true end
+		lines = copy
+	end
+	for line in pairs(lines) do
 		local step = Route.Step(line)
 		if step then out[#out + 1] = { line = line, skill = (Route.SkillOf(line)), step = step } end
 	end
@@ -1627,8 +1650,10 @@ end
 
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
+	-- (SKILL_LINES_CHANGED through Character.lua's dispatcher when loaded: Route.Forget after the
+	-- professions are read again.)
 	for _, e in ipairs({ "NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP" }) do
-		pcall(f.RegisterEvent, f, e)
+		if e ~= "SKILL_LINES_CHANGED" or not ns.Character then pcall(f.RegisterEvent, f, e) end
 	end
 	f:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_REGEN_ENABLED" then

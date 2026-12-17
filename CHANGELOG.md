@@ -13,6 +13,9 @@
 - Route: under Gather It Yourself, a material is listed To Gather only when the character has the gathering profession for it. Before, herbs and ore showed there without Herbalism or Mining.
 - Route: a recipe on fish fills a gap in the route only when nothing else can.
 - Crafting and Disenchanting: a profession is read from the game's list even when a slot before it is empty (no first primary profession). Before, the route step's end and the Enchanting skill could go unread.
+- Route: professions are read from the game's list as it is now, not from what was saved when a profession's window last opened. A profession dropped in the game's book or at a trainer gets no route and no longer steers other routes (Gather It Yourself, Plan for Enchanting); a skill or rank gained with the window shut is planned from at once; a profession whose window never opened gets its route.
+- Alts' view: a character's saved professions follow the game's list at login and as skills change (new ones added, skills and ranks updated). A profession the game no longer lists is forgotten, with its recipes and route, once two separate reads miss it.
+- Trainer window: Learn All Recommended reads the profession's skill and rank from the game's list now.
 
 ## 5.6.1
 

@@ -55,7 +55,7 @@ end)
 
 -- ---- B6: a profession dropped outside Recipes' own Unlearn box ---------------------------------------
 
-T.todo("[phase 3] Cooking unlearned in the game's book: no Cooking skill, no Cooking route", function()
+T.case("Cooking unlearned in the game's book: no Cooking skill, no Cooking route", function()
 	local w = RW.World{ line = COOKING, skill = 50, max = 75 }
 	T.ok(w.Route.Solve(COOKING) ~= nil, "with Cooking: a route")
 	w.ns.state.line, w.ns.state.skill = nil, nil   -- (the window closes)
@@ -65,7 +65,7 @@ T.todo("[phase 3] Cooking unlearned in the game's book: no Cooking skill, no Coo
 	T.eq(w.Route.Solve(COOKING), nil, "no route solved for a profession the character no longer has")
 end)
 
-T.todo("[phase 3] stale Enchanting (saved, not in the game's list): no skill, never kept, not in Route.All", function()
+T.case("stale Enchanting (saved, not in the game's list): no skill, never kept, not in Route.All", function()
 	local w = RW.World{ line = TAILORING, skill = 100, max = 150 }
 	w.PriceAll(10)
 	w.char.prof[ENCHANTING] = { skill = 120, max = 150 }
@@ -81,7 +81,7 @@ end)
 
 -- ---- B7: Skills() is the live list only -----------------------------------------------------------------
 
-T.todo("[phase 3] a stale saved Mining doesn't change a Blacksmithing Gather It Yourself route", function()
+T.case("a stale saved Mining doesn't change a Blacksmithing Gather It Yourself route", function()
 	local function Plan(stale)
 		local w = RW.World{ line = BLACKSMITHING, skill = 1, max = 75 }
 		w.settings.routeGather = true
@@ -100,7 +100,7 @@ end)
 
 -- ---- B8: skill and cap read live with the window shut --------------------------------------------------
 
-T.todo("[phase 3] Mining rose by gathering, Smelting window not reopened: the route reads 110", function()
+T.case("Mining rose by gathering, Smelting window not reopened: the route reads 110", function()
 	local w = RW.World{ line = MINING, skill = 60, max = 150 }
 	w.ns.state.line, w.ns.state.skill = nil, nil
 	w.Learn(MINING, 110, 150)
@@ -108,7 +108,7 @@ T.todo("[phase 3] Mining rose by gathering, Smelting window not reopened: the ro
 	T.eq((w.Route.SkillOf(MINING)), 110, "the game's 110, not the saved 60")
 end)
 
-T.todo("[phase 3] a rank trained with the window shut: the cap is read live", function()
+T.case("a rank trained with the window shut: the cap is read live", function()
 	local w = RW.World{ line = COOKING, skill = 75, max = 75 }
 	w.ns.state.line, w.ns.state.skill = nil, nil
 	w.Learn(COOKING, 75, 150)
@@ -116,7 +116,7 @@ T.todo("[phase 3] a rank trained with the window shut: the cap is read live", fu
 	T.eq(select(2, w.Route.SkillOf(COOKING)), 150, "Journeyman learned: cap 150, not the saved 75")
 end)
 
-T.todo("[phase 3] Cooking 120 in the game's list, 50 saved, window closed: the route plans from 120", function()
+T.case("Cooking 120 in the game's list, 50 saved, window closed: the route plans from 120", function()
 	local w = RW.World{ line = COOKING, skill = 50, max = 150 }
 	w.ns.state.line = nil
 	w.Learn(COOKING, 120, 150)
@@ -130,7 +130,7 @@ end)
 
 -- ---- B10: a profession whose window never opened ----------------------------------------------------
 
-T.todo("[phase 3] a profession in the game's list with nothing saved still gets a route and is listed", function()
+T.case("a profession in the game's list with nothing saved still gets a route and is listed", function()
 	local w = RW.World{ line = ALCHEMY, skill = 30, max = 75 }
 	w.char.prof = {}
 	w.ns.state.line = nil
@@ -145,7 +145,7 @@ end)
 
 -- ---- the alts' snapshot: reconciled, never pruned on one read (DESIGN 3.2) -------------------------------
 
-T.todo("[phase 3] reconcile: live lines added to the saved table, skills and caps brought up to date", function()
+T.case("reconcile: live lines added to the saved table, skills and caps brought up to date", function()
 	local w = RW.World{ line = COOKING, skill = 40, max = 75, professions = { { COOKING, 40, 75 }, { ALCHEMY, 12, 75 } } }
 	w.char.prof = { [COOKING] = { skill = 10, max = 75 } }
 	w.Fire("PLAYER_LOGIN")
@@ -153,7 +153,7 @@ T.todo("[phase 3] reconcile: live lines added to the saved table, skills and cap
 	T.eq(w.char.prof[COOKING].skill, 40, "Cooking's saved skill follows the game")
 end)
 
-T.todo("[phase 3] reconcile: an empty read prunes nothing; one read without a line only marks it; a later read on another event prunes", function()
+T.case("reconcile: an empty read prunes nothing; one read without a line only marks it; a later read on another event prunes", function()
 	local w = RW.World{ line = TAILORING, skill = 100, max = 150, professions = { { TAILORING, 100, 150 } } }
 	w.char.prof[ENCHANTING] = { skill = 120, max = 150 }
 	w.char.known[ENCHANTING] = { [7418] = true }
@@ -175,7 +175,7 @@ T.todo("[phase 3] reconcile: an empty read prunes nothing; one read without a li
 	T.ok(w.char.prof[TAILORING] ~= nil, "Tailoring stays")
 end)
 
-T.todo("[phase 3] reconcile: a line back before the second read is not pruned", function()
+T.case("reconcile: a line back before the second read is not pruned", function()
 	local w = RW.World{ line = TAILORING, skill = 100, max = 150, professions = { { TAILORING, 100, 150 }, { ENCHANTING, 120, 150 } } }
 	w.Fire("PLAYER_LOGIN")
 	w.Unlearn(ENCHANTING)
@@ -187,7 +187,7 @@ T.todo("[phase 3] reconcile: a line back before the second read is not pruned", 
 	T.ok(w.char.prof[ENCHANTING] ~= nil, "missing once, back, missing once again: never two reads in a row")
 end)
 
-T.todo("[phase 3] the live reader never keeps an empty read", function()
+T.case("the live reader never keeps an empty read", function()
 	local w = RW.World{ line = COOKING, skill = 40, max = 75 }
 	local C = w.ns.Character
 	T.ok(C and C.Lines, "Character.lua")
@@ -198,7 +198,7 @@ T.todo("[phase 3] the live reader never keeps an empty read", function()
 	T.eq((C.Rank(COOKING)), 40, "the next ask reads again, with no event")
 end)
 
-T.todo("[phase 3] one dispatcher: on SKILL_LINES_CHANGED the gathering skills are fresh before the route's key is made", function()
+T.case("one dispatcher: on SKILL_LINES_CHANGED the gathering skills are fresh before the route's key is made", function()
 	local w = RW.World{ line = BLACKSMITHING, skill = 1, max = 75, gatherData = true,
 		professions = { { BLACKSMITHING, 1, 75 }, { MINING, 50, 75 } } }
 	w.settings.routeGather = true
@@ -213,9 +213,23 @@ T.todo("[phase 3] one dispatcher: on SKILL_LINES_CHANGED the gathering skills ar
 	T.eq(w.Route.Kept(BLACKSMITHING).ctx.skills[MINING], nil, "the next solve: no Mining")
 end)
 
+T.case("Poisons (a rogue's, never in the game's list): read through WindowMenu, never pruned", function()
+	local w = RW.World{ line = COOKING, skill = 40, max = 75 }
+	w.char.prof[40] = { skill = 100, max = 300 }
+	local rogue = true
+	w.ns.WinMenu = { HasPoisons = function() return rogue end, PoisonsRank = function() return 110, 300 end }
+	w.ns.state.line = nil
+	T.eq((w.Route.SkillOf(40)), 110, "its rank from WindowMenu's reader")
+	w.Fire("SKILL_LINES_CHANGED")
+	w.Fire("PLAYER_ENTERING_WORLD")
+	T.ok(w.char.prof[40] ~= nil, "two reads without it in the game's list: kept")
+	rogue = false
+	T.eq(w.Route.SkillOf(40), nil, "not a rogue with Poisons: no skill")
+end)
+
 -- ---- the matrix: the same route with or without saved-only lines (REPORT B18 "stale saved only") -------
 
-T.todo("[phase 3] matrix: saved-only gathering lines never change a route", function()
+T.case("matrix: saved-only gathering lines never change a route", function()
 	for _, line in ipairs({ ALCHEMY, BLACKSMITHING, COOKING }) do
 		for _, gather in ipairs({ false, true }) do
 			local function Plan(stale)

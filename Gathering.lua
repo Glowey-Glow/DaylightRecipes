@@ -112,6 +112,17 @@ end
 local skills
 function G.Skills()
 	if skills then return skills end
+	-- (The one live reader, Character.lua, when loaded: its answer filtered to the gathering lines. An
+	-- empty read isn't kept there, nor here.)
+	local Ch = rawget(ns, "Character")
+	if Ch and Ch.Lines then
+		local out = {}
+		for line, p in pairs(Ch.Lines()) do
+			if GATHER[line] then out[line] = p.rank end
+		end
+		if next(Ch.Lines()) then skills = out end
+		return out
+	end
 	skills = {}
 	if type(GetProfessions) == "function" and type(GetProfessionInfo) == "function" then
 		-- (Its 7 slots, nil where none: Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua:4.)
@@ -139,21 +150,25 @@ local function Forget()
 end
 G.Forget = Forget
 local keptFor            -- your gathering skills and level the kept answers were made for
+-- SKILL_LINES_CHANGED's part: the skills read again; the kept answers go only when the gathering
+-- skills or the level differ. (Character.lua's dispatcher calls it in its order, when loaded.)
+function G.LinesChanged()
+	skills = nil
+	local key = G.SkillKey() .. "@" .. tostring(type(UnitLevel) == "function" and plain(UnitLevel("player")) or "")
+	if key == keptFor then return end
+	keptFor = key
+	Forget()
+end
 if type(CreateFrame) == "function" then
 	local f = CreateFrame("Frame")
-	f:RegisterEvent("SKILL_LINES_CHANGED")
+	if not rawget(ns, "Character") then f:RegisterEvent("SKILL_LINES_CHANGED") end
 	f:RegisterEvent("PLAYER_LEVEL_UP")
 	-- (A herb's name the game didn't have yet: GloweyLib's Items.lua, G.NameArrived below. Going
 	-- into another zone: Zone.lua tells G.Moved, below.)
 	f:SetScript("OnEvent", function(_, event)
 		-- (The game says so for any skill line, a weapon's in a fight among them: only a change of
 		-- your gathering skills or your level sends the answers kept here away.)
-		if event == "SKILL_LINES_CHANGED" then
-			skills = nil
-			local key = G.SkillKey() .. "@" .. tostring(type(UnitLevel) == "function" and plain(UnitLevel("player")) or "")
-			if key == keptFor then return end
-			keptFor = key
-		end
+		if event == "SKILL_LINES_CHANGED" then return G.LinesChanged() end
 		Forget()
 	end)
 end

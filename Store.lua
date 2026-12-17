@@ -535,12 +535,22 @@ end
 
 -- A profession this character unlearned: its skill and known recipes are forgotten (its alts' view
 -- and the trainer's strip read them).
+-- (Character.Prune since 2026-12-16: its route goes with it.)
 function Store.ForgetProfession(line)
+	local Ch = ns.Character
+	if Ch and Ch.Prune then return Ch.Prune(line) end
 	local c = Store.Char()
 	if not c or not line then return end
 	if type(c.prof) == "table" then c.prof[line] = nil end
 	if type(c.known) == "table" then c.known[line] = nil end
 	Store.version = Store.version + 1
+end
+
+-- The saved professions brought to the game's list now (Character.Reconcile: lines added, skills
+-- and caps updated, a line pruned only on a second read on another event).
+function Store.ReconcileProfessions(event)
+	local Ch = ns.Character
+	if Ch and Ch.Reconcile then Ch.Reconcile(event) end
 end
 
 -- set: spell -> true, every recipe of `line` this character knows.

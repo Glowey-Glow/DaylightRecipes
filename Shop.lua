@@ -2822,7 +2822,14 @@ local function Recommended()
 	local line = TrainerLine(lines)
 	local c = ns.Store and ns.Store.Char()
 	-- Maxed out, a profession you don't have, or one the data doesn't know: nothing to recommend.
+	-- (The game's list now, Character.lua; the saved skill went stale with a profession dropped or a
+	-- skill moved with its window shut: routes research B6/B8.)
 	local prof = line and c and type(c.prof) == "table" and c.prof[line]
+	local Ch = ns.Character
+	if line and Ch and Ch.Rank then
+		local rank, max = Ch.Rank(line)
+		prof = rank and { skill = rank, max = max } or nil
+	end
 	if not line or type(prof) ~= "table" or (prof.skill or 0) >= TOP then return {}, line end
 	local rec = {}
 	-- The next rank (the trainer's own step service: the game's trainer window draws
