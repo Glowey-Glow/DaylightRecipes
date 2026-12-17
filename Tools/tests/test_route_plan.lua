@@ -281,7 +281,9 @@ T.case("review: a route-made material is in the per-craft cost at its maker's co
 				checked = checked + 1
 			end
 			if r.makes and st.all and (st.crafts or 0) > 0 and not unit[r.makes] then
-				unit[r.makes] = st.all.cost / (st.crafts * (r.yield or 1))
+				-- (A step with Make n More makes its extra crafts too, at the same cost each.)
+				local crafts = st.crafts + (st.makeMore and st.makeMore.crafts or 0)
+				unit[r.makes] = st.all.cost / (crafts * (r.yield or 1))
 			end
 		end
 	end

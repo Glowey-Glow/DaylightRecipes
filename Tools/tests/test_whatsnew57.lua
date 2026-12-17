@@ -1,6 +1,6 @@
--- What's New in 5.7.0 (RecipesGuide.lua's TOUR_5_7_0, the routes redesign of 2026-12-16): its eight
--- cards (To Learn, Craft From Bags, Fishing Route, Can't Be Gathered, Vendor Stock, Unlearned
--- Professions, Gathering, Plan From Bags). Each card lights the row it tells of, found by the words the
+-- What's New in 5.7.0 (RecipesGuide.lua's TOUR_5_7_0, the routes redesign of 2026-12-16): its ten
+-- cards (To Learn, Craft From Bags, Fishing Route, Can't Be Gathered, Vendor Stock, Make More, Not
+-- Available Now, Unlearned Professions, Gathering, Plan From Bags). Each card lights the row it tells of, found by the words the
 -- page draws; a card whose row isn't drawn is left out of a run by the engine; a row below the page's
 -- view lights its tab and the page. Plan From Bags is an options step (Daylight UI's options stand-in
 -- here, and Glowey's settings window without Daylight UI; the real Daylight UI options window:
@@ -64,6 +64,9 @@ local ROWS = {
 	cant = Row(L["Can't Be Gathered"]),
 	-- (In the accent's colors, as a row may draw it: the words are read without them.)
 	stock = Row("|cffffd100" .. L["Vendor Has %d"]:format(5) .. "|r"),
+	-- (A step's line: its notes joined with " · ", Make n More among them.)
+	more = Row(L["Learn at Trainer"] .. " · " .. L["Make %d More"]:format(10)),
+	gap = Row(L["Not Available Now"]),
 	gone = Row(L["Unlearned Professions"]),
 }
 local tabbed, shownGather = {}, 0
@@ -85,11 +88,11 @@ local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", "")
 
 local TOUR = ns.WhatsNewTour57
 local byTitle = {}
-T.case("5.7.0's entry: its tour of eight cards, a title, words and a key point each", function()
+T.case("5.7.0's entry: its tour of ten cards, a title, words and a key point each", function()
 	T.ok(type(TOUR) == "table" and type(TOUR.steps) == "table", "the tour is there")
-	local want = { "To Learn", "Craft From Bags", "Fishing Route", "Can't Be Gathered", "Vendor Stock",
-		"Unlearned Professions", "Gathering", "Plan From Bags" }
-	T.eq(#TOUR.steps, #want, "eight cards")
+	local want = { "To Learn", "Craft From Bags", "Fishing Route", "Can't Be Gathered", "Vendor Stock", "Make More",
+		"Not Available Now", "Unlearned Professions", "Gathering", "Plan From Bags" }
+	T.eq(#TOUR.steps, #want, "ten cards")
 	for i, step in ipairs(TOUR.steps) do
 		T.eq(step.title, L[want[i]], "card " .. i .. ": " .. want[i])
 		byTitle[want[i]] = step
@@ -103,6 +106,8 @@ T.case("5.7.0's entry: its tour of eight cards, a title, words and a key point e
 	T.ok(plain(value(byTitle["Plan From Bags"].text)):find("May Change Routes Erratically - BETA", 1, true), "Plan From Bags: the owner's BETA words")
 	T.ok(plain(value(byTitle["Vendor Stock"].text)):find("Vendor Has 5", 1, true), "Vendor Stock: Vendor Has 5")
 	T.ok(plain(value(byTitle["Vendor Stock"].key)):find("Vendor Has 5 (Max Qty Unknown)", 1, true), "and (Max Qty Unknown)")
+	T.ok(plain(value(byTitle["Make More"].text)):find("Make 5 More", 1, true), "Make More: Make 5 More")
+	T.ok(plain(value(byTitle["Make More"].key)):find("Materials in All", 1, true), "and where their materials are")
 end)
 
 -- ---- each card on the stand-ins --------------------------------------------------------------------
@@ -119,7 +124,8 @@ T.case("each card opens its tab and lights its row", function()
 	local got = walk("To Learn")
 	T.eq(tabbed[#tabbed], "recipes", "To Learn: the Recipes tab")
 	T.eq(got, learn, "lit: the To Learn switch")
-	for _, e in ipairs({ { "Craft From Bags", "bags" }, { "Fishing Route", "ask" }, { "Can't Be Gathered", "cant" }, { "Vendor Stock", "stock" } }) do
+	for _, e in ipairs({ { "Craft From Bags", "bags" }, { "Fishing Route", "ask" }, { "Can't Be Gathered", "cant" }, { "Vendor Stock", "stock" },
+		{ "Make More", "more" }, { "Not Available Now", "gap" } }) do
 		got = walk(e[1])
 		T.eq(tabbed[#tabbed], "route", e[1] .. ": the Route tab")
 		T.ok(type(got) == "table" and got[1] == tabOf.route and got[2] == ROWS[e[2]], e[1] .. ": its tab and its row")
@@ -169,7 +175,8 @@ T.case("Vendor Stock finds the row by its words, a number in them", function()
 end)
 
 T.case("a row not drawn: nothing (the card is left out); below the view: its tab and the page", function()
-	for _, e in ipairs({ { "Craft From Bags", "bags" }, { "Can't Be Gathered", "cant" }, { "Unlearned Professions", "gone" } }) do
+	for _, e in ipairs({ { "Craft From Bags", "bags" }, { "Can't Be Gathered", "cant" }, { "Make More", "more" },
+		{ "Not Available Now", "gap" }, { "Unlearned Professions", "gone" } }) do
 		local r = ROWS[e[2]]
 		r:Hide()
 		T.eq(byTitle[e[1]].target(), nil, e[1] .. ": its row not drawn, nothing")
@@ -187,7 +194,8 @@ end)
 T.case("when(): left out where it doesn't apply", function()
 	local function on(title) local w = byTitle[title].when return w == nil or w() == true end
 	GAME.settings.window = "pane"
-	for _, t in ipairs({ "To Learn", "Craft From Bags", "Fishing Route", "Can't Be Gathered", "Vendor Stock", "Unlearned Professions", "Gathering" }) do
+	for _, t in ipairs({ "To Learn", "Craft From Bags", "Fishing Route", "Can't Be Gathered", "Vendor Stock", "Make More",
+		"Not Available Now", "Unlearned Professions", "Gathering" }) do
 		T.ok(not on(t), "the Docked Pane: no " .. t .. " card")
 	end
 	T.ok(on("Plan From Bags"), "Plan From Bags: the options' row, any window")
@@ -225,8 +233,8 @@ local function Run()
 end
 
 T.case("a run shows the cards whose rows are drawn, in order, and puts everything back", function()
-	T.eq(Run(), "To Learn,Craft From Bags,Fishing Route,Can't Be Gathered,Vendor Stock,Unlearned Professions,Gathering,Plan From Bags",
-		"everything drawn: all eight")
+	T.eq(Run(), "To Learn,Craft From Bags,Fishing Route,Can't Be Gathered,Vendor Stock,Make More,Not Available Now,"
+		.. "Unlearned Professions,Gathering,Plan From Bags", "everything drawn: all ten")
 	T.eq(ns.Window.tourRaised, nil, "the window lowered at the end")
 	T.ok(not OPT.open, "the options closed at the end")
 	T.eq(W.gather, nil, "not left on the Gathering page")
@@ -272,6 +280,9 @@ T.case("each card's words are drawn by the page it lights", function()
 	T.ok(route:find('{ text = L["Fishing Route"]', 1, true), "RoutePage.lua: the Fishing Route switch")
 	T.ok(route:find('d:Heading(L["Can\'t Be Gathered"])', 1, true), "RoutePage.lua: Can't Be Gathered's heading")
 	T.ok(route:find('L["Vendor Has %d (Max Qty Unknown)"] or L["Vendor Has %d"]', 1, true), "RoutePage.lua: Vendor Has n")
+	T.ok(route:find('d:Row({ left = L["Make %d More"]', 1, true), "RoutePage.lua: Make n More's card row")
+	T.ok(route:find('L["Make %d More"]:format(st.makeMore.crafts)', 1, true), "and its words on the step's line")
+	T.ok(route:find('d:Row({ left = L["Not Available Now"]', 1, true), "RoutePage.lua: Not Available Now's card row")
 	T.ok(pages:find('d:Heading(L["Unlearned Professions"])', 1, true), "Pages.lua: Unlearned Professions' heading")
 	T.ok(list:find('W.learn = learn', 1, true), "WindowList.lua: the To Learn switch is W.learn")
 	T.ok(core:find('key = "routeOwned", label = L["Plan From Bags"]', 1, true), "Core.lua: the Plan From Bags row")

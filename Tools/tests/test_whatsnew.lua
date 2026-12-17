@@ -139,7 +139,7 @@ T.case("after the update: 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 9 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "nine lines, five, four, two, nine, eight, six and eight")
+	T.eq(bullets, 11 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "eleven lines, five, four, two, nine, eight, six and eight")
 	T.ok(text:find("farm loop, minimap pin", 1, true), "5.2.0: the gathering extras, one line")
 	T.ok(text:find("patterns from bank or mail", 1, true), "5.2.0: the route extras, one line")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
@@ -147,7 +147,7 @@ T.case("after the update: 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 
 	T.eq(DaylightRecipesDB.guide.newsSeen, "5.7.0", "read")
 	n:Hide()
 	tour = Guide.Tour(Guide.NEWS_TOUR)
-	T.ok(tour and tour.news and #tour.steps == 19, "the tour of 5.7.0, 5.4.0, 5.3.0, 5.1.0 and 5.0.0: eight steps, one, three, two and five (" .. tostring(tour and #tour.steps) .. ")")
+	T.ok(tour and tour.news and #tour.steps == 21, "the tour of 5.7.0, 5.4.0, 5.3.0, 5.1.0 and 5.0.0: ten steps, one, three, two and five (" .. tostring(tour and #tour.steps) .. ")")
 end)
 tour = tour or Guide.Tour(Guide.NEWS_TOUR)
 
@@ -294,7 +294,7 @@ local function Run()
 	local seen = {}
 	for _ = 1, 30 do
 		if not Guide.Running() then break end
-		-- (Long enough for every left-out step before a card: about 0.9 s each, 5.7.0's eight here.)
+		-- (Long enough for every left-out step before a card: about 0.9 s each, 5.7.0's ten here.)
 		T.run(10)
 		if not Guide.Running() then break end
 		seen[#seen + 1] = Guide._Card().title:GetText()

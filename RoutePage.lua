@@ -821,6 +821,15 @@ local function DrawCard(d, plan, ctx, line, page)
 		for _, spell in ipairs(st.keep.spells) do names[#names + 1] = Doc.RecipeName(spell) end
 		d:Row({ left = L["Keep %d for Later"]:format(st.keep.count), leftInk = "WARN", sub = table.concat(names, ", "), subInk = "TEXT" })
 	end
+	-- (Make n More: extra crafts for the later steps that use more than the step's crafts make. No
+	-- skill points; their materials are in the step's Materials in All. RoutePlan's MakeMore.)
+	if st.makeMore then
+		local names = {}
+		for _, spell in ipairs(st.makeMore.spells) do names[#names + 1] = Doc.RecipeName(spell) end
+		d:Row({ left = L["Make %d More"]:format(st.makeMore.crafts), leftInk = "WARN", sub = table.concat(names, ", "), subInk = "TEXT" })
+	end
+	-- (A gap-fill step: the solve's filter refused its recipe, but nothing else gives these points.)
+	if st.gapfill then d:Row({ left = L["Not Available Now"], leftInk = "WARN" }) end
 	if st.learn then LearnRows(d, st) end
 	if st.tools then ToolRows(d, st) end
 	-- (Where it is made: an anvil, a forge, a loom; PL's crafting stations.)
@@ -982,6 +991,10 @@ local function StepList(d, plan, ctx, line, card)
 			if st.keep and not (card and st == current) then
 				sub = (sub and (sub .. " · ") or "") .. L["Keep %d for Later"]:format(st.keep.count)
 			end
+			if st.makeMore and not (card and st == current) then
+				sub = (sub and (sub .. " · ") or "") .. L["Make %d More"]:format(st.makeMore.crafts)
+			end
+			if st.gapfill and not (card and st == current) then sub = (sub and (sub .. " · ") or "") .. L["Not Available Now"] end
 			if st.cause and not (card and st == current) then
 				sub = (sub and (sub .. " · ") or "") .. L["Changed by %s"]:format(CauseWords(st.cause))
 			end

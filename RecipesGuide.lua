@@ -347,6 +347,9 @@ local function Words(text) return function(body) return Guide.FindText(body, tex
 -- (A vendor's stock as the route says it, for an example: "Vendor Has 5".)
 local function Five(fmt) return Pop(fmt:format(5)) end
 
+-- The same words anywhere in a text (a step's line joins its notes with " · "): "Make %d More".
+local function Within(fmt) return Starts(fmt):sub(2) end
+
 local TOUR_5_7_0 = {
 	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
 	finished = Lower,
@@ -397,6 +400,22 @@ local TOUR_5_7_0 = {
 		  when = HasRoute,
 		  open = function() Raise("route") end,
 		  target = RowOn("route", function(body) return FindLike(body, Starts(L["Vendor Has %d"])) end) },
+		-- Make n More: a step's card row, or the words in its line on the step list (RoutePage.lua).
+		{ title = L["Make More"],
+		  text = function()
+			return L["%s: later steps need more than this step's crafts make, and making them costs less than buying."]:format(Five(L["Make %d More"]))
+		  end,
+		  key = function() return L["Extra crafts give no skill points; their materials are in %s."]:format(Pop(L["Materials in All"])) end,
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RowOn("route", function(body) return FindLike(body, Within(L["Make %d More"])) end) },
+		-- Not Available Now: a gap-fill step's card row, or the words in its line (RoutePage.lua).
+		{ title = L["Not Available Now"],
+		  text = L["Its recipe can't be had at the moment, but no other recipe gives these skill points."],
+		  key = L["The route plans it anyway, marked."],
+		  when = HasRoute,
+		  open = function() Raise("route") end,
+		  target = RowOn("route", function(body) return FindLike(body, Within(L["Not Available Now"])) end) },
 		-- The Queue's Unlearned Professions section (Pages.lua's UnlearnedRows).
 		{ title = L["Unlearned Professions"],
 		  text = L["Queued recipes of a profession no longer known wait here, grayed. Shopping lists leave them out."],
@@ -447,6 +466,8 @@ local NEWS = {
 		function() return L["%s: with Fishing known, the Cooking route asks %s."]:format(Pop(L["Fishing Route"]), Pop(L["Gather all with Fishing?"])) end,
 		function() return L["%s: %s or %s for each material the character can't gather."]:format(Pop(L["Can't Be Gathered"]), Pop(L["Buy Instead"]), Pop(L["Keep"])) end,
 		function() return L["%s: a limited vendor counts for one visit's stock; the rest at the Auction House."]:format(Five(L["Vendor Has %d"])) end,
+		function() return L["%s: made, not bought, where later steps need more and making costs less."]:format(Five(L["Make %d More"])) end,
+		function() return L["%s: a step whose recipe can't be had now, kept because nothing else gives its points."]:format(Pop(L["Not Available Now"])) end,
 		function() return L["%s: a switch beside the search box, in place of the Missing tab."]:format(Pop(L["To Learn"])) end,
 		function() return L["%s: one page; each profession's section holds its leveling and guide."]:format(Pop(L["Gathering"])) end,
 		function() return L["%s on the %s tab: entries of professions no longer known."]:format(Pop(L["Unlearned Professions"]), Pop(L["Queue"])) end,

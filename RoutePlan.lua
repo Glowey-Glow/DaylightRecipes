@@ -914,6 +914,65 @@ local function Gathered(ctx, guide, item)
 	return line == nil or (ctx.skills ~= nil and ctx.skills[line] ~= nil)
 end
 
+-- MAKE N MORE (owner decision 1, 2026-12-16): a made material a later step uses past what the route's
+-- steps make and the bags hold is made, not bought, by the last step before it that makes it: that
+-- step's st.makeMore = { item, crafts (the extra crafts), count (what they make), spells (the steps
+-- they feed) }. Only a prep material (bolts, tubes, powders) the solve didn't buy (guide.bought:
+-- RouteSolver's W.Bought, the parts short of what earlier steps make that cost less bought or can't be
+-- made), so the plan makes what the solver priced at its making cost. The extra crafts give no skill
+-- points (the solver counts them nowhere: madeFirst skips a part an earlier step makes); their
+-- materials join the step's in all (Dress). Worked out again on every Dress (the bags change it).
+local function MakeMore(guide, steps, made)
+	local prep, bought = guide.prep or {}, guide.bought or {}
+	local supply, have, maker = {}, {}, {}
+	for _, st in ipairs(steps) do st.makeMore = nil end
+	for i, st in ipairs(steps) do
+		local r = st.spell and guide.recipes[st.spell]
+		local crafts = st.crafts or 0
+		if r and crafts < huge then
+			for _, pair in ipairs(r.reagents) do
+				local item = pair[1]
+				local j = maker[item]
+				if j and prep[item] and not bought[item] then
+					local need = pair[2] * crafts
+					local take = min(supply[item] or 0, need)
+					supply[item], need = (supply[item] or 0) - take, need - take
+					if have[item] == nil then have[item] = Have(item) end
+					take = min(have[item], need)
+					have[item], need = have[item] - take, need - take
+					if need > 0 then
+						local m = steps[j]
+						local mr = guide.recipes[m.spell]
+						local yield = mr.yield or 1
+						local runs = math.ceil(need / yield - 1e-9)
+						local mm = m.makeMore or { item = item, crafts = 0, count = 0, spells = {}, seen = {} }
+						m.makeMore = mm
+						mm.crafts, mm.count = mm.crafts + runs, mm.count + runs * yield
+						if not mm.seen[st.spell] then mm.seen[st.spell] = true mm.spells[#mm.spells + 1] = st.spell end
+						supply[item] = supply[item] + runs * yield - need
+					end
+				end
+			end
+			local out = r.makes
+			if out and made[out] then
+				supply[out] = (supply[out] or 0) + crafts * (r.yield or 1)
+				maker[out] = i
+			end
+		end
+	end
+	for _, st in ipairs(steps) do
+		local mm = st.makeMore
+		if mm then
+			mm.seen = nil
+			-- (Keep n for Later counts what the step makes in all now, extra crafts too.)
+			local r = guide.recipes[st.spell]
+			if st.keep and st.keep.need then
+				st.keep.count = min(((st.crafts or 0) + mm.crafts) * (r.yield or 1), st.keep.need)
+			end
+		end
+	end
+end
+
 local function Dress(ctx, plan)
 	local guide = ctx.guide
 	local made = {}       -- items a step of the route makes
@@ -921,6 +980,7 @@ local function Dress(ctx, plan)
 		local r = st.spell and guide.recipes[st.spell]
 		if r and r.makes and (guide.prep[r.makes] or guide.craftOnly[r.makes]) then made[r.makes] = true end
 	end
+	MakeMore(guide, plan.steps, made)
 	-- The tools each step's recipe asks for, given before the first step needing them (RouteData.ToolNeeds).
 	-- (A maker still to learn gets its learn row, as a step's: trainer and fee, or the formula's vendor
 	-- and price. Owner route rule, round 2.)
@@ -1020,7 +1080,8 @@ local function Dress(ctx, plan)
 		if not r then
 			st.gap = true
 		else
-			local crafts = st.crafts or 0
+			-- (With Make n More: the step's crafts and its extra ones, for its materials and what it makes.)
+			local crafts = (st.crafts or 0) + (st.makeMore and st.makeMore.crafts or 0)
 			local per = { mats = {}, cost = 0, exact = true, unpriced = {}, old = {}, grade = nil }
 			local all = { cost = 0, exact = true, toBuy = 0, need = {}, have = {}, gather = {}, owned = Owned(), src = {} }
 			local seenU, seenO = {}, {}
@@ -1123,7 +1184,9 @@ local function Dress(ctx, plan)
 			end
 			if #per.unpriced > 0 or #per.old > 0 then per.exact, all.exact = false, false end
 			st.perCraft, st.all = per, all
-			st.perPoint = (st.to > st.from and all.exact ~= nil) and floor(all.cost / (st.to - st.from) + 0.5) or nil
+			-- (Per point: the skill crafts' share only, never the Make n More crafts made for later steps.)
+			local share = crafts > 0 and (st.crafts or 0) / crafts or 1
+			st.perPoint = (st.to > st.from and all.exact ~= nil) and floor(all.cost * share / (st.to - st.from) + 0.5) or nil
 			st.sure = Guide.Sure(r, st.from, st.to)
 			st.other = not (st.sure or st.keep or ctx.gather or all.partial) and SureCraft(ctx, st) or nil
 			st.station = r.focus
@@ -1247,7 +1310,7 @@ function Route.Keep(guide, steps)
 			end
 			local made = st.crafts * (r.yield or 1)
 			if need > 0 then
-				st.keep = { count = math.min(made, need), spells = spells }
+				st.keep = { count = math.min(made, need), need = need, spells = spells }
 				local ok, ups = pcall(Guide.Crafts, r, st.from, st.to)
 				if ok and type(ups) == "number" and ups ~= huge and ups < st.crafts then st.ups = ups end
 			end
@@ -1356,8 +1419,9 @@ local function Make(ctx, shown, alt, altBought, offer, pause)
 		local bought = guide.bought
 		guide.bought = buys
 		other.visits = Guide.TrainStops(guide, other.steps, ctx.learned, ctx.skill, ctx.held)
-		guide.bought = bought
+		-- (Its own bought parts for Make n More too: MakeMore reads guide.bought.)
 		Dress(ctx, other)
+		guide.bought = bought
 		return InAll(other.total)
 	end
 	local now = InAll(plan.total)
