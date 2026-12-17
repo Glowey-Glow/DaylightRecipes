@@ -424,6 +424,28 @@ local function GateRows(d, st, plan)
 	end
 end
 
+-- A material a vendor sells only a few of a visit (Can.Stock: EG Link's limited stock): where the step's
+-- bought units come from, under its row. "Vendor Has 5" (the units planned from it: one visit's stock in
+-- all, no restock assumed), then the Auction House's, or No Price Yet, for the rest (DESIGN 2.1, 5.2).
+-- "(Max Qty Unknown)": nobody recorded that vendor's stock; the smallest seen elsewhere (owner, 2026-12-16).
+local function StockRows(d, item, src)
+	local Can = ns.Can
+	local stock, guess
+	if Can and Can.Stock then stock, guess = Can.Stock(item) end
+	if type(stock) ~= "number" or type(src) ~= "table" then return end
+	if not ((src.vendor or 0) > 0 or (src.ah or 0) > 0 or (src.none or 0) > 0) then return end
+	if (src.vendor or 0) > 0 then
+		local word = guess and L["Vendor Has %d (Max Qty Unknown)"] or L["Vendor Has %d"]
+		d:Row({ left = word:format(stock), leftInk = "TEXT", indent = 8, right = tostring(src.vendor), rightInk = "VALUE" })
+	end
+	if (src.ah or 0) > 0 then
+		d:Row({ left = L["Auction House"], leftInk = "TEXT", indent = 8, right = tostring(src.ah), rightInk = "VALUE" })
+	end
+	if (src.none or 0) > 0 then
+		d:Row({ left = L["No Price Yet"], leftInk = "WARN", indent = 8, right = tostring(src.none), rightInk = "WARN" })
+	end
+end
+
 -- The materials of a step in all: have/need on the right, the count a craft takes under it.
 local function MaterialRows(d, st, fishing, fishKnown)
 	local all = st.all or {}
@@ -458,6 +480,7 @@ local function MaterialRows(d, st, fishing, fishKnown)
 		if bank > 0 then sub = sub .. " · " .. L["%d in Bank"]:format(bank) end
 		d:Row({ icon = icon, left = name, right = right, rightInk = "VALUE", sub = sub, subInk = "OFF",
 			tip = Doc.ItemTip(item) })
+		StockRows(d, item, all.src and all.src[item])
 	end
 end
 

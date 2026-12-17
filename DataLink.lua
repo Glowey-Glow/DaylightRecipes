@@ -59,6 +59,9 @@ ns.DATA_TABLES = {
 	-- Vendor patterns sold in limited stock (Data/VendorLimited.lua: CMaNGOS classic-db's npc_vendor
 	-- maxcount, kept where ForeverRecipes' sellers confirm the vendor; read by the route)
 	"VendorLimited", "VendorRestock",
+	-- Materials' and tools' stock at each vendor players saw sell them (Data/EGLink.lua: Efficient Games'
+	-- EG Link, CC BY 4.0; read by Calc.SellerStock): limited, unlimited, the smallest where every seller is limited
+	"VendorStock", "VendorUnlimited", "VendorStockFloor",
 	-- The trainers that teach only a profession specialization's recipes (Data/Specs.lua, from
 	-- ForeverRecipes' Trainers; read by RouteSpecs.lua)
 	"SpecTrainers",

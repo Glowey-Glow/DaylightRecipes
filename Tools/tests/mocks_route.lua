@@ -253,7 +253,9 @@ function RW.World(o)
 	end
 	local Calc = ns.Calc
 	Calc.Talents = function() return 0, 0, { overtime = 0, overtimeRank = 0, bartering = 0, barteringRank = 0 } end
-	-- Prices: the test's (Team B's pipeline is tested on its own); the shape is Calc's.
+	-- Prices: the test's (Team B's pipeline is tested on its own); the shape is Calc's. (The real ones
+	-- kept for a test of Calc's own rules over the route: w.real.PlanCost, w.real.RoutePrice.)
+	w.real = { PlanCost = Calc.PlanCost, RoutePrice = Calc.RoutePrice }
 	Calc.RoutePrice = function(item)
 		local p = w.price[item]
 		if not p then return nil, nil, "none" end

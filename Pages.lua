@@ -133,7 +133,10 @@ function Pages.SourceWord(itemID, kind, spell, old, bags, need)
 		return L["Gather"]
 	end
 	if kind == "vendor" then
-		local stock = Can and Can.Stock and Can.Stock(itemID)
+		local stock, guess
+		if Can and Can.Stock then stock, guess = Can.Stock(itemID) end
+		-- ("(Max Qty Unknown)": nobody recorded this vendor's stock; the smallest seen elsewhere.)
+		if type(stock) == "number" and stock > 0 and guess then return L["Vendor Has %d (Max Qty Unknown)"]:format(stock) end
 		if type(stock) == "number" and stock > 0 then return L["Vendor Has %d"]:format(stock) end
 		return L["Vendor"]
 	end

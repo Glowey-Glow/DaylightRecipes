@@ -18,8 +18,9 @@
 -- "rank"|"blocked"|"camp"|"none", line, need }. `skills`: line -> rank (the solve's ctx.skills, the game's
 -- list now: Character.lua); nil reads Character.lua.
 --
--- Vendor stock (how many one visit sells) is the next part of the redesign (DESIGN 5.2): Can.Stock is its
--- seam and answers nil (no limit known) until that data ships.
+--   Can.Stock(item)                     how many one visit to its vendor sells (Calc.VendorStock: EG Link's
+--                                       limited stock), and whether that is a guess ("(Max Qty Unknown)");
+--                                       nil: no limit (DESIGN 5.2, owner answers 2, 2b, 7)
 local _, ns = ...
 local L = ns.L
 
@@ -198,15 +199,22 @@ function Can.ResetBuyInstead()
 	return true
 end
 
--- How many one visit to a vendor sells (phase 5's data): nil, no limit known.
-function Can.Stock() return nil end
+-- How many one visit to the vendor Calc.Vendor names sells: n, and true when n is a guess (a seller
+-- nobody recorded, of an item every recorded seller limits: the smallest stock seen elsewhere). nil: no
+-- limit (a seller of this character's side has none, or none is known).
+function Can.Stock(item)
+	local Calc = ns.Calc
+	if not (Calc and Calc.VendorStock) then return nil end
+	return Calc.VendorStock(item)
+end
 
 -- Gather It Yourself's answer for a material (RouteSourcing.CanGet's, which wraps it):
 -- 1. a herb, ore, skin or fish: gathered (Can.Gather / Can.Fish), else made by a profession had, else
 --    bought when the character answered Buy Instead; else no, with the gathering's reason. A vendor
 --    selling it is no way round the skill (B2: a vendor's raw fish under Gather It Yourself without
 --    Fishing);
--- 2. anything else: a vendor's (Can.Stock: no limit known yet), else made by a profession had (Can.Make),
+-- 2. anything else: a vendor's (with Can.Stock's limit when every seller has one: one visit's worth, the
+--    rest bought), else made by a profession had (Can.Make),
 --    else loot anyone gets (cloth, meat, drops); never what only a camp station makes while camping
 --    crafts are ignored, nor what the player blacklisted.
 -- Buy mode (`gather` false): yes, the Auction House's.
@@ -218,10 +226,9 @@ function Can.Get(guide, item, skills, fishing, gather)
 	if kind and line then
 		local a
 		if line == 356 then a = Can.Fish(item, skills, fishing) else a = BySkill(item, line, skills) end
-		-- (Gatherable and a vendor's too: bought, as before; Can.Stock's limit comes with phase 5. Not a
-		-- fish: its vendors sell a few a visit (EG Link's limited stock, REPORT B1); the Fishing Route
-		-- catches it.)
-		if a.ok and line ~= 356 and info and info.unlimited then return { ok = true, how = "vendor", line = line, limit = Can.Stock(item) } end
+		-- (Gatherable and a vendor's with no limit too: bought, as before. A vendor's in limited stock
+		-- (Earthroot, raw fish: EG Link, REPORT B1) is gathered; the Fishing Route catches a fish.)
+		if a.ok and line ~= 356 and info and info.unlimited then return { ok = true, how = "vendor", line = line } end
 		if a.ok then return a end
 		if info and info.craftedBy then
 			local m = Can.Make(item, skills, own, info.craftedBy)
@@ -230,7 +237,8 @@ function Can.Get(guide, item, skills, fishing, gather)
 		if Can.BuyInstead(item) == true then return { ok = true, how = "buy", line = line, need = a.need } end
 		return a
 	end
-	if info and info.unlimited then return { ok = true, how = "vendor", limit = Can.Stock(item) } end
+	if info and info.unlimited then return { ok = true, how = "vendor" } end
+	if info and info.stock then return { ok = true, how = "vendor", limit = Can.Stock(item) or info.stock } end
 	if kind then return { ok = true, how = "loot" } end
 	local m = info and info.craftedBy and Can.Make(item, skills, own, info.craftedBy)
 	if m and m.ok then return m end

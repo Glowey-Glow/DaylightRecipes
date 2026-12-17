@@ -355,6 +355,8 @@ local function GatherPrice(guide, ctx)
 		if Can then
 			local a = Can.Get(guide, item, ctx.skills, ctx.fishing, true)
 			if not a.ok then return nil end
+			-- (A vendor's in limited stock: one visit's worth, the rest bought, so at a bought one's weight.)
+			if a.how == "vendor" and a.limit then return GATHER_CRAFTED, "collect" end
 			if a.how == "vendor" then return GATHER_VENDOR, "collect" end
 			if a.how == "buy" then return GATHER_CRAFTED, "collect" end
 			return RD.SteerWeight(item) or GATHER_CRAFTED, "collect"
@@ -947,6 +949,34 @@ local function Dress(ctx, plan)
 		counts[item] = before + n
 		return c - was, exact, grade
 	end
+	-- Where each step's units come from (st.all.src[item] = { bags, gather, vendor, ah, none }: DESIGN 3.4):
+	-- the bags first, then gathered, then a vendor (one visit's stock in all when it sells only a few:
+	-- Calc.VendorStock; restock time is unknown, owner answer 7), then the Auction House, else no price.
+	local vendorLeft = {}
+	local function Sources(item, need, have, gathered)
+		local Calc = ns.Calc
+		local src = { bags = have }
+		local left = need - have
+		if left <= 0 then return src end
+		if gathered then src.gather = left return src end
+		local ok, _, _, _, how = pcall(Calc.PlanCost, item, 1)
+		if not ok then how = nil end
+		local stock = how == "vendor" and Calc.VendorStock and Calc.VendorStock(item)
+		if stock then
+			if vendorLeft[item] == nil then vendorLeft[item] = stock end
+			local take = min(left, vendorLeft[item])
+			vendorLeft[item] = vendorLeft[item] - take
+			if take > 0 then src.vendor = take end
+			left = left - take
+			if left <= 0 then return src end
+			-- (Past the stock: the Auction House's when it has a price for those units, else none.)
+			local okA, past = pcall(Calc.PlanCost, item, stock + 1)
+			if okA and type(past) == "number" then src.ah = left else src.none = left end
+			return src
+		end
+		if how == "vendor" then src.vendor = left elseif how == "auction" then src.ah = left else src.none = left end
+		return src
+	end
 	local makerUnit = {}  -- item -> { cost of one, exact, grade } from the step that makes it
 	local total = { cost = 0, training = 0, unpriced = 0, old = 0, exact = true, toSkill = plan.target, toBuy = 0 }
 	-- What the owned materials the route uses are worth (cost less what is still bought), by where they
@@ -992,7 +1022,7 @@ local function Dress(ctx, plan)
 		else
 			local crafts = st.crafts or 0
 			local per = { mats = {}, cost = 0, exact = true, unpriced = {}, old = {}, grade = nil }
-			local all = { cost = 0, exact = true, toBuy = 0, need = {}, have = {}, gather = {}, owned = Owned() }
+			local all = { cost = 0, exact = true, toBuy = 0, need = {}, have = {}, gather = {}, owned = Owned(), src = {} }
 			local seenU, seenO = {}, {}
 			for _, pair in ipairs(r.reagents) do
 				local item, n = pair[1], pair[2]
@@ -1037,6 +1067,7 @@ local function Dress(ctx, plan)
 				if need > 0 then
 					local gathered = Gathered(ctx, guide, item)
 					if gathered then all.gather[item] = need - have end
+					if ns.Calc and ns.Calc.PlanCost then all.src[item] = Sources(item, need, have, gathered) end
 					local c, exact, grade = Next(used, item, need)
 					all.grade = Worse(all.grade, grade)
 					if c then
