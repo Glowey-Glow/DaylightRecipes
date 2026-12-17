@@ -218,7 +218,7 @@ T.case("a switch changed in Professionally Lost comes over onto a Recipes defaul
 	Load()
 	T.snapshot()
 	Login()
-	T.eq(ns.Get("routeFish"), false, "Fish for Cooking: off, as in Professionally Lost")
+	T.eq(saved[ADDON .. ".routeFish"], nil, "its Fish for Cooking is not brought over (the Fishing Route is asked per character)")
 	T.eq(ns.Get("routeEnchant"), false, "Plan for Enchanting: off")
 	T.eq(ns.Get("farmTips"), false, "Farm in Zone: off (its item tooltip was off)")
 	T.eq(ns.Get("gatherTips"), false, "Gathering Loot in Tooltips: off (its creature tooltip was off)")
@@ -263,7 +263,7 @@ end)
 
 T.case("once per account and once per character; only the picks and the ignore list come along", function()
 	Fresh()
-	InstallRetiredPL({ db = { fishCook = false, prices = { [2589] = { 100, 1 } }, peers = { x = 1 }, finds = { [1] = "" } },
+	InstallRetiredPL({ db = { deEnchant = false, prices = { [2589] = { 100, 1 } }, peers = { x = 1 }, finds = { [1] = "" } },
 		char = { specPicks = { [164] = { main = 9788, master = 17040 }, [999] = { main = 1 }, [165] = "bad" },
 			deIgnore = { [2589] = true, [-1] = true, x = true },
 			guidePicks = { [185] = 153 }, committed = { [185] = {} }, nextStep = { [197] = { spell = 3852 } } } })
@@ -294,12 +294,12 @@ T.case("once per account and once per character; only the picks and the ignore l
 	T.eq(DaylightRecipesDB.prices, nil, "and none of its prices")
 	T.untouched("Professionally Lost's tables")
 	-- The next login, with its data changed: nothing is imported again.
-	saved[ADDON .. ".routeFish"] = true
+	saved[ADDON .. ".routeEnchant"] = true
 	ProfLostCharDB.specPicks[164].main = 9787
 	chat = {}
 	Load()
 	Login()
-	T.eq(ns.Get("routeFish"), true, "the account part ran once: a switch set back in Recipes stays")
+	T.eq(ns.Get("routeEnchant"), true, "the account part ran once: a switch set back in Recipes stays")
 	T.eq(DaylightRecipesDB.chars[GUID].route[164].specPicks.main, 9788, "the character part ran once")
 	T.ok(not Said("Enchant Again"), "and the chat line came once")
 	-- Another character of the account: its own part, not the account's again.
@@ -308,7 +308,7 @@ T.case("once per account and once per character; only the picks and the ignore l
 	Load()
 	Login()
 	T.eq(DaylightRecipesDB.chars[GUID].deIgnore[4306], true, "another character: its ignore list")
-	T.eq(ns.Get("routeFish"), true, "and no account part again")
+	T.eq(ns.Get("routeEnchant"), true, "and no account part again")
 end)
 
 -- ---- 3. the question ------------------------------------------------------------------------------
