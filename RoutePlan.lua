@@ -355,6 +355,11 @@ local function GatherPrice(guide, ctx)
 		if Can then
 			local a = Can.Get(guide, item, ctx.skills, ctx.fishing, true)
 			if not a.ok then return nil end
+
+			-- A part the route's own profession makes has no buy weight, so the solver makes it from
+			-- its own materials (Copper Tube from Copper Bars), even where a vendor sells a few.
+			if guide.prep and guide.prep[item] then return nil end
+
 			-- (A vendor's in limited stock: one visit's worth, the rest bought, so at a bought one's weight.)
 			if a.how == "vendor" and a.limit then return GATHER_CRAFTED, "collect" end
 			if a.how == "vendor" then return GATHER_VENDOR, "collect" end
