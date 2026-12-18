@@ -872,13 +872,13 @@ if pages[1] then
 	end
 	help.items[#help.items + 1] = { type = "text", label = function()
 		local text = L["Credits and Licenses"] .. ": "
-			.. L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under their GPLv3 terms)."]:format(ns.DATA_TITLE)
+			.. L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (GPLv3 terms the Questie team offers, with its caveat: see the data addon's LICENSE.md)."]:format(ns.DATA_TITLE)
 			-- (ForeverDB.net's attribution, its license's section 7(b) term: word for word, in English,
 			-- whatever the language.)
 			.. " Data from ForeverDB.net (https://foreverdb.net)."
 			-- (CC BY 4.0's attribution, in the words its owner asks for.)
 			.. " Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0."
-		text = text .. " " .. L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead)."]
+		text = text .. " " .. L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0), ForeverDB.net and ItemTree's players' skinning and fishing records (ItemTree states no license), with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead)."]
 		-- (Professionally Lost's own code and art, with its author's permission: LICENSE.md "Portions".)
 		text = text .. " " .. L["Routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04)."]
 		if not ns.HasData() then text = text .. " " .. L["%s is missing or turned off."]:format(ns.DATA_TITLE) end

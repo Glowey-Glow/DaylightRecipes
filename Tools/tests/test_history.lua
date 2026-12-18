@@ -36,6 +36,20 @@ T.case("a browse at the Auction House files the day's low; the same day keeps th
 	T.eq(w.Prices.History(9999)[1], nil, "an item never seen: no days")
 end)
 
+-- (Audit OPT-A-2, 2026-12-17: results were read and saved with the switch off.)
+T.case("Use Auction House Prices off: a browse files nothing; on again, it does", function()
+	local w = PW.World({ recipes = RECIPES, settings = { useAH = false } })
+	w.Fire("AUCTION_HOUSE_SHOW")
+	PW.browse = { { itemKey = { itemID = 2589 }, minPrice = 120, totalQuantity = 40 } }
+	w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	w.Updates()
+	T.eq(w.Prices.History(2589)[1], nil, "off: no day filed")
+	w.settings.useAH = true
+	w.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+	w.Updates()
+	T.eq(w.Prices.History(2589)[1] and w.Prices.History(2589)[1].low, 120, "on: the day's low filed")
+end)
+
 T.case("14 days kept; Daylight UI's lows merged when read, the lower of a day winning", function()
 	local w = PW.World({ recipes = RECIPES })
 	for i = 16, 0, -1 do w.Day(2589, 100 + i, today() - i) end

@@ -213,6 +213,64 @@ T.case("one dispatcher: on SKILL_LINES_CHANGED the gathering skills are fresh be
 	T.eq(w.Route.Kept(BLACKSMITHING).ctx.skills[MINING], nil, "the next solve: no Mining")
 end)
 
+-- (Audit REVIEW-A-1, 2026-12-17: a reader's error was caught and thrown away, no BugSack trail.)
+T.case("one dispatcher: a reader's error goes to the game's error handler, and the next readers still hear", function()
+	local w = RW.World{ line = BLACKSMITHING, skill = 1, max = 75, gatherData = true,
+		professions = { { BLACKSMITHING, 1, 75 }, { MINING, 50, 75 } } }
+	local reported = {}
+	local wasHandler = rawget(_G, "geterrorhandler")
+	rawset(_G, "geterrorhandler", function() return function(e) reported[#reported + 1] = tostring(e) end end)
+	local wasForget = w.ns.Can.Forget
+	w.ns.Can.Forget = function() error("reader broke") end
+	local heard = 0
+	local wasLines = w.ns.Gathering.LinesChanged
+	w.ns.Gathering.LinesChanged = function(...) heard = heard + 1 return wasLines(...) end
+	w.Fire("SKILL_LINES_CHANGED")
+	T.eq(#reported, 1, "the error reported once")
+	T.ok(reported[1] and reported[1]:find("reader broke", 1, true) ~= nil, "its own words: " .. tostring(reported[1]))
+	T.eq(heard, 1, "the gathering skills still told")
+	w.ns.Can.Forget, w.ns.Gathering.LinesChanged = wasForget, wasLines
+	rawset(_G, "geterrorhandler", wasHandler)
+end)
+
+-- (Audit OPT-A-1, 2026-12-17: every tooltip draw built the needs again, 0.2 s apart while hovered.)
+T.case("Route.Needs(true): one answer until a plan, what is owned or a skill moves", function()
+	local w = RW.World{ line = BLACKSMITHING, skill = 1, max = 75 }
+	w.PriceAll(100)
+	w.Route.Solve(BLACKSMITHING)
+	local counted = 0
+	local wasCount = w.ns.Store.Count
+	w.ns.Store.Count = function(...) counted = counted + 1 return wasCount(...) end
+	local a = w.Route.Needs(true)
+	T.ok(next(a) ~= nil, "the route needs something")
+	local first = counted
+	T.ok(first > 0, "worked out once: owned counts read")
+	local b = w.Route.Needs(true)
+	T.eq(counted, first, "asked again, nothing moved: nothing read again")
+	T.ok(a == b, "the same answer")
+	-- What is owned moved (a read that changed something bumps Store.version): worked out again.
+	w.ns.Store.version = (w.ns.Store.version or 0) + 1
+	local c = w.Route.Needs(true)
+	T.ok(counted > first, "owned moved: worked out again")
+	T.ok(c ~= b, "a new answer")
+	-- The live skill moved: worked out again.
+	local at = counted
+	w.ns.state.skill = (w.ns.state.skill or 1) + 5
+	w.Route.Needs(true)
+	T.ok(counted > at, "the skill moved: worked out again")
+	-- A plan kept again (Route.version): worked out again.
+	at = counted
+	w.Route.version = w.Route.version + 1
+	w.Route.Needs(true)
+	T.ok(counted > at, "a plan kept again: worked out again")
+	-- (A skip, for the route's own planning: never the cached answer.)
+	at = counted
+	w.Route.Needs(true, BLACKSMITHING)
+	w.Route.Needs(true, BLACKSMITHING)
+	T.ok(counted >= at, "a skip asks fresh")
+	w.ns.Store.Count = wasCount
+end)
+
 T.case("Poisons (a rogue's, never in the game's list): read through WindowMenu, never pruned", function()
 	local w = RW.World{ line = COOKING, skill = 40, max = 75 }
 	w.char.prof[40] = { skill = 100, max = 300 }

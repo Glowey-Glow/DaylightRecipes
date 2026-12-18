@@ -151,6 +151,33 @@ T.case("the game's bags: marked a frame after a bag opens, only the open bag, fr
 	T.eq(BM.MarkOf(ns.bagButtons[2]), 197, "moved here: marked")
 end)
 
+-- (Audit OPT-A-5, 2026-12-17: every bag change walked every shown slot with the switch off.)
+T.case("the switch off: bag changes walk no slot once no mark of ours shows", function()
+	local ns, BM = Fresh()
+	local walked = 0
+	local was = C_Container.GetContainerItemID
+	C_Container.GetContainerItemID = function(...) walked = walked + 1 return was(...) end
+	ns.callbacks["ContainerFrame.OpenBag"](BM)
+	T.run(0)
+	T.eq(BM.MarkOf(ns.bagButtons[1]), 197, "on: marked")
+	T.ok(walked > 0, "on: the open bag's slots read")
+	settings.bagMarks = false
+	walked = 0
+	Fire("BAG_UPDATE_DELAYED")
+	T.run(0)
+	T.eq(BM.MarkOf(ns.bagButtons[1]), nil, "off: the mark on show cleared once")
+	walked = 0
+	Fire("BAG_UPDATE_DELAYED")
+	ns.callbacks["ContainerFrame.OpenBag"](BM)
+	T.run(0)
+	T.eq(walked, 0, "off, nothing shown: no slot read")
+	settings.bagMarks = true
+	Fire("BAG_UPDATE_DELAYED")
+	T.run(0)
+	T.eq(BM.MarkOf(ns.bagButtons[1]), 197, "on again: marked")
+	C_Container.GetContainerItemID = was
+end)
+
 T.case("the game's bank: its page laid out, its slots marked", function()
 	local ns, BM = Fresh()
 	BankPanel.shown = true

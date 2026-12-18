@@ -11,6 +11,8 @@ It holds data only, no code of Glowey's Recipes. Glowey's Recipes (the DaylightR
 it the first time a gathering feature needs it and reads it from the global
 DaylightRecipesGatherData that Export.lua sets (the format is in DaylightRecipes_Data's README.md);
 Glowey's Recipes is a separate work under its own license.
+Source and generators: https://github.com/Glowey-Glow/DaylightRecipes (Gather.lua is written by
+DaylightRecipes_Data/Tools/proflost.py, with Tools/eggather.py).
 
 What is in it, and whose it is:
 
@@ -40,6 +42,11 @@ What is in it, and whose it is:
   Data/Lanes.lua and
   Data/SiteZones.lua (its own, All Rights Reserved: their facts are used by Glowey's Recipes itself,
   with its author's permission, in Recipes' own GatherLanes.lua, never in this folder).
+- Gather.lua, Forever's new creatures, nodes and cloth, and its bonus materials (what the tables
+  above lack, from players' own loot windows; DaylightRecipes_Data's Tools/eggather.py):
+  Data from Efficient Games (https://efficient.games; https://github.com/JIVESCORP/eg-link-output-wowf),
+  licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: only what the
+  tables lack, in their form.
 - Export.lua: by Glowey, under the same GPL-3.0-only terms.
 
 Game data and assets retain their respective rights.

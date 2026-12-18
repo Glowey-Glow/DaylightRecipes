@@ -239,4 +239,43 @@ T.case("the options end as they were before the tour, whatever its steps did", f
 	DaylightUI.OptionsPanel, ns.Host.OptionsShown, ns.Host.ToggleOptions, ns.Host.OpenOptions = was[1], was[2], was[3], was[4]
 end)
 
+-- (Audit OPT-A-4, 2026-12-17: the layer looked at its step every 0.2 s for as long as a tour showed.)
+T.case("a step's done() is looked at in bursts after a click or a cast, never every 0.2 s", function()
+	Reset("1.0.0")
+	local tour = NEWS[1].tour
+	local done, asked = false, 0
+	NEWS[1].tour = {
+		{ title = "Wait", text = "Do it.", target = function() return LIT end,
+		  done = function() asked = asked + 1 return done end },
+		{ title = "After", text = "Next card." },
+	}
+	Guide.News(true)
+	Note().main:Click()
+	T.run(1)
+	local card = Guide._Card()
+	T.eq(card.title:GetText(), "Wait", "on the waiting step")
+	local layer = card:GetParent()
+	T.run(5)
+	T.eq(layer.scripts.OnUpdate, nil, "no look every 0.2 s on the layer")
+	local was = asked
+	T.run(30)
+	T.eq(asked, was, "nothing happened for 30 s: done() not asked again")
+	-- What the step waits for happens, then a click: looked at within the burst.
+	done = true
+	Fire("GLOBAL_MOUSE_UP")
+	T.run(0.5)
+	T.eq(card.title:GetText(), "After", "a click: done() seen, the tour moved on")
+	-- A cast starts a burst too.
+	Guide.Back()
+	T.run(1)
+	done = false
+	T.run(5)
+	done = true
+	Fire("UNIT_SPELLCAST_SUCCEEDED", "player")
+	T.run(0.5)
+	T.eq(card.title:GetText(), "After", "a cast: done() seen")
+	Guide.Close()
+	NEWS[1].tour = tour
+end)
+
 return T.done()

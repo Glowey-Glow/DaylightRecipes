@@ -179,7 +179,7 @@ L["The item to enchant"] = "L'objet à enchanter"
 L["The Docked Pane is in use: set %s to %s in the options."] = "Le volet ancré est utilisé : réglez %s sur %s dans les options."
 L["The swap icon beside it is Daylight UI's own: it switches to the game's window."] = "L'icône d'échange à côté est celle de Daylight UI : elle passe à la fenêtre du jeu."
 L["There's no recipe data for this profession."] = "Aucune donnée de recettes pour ce métier."
-L["Someone else's recipes: Missing lists only your own."] = "Recettes d'un autre : Manquantes ne liste que les vôtres."
+L["Someone else's recipes: To Learn lists only your own."] = "Recettes d'un autre : À apprendre ne liste que les vôtres."
 L["Today's Average"] = "Moyenne du jour"
 L["Total Cost: %s"] = "Coût total : %s"
 L["Trainer"] = "Maître"
@@ -291,7 +291,6 @@ L["Gives back what this plugin took over."] = "Rend ce que cette extension a pri
 L["Help"] = "Aide"
 L["Next"] = "Suivant"
 L["Okay"] = "OK"
-L["Plugins > Recipes"] = "Extensions > Recettes"
 L["Restores the previous profession window. Glowey's Recipes' window returns via Profession Window above."] = "Rétablit la fenêtre de métier précédente. La fenêtre de Glowey's Recipes revient via Fenêtre de métier ci-dessus."
 L["Recipe tooltips: who knows the recipe and who can still learn it."] = "Infobulles des recettes : qui connaît la recette et qui peut encore l'apprendre."
 L["Recipes marked at vendors, and \"Can Learn\" in recipe tooltips with the characters who can use them."] = "Recettes signalées chez les marchands, et « Peut apprendre » dans les infobulles des recettes avec les personnages qui peuvent s'en servir."
@@ -370,7 +369,6 @@ L["No Price"] = "Pas de prix"
 L["Not Sold Here (%d)"] = "Non vendus ici (%d)"
 L["Not bought in full: %d (gold, stock or bag space)."] = "Pas achetés en entier : %d (or, stock ou place dans les sacs)."
 L["Open"] = "Ouvrir"
-L["Plugins > Recipes > Help"] = "Extensions > Recettes > Aide"
 L["Saves %s"] = "Économie : %s"
 L["Stale, seen %s"] = "Périmé, vu %s"
 L["%d Stale Price"] = "%d prix périmé"
@@ -400,7 +398,7 @@ L["Roll Up"] = "Enrouler"
 L["Unroll"] = "Dérouler"
 
 -- 2026-11-19 additions (What's New in 3.0.0: RecipesGuide.lua's NEWS)
-L["Tours no longer start on their own. Retake Tour, Shop Strip Tour and Enchanting Runs Tour are in Plugins > Recipes > Help."] = "Les visites ne démarrent plus d'elles-mêmes. Refaire la visite, Visite : barre d'achats et Visite : séries d'enchantement se trouvent dans Extensions > Recettes > Aide."
+L["Tours no longer start on their own. Retake Tour, Shop Strip Tour and Enchanting Runs Tour are in %s."] = "Les visites ne démarrent plus d'elles-mêmes. Refaire la visite, Visite : barre d'achats et Visite : séries d'enchantement se trouvent dans %s."
 
 -- 2.5.3: Daylight UI 2.0's Auction House window
 L["Couldn't start the search. Type %s in the Auction House search box."] = "Impossible de lancer la recherche. Saisissez %s dans le champ de recherche de l'hôtel des ventes."
@@ -453,7 +451,7 @@ L["Buying and Learning"] = "Acheter et apprendre"
 L["Profession Tags"] = "Étiquettes de métier"
 L["With several professions on the list, tags at its top (%s first) narrow it to one."] = "Avec plusieurs métiers dans la liste, des étiquettes en haut (%s en premier) la réduisent à un seul."
 L["The Cheapest Place"] = "L'endroit le moins cher"
-L["What You Buy"] = "Ce que vous achetez"
+L["Purchases"] = "Achats"
 L["A compact window: one column at the screen's left. Details slides out (Y on a controller), Roll Up folds it to one bar naming the next craft, and professions sit on the title bar, with alts, Cooldowns and Tracking behind its three dots."] = "Une fenêtre compacte : une colonne à gauche de l'écran. Détails coulisse (Y sur une manette), Replier la réduit à une barre nommant la prochaine fabrication, et les métiers sont dans la barre de titre, avec rerolls, temps de recharge et pistage derrière ses trois points."
 L["Professions are chips on the title bar: one press switches, no menu first. Right-click a chip to link or unlearn it; the three dots hold alts, Cooldowns and Tracking. Menus and lists are solid, whatever the Window Opacity."] = "Les métiers sont des pastilles dans la barre de titre : un appui change de métier, sans menu. Clic droit sur une pastille pour la lier ou l'oublier ; les trois points proposent rerolls, temps de recharge et pistage. Menus et listes sont opaques, quelle que soit l'opacité des fenêtres."
 L["Click: open"] = "Clic : ouvrir"
@@ -499,7 +497,6 @@ L["Move Windows"] = "Déplacer les fenêtres"
 L["Shows a handle on each window the addons let you move: drag it, or right-click it to put it back. /glowey unlock does the same."] = "Affiche une poignée sur chaque fenêtre que les addons permettent de déplacer : faites-la glisser, ou clic droit pour la remettre en place. /glowey unlock fait de même."
 L["Recipes Window: Glowey's Recipes' own. Default Window: Blizzard's, via the swap button by the X."] = "Fenêtre Recettes : celle de Glowey's Recipes. Fenêtre par défaut : celle de Blizzard, via le bouton de bascule près du X."
 L["Use Glowey's Recipes' profession window?\n\nIt replaces the game's profession window. The swap button beside its X switches back and forth any time. Change it later in Glowey's Recipes' options."] = "Utiliser la fenêtre de métier de Glowey's Recipes ?\n\nElle remplace celle du jeu. Le bouton de bascule à côté de son X passe de l'une à l'autre à tout moment. Modifiable plus tard dans les options de Glowey's Recipes."
-L["Look"] = "Apparence"
 L["Blizzard Style"] = "Style Blizzard"
 L["How every Glowey window looks: Glowey's own, or Blizzard style."] = "L'apparence de chaque fenêtre de Glowey : celle de Glowey, ou le style Blizzard."
 L["Polestar: painted by Polestar in the look picked in Polestar's settings, and changes with it."] = "Polestar : peint par Polestar dans l'apparence choisie dans les réglages de Polestar, et suit ses changements."
@@ -565,10 +562,10 @@ L["What you browse and scan at the Auction House, plus Daylight UI's prices when
 L["Which Auction House Prices?"] = "Quels prix de l'hôtel des ventes ?"
 L["Which of %s's prices to use."] = "Les prix de %s à utiliser."
 L["Whose Auction House prices to use. Automatic: DaylightMogul's if loaded, else Glowey's Recipes' own. Items the picked addon lacks keep the old price."] = "Les prix de l'hôtel des ventes à utiliser. Automatique : ceux de DaylightMogul s'il est chargé, sinon ceux de Glowey's Recipes. Les objets sans prix dans l'addon choisi gardent l'ancien prix."
-L["An Auction House addon is installed. Pick whose prices Glowey's Recipes uses for materials, sales and disenchants. Change it any time in Plugins > Recipes > Prices."] = "Un addon d'hôtel des ventes est installé. Choisissez les prix que Glowey's Recipes utilise pour les composants, les ventes et les désenchantements. Modifiable à tout moment dans Plugins > Recettes > Prix."
+L["An Auction House addon is installed. Pick whose prices Glowey's Recipes uses for materials, sales and disenchants. Change it any time in %s."] = "Un addon d'hôtel des ventes est installé. Choisissez les prix que Glowey's Recipes utilise pour les composants, les ventes et les désenchantements. Modifiable à tout moment dans %s."
 
 -- What's New (2026-11-24)
-L["Prices from your Auction House addon: Auctionator, TradeSkillMaster, AuctionMaster, AHDB, Auctioneer, ForeverForge Auction or Oribos Exchange. A window asks once whose to use; change it in Plugins > Recipes > Prices."] = "Les prix de votre addon d'hôtel des ventes : Auctionator, TradeSkillMaster, AuctionMaster, AHDB, Auctioneer, ForeverForge Auction ou Oribos Exchange. Une fenêtre demande une fois lesquels utiliser ; changez-le dans Plugins > Recettes > Prix."
+L["Prices from your Auction House addon: Auctionator, TradeSkillMaster, AuctionMaster, AHDB, Auctioneer, ForeverForge Auction or Oribos Exchange. A window asks once whose to use; change it in %s."] = "Les prix de votre addon d'hôtel des ventes : Auctionator, TradeSkillMaster, AuctionMaster, AHDB, Auctioneer, ForeverForge Auction ou Oribos Exchange. Une fenêtre demande une fois lesquels utiliser ; changez-le dans %s."
 
 -- Added 2026-11-26 (translation sweep): machine draft.
 L["Glowey's plugins, in one place."] = "Les extensions de Glowey, réunies au même endroit."
@@ -591,10 +588,10 @@ L["%s is missing or off: To Learn and recipe sources need it. Turn it on in the 
 L["Known recipes still craft. To Learn and recipe sources need it: turn it on in the AddOns list, or reinstall Glowey's Recipes."] = "Les recettes connues se fabriquent toujours. À apprendre et la provenance des recettes en ont besoin : activez-le dans la liste des AddOns ou réinstallez Glowey's Recipes."
 -- 2026-11-27 additions (Help > Credits and Licenses: Core.lua)
 L["Credits and Licenses"] = "Crédits et licences"
-L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under their GPLv3 terms)."] = "Glowey's Recipes est de Glowey, tous droits réservés (les versions jusqu'à 3.4.0 étaient sous GPL-3.0). Ses données de recettes, de provenance, de PNJ, de camping et de désenchantement sont un addon à part dans le même téléchargement, %s (GPL-3.0), tiré de ForeverRecipes par Ismail (GPL-3.0), de Polestar par les auteurs de Polestar (GPL-3.0) et de QuestieDB par l'équipe de Questie (selon ses conditions GPLv3)."
+L["Glowey's Recipes is by Glowey, all rights reserved (versions up to 3.4.0 were GPL-3.0). Its recipe, source, NPC, camping and disenchant data is a separate addon in the same download, %s (GPL-3.0), made from ForeverRecipes by Ismail (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (GPLv3 terms the Questie team offers, with its caveat: see the data addon's LICENSE.md)."] = "Glowey's Recipes est de Glowey, tous droits réservés (les versions jusqu'à 3.4.0 étaient sous GPL-3.0). Ses données de recettes, de provenance, de PNJ, de camping et de désenchantement sont un addon à part dans le même téléchargement, %s (GPL-3.0), tiré de ForeverRecipes par Ismail (GPL-3.0), de Polestar par les auteurs de Polestar (GPL-3.0) et de QuestieDB par l'équipe de Questie (selon les conditions GPLv3 qu'offre l'équipe de Questie, avec sa réserve : voir le LICENSE.md de l'addon de données)."
 
 -- 2026-11-27 additions (Help > Credits and Licenses: the gathering data, Core.lua)
-L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead)."] = "Ses données de collecte, de pêche et de tissu viennent des fichiers de données GPL-3.0 de Professionally Lost par PinnoWasHere, tirés de CMaNGOS classic-db (GPL-3.0) et de ForeverDB.net, avec les emplacements d'herbes et de minerais des nouvelles zones de Forever tirés de GatherLite par Wuild (MIT, positions de Wowhead)."
+L["Its gathering, fishing and cloth data comes from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0), ForeverDB.net and ItemTree's players' skinning and fishing records (ItemTree states no license), with herb and ore spots in Forever's new zones from GatherLite by Wuild (MIT, positions from Wowhead)."] = "Ses données de collecte, de pêche et de tissu viennent des fichiers de données GPL-3.0 de Professionally Lost par PinnoWasHere, tirés de CMaNGOS classic-db (GPL-3.0), de ForeverDB.net et des relevés de dépeçage et de pêche des joueurs d'ItemTree (ItemTree n'indique aucune licence), avec les emplacements d'herbes et de minerais des nouvelles zones de Forever tirés de GatherLite par Wuild (MIT, positions de Wowhead)."
 
 -- 2026-11-27 additions (gathering: loot lines on creatures and nodes, Farm In; Gathering.lua, GatherTips.lua, Core.lua)
 L["Gathering Loot in Tooltips"] = "Butin de collecte dans les infobulles"

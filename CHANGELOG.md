@@ -1,5 +1,20 @@
 # Glowey's Recipes
 
+## Unreleased
+
+- Help: every "change it in" line (What's New, the Help toast, the price-source question) names the settings page as it is now: with Daylight UI 3.0.1 or later, Plugins > Glowey's Recipes > Recipes; on an older Daylight UI with another of Glowey's addons, Plugins > Glowey's > Recipes; without Daylight UI, /glowey > Recipes. Before, it said Plugins > Recipes everywhere.
+- Enchanting: Auto-Replace closes the game's "replace the enchant?" question only once the game moves on from it, as the game's own Yes button does. If the reply doesn't go through, the question stays up to answer by hand. Before, it was hidden either way.
+- An error in what follows a profession or skill change (routes, gathering, the map) now reaches the game's error display (BugSack and the like) instead of passing unseen.
+- Auction House: with Use Auction House Prices off, the Auction House's results are no longer read or saved. Only items recipes use are read from a search.
+- Bags: with Bag Marks off and no mark showing, a bag change no longer walks every slot.
+- Route: the materials a route still needs are worked out once until the plan, the bags or a skill change, not at every redraw.
+- Help: a tour step's "done" check runs in short bursts after a click, a key or a cast, not five times a second while the tour is up.
+- Data: Basic Campfire's trainers all ask Cooking 20, as every recorded trainer window shows (Data from Efficient Games, https://efficient.games, licensed under CC BY 4.0). Before, half its trainers said 1 and half 20. It is still learned with Cooking, from 1.
+- Data: correction to 5.4.1's notes: eight trainer skills are calculated, not read from trainer windows, as no recorded window has them yet: Truesilver Gauntlets 200, Truesilver Breastplate 220, Dragonscale Gauntlets 200, Gauntlets of the Sea 205, Helm of Fire 225, Dragonscale Breastplate 230, Green Dragonscale Gauntlets 255, Shadoweave Boots 200.
+- Text: Missing is named To Learn everywhere (a linked profession's note, the data addon's description); the shop strips' tour step What You Buy is now Purchases; the .toc notes name every price source.
+- Credits and Licenses: the gathering data credits the skinning and open-water fishing loot recorded by ItemTree's players (ItemTree states no license); QuestieDB's credit says its caveat; both data licenses link the source and generators.
+- The download no longer holds AGENTS.md (notes for coding tools).
+
 ## 5.7.0
 
 - Route: new Craft From Bags list above the steps, in Buy and Gather It Yourself alike. It names up to 5 known recipes that still give skill points and that owned materials (bags, bank, mail) make now, sure ones first, then by chance, with how many can be made. A click shows the recipe.

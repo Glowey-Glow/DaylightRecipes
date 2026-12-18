@@ -499,4 +499,33 @@ T.case("Ignore Camping Crafts: the Missing tab leaves them out and says how many
 	ns.Get = get
 end)
 
+-- (Audit COMPLY-A-2, 2026-12-17: DaylightRecipes_Data/Tools/questie.py --no-questie writes
+-- Data/Corrections.lua with its tables empty, so QuestieDB can be dropped from a build, as Polestar's
+-- data build can. The plugin must still list every profession's recipes and their sources then.)
+T.case("a build without QuestieDB (questie.py --no-questie): To Learn still lists every profession", function()
+	local was = { ns.CorrectionSources, ns.CorrectionNpcs, ns.CorrectionNames }
+	-- (The file questie.py --no-questie writes, as it writes it.)
+	assert(loadstring(table.concat({
+		"local _, ns = ...",
+		"ns.CorrectionSources = {}",
+		"ns.CorrectionNpcs = {}",
+		"ns.CorrectionNames = { quest = {}, object = {}, item = {} }",
+	}, "\n")))("DaylightRecipes_Data", ns)
+	local total = 0
+	for line, prof in pairs(LINES) do
+		S.line, S.name, S.skill, S.max, S.linked = line, prof, 1, 300, false
+		ns.Store.version = ns.Store.version + 1
+		Where.Refresh()
+		local list = Where.Missing("")
+		T.ok(#list > 0, prof .. ": recipes listed without QuestieDB")
+		for _, e in ipairs(list) do
+			total = total + 1
+			for _, group in ipairs(e.groups or {}) do T.ok(type(group) == "table", prof .. " " .. e.spell .. ": a source group") end
+		end
+	end
+	T.ok(total > 1500, "recipes listed: " .. total)
+	ns.CorrectionSources, ns.CorrectionNpcs, ns.CorrectionNames = was[1], was[2], was[3]
+	Where.Refresh()
+end)
+
 return T.done()

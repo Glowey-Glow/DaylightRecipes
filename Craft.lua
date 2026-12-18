@@ -563,6 +563,7 @@ events:RegisterEvent("TRADE_SKILL_CLOSE")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("REPLACE_TRADESKILL_ENCHANT")
 events:RegisterEvent("REPLACE_ENCHANT")
+events:RegisterEvent("CURRENT_SPELL_CAST_CHANGED")
 events:RegisterEvent("SKILL_LINES_CHANGED")
 events:SetScript("OnEvent", function(_, event, _, _, spellID)
 	if event == "SKILL_LINES_CHANGED" then
@@ -586,10 +587,32 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
 		-- answer. Once one of our enchants is on it, Auto-replace answers as for a bag item.)
 		if making.equipped and not ours[making.target] then return end
 		local yes = event == "REPLACE_TRADESKILL_ENCHANT" and "ReplaceTradeskillEnchant" or "ReplaceEnchant"
-		if C_Item and type(C_Item[yes]) == "function" then pcall(C_Item[yes]) end
-		local function hide() if StaticPopup_Hide then StaticPopup_Hide(event) end end
+		if not (C_Item and type(C_Item[yes]) == "function") then return end
+		-- The game's question is closed only once the game moved the cast on, the way Blizzard's own
+		-- code closes it (GameEvent.HandleCurrentSpellCastChanged hides REPLACE_TRADESKILL_ENCHANT on
+		-- CURRENT_SPELL_CAST_CHANGED: Blizzard_Game/Mainline/EventImplementation.lua:56-67), never
+		-- right after asking: a reply the game didn't take (an error, a blocked call) leaves the cast
+		-- waiting and the question up for the player's own answer. (Both events are synchronous,
+		-- ItemDocumentation.lua / SpellBookDocumentation.lua SynchronousEvent: the cast can move on
+		-- inside the call, so the mark is set first.)
+		making.replied = event
+		local ok, err = pcall(C_Item[yes])
+		if not ok then
+			making.replied = nil
+			if geterrorhandler then geterrorhandler()(err) end
+		end
+		return
+	end
+	if event == "CURRENT_SPELL_CAST_CHANGED" then
+		-- (Our reply taken: the cast moved on. The game's popup goes now, and once more a frame on:
+		-- the game's own handler may show it after ours.)
+		local run = making
+		local asked = run and run.replied
+		if not asked then return end
+		run.replied = nil
+		local function hide() if StaticPopup_Hide then StaticPopup_Hide(asked) end end
 		hide()
-		C_Timer.After(0, hide)   -- (the game's own handler may show it after ours)
+		C_Timer.After(0, hide)
 		return
 	end
 	if event == "PLAYER_REGEN_ENABLED" then

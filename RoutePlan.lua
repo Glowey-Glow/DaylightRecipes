@@ -1681,7 +1681,27 @@ end
 
 -- What the kept routes still need to their end: { [item] = { need, have, lines = { [line] = n } } }.
 -- (Tooltips pass cachedOnly: never a solve.) skip: a line left out (the one being solved).
+-- The cached-only answer (tooltips, bag marks, the Gathering page, the stock lines: Route.Needs(true)),
+-- kept until one of what it is made of moves: the kept plans (Route.version: a plan kept or dressed
+-- again), what is owned (Store.version: every bags, bank, mail or purchase read that changed
+-- something; also what redresses a kept plan) and each kept line's live skill. A bag item's tooltip
+-- is drawn again every 0.2 s while hovered (GameTooltip's TOOLTIP_UPDATE_TIME): one answer, not one
+-- each draw. Audit OPT-A-1. The table is shared: callers only read it.
+local needsAt, needsKept = nil, nil
+local function NeedsKey()
+	local parts = { Route.version, ns.Store and ns.Store.version or 0 }
+	local lines = {}
+	for line in pairs(kept) do lines[#lines + 1] = line end
+	table.sort(lines)
+	for _, line in ipairs(lines) do
+		parts[#parts + 1] = line .. "=" .. tostring((Route.SkillOf(line)) or 0)
+	end
+	return table.concat(parts, ":")
+end
+
 function Route.Needs(cachedOnly, skip)
+	local cache = cachedOnly ~= false and skip == nil
+	if cache and needsKept and needsAt == NeedsKey() then return needsKept end
 	local out = {}
 	for line in pairs(kept) do
 		local plan = line ~= skip and Route.Get(line, cachedOnly ~= false)
@@ -1699,6 +1719,8 @@ function Route.Needs(cachedOnly, skip)
 			end
 		end
 	end
+	-- (The key read after the plans were asked: a plan dressed again in Route.Get moved Route.version.)
+	if cache then needsAt, needsKept = NeedsKey(), out end
 	return out
 end
 

@@ -5,7 +5,7 @@ package-as: DaylightRecipes
 externals:
   Libs/GloweyLib:
     url: https://github.com/Glowey-Glow/GloweyLib.git
-    tag: v1.6.0
+    tag: v1.7.0
 
 # The download holds four addons: DaylightRecipes (Glowey's Recipes, All Rights Reserved),
 # DaylightRecipes_Data (Glowey's Recipes: Data, GPL-3.0-only, its own LICENSE.md),
@@ -21,8 +21,10 @@ move-folders:
   DaylightRecipes/DaylightRecipes_Data: DaylightRecipes_Data
   DaylightRecipes/DaylightRecipesProfit: DaylightRecipesProfit
 
-# Kept in the repo, left out of the zip players download. LICENSE.md and AGENTS.md ship with it,
-# and the data addon's LICENSE.md and README.md (its data format) with it.
+# Kept in the repo, left out of the zip players download. LICENSE.md ships with it, and the data
+# addon's LICENSE.md and README.md (its data format) with it. AGENTS.md (the notes for coding
+# assistants, Recipes' and Profit's) stays out from the release after 5.7.0: it named the owner's own folders
+# (CurseForge audit SANITY-A-1 / COMPLY-A-6, 2026-12-17); it stays in the public repository.
 # design/ holds the studies, the audit and the in-game check list (among them the study of another
 # author's All Rights Reserved addon and notes on the owner's own setup): never in the zip. The two
 # NEEDS files were the builders' notes to each other; they are deleted, and named here so that
@@ -42,10 +44,12 @@ ignore:
   - design
   - NEEDS-shop.md
   - NEEDS-window.md
+  - AGENTS.md
   # Profit's own list (the packager reads only this root .pkgmeta, paths from the repo's root;
   # dotfiles are never copied): its changelog (its lines are in this CHANGELOG.md), the
   # sell-through checklist and its tests stay out.
   - DaylightRecipesProfit/README.md
+  - DaylightRecipesProfit/AGENTS.md
   - DaylightRecipesProfit/CHANGELOG.md
   - DaylightRecipesProfit/SELLTEST.md
   - DaylightRecipesProfit/Tools

@@ -8,6 +8,8 @@
 -- set to the lower at every trainer (warcraftdb's value for the one it covers; checked in game).
 -- "foreverdb": fees ForeverDB.net saw at a Forever trainer, where Professionally Lost has the same;
 -- "learn seen": learn skills a character's SavedVariables know the recipe below, ForeverDB.net agreeing.
+-- "unconfirmed": a learn skill no source on record states ("pattern -25", "learn calculated": see
+-- Tools/fixes.py, CALCULATED); kept until a trainer window shows the real one.
 -- Fees are full prices: what a trainer asks at Neutral.
 -- "trainer windows (EG Link)": what Forever trainers asked in players' own windows. Data from Efficient Games
 -- (https://efficient.games), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); changed:
@@ -169,11 +171,11 @@ ns.TrainerFixes = {
 [9928]={180,5000}, -- Heavy Mithril Gauntlet: trainer windows (EG Link)
 [9931]={185,5000}, -- Mithril Plate Pants: trainer windows (EG Link)
 [9935]={190,5000}, -- Steel Plate Helm: trainer windows (EG Link)
-[9954]={200,false}, -- Truesilver Gauntlets: learn pattern -25
+[9954]={200,false}, -- Truesilver Gauntlets: learn pattern -25, unconfirmed
 [9959]={205,false}, -- Heavy Mithril Breastplate: trainer windows (EG Link)
 [9961]={205,false}, -- Mithril Coif: trainer windows (EG Link)
 [9968]={210,false}, -- Heavy Mithril Boots: trainer windows (EG Link)
-[9974]={220,false}, -- Truesilver Breastplate: learn pattern -25
+[9974]={220,false}, -- Truesilver Breastplate: learn pattern -25, unconfirmed
 [9983]={25,false}, -- Copper Claymore: trainer windows (EG Link)
 [9985]={100,false}, -- Bronze Warhammer: trainer windows (EG Link)
 [9986]={105,false}, -- Bronze Greatsword: trainer windows (EG Link)
@@ -194,12 +196,12 @@ ns.TrainerFixes = {
 [10552]={205,4000}, -- Turtle Scale Helm: trainer windows (EG Link)
 [10556]={210,4500}, -- Turtle Scale Leggings: trainer windows (EG Link)
 [10558]={210,4500}, -- Nightscape Boots: trainer windows (EG Link)
-[10619]={200,false}, -- Dragonscale Gauntlets: learn calculated (Classic + the shift of yellow)
+[10619]={200,false}, -- Dragonscale Gauntlets: learn calculated (Classic + the shift of yellow), unconfirmed
 [10621]={200,10000}, -- Wolfshead Helm: Requires Leatherworking (200), Training cost 1g on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
-[10630]={205,false}, -- Gauntlets of the Sea: learn calculated (Classic + the shift of yellow)
-[10632]={225,false}, -- Helm of Fire: learn calculated (Classic + the shift of yellow)
+[10630]={205,false}, -- Gauntlets of the Sea: learn calculated (Classic + the shift of yellow), unconfirmed
+[10632]={225,false}, -- Helm of Fire: learn calculated (Classic + the shift of yellow), unconfirmed
 [10647]={225,10000}, -- Feathered Breastplate: Requires Leatherworking (225), Training cost 1g on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
-[10650]={230,false}, -- Dragonscale Breastplate: learn calculated (Classic + the shift of yellow)
+[10650]={230,false}, -- Dragonscale Breastplate: learn calculated (Classic + the shift of yellow), unconfirmed
 [11341]={false,23000}, -- Instant Poison IV: trainer windows (EG Link)
 [11342]={false,45000}, -- Instant Poison V: trainer windows (EG Link)
 [11343]={false,51000}, -- Instant Poison VI: trainer windows (EG Link)
@@ -233,7 +235,7 @@ ns.TrainerFixes = {
 [12076]={200,false}, -- Shadoweave Shoulders: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11) (learn seen)
 [12077]={195,5000}, -- Simple Black Dress: trainer windows (EG Link)
 [12079]={195,6500}, -- Red Mageweave Bag: trainer windows (EG Link)
-[12082]={200,false}, -- Shadoweave Boots: learn calculated (Classic + the shift of yellow)
+[12082]={200,false}, -- Shadoweave Boots: learn calculated (Classic + the shift of yellow), unconfirmed
 [12088]={200,7500}, -- Cindercloth Boots: trainer windows (EG Link)
 [12092]={205,7500}, -- Dreamweave Circlet: trainer windows (EG Link)
 [12585]={false,1000}, -- Solid Blasting Powder: trainer windows (EG Link)
@@ -298,8 +300,7 @@ ns.TrainerFixes = {
 [20650]={175,4000}, -- Thick Leather: trainer windows (EG Link)
 [22331]={225,5000}, -- Rugged Leather: trainer windows (EG Link)
 [22808]={false,10000}, -- Draught of Greater Water Breathing: trainer windows (EG Link)
-[24655]={255,false}, -- Green Dragonscale Gauntlets: learn calculated (Classic + the shift of yellow)
-[1229737]={1,false}, -- Basic Campfire: SavedVariables know it at Cooking 4 and 16; ForeverDB.net spell page: orange at 1 (learn seen)
+[24655]={255,false}, -- Green Dragonscale Gauntlets: learn calculated (Classic + the shift of yellow), unconfirmed
 [1257368]={false,500}, -- Novice Arcanist's Sash: trainer windows (EG Link)
 [1257369]={false,500}, -- Novice Ardent's Sash: trainer windows (EG Link)
 }
@@ -352,3 +353,17 @@ if type(ns.Recipes) == "table" and type(ns.Trainers) == "table" then
 		end
 	end
 end
+
+-- Learned with the profession (the client's SkillLineAbility AcquireMethod 1), though trainers list it
+-- too, at a higher skill: orange starts at the profession's skill; the trainer rows keep theirs.
+ns.LearnWithProfession = {
+[1229737]=1, -- Basic Campfire: learned with Cooking (SkillLineAbility 52640, AcquireMethod 1, yellow 1, gray 5, client 1.60.1.71542); SavedVariables know it at Cooking 4 and 16. Its trainers ask 20 (EG Link)
+}
+if type(ns.Recipes) == "table" then
+	for spell, at in pairs(ns.LearnWithProfession) do
+		local row = ns.Recipes[spell]
+		local t = type(row) == "table" and row[2]
+		if type(t) == "table" and type(t[1]) == "number" and at < t[1] then t[1] = at end
+	end
+end
+ns.LearnWithProfession = nil

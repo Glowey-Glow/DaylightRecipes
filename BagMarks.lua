@@ -260,7 +260,16 @@ end
 -- One paint a frame later, however many asked meanwhile (the game lays a bag's or a bank page's
 -- slots out right after its callback).
 local soon = false
+-- Whether any of our marks is on show (to clear once, after the switch went off).
+local function AnyMark()
+	for _, mark in pairs(marks) do
+		if mark.IsShown and mark:IsShown() then return true end
+	end
+	return false
+end
 function BM.PaintGameSoon()
+	-- (Mark Materials in Bags off, nothing of ours on show: no slot is walked. Audit OPT-A-5.)
+	if not BM.On() and not AnyMark() then return end
 	if soon then return end
 	soon = true
 	C_Timer.After(0, function()

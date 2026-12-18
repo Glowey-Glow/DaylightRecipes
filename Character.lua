@@ -186,9 +186,13 @@ end
 local EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "TRADE_SKILL_SHOW" }
 C.EVENTS = EVENTS
 
+-- (Each reader's error is caught, so the rest still hear the change, and handed to the game's error
+-- handler, so BugSack shows it: as DataLink.lua's TellGather does.)
 local function Call(t, name, ...)
 	local fn = t and t[name]
-	if type(fn) == "function" then pcall(fn, ...) end
+	if type(fn) ~= "function" then return end
+	local ok, err = pcall(fn, ...)
+	if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
 function C.Dispatch(event)

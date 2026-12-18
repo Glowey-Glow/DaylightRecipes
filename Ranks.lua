@@ -33,7 +33,10 @@
 --     4.0; checked 2026-12-14, builds to 1.60.1.71346): marked "eg" below. They added Master
 --     Mycologist Shurome (Alchemy to Artisan), Kaylaena Springwhisper (Engineering to Artisan),
 --     Vanessa Sellers (Dalaran, Enchanting to Expert), Brom Killian (Mining) and the Herbalism and
---     Skinning trainers. Gathering ranks ask no character level there (level 0 at every trainer and
+--     Skinning trainers. Re-checked 2026-12-17 (builds to 1.60.1.71427) for the "db" rows: "db, eg"
+--     names the ones a recorded trainer window confirms teaching that rank; the rest are in no
+--     recorded window (nobody opened it there: not a "no"), and no window contradicts one.
+--     Gathering ranks ask no character level there (level 0 at every trainer and
 --     build), the crafting ranks 10 / 20 / 35. (Expert Leatherworking: Una and Telonis ask 125,
 --     Hahrana Ironhide and Drakk Stonehand 100; one skill per rank here, so 125.)
 --   * Rank fees (settled 2026-12-08): the full fee, what a trainer asks at Neutral or Friendly, is
@@ -75,47 +78,47 @@ end
 
 -- (Each rank's own trainers; a rank's `who` is its own and every higher rank's.)
 local ALCH = {
-	j = { 3347, 4611, 2837,                               -- db: Yelmak, Doctor Herbert Halsey, Jaxin Chong
+	j = { 3347, 4611, 2837,                               -- db: Yelmak, Doctor Herbert Halsey, Jaxin Chong (db, eg: Yelmak, Halsey)
 		4609, 2391, 5499, 5177, 11042, 3964, 4900,          -- guides
 		3009 },                                             -- guides + ForeverDB.net: Bena Winterhoof
-	e = { 4611, 4160 },                                   -- db: Halsey; guides: Ainethil
+	e = { 4611, 4160 },                                   -- db, eg: Halsey; guides, eg: Ainethil
 	a = { 1386, 7948,                                     -- guides: Rogvar, Kylanna Windwhisper
 		259585 },                                           -- eg: Master Mycologist Shurome (Felwood, both sides)
 }
 local SMITH = {
-	j = { 1383, 4596, 3478, 276067, 10276, 4258, 3136, 252479,   -- db
+	j = { 1383, 4596, 3478, 276067, 10276, 4258, 3136, 252479,   -- db (db, eg: 1383, 4596, 4258)
 		2998, 5511 },                                              -- guides
-	e = { 4258, 3355 },                                   -- db: Bengus Deepforge; guides: Saru Steelfury
+	e = { 4258, 3355 },                                   -- db, eg: Bengus Deepforge; guides, eg: Saru Steelfury
 	a = { 2836 },                                         -- guides: Brikk Keencraft
 }
 local ENCH = {
-	j = { 3345, 11074,                                    -- db: Godan, Hgarth
+	j = { 3345, 11074,                                    -- db, eg: Godan, Hgarth
 		3011, 4616, 1317, 5157, 4213, 7949 },               -- guides
-	e = { 11074, 11072,                                   -- db: Hgarth; guides: Kitta Firewind
+	e = { 11074, 11072,                                   -- db, eg: Hgarth; guides: Kitta Firewind
 		251978 },                                           -- eg: Vanessa Sellers (Dalaran)
 	a = { 11073 },                                        -- guides, Polestar, the owner (2026-12-08): Annora, inside Uldaman
 }
 local TAILOR = {
-	j = { 3363, 3004, 11049, 5153, 252380, 251991,        -- db
+	j = { 3363, 3004, 11049, 5153, 252380, 251991,        -- db (db, eg: 3363, 11049, 252380)
 		3704, 4159, 5567, 2627 },                           -- guides
-	e = { 4576, 1346 },                                   -- db: Josef Gregorian; guides: Georgio Bolero
+	e = { 4576, 1346 },                                   -- db, eg: Josef Gregorian; guides, eg: Georgio Bolero
 	a = { 2399, 11052 },                                  -- guides: Daryl Stack, Timothy Worthington
 }
 local ENGI = {
-	j = { 3412,                                           -- db: Nogg
+	j = { 3412,                                           -- db, eg: Nogg
 		11031, 11029, 5518, 1676 },                         -- guides
 	e = { 11017, 5174 },                                  -- guides: Roxxik, Springspindle Fizzlegear
 	a = { 8736,                                           -- guides: Buzzek Bracketswing
 		249235 },                                           -- eg: Kaylaena Springwhisper
 }
 local LEATHER = {
-	j = { 252376,                                         -- db: Emerii Tallgust
+	j = { 252376,                                         -- db, eg: Emerii Tallgust
 		3365, 11084, 4588, 1385, 3703, 11081, 5127, 5564, 3967 },   -- guides
 	e = { 3007, 4212 },                                   -- guides: Una, Telonis
 	a = { 11098, 11097 },                                 -- guides: Hahrana Ironhide, Drakk Stonehand
 }
 -- (Every mining trainer but the starting zones' Junior ones teaches all three ranks: db for the
--- first ten, the guides for the last three.)
+-- first ten, the guides for the last three; eg, re-checked 2026-12-17: 3175, 3357, 3001, 8128, 252388, 257022.)
 local MINERS = { 3175, 3357, 3001, 3555, 1681, 1701, 3137, 8128, 252388, 257022, 4254, 5513, 6297,
 	4598 }                                                -- eg: Brom Killian (Undercity)
 -- (Herbalism and Skinning: every trainer EG Link recorded teaching the ranks teaches all three.)

@@ -87,7 +87,6 @@ TRAINER_DROP = {
 		'game client (ItemSparse) asks Timbermaw Hold standing for the patterns he sells',
 }
 LEARN_SEEN = {
-	1229737: (1, 'Basic Campfire: SavedVariables know it at Cooking 4 and 16; ForeverDB.net spell page: orange at 1'),
 	7428: (1, 'Enchant Bracer - Minor Deflect: learned with the profession (SkillLineAbility AcquireMethod 1)'),
 	12052: (200, 'Shadoweave Pants: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11)'),
 	12055: (200, 'Shadoweave Robe: Requires Tailoring (200) on its Wowhead Forever page (the owner, 2026-12-11)'),
@@ -100,6 +99,12 @@ LEARN_SEEN = {
 # (SkillLineAbility of both games). Right for 129 of the 134 proven non-specialist recipes, and for
 # Wolfshead Helm, a specialist's; E:/daylight/skillups-2026-12-11/model/FINDINGS.md. Shadoweave Boots:
 # the same 200 its trainers ask for the other four.
+# Re-checked 2026-12-17 (CurseForge audit FACT-A-1): Cured Thick Hide and Rugged Leather are now read from
+# trainer windows (eglink-trainers.csv, build 71139: 175 and 225, as calculated; the EG Link rows go over
+# these). The other six, and the two "pattern -25" rows (Truesilver Gauntlets 9954, Truesilver Breastplate
+# 9974), are in no trainer window of EG Link's 25 Forever builds (70205-71427) nor in the client (trainer
+# skills are server-side): their notes in Data/Fixes.lua say "unconfirmed". Whether they ship is the
+# owner's decision (fact-check skill, 3b).
 CALCULATED = {
 	10482: (175, 'Cured Thick Hide'), 22331: (225, 'Rugged Leather'),
 	10619: (200, 'Dragonscale Gauntlets'), 10630: (205, 'Gauntlets of the Sea'), 10632: (225, 'Helm of Fire'),
@@ -109,9 +114,18 @@ CALCULATED = {
 # eglink-trainers.csv in the learn-levels folder: the skill and full fee (Neutral / Friendly; an Honored
 # price / 0.9) in trainer windows players opened on Forever, from EG Link's open data (Efficient Games, CC BY
 # 4.0; made by skillups-2026-12-11/model/egtrainers.py). It has 143 of the 143 proven skills it covers right
-# and one value per recipe over 19 builds, so it goes over every other source here. Not for Basic Campfire:
-# trainers list it at 20, yet characters know it at Cooking 4 and 16.
-EGLINK_SKIP = {1229737}
+# and one value per recipe over 19 builds, so it goes over every other source here.
+# (Until 2026-12-17 Basic Campfire was skipped here and set to 1 at its trainers, which left the trainers
+# EG Link's own rows add (Data/EGLink.lua, loaded later) at 20: 9 rows at 1, 9 at 20 (CurseForge audit
+# FACT-A-2). Every trainer window on record asks 20 (EG Link: 49 windows, 17 trainers, through build
+# 71427), so its trainers now say 20, and WITH_PROFESSION has its learn skill.)
+EGLINK_SKIP = set()
+# Recipes the game teaches with the profession (the client's SkillLineAbility AcquireMethod 1) that
+# trainers list as well, at a higher skill: orange starts at this skill, the trainers keep theirs.
+WITH_PROFESSION = {
+	1229737: (1, 'Basic Campfire: learned with Cooking (SkillLineAbility 52640, AcquireMethod 1, yellow 1, gray 5, '
+		'client 1.60.1.71542); SavedVariables know it at Cooking 4 and 16. Its trainers ask 20 (EG Link)'),
+}
 
 
 def foreverdb_fees(folder):
@@ -179,7 +193,7 @@ def build(folder, fdb_folder):
 			if r['learn_pattern'] == PATTERN:
 				if len(skills) != 1:
 					raise SystemExit('%s: our skill differs between trainers (%s), no one value to lower' % (r['name'], skills))
-				learn, lnote = skills[0] - PATTERN_STEP, 'learn pattern -25'
+				learn, lnote = skills[0] - PATTERN_STEP, 'learn pattern -25, unconfirmed'
 				counts['learn: pattern -25'] += 1
 			elif sid in WOWHEAD:
 				learn, lnote = WOWHEAD[sid], 'learn Wowhead Forever page (the owner, 2026-12-11)'
@@ -271,7 +285,7 @@ def build(folder, fdb_folder):
 	for sid, (learn, name) in CALCULATED.items():
 		if sid in seen:
 			raise SystemExit('spell %d: calculated and seen' % sid)
-		seen[sid] = (learn, '%s: learn calculated (Classic + the shift of yellow)' % name, None)
+		seen[sid] = (learn, '%s: learn calculated (Classic + the shift of yellow), unconfirmed' % name, None)
 	for sid, (learn, why, fee) in sorted(seen.items()):
 		if sid not in ours:
 			raise SystemExit('spell %d: no trainer rows of ours' % sid)
@@ -314,6 +328,8 @@ def write(fixes, notes, ours):
 		'-- set to the lower at every trainer (warcraftdb\'s value for the one it covers; checked in game).',
 		'-- "foreverdb": fees ForeverDB.net saw at a Forever trainer, where Professionally Lost has the same;',
 		'-- "learn seen": learn skills a character\'s SavedVariables know the recipe below, ForeverDB.net agreeing.',
+		'-- "unconfirmed": a learn skill no source on record states ("pattern -25", "learn calculated": see',
+		'-- Tools/fixes.py, CALCULATED); kept until a trainer window shows the real one.',
 		'-- Fees are full prices: what a trainer asks at Neutral.',
 		'-- "trainer windows (EG Link)": what Forever trainers asked in players\' own windows. Data from Efficient Games',
 		'-- (https://efficient.games), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); changed:',
@@ -381,6 +397,23 @@ def write(fixes, notes, ours):
 		'\t\tend',
 		'\tend',
 		'end',
+		'',
+		'-- Learned with the profession (the client\'s SkillLineAbility AcquireMethod 1), though trainers list it',
+		'-- too, at a higher skill: orange starts at the profession\'s skill; the trainer rows keep theirs.',
+		'ns.LearnWithProfession = {',
+	]
+	for sid, (at, why) in sorted(WITH_PROFESSION.items()):
+		out.append('[%d]=%d, -- %s' % (sid, at, why))
+	out += [
+		'}',
+		'if type(ns.Recipes) == "table" then',
+		'\tfor spell, at in pairs(ns.LearnWithProfession) do',
+		'\t\tlocal row = ns.Recipes[spell]',
+		'\t\tlocal t = type(row) == "table" and row[2]',
+		'\t\tif type(t) == "table" and type(t[1]) == "number" and at < t[1] then t[1] = at end',
+		'\tend',
+		'end',
+		'ns.LearnWithProfession = nil',
 		'',
 	]
 	with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:

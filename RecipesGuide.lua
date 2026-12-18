@@ -38,6 +38,21 @@ local function GiveBack()
 end
 
 local function Get(key) return ns.Get and ns.Get(key) end
+
+-- Where the settings are, for text that sends the player there: asked each time the text is drawn,
+-- never kept. With Daylight UI, GloweyLib Hub's Path gives the options rail's own words ("Plugins >
+-- Glowey's Recipes > Recipes" on Daylight UI 3.0.1 and later, where each plugin has its own section
+-- under its RegisterPlugin title; "Plugins > Glowey's > Recipes" while an older one folds Glowey's
+-- plugins; Hub.lua MINOR 6, I.Path). Without it (nil), Glowey's own window: /glowey, whose list
+-- names the page (Host.lua I.Rail: e.label). group: the label of a group on the page, or nil.
+function ns.SettingsPath(group)
+	local Hub = ns.Hub
+	local ok, path = false, nil
+	if Hub and type(Hub.Path) == "function" then ok, path = pcall(Hub.Path, ADDON, L["Recipes"]) end
+	if not ok or type(path) ~= "string" or path == "" then path = "/glowey > " .. L["Recipes"] end
+	if type(group) == "string" and group ~= "" then path = path .. " > " .. group end
+	return path
+end
 -- The Blizzard Layout in use now (WindowLayout.lua): some steps say it its own way.
 local function Layout()
 	local W = ns.Win
@@ -530,7 +545,7 @@ local NEWS = {
 		L["Tours: each step's key point in its own band."],
 	} },
 	{ version = "3.2.0", lines = {
-		L["Prices from your Auction House addon: Auctionator, TradeSkillMaster, AuctionMaster, AHDB, Auctioneer, ForeverForge Auction or Oribos Exchange. A window asks once whose to use; change it in Plugins > Recipes > Prices."],
+		function() return L["Prices from your Auction House addon: Auctionator, TradeSkillMaster, AuctionMaster, AHDB, Auctioneer, ForeverForge Auction or Oribos Exchange. A window asks once whose to use; change it in %s."]:format(ns.SettingsPath(L["Prices"])) end,
 	} },
 	{ version = "3.1.0", lines = {
 		L["Works without Daylight UI: settings are in Glowey's settings (/glowey); the Blizzard Style look uses the game's own frames, tabs, bars and scroll bars. With Daylight UI it follows its language, look and scale."],
@@ -544,7 +559,7 @@ local NEWS = {
 		L["A compact window: one column at the screen's left. Details slides out (Y on a controller), Roll Up folds it to one bar naming the next craft, and professions sit on the title bar, with alts, Cooldowns and Tracking behind its three dots."],
 		L["Vendors, trainers and the Auction House: the panels are now a thin strip under the window, only when there's something for you. List shows the items; press one to buy or learn it; Buy All Needed asks first."],
 		L["The strips keep all the Buy List gained in 2.6 to 2.8: profession tags, Shift-click Remove, and Check Prices at the Auction House."],
-		L["Tours no longer start on their own. Retake Tour, Shop Strip Tour and Enchanting Runs Tour are in Plugins > Recipes > Help."],
+		function() return L["Tours no longer start on their own. Retake Tour, Shop Strip Tour and Enchanting Runs Tour are in %s."]:format(ns.SettingsPath(L["Help"])) end,
 	} },
 	{ version = "2.5.0", lines = {
 		L["Enchanting in the Docked Pane: the item slot, Auto-Replace and enchant runs beside Daylight UI's or DaylightMogul's profession window, as in the Recipes window."],
@@ -590,7 +605,8 @@ Guide.Setup({
 	tour = "window",
 	-- Tours are never started for the player: the first time a place shows, a toast names the Help
 	-- card, which starts each of them.
-	help = L["Plugins > Recipes > Help"],
+	-- (A function: the way there is asked as the toast is drawn, ns.SettingsPath.)
+	help = function() return ns.SettingsPath(L["Help"]) end,
 	offerTour = function(id)
 		if id == "shop" or id == "enchant" then return id end
 		-- (The Route tab, the first time it opens: Window.SetTab offers "tab-route".)
@@ -627,10 +643,7 @@ Guide.Setup({
 })
 
 local function Settings()
-	if ns.standalone then
-		return string.format(L["Settings: %s."], Pop("/glowey"))
-	end
-	return string.format(L["Settings: %s."], Pop(L["Plugins > Recipes"]))
+	return string.format(L["Settings: %s."], Pop(ns.SettingsPath()))
 end
 
 -- A tab opened for its step, lit with the page under it.
@@ -832,7 +845,7 @@ Guide.AddTour("shop", { steps = {
 	  text = string.format(L["At the Auction House, %s reads how many sell at each price. \"about\" marks an estimate from the lowest price; \"no more for sale\" under a row means fewer than you need."], Pop(L["Check Prices"])),
 	  key = L["Press Check Prices before buying, so each row shows its real cost."],
 	  part = Strip },
-	{ title = L["What You Buy"],
+	{ title = L["Purchases"],
 	  text = L["Vendor and Auction House alike: Auction House purchases count before they reach the mailbox."],
 	  key = L["What you buy comes off the lists at once."],
 	  part = StripAndList },
