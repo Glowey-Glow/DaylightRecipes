@@ -446,8 +446,26 @@ local function StockRows(d, item, src)
 	end
 end
 
+-- WHERE TO FARM (owner, 2026-12-18): the best zones to farm a material Gather It Yourself has the
+-- character gather, by Gathering.lua's G.Farm (best first: the blacklist, faction, level and continent
+-- kept; kept per item and zone there). Up to `most` of them, or nil: not a farmable material (G.Farm
+-- asks the small GatherItems list first, so the gathering data is loaded only for one: DataLink, after
+-- a fight), or no zone known. A fish never: its row says where it bites (Fish %d in %s).
+local function FarmZones(item, most)
+	local G, X = ns.Gathering, ns.RouteExtras
+	if not (G and G.Farm and G.ZoneName) or (X and X.IsFish and X.IsFish(item)) then return nil end
+	local out = {}
+	for _, z in ipairs(G.Farm(item) or {}) do
+		local name = G.ZoneName(z.zone)
+		if name then out[#out + 1] = { zone = z.zone, name = name } end
+		if #out >= most then break end
+	end
+	return out[1] and out or nil
+end
+
 -- The materials of a step in all: have/need on the right, the count a craft takes under it.
-local function MaterialRows(d, st, fishing, fishKnown)
+-- (gather: Gather It Yourself; a material it gathers, short in the bags, says its best zone: Farm in.)
+local function MaterialRows(d, st, fishing, fishKnown, gather)
 	local all = st.all or {}
 	local X = ns.RouteExtras
 	for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do
@@ -456,7 +474,11 @@ local function MaterialRows(d, st, fishing, fishKnown)
 		local name, icon = Doc.ItemName(item, d)
 		local sub = L["%d per craft"]:format(n)
 		if made then sub = sub .. " · " .. L["Made on the route"] end
-		if all.gather and all.gather[item] then sub = sub .. " · " .. L["To gather"] end
+		if all.gather and all.gather[item] then
+			sub = sub .. " · " .. L["To gather"]
+			local zones = gather and all.gather[item] > 0 and FarmZones(item, 1)
+			if zones then sub = sub .. " · " .. L["Farm in %s"]:format(zones[1].name) end
+		end
 		if all.make and all.make[item] then sub = sub .. " · " .. L["To make"] end
 		-- (A material the character can't get under Gather It Yourself: its reason, Can.lua.)
 		for _, e in ipairs(st.needs and st.needs.items or {}) do
@@ -839,7 +861,7 @@ local function DrawCard(d, plan, ctx, line, page)
 	if st.gate then GateRows(d, st, plan) end
 	local gather = plan.mode == "gather"
 	d:Heading(L["Materials in All"])
-	MaterialRows(d, st, plan.fishing, plan.fishKnown)
+	MaterialRows(d, st, plan.fishing, plan.fishKnown, gather)
 	MoneyRows(d, st, gather)
 	local per = st.perCraft or {}
 	RoutePage.PriceState(d, { exact = st.all and st.all.exact, unpriced = per.unpriced, old = per.old, items = StepItems(st),
@@ -1231,11 +1253,17 @@ function RoutePage.Switches(d, line)
 	end
 	-- (The Buy Instead / Keep answers of "Can't Be Gathered", saved per character (Can.lua): forgotten in
 	-- one press, so the route asks again. Only while some are saved; the right side says how many.)
+	-- (Still to Make's Buy Instead / Make answers (Can.PartBuy) too: the same Buy Instead button gave
+	-- them, so one row forgets both.)
 	local Can = ns.Can
-	local n = Can and Can.BuyInsteadCount and Can.BuyInsteadCount() or 0
+	local n = (Can and Can.BuyInsteadCount and Can.BuyInsteadCount() or 0)
+		+ (Can and Can.PartBuyCount and Can.PartBuyCount() or 0)
 	if n > 0 then
 		d:Row({ left = L["Reset Buy Instead Answers"], leftInk = "TEXT", right = tostring(n), rightInk = "VALUE",
-			onClick = function() Can.ResetBuyInstead() end })
+			onClick = function()
+				Can.ResetBuyInstead()
+				if Can.ResetPartBuy then Can.ResetPartBuy() end
+			end })
 	end
 end
 
@@ -1331,6 +1359,76 @@ local function StillToMake(d, plan)
 		if e.learn then sub = sub .. " · " .. (LEARN_WORDS[e.learn.how] or L["Buy Pattern"]) end
 		d:Row({ icon = icon, left = name, right = tostring(e.count), rightInk = "VALUE", sub = sub, subInk = "OFF",
 			tip = Doc.ItemTip(e.item) })
+		-- MAKE OR BUY (owner, 2026-12-18): bought it costs less than what making it still buys (RoutePlan's
+		-- e.dearer, both at Calc.PlanCost's prices): said, with Buy Instead / Make, the page's own buttons as
+		-- CantGatherAsk's (the controller's cursor reaches them like every Doc button), until answered
+		-- (Can.PartBuy, per character). Buy Instead: the route buys it (it leaves this list); Make: kept, unsaid.
+		local Can = ns.Can
+		if e.dearer and Can and Can.PartBuy and Can.PartBuy(e.item) == nil then
+			d:Line(L["Buying Costs Less: %s vs %s"]:format(Money(e.buy), Money(e.make)), "small", "WARN", 8)
+			d:Buttons({ { text = L["Buy Instead"], onClick = function() Can.SetPartBuy(e.item, true) end },
+				{ text = L["Make"], onClick = function() Can.SetPartBuy(e.item, false) end } }, 4)
+		end
+	end
+end
+
+-- WHERE TO FARM (owner, 2026-12-18: "recommended places to farm the materials in Gather It Yourself mode
+-- if the user doesn't have enough"): every material the route has the character gather (RoutePlan's
+-- st.all.gather, the bags already taken off; a Still to Make part's materials too), summed over the
+-- steps, in the order the steps need them: { { item, count } }. Fish left out (their rows say where).
+function RoutePage.FarmList(plan)
+	local out, at = {}, {}
+	if not (plan and plan.mode == "gather") then return out end
+	local X = ns.RouteExtras
+	for i, st in ipairs(plan.steps or {}) do
+		for item, n in pairs(st.all and st.all.gather or {}) do
+			if n > 0 and not (X and X.IsFish and X.IsFish(item)) then
+				local e = at[item]
+				if not e then
+					e = { item = item, count = 0, step = i }
+					at[item] = e
+					out[#out + 1] = e
+				end
+				e.count = e.count + n
+			end
+		end
+	end
+	-- (pairs gives no order: within a step, by item id, so the list is the same every draw.)
+	table.sort(out, function(a, b)
+		if a.step ~= b.step then return a.step < b.step end
+		return a.item < b.item
+	end)
+	return out
+end
+
+-- The section, after Still to Make, before the totals: a row a material with a zone known (FarmZones):
+-- the item, how many still to gather on the right, the best zone (and the next) under it. A click sets
+-- a waypoint on the busiest spot of the best zone, a right-click pins it (GatherPage's GP.Press, the
+-- Route Needs rows' own). Nothing short, or no zone known for any: no section.
+local function WhereToFarm(d, plan)
+	local list = RoutePage.FarmList(plan)
+	if not list[1] then return end
+	local GP = ns.GatherPage
+	local headed = false
+	for _, e in ipairs(list) do
+		local zones = FarmZones(e.item, 2)
+		if zones then
+			if not headed then
+				d:Heading(L["Where to Farm"])
+				headed = true
+			end
+			local name, icon = Doc.ItemName(e.item, d)
+			local sub = zones[2] and L["Farm in %s or %s"]:format(zones[1].name, zones[2].name)
+				or L["Farm in %s"]:format(zones[1].name)
+			local press = GP and GP.Press and GP.Press(zones[1].zone, e.item) or nil
+			d:Row({ icon = icon, left = name, right = tostring(e.count), rightInk = "VALUE", sub = sub, subInk = "TEXT",
+				tip = function(tip)
+					if not pcall(tip.SetItemByID, tip, e.item) then tip:SetText(name) end
+					if press then tip:AddLine(L["Click for a waypoint on its busiest spot."], nil, nil, nil, true) end
+					if press and GP.PinHint then GP.PinHint(tip) end
+				end,
+				rightClick = press ~= nil or nil, onClick = press })
+		end
 	end
 end
 
@@ -1399,6 +1497,7 @@ function RoutePage.Draw(d, ctx, line)
 	if CurrentStep(plan) then BagRows(d, plan, ctx, line) end
 	StepList(d, plan, ctx, line, true)
 	StillToMake(d, plan)
+	WhereToFarm(d, plan)
 	Totals(d, plan, ctx, line, page.said)
 	RoutePage.Switches(d, line)
 	SpecRows(d, line, ctx)

@@ -297,4 +297,277 @@ T.case("Still to Make: Buy mode on the same worlds, nothing to make", function()
 	T.eq(#(k.plan.toMake or {}), 0, "Leatherworking, Heavy Hide Buy Instead: plan.toMake empty in Buy mode")
 end)
 
+-- MAKE OR BUY (owner, 2026-12-18: "there should be a notification", "let the player choose"): a Still to
+-- Make part that costs less bought than what making it still buys (Calc.PlanCost: here every material
+-- 5,000, so a Cured Heavy Hide bought is 5,000 a hide, made 10,000 in a Heavy Hide and a Salt) says so
+-- with Buy Instead / Make. Buy Instead (Can.PartBuy, per character): the route buys it (the solver's
+-- bought set, Still to Buy, out of Still to Make, its maker not taught for it). Make: made, no note.
+local function LeatherPage(answer)
+	local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
+	local w = RW.World{ line = 165, skill = 150, max = 225, gatherData = true, professions = { { 165, 150, 225 } } }
+	w.PriceAll(5000)
+	w.settings.routeGather = true
+	w.ns.Can.SetBuyInstead(HEAVY_HIDE, true)
+	if answer ~= nil then w.ns.Can.SetPartBuy(CURED_HEAVY, answer) end
+	w.Route.Forget("test")
+	local ns = w.ns
+	ns.Set = function(k, v) w.settings[k] = v return true end
+	PG.Doc(ns)
+	ns.Calc.PriceInfo = function() return nil end
+	ns.Tips = { LineName = function() return "Leatherworking" end }
+	PG.Load(ns, "RoutePage.lua")
+	local plan = w.Route.Solve(165)
+	local d = PG.NewDoc()
+	ns.RoutePage.Draw(d, { redraw = function() end }, 165)
+	return w, d, plan, w.Route.Kept(165)
+end
+-- (The solver's side, made-up recipes: a part answered Buy Instead comes priced "bought" (RoutePlan's
+-- GatherPrice), here at 1 loot though making it takes only 0.2 (10 x 0.01 and a craft): bought all the same.)
+T.case("Make or Buy: the solver buys a part priced \"bought\" even when making it weighs less", function()
+	local function Cheap(answer)
+		return function(item)
+			if item == 201 then return 1, answer and "bought" or "collect" end
+			if item == 101 then return 0.01, "collect" end
+			return nil
+		end
+	end
+	local steps = Solve(Parts(), 5, Cheap(false), true)
+	T.ok(steps.bought and not steps.bought[201], "unanswered: made")
+	steps = Solve(Parts(), 5, Cheap(true), true)
+	T.ok(steps.bought and steps.bought[201], "Buy Instead: bought")
+	local g = Parts()
+	T.eq(Solver.CraftCost(g, g.recipes[1], Cheap(true)), 1, "its craft cost: the part at its weight, never its maker's materials")
+end)
+
+-- (The point-by-point pass alike: recipe 1 on the part (1 loot bought) against recipe 3 on a 0.5 material.
+-- Made, the part would weigh 0.2 and win the points for recipe 1; bought, recipe 3 wins them.)
+T.case("Make or Buy: the point-by-point pass prices a \"bought\" part as bought, never made", function()
+	local g = Parts()
+	g.recipes[3] = R{ yellow = 60, grey = 90, reagents = { { 102, 1 } } }
+	local function P(item)
+		if item == 201 then return 1, "bought" end
+		if item == 101 then return 0.01, "collect" end
+		if item == 102 then return 0.5, "collect" end
+		return nil
+	end
+	local whole = Solver.WHOLE
+	Solver.WHOLE = false
+	local ok, steps = pcall(Solve, g, 5, P, true)
+	Solver.WHOLE = whole
+	T.ok(ok, tostring(steps))
+	T.eq(ok and steps[1] and steps[1].spell, 3, "recipe 3 wins the points")
+end)
+
+local function Taught(k, spell)
+	for _, v in ipairs(k.plan.visits or {}) do
+		for _, s in ipairs(v.spells or {}) do if s == spell then return true end end
+	end
+	return false
+end
+
+T.case("Make or Buy: Cured Heavy Hide costs less bought, the note and Buy Instead / Make under its row", function()
+	local w, d, plan = LeatherPage(nil)
+	local row = ToMakeRow(plan, CURED_HEAVY)
+	T.ok(row, "Cured Heavy Hide is still made (unanswered)")
+	T.eq(row and row.buy, row and row.count * 5000, "bought: 5,000 a hide, all of them")
+	T.ok(row and row.make and row.make > row.buy, "made it still buys more: " .. tostring(row and row.make))
+	T.ok(row and row.dearer, "dearer")
+	local text = w.ns.L["Buying Costs Less: %s vs %s"]:format(w.ns.Calc.Money(row.buy), w.ns.Calc.Money(row.make))
+	local at, note, buy, make
+	local hideName = w.ns.Doc.ItemName(CURED_HEAVY)
+	for i, e in ipairs(d.items) do
+		if e.kind == "heading" and e.text == "Still to Make" then at = i end
+		if at and not note and e.kind == "line" and e.text == text then note = i end
+		if note and e.kind == "button" and e.text == "Buy Instead" and not buy then buy = i end
+		if note and e.kind == "button" and e.text == "Make" and not make then make = i end
+	end
+	T.ok(note, "the note: " .. text)
+	T.eq(note and d.items[note].ink, "WARN", "said as a warning")
+	local rowAt
+	for i = at or 1, #d.items do
+		if d.items[i].kind == "row" and d.items[i].left == hideName then rowAt = i break end
+	end
+	T.ok(rowAt and note and rowAt < note, "under the hide's row")
+	T.ok(buy and make and buy < make, "Buy Instead, then Make")
+	-- (A press saves the answer on the character, and the route is solved again.)
+	local before = w.changed
+	d.items[make].onClick()
+	T.eq(w.ns.Can.PartBuy(CURED_HEAVY), false, "Make saved")
+	T.ok(w.changed > before, "ns.Changed after the answer")
+	d.items[buy].onClick()
+	T.eq(w.ns.Can.PartBuy(CURED_HEAVY), true, "Buy Instead saved")
+	T.eq(w.char.partBuy and w.char.partBuy[CURED_HEAVY], true, "on the character (chars[guid].partBuy)")
+end)
+
+T.case("Make or Buy: Buy Instead, Cured Heavy Hide bought, in Still to Buy, its maker not taught", function()
+	local _, d, plan, k = LeatherPage(true)
+	T.ok(not ToMakeRow(plan, CURED_HEAVY), "out of Still to Make")
+	T.ok((k.ctx.guide.bought or {})[CURED_HEAVY], "in the solver's bought set")
+	T.ok(BuysOf(k, CURED_HEAVY) > 0, "a step buys Cured Heavy Hide: " .. BuysOf(k, CURED_HEAVY))
+	T.eq(Short(k, CURED_HEAVY), 0, "no step makes it")
+	T.ok(not Taught(k, 3818), "no trainer visit teaches Cured Heavy Hide (3818)")
+	T.eq(plan.total.toBuy, ToBuySum(k), "Still to Buy is the steps' sum (the hides in it)")
+	T.ok(not d:Line1("Buying Costs Less"), "no note")
+	T.ok(not d:Button("Make"), "no Make button")
+end)
+
+T.case("Make or Buy: Make, still made, the note gone", function()
+	local _, d, plan, k = LeatherPage(false)
+	local row = ToMakeRow(plan, CURED_HEAVY)
+	T.ok(row, "still in Still to Make")
+	T.ok(not (k.ctx.guide.bought or {})[CURED_HEAVY], "not bought")
+	T.ok(not d:Line1("Buying Costs Less"), "no note")
+	T.ok(not d:Button("Make"), "no Make button")
+end)
+
+T.case("Make or Buy: Reset Buy Instead Answers counts and forgets the part answers too", function()
+	local w, d = LeatherPage(true)
+	local Can = w.ns.Can
+	T.eq(Can.PartBuyCount(), 1, "one part answer")
+	local reset = d:Find("Reset Buy Instead Answers")
+	T.ok(reset, "the reset row")
+	T.eq(reset and reset.right, tostring(Can.BuyInsteadCount() + 1), "its count holds both kinds")
+	reset.onClick()
+	T.eq(Can.PartBuy(CURED_HEAVY), nil, "the part answer forgotten")
+	T.eq(Can.PartBuyCount(), 0, "none left")
+	T.eq(Can.BuyInstead(HEAVY_HIDE), nil, "the material answer forgotten too")
+	T.eq(Can.ResetPartBuy(), false, "nothing more to reset")
+end)
+
+-- (Buy mode never reads the answers: the same totals with a Buy Instead part answer saved.)
+T.case("Make or Buy: Buy mode unchanged by a part answer", function()
+	local function Totals(answer)
+		local w = RW.World{ line = 165, skill = 150, max = 225, gatherData = true, professions = { { 165, 150, 225 } } }
+		w.PriceAll(5000)
+		if answer ~= nil then w.ns.Can.SetPartBuy(CURED_HEAVY, answer) end
+		w.Route.Forget("test")
+		local plan = w.Route.Solve(165)
+		local spells = {}
+		for _, st in ipairs(plan.steps) do spells[#spells + 1] = tostring(st.spell) .. ":" .. st.from .. "-" .. st.to end
+		return plan.total.cost, plan.total.toBuy, plan.total.training, table.concat(spells, ",")
+	end
+	local c0, b0, t0, s0 = Totals(nil)
+	local c1, b1, t1, s1 = Totals(true)
+	T.eq(c1, c0, "total cost")
+	T.eq(b1, b0, "Still to Buy")
+	T.eq(t1, t0, "training")
+	T.eq(s1, s0, "the same steps")
+end)
+
+-- WHERE TO FARM (owner, 2026-12-18: "recommended places to farm the materials in Gather It Yourself mode
+-- if the user doesn't have enough"): Tailoring 120 alone gathers its cloth (loot), the bags empty: a
+-- section after Still to Make, before the totals, a row a material with G.Farm's best zone; the step's
+-- material row says Farm in too.
+local function TailorPage(gather)
+	local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
+	local w = RW.World{ line = 197, skill = 120, max = 150, gatherData = true, professions = { { 197, 120, 150 } } }
+	w.PriceAll(5000)
+	w.settings.routeGather = gather
+	w.Route.Forget("test")
+	local ns = w.ns
+	PG.Doc(ns)
+	ns.Calc.PriceInfo = function() return nil end
+	ns.Tips = { LineName = function() return "Tailoring" end }
+	PG.Load(ns, "RoutePage.lua")
+	local plan = w.Route.Solve(197)
+	local d = PG.NewDoc()
+	ns.RoutePage.Draw(d, { redraw = function() end }, 197)
+	return w, d, plan
+end
+
+T.case("Where to Farm: Tailoring 120 alone, each short gathered material with G.Farm's best zone", function()
+	local w, d, plan = TailorPage(true)
+	local G = w.ns.Gathering
+	local list = w.ns.RoutePage.FarmList(plan)
+	T.ok(list[1], "something to gather")
+	local want = {}
+	for _, st in ipairs(plan.steps) do
+		for item, n in pairs(st.all and st.all.gather or {}) do want[item] = (want[item] or 0) + n end
+	end
+	local head, totals, rows = nil, nil, 0
+	for i, e in ipairs(d.items) do
+		if e.kind == "heading" and e.text == "Where to Farm" then head = i end
+		if e.kind == "heading" and e.text == "Still to Make" then T.ok(not head, "after Still to Make") end
+		if e.kind == "row" and e.left:find("^Still to Buy") then totals = i end
+	end
+	T.ok(head, "the Where to Farm heading")
+	T.ok(head and totals and head < totals, "before the totals")
+	local silk = false
+	for _, e in ipairs(list) do
+		T.eq(e.count, want[e.item], e.item .. ": the steps' sum to gather")
+		local best = (G.Farm(e.item) or {})[1]
+		local name = w.ns.Doc.ItemName(e.item)
+		local row
+		for i = (head or 1) + 1, #d.items do
+			local x = d.items[i]
+			if x.kind == "heading" then break end
+			if x.kind == "row" and x.left == name then row = x break end
+		end
+		if best then
+			T.ok(row, name .. ": a row")
+			T.eq(row and row.right, tostring(e.count), name .. ": how many still to gather")
+			T.ok(row and row.sub and row.sub:find("Farm in " .. G.ZoneName(best.zone), 1, true), name .. ": its best zone: " .. tostring(row and row.sub))
+			if e.item == SILK then silk = true end
+			rows = rows + 1
+		else
+			T.ok(not row, name .. ": no zone known, no row")
+		end
+	end
+	T.ok(silk, "Silk Cloth (a Still to Make part's material) has its row")
+	T.ok(rows > 0, "rows: " .. rows)
+end)
+
+T.case("Where to Farm: none in Buy mode, none with the bags full", function()
+	local _, d = TailorPage(false)
+	T.ok(not d:Has("Where to Farm"), "Buy mode: no section")
+	T.ok(not d:Has("Farm in "), "Buy mode: no Farm in")
+	-- (Everything held: nothing short, so nothing to farm.)
+	local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
+	local w = RW.World{ line = 197, skill = 120, max = 150, gatherData = true, professions = { { 197, 120, 150 } } }
+	w.PriceAll(5000)
+	for item in pairs(w.price) do w.held[item] = 100000 end
+	w.settings.routeGather = true
+	w.Route.Forget("test")
+	local ns = w.ns
+	PG.Doc(ns)
+	ns.Calc.PriceInfo = function() return nil end
+	ns.Tips = { LineName = function() return "Tailoring" end }
+	PG.Load(ns, "RoutePage.lua")
+	w.Route.Solve(197)
+	local d2 = PG.NewDoc()
+	ns.RoutePage.Draw(d2, { redraw = function() end }, 197)
+	T.ok(not d2:Has("Where to Farm"), "bags full: no section")
+end)
+
+T.case("Where to Farm: a step's material row says Farm in its best zone", function()
+	-- (Leatherworking 150 with Skinning 150: the current step's Medium Leather is skinned.)
+	local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
+	local w = RW.World{ line = 165, skill = 150, max = 225, gatherData = true, professions = { { 165, 150, 225 }, { 393, 150, 225 } } }
+	w.PriceAll(5000)
+	w.settings.routeGather = true
+	w.Route.Forget("test")
+	local ns = w.ns
+	PG.Doc(ns)
+	ns.Calc.PriceInfo = function() return nil end
+	ns.Tips = { LineName = function() return "Leatherworking" end }
+	PG.Load(ns, "RoutePage.lua")
+	w.Route.Solve(165)
+	local d = PG.NewDoc()
+	ns.RoutePage.Draw(d, { redraw = function() end }, 165)
+	local G = ns.Gathering
+	local hit, said = 0, nil
+	for _, e in ipairs(d.items) do
+		if e.kind == "row" and e.sub and e.sub:find("To gather", 1, true) and e.sub:find("per craft", 1, true) then
+			for item in pairs(w.price) do
+				if ns.Doc.ItemName(item) == e.left and G.Farm(item) then
+					local best = G.ZoneName(G.Farm(item)[1].zone)
+					T.ok(e.sub:find("To gather · Farm in " .. best, 1, true), e.left .. ": " .. e.sub)
+					hit, said = hit + 1, e.sub
+				end
+			end
+		end
+	end
+	T.ok(hit > 0, "a gathered material row with its zone: " .. tostring(said))
+end)
+
 return T.done()

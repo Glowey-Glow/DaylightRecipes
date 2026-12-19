@@ -27,8 +27,9 @@
 --     fallbacks = { { spell, chance, can } } | nil (no step to do: learned recipes still giving points),
 --     ranks = { { rank, before, at, capped, levelShort, visit } }, visits = { RouteGuide.TrainStops' },
 --     total = { cost, training, patterns, unpriced = n, old = n, exact, toSkill, toBuy },
---     toMake = { { item, count, spell (its maker), learn (LearnOf, nil when learned) } } (Gather It Yourself's
---       Still to Make, in step order, counts summed; empty in Buy mode),
+--     toMake = { { item, count, spell (its maker), learn (LearnOf, nil when learned), buy (copper, all of them
+--       bought), make (copper, what making them still buys), dearer (buy < make, both priced) } } (Gather It
+--       Yourself's Still to Make, in step order, counts summed; empty in Buy mode),
 --     better = { saves = copper, learning counted } | nil,
 --     offer = { saves = copper after paying for the patterns, price = copper, spells } | nil (patterns on
 --       the Auction House a route BETTER_BY cheaper would use: never planned, only said), stale (a newer solve is under way) }
@@ -352,7 +353,13 @@ local function GatherPrice(guide, ctx)
 		info.src = src
 	end
 	local Can = ns.Can
+	local prep = guide.prep or {}
 	return function(item, info)
+		-- (A part the route's profession makes that the character answered Buy Instead for on Still to
+		-- Make (Can.PartBuy, owner 2026-12-18): bought, never made, at a made one's weight. "bought", not
+		-- "collect": RouteSolver never expands it into its maker's materials nor makes it (partOf,
+		-- pointCost), so it lands in steps.bought, Still to Buy, and its maker isn't taught for it.)
+		if Can and Can.PartBuy and prep[item] and Can.PartBuy(item) == true then return GATHER_CRAFTED, "bought" end
 		-- (Can.lua: a vendor's good at its small weight; a material the character answered Buy Instead
 		-- for at a made one's; the rest at its loots.)
 		if Can then
@@ -1087,12 +1094,16 @@ local function Dress(ctx, plan)
 	plan.toMake = {}
 	local prep, partsBought = guide.prep or {}, guide.bought or {}
 	local makeAt = {}
+	-- (A part answered Buy Instead (Can.PartBuy: the solve bought it already) is never made here either.)
+	local Can = ns.Can
 	local function ToMake(item, depth)
 		if not ctx.gather or depth >= 3 or made[item] or partsBought[item] then return nil end
+		if Can and Can.PartBuy and Can.PartBuy(item) == true then return nil end
 		local id = prep[item]
 		return id and guide.recipes[id] and id or nil
 	end
 	local Material
+	local unpricedN = 0   -- (materials found with no usable price: a maker's run counting one has no make cost)
 	local function MakePart(all, item, count, depth)
 		local id = ToMake(item, depth)
 		local m = guide.recipes[id]
@@ -1105,8 +1116,13 @@ local function Dress(ctx, plan)
 			plan.toMake[#plan.toMake + 1] = row
 		end
 		row.count = row.count + count
+		-- (MAKE OR BUY: what making it still buys, its maker's materials not gathered nor in the bags, at
+		-- Calc.PlanCost's prices as Still to Buy counts them (a part inside it too); unknown with any unpriced.)
+		local toBuy, unpriced = all.toBuy, unpricedN
 		local runs = math.ceil(count / (m.yield or 1) - 1e-9)
 		for _, pair in ipairs(m.reagents) do Material(all, pair[1], pair[2] * runs, depth + 1) end
+		row.buys = (row.buys or 0) + all.toBuy - toBuy
+		if unpricedN ~= unpriced then row.unpriced = true end
 	end
 	-- (A maker's material, as the step's own: made by a step first, then the bags, then made, gathered or bought.)
 	Material = function(all, item, need, depth)
@@ -1148,6 +1164,7 @@ local function Dress(ctx, plan)
 			if not gathered then Own(all.owned, item, have, c - b) end
 		else
 			all.exact, all.partial = false, true
+			if not gathered and need - have > 0 then unpricedN = unpricedN + 1 end
 			if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
 		end
 	end
@@ -1296,6 +1313,17 @@ local function Dress(ctx, plan)
 			total.toBuy = total.toBuy + all.toBuy
 			total.exact = total.exact and all.exact
 		end
+	end
+	-- MAKE OR BUY (owner, 2026-12-18: "there should be a notification", "let the player choose"): a Still to
+	-- Make part whose finished price is under what making it still buys, both priced (Calc.PlanCost, the
+	-- page's prices): row.buy, row.make (copper, the route's whole count) and row.dearer. The page says so
+	-- with Buy Instead / Make until answered (Can.PartBuy).
+	for _, row in ipairs(plan.toMake) do
+		local buy = PlanCost(row.item, row.count)
+		row.buy = buy
+		row.make = not row.unpriced and row.buys or nil
+		row.dearer = (buy and row.make and buy < row.make) or nil
+		row.buys, row.unpriced = nil, nil
 	end
 	-- What a quest rank asks the player to bring (Clamlette Surprise: 12 Giant Egg, 10 Zesty Clam Meat,
 	-- 20 Alterac Swiss): what is still bought after the bags, priced as the steps' materials, in the

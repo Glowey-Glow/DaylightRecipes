@@ -540,7 +540,8 @@ local function Whole(guide, skill, cap, own)
 		u = { buy = buy or nil, crafts = 0, steer = how == "collect" }
 		local id = prep[item]
 		local m = id and recipes[id]
-		if m and depth < PREP_DEPTH and own.makes(id) then
+		-- (how "bought": the player answered Buy Instead for this part (RoutePlan's GatherPrice): never made.)
+		if m and depth < PREP_DEPTH and how ~= "bought" and own.makes(id) then
 			local cost, crafts, at = 0, 1, math.max(m.gate or 0, learned[id] and 0 or m.learn or 0)
 			local bill = newBill()
 			for _, pair in ipairs(m.reagents) do
@@ -1189,7 +1190,9 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 			local item, use = pair[1], pair[2] / p
 			if craftOnly[item] then
 				if (made[item] or 0) + 1e-9 < use then return nil end
-			elseif prep[item] then
+			elseif prep[item] and select(2, priceFn(item, guide.items and guide.items[item])) ~= "bought" then
+				-- (A part the player answered Buy Instead for ("bought": RoutePlan's GatherPrice) is priced
+				-- as a plain material below, never made.)
 				local short = use - (s < reserveEnd and 0 or (stock[item] or 0))
 				if short > 0 and not prepCost(item, s, short, bill) then return nil end
 			else
