@@ -93,11 +93,14 @@ local DEFAULTS = {
 	-- fishRoute, RoutePlan.lua, 2026-12-16), so an old saved value never becomes a Yes; the key stays
 	-- so saved profiles still validate; routeEnchant favors crafts that disenchant into what
 	-- Enchanting needs. routeOwned (Plan From Bags, BETA, off by default: owner decision 2026-12-16):
-	-- owned materials steer the route's pick (RouteSolver's opts.owned).
+	-- owned materials steer the route's pick (RouteSolver's opts.owned). routeDisenchant (Use Disenchants,
+	-- off by default, 2026-12-19): Enchanting's route counts what planned crafts and bag gear disenchant
+	-- into (RouteExtras.DustSupply), off Still to Buy only, never the pick.
 	routeGather = false,
 	routeFish = true,
 	routeEnchant = true,
 	routeOwned = false,
+	routeDisenchant = false,
 	-- specNotes: a note when a specialization is learned or unlearned (RouteSpecs.lua, 5.2.0).
 	specNotes = true,
 	-- Professionally Lost's gathering extras (5.1.0): a profession icon on bag and bank slots holding
@@ -788,6 +791,8 @@ local pages = {
 			  desc = L["Other routes favor crafts that disenchant into what Enchanting needs."] },
 			{ type = "toggle", key = "routeOwned", label = L["Plan From Bags"],
 			  desc = L["Owned materials steer the route. May Change Routes Erratically - BETA"] },
+			{ type = "toggle", key = "routeDisenchant", label = L["Use Disenchants"],
+			  desc = L["Enchanting's route counts dust from planned crafts and bag gear."] },
 			{ type = "toggle", key = "specNotes", label = L["Specialization Notes"],
 			  desc = L["A note when a specialization is learned or unlearned."] },
 		} },
@@ -953,7 +958,8 @@ me.On("SettingChanged", function(scope, path)
 	end
 	-- (Tooltips read these as they fill.)
 	if path == "gatherTips" or path == "tooltips" or path == "farmTips" then return end
-	if path == "soldHere" then
+	-- (Use Disenchants moves Enchanting's Still to Buy, never its steps: drawn again, no new solve.)
+	if path == "soldHere" or path == "routeDisenchant" then
 		ns.Changed()
 		return
 	end

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Route: new Use Disenchants switch (Options > Route, and the Route tab's switches on Enchanting), off by default. On, Enchanting's route counts what planned crafts of the character's other professions and gear in the bags should disenchant into, and takes it off Still to Buy. A From Disenchanting section names each material, how many, and where from. An estimate: average yields, not yet checked on Forever. The steps stay the same.
+- Route: Gather It Yourself weighs what the route still buys (dust, essences, drops, a rod's materials) by its Auction House price. Before, it took the fewest of them whatever they cost, and Enchanting's route could cost several times more than it had to.
+- Queue: removing a route step also removes the parts queued for it.
 - Route: pointing at a step's Learn Pattern row now shows the pattern's own tooltip, with the skill the game asks to learn it.
 - Route: a step whose pattern or materials are in the bank now starts with Go to Bank: what to take and the nearest banker of the character's side, with a Go button. What only the mailbox holds says Go to Mailbox.
 - A grayed button now says why when pointed at, such as Take Pattern with the bank closed.

@@ -400,6 +400,61 @@ function X.MadeForDust()
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- Use Disenchants (routeDisenchant): the dust Enchanting's route can count on
+-- ---------------------------------------------------------------------------------------------
+
+-- The professions that make weapons and armor: Blacksmithing, Leatherworking, Tailoring, Engineering,
+-- Jewelcrafting.
+X.GEAR_LINES = { 164, 165, 197, 202, 755 }
+
+-- What disenchanting is expected to give, on average (Calc.Disenchant's yields): { [item] = { n, bags,
+-- lines = { [line] = n } } }. From the gear in the bags the Disenchant page lists (DE.Bag: not ignored,
+-- not in an equipment set, not worth more sold), and from what the kept routes of `skills`' professions
+-- still craft, less the gear a later step of theirs takes (st.keep). Reads kept plans only.
+function X.DustSupply(skills)
+	local R, Calc, DE, Guide = ns.Route, ns.Calc, ns.Disenchant, ns.RouteGuide
+	local out = {}
+	local function Add(de, count, line)
+		for _, m in ipairs(type(de) == "table" and de.mats or {}) do
+			local n = (m.each or 0) * count
+			if n > 0 then
+				local e = out[m.itemID]
+				if not e then
+					e = { n = 0, bags = 0, lines = {} }
+					out[m.itemID] = e
+				end
+				e.n = e.n + n
+				if line then e.lines[line] = (e.lines[line] or 0) + n else e.bags = e.bags + n end
+			end
+		end
+	end
+	for _, e in ipairs(DE and DE.Bag and DE.Bag() or {}) do
+		if not e.sell then Add(e.de, 1) end
+	end
+	for _, line in ipairs(X.GEAR_LINES) do
+		local k = skills and skills[line] and R and R.Kept and R.Kept(line)
+		local skill = k and max(k.plan.skill or 0, (R.SkillOf(line)) or 0) or 0
+		for _, st in ipairs(k and k.plan.steps or {}) do
+			local r = st.spell and st.to > skill and k.ctx.guide.recipes[st.spell]
+			if r and r.makes then
+				local crafts = st.crafts or 0
+				-- (Part of the step done since the plan was made: what is left of it, as Route.Step counts.)
+				if skill > st.from then
+					crafts = Guide.Crafts(r, skill, st.to)
+					if crafts == math.huge then crafts = 0 end
+				end
+				local count = crafts * (r.yield or 1) - (st.keep and st.keep.count or 0)
+				if count > 0 then
+					local ok, de = pcall(Calc.Disenchant, r.makes)
+					if ok then Add(de, count, line) end
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- Route patterns sold in a zone (Professionally Lost's VendorWatch: the count on entering a zone,
 -- the vendors listed, a pin each on the world map)
 -- ---------------------------------------------------------------------------------------------

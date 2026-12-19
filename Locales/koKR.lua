@@ -1418,3 +1418,13 @@ L["%s: a switch beside the search box, in place of the Missing tab."] = "%s: 미
 L["%s: one page; each profession's section holds its leveling and guide."] = "%s: 한 페이지. 각 전문 기술 구역에 숙련 올리기와 안내서."
 L["%s on the %s tab: entries of professions no longer known."] = "%s(%s 탭): 더 이상 모르는 전문 기술의 항목."
 L["%s: herb and ore pins only where the skill can gather them."] = "%s: 숙련도로 채집할 수 있는 곳에만 약초·광석 핀."
+-- 2026-12-19: Use Disenchants (RouteExtras.lua, RoutePlan.lua, RoutePage.lua, Core.lua).
+L["Use Disenchants"] = "마력 추출 반영"
+L["Enchanting's route counts dust from planned crafts and bag gear."] = "마법부여가 제작 예정품과 가방 장비의 가루를 셉니다."
+L["From Disenchanting"] = "마력 추출로 얻음"
+L["From Disenchanting (Estimate)"] = "마력 추출로 얻음 (추정)"
+L["%d From Disenchanting"] = "마력 추출로 %d"
+L["Expected: %s"] = "예상: %s"
+L["Bags"] = "가방"
+L["An estimate, at average yields. Disenchant before buying."] = "평균 수량으로 본 추정치입니다. 구매 전에 마력을 추출하세요."
+L["No planned craft or bag gear gives what this route needs."] = "제작 예정품과 가방 장비에서 이 경로에 필요한 재료가 나오지 않습니다."

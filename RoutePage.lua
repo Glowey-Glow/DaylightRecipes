@@ -248,11 +248,25 @@ local function BankRows(d, st)
 	end
 	local learn = st.learn
 	if learn and learn.item and not Known(st.spell) and Holds(learn.item) == 0 then add(learn.item, 1) end
+	-- (Each item once, from the step's combined need: its own materials, those of a tool made first, then
+	-- what its Still to Make parts take, by item id.)
 	local all = st.all or {}
-	for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do
-		local need = all.need and all.need[m[1]]
-		if need then add(m[1], need - Holds(m[1])) end
+	local seen, rest = {}, {}
+	local function material(item)
+		local need = all.need and all.need[item]
+		if not need or seen[item] then return end
+		seen[item] = true
+		add(item, need - Holds(item))
 	end
+	for _, m in ipairs(st.perCraft and st.perCraft.mats or {}) do material(m[1]) end
+	for _, tool in ipairs(st.tools or {}) do
+		for _, mat in ipairs(tool.kind == "make" and tool.mats or {}) do material(mat[1]) end
+	end
+	for item in pairs(all.need or {}) do
+		if not seen[item] then rest[#rest + 1] = item end
+	end
+	table.sort(rest)
+	for _, item in ipairs(rest) do material(item) end
 	if #bankList > 0 then
 		local side = ns.Faction and ns.Faction() or nil
 		local banks = {}
@@ -342,7 +356,13 @@ local function ToolRows(d, st)
 				local mname, icon = Doc.ItemName(m, d)
 				-- (Where to buy it: the vendor that sells it, else the Auction House.)
 				local _, _, where = Npc(mat.npcs)
-				local sub = L["For %s"]:format(name) .. " · " .. (where or L["Auction House"])
+				where = where or L["Auction House"]
+				-- (Owned already and not all in the bags: where it is, as Go to Bank above says.)
+				if (mat[3] or Holds(m)) >= n and Holds(m) < (st.all and st.all.need and st.all.need[m] or n) then
+					local bank, mail = Stored(m)
+					if bank > 0 then where = L["In Bank"] elseif mail > 0 then where = L["In Mail"] end
+				end
+				local sub = L["For %s"]:format(name) .. " · " .. where
 				d:Row({ icon = icon, left = mname, right = ("%d/%d"):format(math.min(mat[3] or Holds(m), n), n), rightInk = "VALUE",
 					sub = sub, subInk = "OFF", indent = 8, tip = Doc.ItemTip(m) })
 			end
@@ -547,6 +567,8 @@ local function MaterialRows(d, st, fishing, fishKnown, gather)
 		local inBags = Holds(item)
 		local bank = need and inBags < need and select(1, Stored(item)) or 0
 		if bank > 0 then sub = sub .. " · " .. L["%d in Bank"]:format(bank) end
+		local dust = all.src and all.src[item] and all.src[item].dust
+		if dust then sub = sub .. " · " .. L["%d From Disenchanting"]:format(dust) end
 		d:Row({ icon = icon, left = name, right = right, rightInk = "VALUE", sub = sub, subInk = "OFF",
 			tip = Doc.ItemTip(item) })
 		StockRows(d, item, all.src and all.src[item])
@@ -1105,7 +1127,12 @@ local function Totals(d, plan, ctx, line, said)
 		CostRow(d, L["Still to Buy to %d (Known Prices)"]:format(target), L["Still to Buy to %d"]:format(target),
 			total.toBuy or 0, missing)
 		above = above + 1
-		if owned then OwnedRows(d, total.owned) end
+		if owned then
+			OwnedRows(d, total.owned)
+			if (total.dust or 0) > 0 then
+				d:Row({ left = L["From Disenchanting (Estimate)"], leftInk = "GOOD", indent = 8, right = Money(total.dust), rightInk = "GOOD" })
+			end
+		end
 	elseif training > 0 or patterns > 0 then
 		-- (Nothing owned: every material is still bought, the one materials row.)
 		CostRow(d, L["Still to Buy to %d (Known Prices)"]:format(target), L["Still to Buy to %d"]:format(target),
@@ -1270,7 +1297,7 @@ end
 -- settings as Options > Route; a press writes it (ns.Set) and Core.lua's SettingChanged plans again.
 -- ---------------------------------------------------------------------------------------------
 
-local COOKING = 185
+local COOKING, ENCHANTING = 185, 333
 -- (The Fishing Route: this character's answer to "Gather all with Fishing?", saved on the character, not
 -- a setting: RoutePlan.lua. Its row only on Cooking with Fishing known.)
 local function FishingOn() return Route() ~= nil and Route().FishingRoute ~= nil and Route().FishingRoute() == true end
@@ -1283,6 +1310,8 @@ local SWITCHES = {
 	{ key = "routeEnchant", label = "Plan for Enchanting" },
 	-- (Plan From Bags: the owner's own words under it, 2026-12-16.)
 	{ key = "routeOwned", label = "Plan From Bags", beta = true },
+	-- (Use Disenchants: Enchanting's route only, 2026-12-19.)
+	{ key = "routeDisenchant", label = "Use Disenchants", show = function(line) return line == ENCHANTING end },
 }
 
 function RoutePage.Switches(d, line)
@@ -1419,6 +1448,36 @@ local function StillToMake(d, plan)
 	end
 end
 
+-- USE DISENCHANTS (RoutePlan's plan.dust, Enchanting only): each material disenchanting is expected to
+-- cover, how many of it the route counts on, and where from. A profession still being worked out says so.
+local function FromDisenchanting(d, plan)
+	local dust = plan.dust
+	if not dust then return end
+	d:Heading(L["From Disenchanting"])
+	for _, e in ipairs(dust.items) do
+		local name, icon = Doc.ItemName(e.item, d)
+		local from, lines = {}, {}
+		for line in pairs(e.lines) do lines[#lines + 1] = line end
+		table.sort(lines)
+		-- (An average under half of one isn't worth naming.)
+		for _, line in ipairs(lines) do
+			if e.lines[line] >= 0.5 then from[#from + 1] = LineName(line) .. " " .. math.floor(e.lines[line] + 0.5) end
+		end
+		if e.bags >= 0.5 then from[#from + 1] = L["Bags"] .. " " .. math.floor(e.bags + 0.5) end
+		d:Row({ icon = icon, left = name, right = tostring(e.used), rightInk = "VALUE",
+			sub = from[1] and L["Expected: %s"]:format(table.concat(from, " · ")) or nil, subInk = "OFF", tip = Doc.ItemTip(e.item) })
+	end
+	for _, line in ipairs(dust.waiting or {}) do
+		d:Row({ left = LineName(line), leftInk = "TEXT", sub = L["Working out the route..."], subInk = "OFF" })
+	end
+	if dust.items[1] then
+		d:Line(L["An estimate, at average yields. Disenchant before buying."], "small", "TEXT")
+		d:Line(L["Classic yields: not yet checked on Forever."], "tiny", "OFF")
+	elseif not dust.waiting then
+		d:Line(L["No planned craft or bag gear gives what this route needs."], "small", "OFF")
+	end
+end
+
 -- WHERE TO FARM (owner, 2026-12-18: "recommended places to farm the materials in Gather It Yourself mode
 -- if the user doesn't have enough"): every material the route has the character gather (RoutePlan's
 -- st.all.gather, the bags already taken off; a Still to Make part's materials too), summed over the
@@ -1545,6 +1604,7 @@ function RoutePage.Draw(d, ctx, line)
 	StepList(d, plan, ctx, line, true)
 	StillToMake(d, plan)
 	WhereToFarm(d, plan)
+	FromDisenchanting(d, plan)
 	Totals(d, plan, ctx, line, page.said)
 	RoutePage.Switches(d, line)
 	SpecRows(d, line, ctx)

@@ -149,4 +149,85 @@ T.case("cold start: no Enchanting route kept, the steer is still applied", funct
 	T.eq(none.Route.Get(333, true), nil, "Plan for Enchanting off: Enchanting's route not solved")
 end)
 
+-- B2 (2026-12-18): the list alone, cold. Its ask solves Enchanting first; a redraw must then solve its own line.
+T.case("B2: the list warms Tailoring after Enchanting's route, no Route tab", function()
+	local w = World(true)
+	w.Route.Warm(197)
+	for _ = 1, 20 do w.Route.Warm(197) end   -- (redraws while Enchanting's is under way)
+	w.Updates(100000)
+	T.ok(w.Route.Get(333, true) ~= nil, "Enchanting's route first")
+	w.Route.Warm(197)
+	w.Updates(100000)
+	T.ok(w.Route.Step(197), "then Tailoring's step")
+	local warm = World(true)
+	warm.Route.Solve(333)
+	local want = select(1, Uses(warm.Route.Solve(197), warm.ns))
+	T.eq(select(1, Uses(w.Route.Get(197, true), w.ns)), want, "steered, as a warm solve")
+end)
+
+T.case("B2: Enchanting's solve always erroring is tried a few times, not once a redraw", function()
+	local w = World(true)
+	local n, reported = 0, 0
+	w.Solver.Plan = function() n = n + 1 error("forced solve failure") end
+	local was = rawget(_G, "geterrorhandler")
+	rawset(_G, "geterrorhandler", function() return function() reported = reported + 1 end end)
+	local ok, err = pcall(function()
+		for _ = 1, 20 do
+			w.Route.Warm(197)
+			w.Updates(100000)
+		end
+	end)
+	rawset(_G, "geterrorhandler", was)
+	T.ok(ok, tostring(err))
+	-- (Enchanting's 2, then Tailoring's own 2: a line each.)
+	T.eq(n, 4, "20 redraws: solves")
+	T.eq(reported, 4, "each reported")
+end)
+
+-- (Calls fn with the game's error handler off, and puts it back.)
+local function Quiet(fn)
+	local was = rawget(_G, "geterrorhandler")
+	rawset(_G, "geterrorhandler", function() return function() end end)
+	local ok, err = pcall(fn)
+	rawset(_G, "geterrorhandler", was)
+	if not ok then error(err, 0) end
+end
+
+T.case("B2: from the Route tab too, Enchanting and the line have 2 tries each", function()
+	local w = World(true)
+	local n = 0
+	w.Solver.Plan = function() n = n + 1 error("forced solve failure") end
+	Quiet(function()
+		for _ = 1, 20 do
+			w.Route.Get(197)
+			w.Updates(100000)
+		end
+		T.eq(n, 4, "20 draws of Tailoring's tab")
+		T.eq(select(2, w.Route.Get(197)), "failed", "Tailoring: why")
+		T.eq(select(2, w.Route.Get(333)), "failed", "Enchanting: why")
+		w.Updates(100000)
+		T.eq(n, 4, "Enchanting's tab: no more tries")
+	end)
+end)
+
+T.case("B2: only Enchanting's solve fails: 2 tries, then Tailoring's route without it", function()
+	local w = World(true)
+	local real, n = w.Solver.Plan, 0
+	w.Solver.Plan = function(guide, ...)
+		if guide.recipes[7418] then   -- (an Enchanting recipe: its guide)
+			n = n + 1
+			error("forced solve failure")
+		end
+		return real(guide, ...)
+	end
+	Quiet(function()
+		for _ = 1, 20 do
+			w.Route.Warm(197)
+			w.Updates(100000)
+		end
+	end)
+	T.eq(n, 2, "Enchanting's tries")
+	T.ok(w.Route.Step(197), "Tailoring's step")
+end)
+
 return T.done()

@@ -74,7 +74,7 @@ T.case("no Fishing: the page says nothing of fishing in either mode", function()
 		local w = Cook{ gather = gather }
 		local d = Page(w)
 		for _, t in ipairs(d:Texts()) do
-			local low = t:lower()
+			local low = t:lower():gsub("sagefish", "")   -- (a recipe's own name: Sagefish Delight)
 			T.ok(not (low:find("fish ", 1, true) or low:find("or fish", 1, true) or low:find("with fishing", 1, true)
 				or low:find("fishing route", 1, true) or low:find("gather all with fishing", 1, true)),
 				(gather and "gather" or "buy") .. " mode: '" .. t .. "'")

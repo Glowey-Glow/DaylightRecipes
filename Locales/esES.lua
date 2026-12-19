@@ -1418,3 +1418,13 @@ L["%s: a switch beside the search box, in place of the Missing tab."] = "%s: un 
 L["%s: one page; each profession's section holds its leveling and guide."] = "%s: una página; la sección de cada profesión tiene su subida y su guía."
 L["%s on the %s tab: entries of professions no longer known."] = "%s en la pestaña %s: entradas de profesiones ya no conocidas."
 L["%s: herb and ore pins only where the skill can gather them."] = "%s: marcadores de hierbas y mineral solo donde la habilidad puede recolectarlos."
+-- 2026-12-19: Use Disenchants (RouteExtras.lua, RoutePlan.lua, RoutePage.lua, Core.lua).
+L["Use Disenchants"] = "Contar desencantamientos"
+L["Enchanting's route counts dust from planned crafts and bag gear."] = "Encantamiento cuenta el polvo de lo planeado y de las bolsas."
+L["From Disenchanting"] = "De desencantar"
+L["From Disenchanting (Estimate)"] = "De desencantar (estimado)"
+L["%d From Disenchanting"] = "%d de desencantar"
+L["Expected: %s"] = "Esperado: %s"
+L["Bags"] = "Bolsas"
+L["An estimate, at average yields. Disenchant before buying."] = "Una estimación con rendimiento medio. Desencanta antes de comprar."
+L["No planned craft or bag gear gives what this route needs."] = "Nada planeado ni en las bolsas da lo que esta ruta necesita."

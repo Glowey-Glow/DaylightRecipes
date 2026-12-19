@@ -1418,3 +1418,13 @@ L["%s: a switch beside the search box, in place of the Missing tab."] = "%s：�
 L["%s: one page; each profession's section holds its leveling and guide."] = "%s：一个页面；每个专业的分区包含其升级和指南。"
 L["%s on the %s tab: entries of professions no longer known."] = "%s（%s标签）：已不再掌握的专业的条目。"
 L["%s: herb and ore pins only where the skill can gather them."] = "%s：只在技能可采集处显示草药和矿石标记。"
+-- 2026-12-19: Use Disenchants (RouteExtras.lua, RoutePlan.lua, RoutePage.lua, Core.lua).
+L["Use Disenchants"] = "计入分解所得"
+L["Enchanting's route counts dust from planned crafts and bag gear."] = "附魔路线计入计划制造品和背包装备分解的粉尘。"
+L["From Disenchanting"] = "来自分解"
+L["From Disenchanting (Estimate)"] = "来自分解（估计）"
+L["%d From Disenchanting"] = "分解可得%d"
+L["Expected: %s"] = "预计：%s"
+L["Bags"] = "背包"
+L["An estimate, at average yields. Disenchant before buying."] = "按平均产量估计。购买前先分解。"
+L["No planned craft or bag gear gives what this route needs."] = "计划制造品和背包装备都分解不出此路线所需的材料。"

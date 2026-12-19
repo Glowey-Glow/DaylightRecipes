@@ -11,6 +11,10 @@
 -- A step's Make n More crafts (Route.QueueStep / Queue) are an entry of their own, `route.more`: the
 -- skill passing their step doesn't take them (later steps use what they make); they go as they are
 -- made, removed, or once the skill passes the last step they feed (`route.till`).
+-- The parts a Gather It Yourself step is short of (Queue.SetParts) are entries right before it, `route.part`
+-- = the step's recipe: they go with the step, or at `route.till` when they are for its Make n More crafts.
+-- Their counts are worked out when a queue button is pressed, and stay until the next press (Trim never lowers them).
+-- (No part and no till on entries saved before 2026-12-18: the step's own, as ever.)
 -- Entries of a profession the character no longer has (Character.lua's live list, routes redesign
 -- invariant I7, owner answer 3 of 2026-12-16) stay in the queue but apart: Queue.Of, Lines, Needs and
 -- NeedsByLine leave them out (so no buy list, strip or bag mark asks for their materials), Queue.Unlearned
@@ -158,6 +162,8 @@ end
 local function SameStep(a, b)
 	-- (A step's Make n More entry is never its own crafts' entry.)
 	if (a.more and true or false) ~= (b.more and true or false) then return false end
+	-- (Nor is a part's. One for the step's Make n More crafts, with a till, is apart from one for its own.)
+	if a.part ~= b.part or (a.part and (a.till == nil) ~= (b.till == nil)) then return false end
 	if a.to == b.to then return true end
 	return a.from ~= nil and b.from ~= nil and a.to ~= nil and b.to ~= nil and a.from < b.to and b.from < a.to
 end
@@ -197,6 +203,43 @@ function Queue.Add(spell, count, tag)
 	Changed()
 end
 
+-- The parts the steps of `line`'s route are short of (RoutePlan's QueueParts), all of them at once: `sets` =
+-- { { entry (a queued step's, or its Make n More crafts'), parts = { { spell, crafts } } in the order to make
+-- them } }. Each part is an entry of its own right before that one, its count set exactly. `line`'s part
+-- entries not among them go: no longer short, or their step is out of the queue or worked out again. Never
+-- the player's own entries, the steps', or another route's parts.
+function Queue.SetParts(line, sets)
+	local q = List()
+	if not q then return end
+	local old = {}
+	for i = #q, 1, -1 do
+		local r = type(q[i].route) == "table" and q[i].route or nil
+		if r and r.part and (r.line or q[i].line) == line then old[#old + 1] = table.remove(q, i) end
+	end
+	if not sets[1] and not old[1] then return end
+	for _, set in ipairs(sets) do
+		local step = set.entry.route
+		for _, p in ipairs(set.parts) do
+			-- (till: for Make n More crafts, as theirs. Trim.)
+			local route = { line = line, part = set.entry.spell, from = step.from, to = step.to,
+				till = step.more and (step.till or step.to) or nil }
+			-- (The same table kept: a run under way counts on it, Queue.Entry.)
+			local e
+			for i, was in ipairs(old) do
+				if was.spell == p.spell and SameStep(was.route, route) then
+					e = table.remove(old, i)
+					break
+				end
+			end
+			e = e or { spell = p.spell }
+			local data = ns.Recipes and ns.Recipes[p.spell]
+			e.count, e.line, e.route = p.crafts, data and data[1] or line, route
+			table.insert(q, Queue.Place(set.entry) or #q + 1, e)
+		end
+	end
+	Changed()
+end
+
 -- A profession's skill now: the open one's live skill, else the last saved.
 local function SkillOf(line)
 	if ns.Route and ns.Route.SkillOf then return ns.Route.SkillOf(line) end
@@ -213,7 +256,7 @@ function Trim(q)
 		local e = q[i]
 		local r = type(e.route) == "table" and e.route or nil
 		local skill = r and SkillOf(r.line or e.line)
-		if r and r.more then
+		if r and (r.more or r.part and r.till) then
 			-- (Make n More: needed until the last step it feeds is passed.)
 			if skill and r.till and skill >= r.till then
 				table.remove(q, i)
@@ -222,7 +265,7 @@ function Trim(q)
 		elseif r and skill and r.to and skill >= r.to then
 			table.remove(q, i)
 			gone = true
-		elseif r and skill and ns.Route and ns.Route.Step then
+		elseif r and not r.part and skill and ns.Route and ns.Route.Step then
 			local st = ns.Route.Step(r.line or e.line)
 			if st and st.spell == e.spell and st.to == r.to and (st.crafts or 0) > 0 and st.crafts < e.count then
 				e.count = st.crafts
@@ -248,12 +291,26 @@ end
 -- the game's list updates on every bag change too).
 function Queue.SkillMoved() dirty = true end
 
--- (entry: the entry's own table, or its place.)
+-- The parts queued for a route step's entry `e` (Queue.SetParts) leave with it. Only its own: not another
+-- step's of the same recipe, nor its Make n More crafts' (theirs have a till), nor the player's entries.
+local function DropParts(q, e)
+	local step = type(e.route) == "table" and e.route or nil
+	if not step or step.part then return end
+	for i = #q, 1, -1 do
+		local r = type(q[i].route) == "table" and q[i].route or nil
+		if r and r.part == e.spell and (r.line or q[i].line) == (step.line or e.line) and r.to == step.to
+			and (r.till ~= nil) == (step.more and true or false) then
+			table.remove(q, i)
+		end
+	end
+end
+
+-- Removes an entry, and a route step's parts with it. (entry: the entry's own table, or its place.)
 function Queue.Remove(entry)
 	local q = List()
 	local i = type(entry) == "table" and Queue.Place(entry) or entry
 	if q and q[i] then
-		table.remove(q, i)
+		DropParts(q, table.remove(q, i))
 		Changed()
 	end
 end

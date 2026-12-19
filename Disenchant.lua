@@ -384,6 +384,9 @@ function DE.Forget()
 	kept = nil
 end
 
+-- Moves whenever DE.Bag's list may have: what is kept from it asks again.
+function DE.Version() return version end
+
 -- An item's info that hadn't come when the bags were read came: the bags are read again.
 function Arrived(itemID)
 	if not (itemID and waiting[itemID]) then return end

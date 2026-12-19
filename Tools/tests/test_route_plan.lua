@@ -223,6 +223,307 @@ T.case("the list's mark: the route warms once per line, never in a fight", funct
 	T.ok(w.Route.version >= v, "(version only grows)")
 end)
 
+-- ---- B: the route mark goes missing (2026-12-18) -------------------------------------------------
+-- Two professions, Plan for Enchanting off, both priced.
+local function TwoLines()
+	local w = RW.World{ line = 197, skill = 1, max = 300, professions = { { 197, 1, 300 }, { 202, 1, 300 } } }
+	w.settings.routeEnchant = false
+	for _, data in pairs(w.ns.Recipes) do
+		if data[1] == 197 or data[1] == 202 then
+			for i = 1, #data[3], 2 do w.price[data[3][i]] = w.price[data[3][i]] or 10 end
+		end
+	end
+	w.Route.Forget("test")
+	return w
+end
+-- One frame, one slice of the solve (w.Updates plays to the end).
+local function Frame(w)
+	local was = w.Route.SLICE_MS
+	w.Route.SLICE_MS = 0
+	for _, f in ipairs(w.frames) do
+		local up = f:GetScript("OnUpdate")
+		if up and f:IsShown() then up(f, 0.016) end
+	end
+	w.Route.SLICE_MS = was
+end
+-- The list drawn again `n` times, each solve played to its end.
+local function Redraw(w, line, n)
+	for _ = 1, n or 3 do
+		w.Route.Warm(line)
+		w.Updates(100000)
+	end
+end
+-- (Both put the game's function back even when a check inside fails.)
+local function Fighting(fn)
+	local real = InCombatLockdown
+	InCombatLockdown = function() return true end
+	local ok, err = pcall(fn)
+	InCombatLockdown = real
+	if not ok then error(err, 0) end
+end
+local function Reporting(fn)
+	local was, reported = rawget(_G, "geterrorhandler"), {}
+	rawset(_G, "geterrorhandler", function() return function(e) reported[#reported + 1] = tostring(e) end end)
+	local ok, err = pcall(fn, reported)
+	rawset(_G, "geterrorhandler", was)
+	if not ok then error(err, 0) end
+	return reported
+end
+-- The solver failing until `state.ok`; state.n counts the solves.
+local function Breaking(w)
+	local real, state = w.Solver.Plan, { n = 0, ok = false }
+	w.Solver.Plan = function(...)
+		state.n = state.n + 1
+		if not state.ok then error("forced solve failure") end
+		return real(...)
+	end
+	return state
+end
+-- The open Route tab drawn `n` times, each solve played to its end.
+local function Asks(w, line, n)
+	for _ = 1, n do
+		w.Route.Get(line)
+		w.Updates(100000)
+	end
+end
+local MOST_TRIES = 2   -- (director's rule: 2 failed solves a line while nothing changes, the list and the tab together)
+
+T.case("B1: a second list opened mid-solve: both lists get their step", function()
+	local w = TwoLines()
+	w.Route.Warm(197)
+	Frame(w)
+	T.ok(w.Updating(), "(197's solve is under way)")
+	w.Route.Warm(202)
+	w.Updates(100000)
+	T.ok(w.Route.Get(197, true), "the list's ask never displaced the running solve")
+	Redraw(w, 202)
+	Redraw(w, 197)
+	T.ok(w.Route.Step(197), "Tailoring's step, no Route tab")
+	T.ok(w.Route.Step(202), "Engineering's step, no Route tab")
+end)
+
+T.case("B1: the Route tab interrupts a warm; the first list still gets its step", function()
+	local w = TwoLines()
+	w.Route.Warm(197)
+	Frame(w)
+	T.ok(w.Updating(), "(197's solve is under way)")
+	w.Route.Get(202)
+	w.Updates(100000)
+	T.ok(w.Route.Get(202, true), "the Route tab's line is solved")
+	Redraw(w, 197)
+	T.ok(w.Route.Step(197), "the interrupted line has its step")
+end)
+
+T.case("B1: list work never displaces the Route tab's solve", function()
+	local w = TwoLines()
+	w.Route.Get(197)
+	Frame(w)
+	T.ok(w.Updating(), "(the tab's solve is under way)")
+	for _ = 1, 20 do w.Route.Warm(202) end
+	w.Updates(100000)
+	T.ok(w.Route.Get(197, true), "the tab's line is solved")
+	Redraw(w, 202)
+	T.ok(w.Route.Step(202), "20 busy asks used up nothing: the list's line follows")
+end)
+
+T.case("B3: a solve that always errors is tried a few times, and reported", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	local reported = Reporting(function() Redraw(w, 129, 20) end)
+	T.ok(state.n >= 1, "tried")
+	T.ok(state.n <= MOST_TRIES, "20 redraws: " .. state.n .. " solves")
+	T.ok(#reported >= 1, "the error reached the game's handler")
+	T.ok(reported[1] and reported[1]:find("forced solve failure", 1, true), "its own text: " .. tostring(reported[1]))
+	T.ok(not w.Updating(), "nothing left running")
+end)
+
+T.case("B3: after the errors, a skill point lets the list try again", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	Reporting(function() Redraw(w, 129, 20) end)
+	state.ok = true
+	w.SetSkill(2, 75)
+	Redraw(w, 129)
+	T.ok(w.Route.Step(129), "the mark is back")
+end)
+
+T.case("B3: after the errors, opening the Route tab is no retry; a setting or price change is", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	Reporting(function() Redraw(w, 129, 20) end)
+	state.ok = true
+	local n = state.n
+	local plan, why = w.Route.Get(129)
+	w.Updates(100000)
+	T.eq(plan, nil, "left alone")
+	T.eq(why, "failed", "why")
+	T.eq(state.n, n, "opening the tab is no retry")
+	w.Route.Forget("test")
+	w.Route.Get(129)
+	w.Updates(100000)
+	T.ok(w.Route.Step(129), "a setting or price change: solved")
+end)
+
+T.case("B3: the Route tab drawn 20 times over a failing solve: 2 solves, 2 reports", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	local reported = Reporting(function() Asks(w, 129, 20) end)
+	T.eq(state.n, 2, "solves")
+	T.eq(#reported, 2, "reports")
+	T.ok(not w.Updating(), "nothing left running")
+	local plan, why = w.Route.Get(129)
+	T.eq(plan, nil, "no plan")
+	T.eq(why, "failed", "why")
+end)
+
+T.case("B3: the list and the Route tab share the 2 tries, whichever asks first", function()
+	for _, first in ipairs({ "list", "tab" }) do
+		local w = RW.World{ line = 129, skill = 1, max = 75 }
+		w.PriceAll(10)
+		local state = Breaking(w)
+		Reporting(function()
+			if first == "list" then Redraw(w, 129, 1) else Asks(w, 129, 1) end
+			T.eq(state.n, 1, first .. " first: one try")
+			if first == "list" then Asks(w, 129, 1) else Redraw(w, 129, 1) end
+			T.eq(state.n, 2, first .. " first: the other takes the second")
+			Redraw(w, 129, 20)
+			Asks(w, 129, 20)
+		end)
+		T.eq(state.n, 2, first .. " first: no third from either")
+	end
+end)
+
+T.case("B3: a bag change grants no try", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	Reporting(function()
+		Asks(w, 129, 20)
+		for _ = 1, 5 do
+			w.ns.Store.version = w.ns.Store.version + 1
+			Redraw(w, 129, 2)
+			Asks(w, 129, 2)
+		end
+	end)
+	T.eq(state.n, 2, "5 bag reads later: still 2 solves")
+end)
+
+-- (F3. The game fires it with nothing changed too. The skill is moved here without w.SetSkill, which
+-- forgets the route and the prices itself.)
+T.case("B3: the skill list event alone grants no try; a skill point with it does", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	Reporting(function()
+		Asks(w, 129, 20)
+		T.eq(state.n, 2, "2 solves")
+		for _ = 1, 5 do
+			w.Fire("SKILL_LINES_CHANGED")
+			Redraw(w, 129, 2)
+			Asks(w, 129, 2)
+		end
+		T.eq(state.n, 2, "5 events, the same skill: still 2")
+		w.Learn(129, 2, 75)
+		w.ns.state.skill = 2
+		w.Fire("SKILL_LINES_CHANGED")
+		Asks(w, 129, 20)
+		T.eq(state.n, 4, "skill 2: 2 more, no further")
+	end)
+end)
+
+T.case("B3: each real change grants 2 more tries: a setting, prices, the data, a profession learned", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	local changes = {
+		{ "a setting", function() w.Route.Forget("settings") end },
+		{ "prices", function() w.Calc.Forget() end },
+		{ "the data", function() w.RD.Forget() end },
+		{ "a profession learned", function() w.Learn(197, 1, 75) w.Fire("SKILL_LINES_CHANGED") end },
+	}
+	Reporting(function()
+		Asks(w, 129, 20)
+		T.eq(state.n, 2, "2 solves")
+		for i, c in ipairs(changes) do
+			c[2]()
+			Asks(w, 129, 20)
+			T.eq(state.n, 2 + 2 * i, "after " .. c[1])
+		end
+	end)
+end)
+
+T.case("B3: a kept plan whose next solves fail is still given, not marked as updating, why failed", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	state.ok = true
+	local plan = w.Route.Solve(129)
+	state.n, state.ok = 0, false
+	w.Route.Forget("test")
+	Reporting(function() Asks(w, 129, 20) end)
+	T.eq(state.n, 2, "2 solves")
+	local got, why = w.Route.Get(129)
+	T.ok(plan ~= nil and got == plan, "the last plan")
+	T.eq(why, "failed", "why")
+	T.ok(not got.stale, "no solve is coming: not stale")
+end)
+
+T.case("B3: a fight's end alone starts the line the list asked for in it", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	Fighting(function()
+		w.Route.Warm(129)
+		T.ok(not w.Updating(), "nothing starts in the fight")
+	end)
+	w.Fire("PLAYER_REGEN_ENABLED")
+	T.ok(w.Updating(), "started, no redraw")
+	w.Updates(100000)
+	T.ok(w.Route.Step(129), "its step")
+end)
+
+T.case("B3: 20 asks in a fight use up nothing", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	Fighting(function()
+		for _ = 1, 20 do w.Route.Warm(129) end
+		T.ok(not w.Updating(), "nothing starts in a fight")
+	end)
+	Redraw(w, 129)
+	T.ok(w.Route.Step(129), "after it: the step")
+end)
+
+T.case("B: a fight mid-solve pauses it; its end resumes it", function()
+	local w = TwoLines()
+	w.Route.Warm(197)
+	Frame(w)
+	T.ok(w.Updating(), "(under way)")
+	Fighting(function()
+		Frame(w)
+		T.ok(not w.Updating(), "paused: no OnUpdate left")
+		T.eq(w.Route.Get(197, true), nil, "nothing kept yet")
+		w.Route.Warm(197)
+		T.ok(not w.Updating(), "a redraw in the fight starts nothing")
+	end)
+	w.Fire("PLAYER_REGEN_ENABLED")
+	T.ok(w.Updating(), "resumed")
+	w.Updates(100000)
+	T.ok(w.Route.Step(197), "solved")
+end)
+
+T.case("B: a finished plan is warmed once, however often the list draws", function()
+	local w = RW.World{ line = 129, skill = 1, max = 75 }
+	w.PriceAll(10)
+	local state = Breaking(w)
+	state.ok = true
+	Redraw(w, 129, 20)
+	T.ok(w.Route.Step(129), "its step")
+	T.eq(state.n, 1, "one solve for 20 redraws")
+end)
+
 -- ---- Review fixes ------------------------------------------------------------------------------
 
 -- Two steps buying the same material share one ladder: the second buys from where the first stopped.

@@ -459,6 +459,7 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 		routeEnchant = { "Route", "Plan for Enchanting", true },
 		-- (2026-12-16: Plan From Bags, the owner's BETA switch, off.)
 		routeOwned = { "Route", "Plan From Bags", false },
+		routeDisenchant = { "Route", "Use Disenchants", false },
 		-- (5.2.0: the rest of Professionally Lost's features.)
 		specNotes = { "Route", "Specialization Notes", true },
 		zoneVendors = { "Gathering", "Pattern Vendor Alerts", true },

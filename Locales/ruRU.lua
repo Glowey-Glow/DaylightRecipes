@@ -1450,3 +1450,13 @@ L["%s: a switch beside the search box, in place of the Missing tab."] = "%s: п�
 L["%s: one page; each profession's section holds its leveling and guide."] = "%s: одна страница; в разделе каждой профессии — прокачка и руководство."
 L["%s on the %s tab: entries of professions no longer known."] = "%s на вкладке «%s»: записи профессий, которые больше не известны."
 L["%s: herb and ore pins only where the skill can gather them."] = "%s: метки трав и руды только там, где навык позволяет их собрать."
+-- 2026-12-19: Use Disenchants (RouteExtras.lua, RoutePlan.lua, RoutePage.lua, Core.lua).
+L["Use Disenchants"] = "Учитывать распыление"
+L["Enchanting's route counts dust from planned crafts and bag gear."] = "Наложение чар учитывает пыль из планов и вещей в сумках."
+L["From Disenchanting"] = "От распыления"
+L["From Disenchanting (Estimate)"] = "От распыления (оценка)"
+L["%d From Disenchanting"] = "%d от распыления"
+L["Expected: %s"] = "Ожидается: %s"
+L["Bags"] = "Сумки"
+L["An estimate, at average yields. Disenchant before buying."] = "Оценка по среднему выходу. Распылите до покупки."
+L["No planned craft or bag gear gives what this route needs."] = "Ни планы, ни вещи в сумках не дают нужного маршруту."

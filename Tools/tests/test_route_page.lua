@@ -69,7 +69,7 @@ end
 -- All"); a one-off fee (Learn at Trainer, Train Expert, Capped at 150) is the price of that one
 -- visit. No right side over 12 characters, none negative.
 local SCALE = { "per Craft", "in All", "per Skill Point", " to %d+", "^Total ", "^Known Purchase Cost", "^Still to Buy",
-	"^Gathered %(Saves%)", "^Bought Earlier", "^Owned, Origin Unknown" }
+	"^Gathered %(Saves%)", "^Bought Earlier", "^Owned, Origin Unknown", "^From Disenchanting %(Estimate%)" }
 -- (Owned materials taken off Total Purchase Cost, by origin: the only amounts said with a minus, 2026-12-15.)
 local TAKEN = { "^Gathered %(Saves%)", "^Bought Earlier", "^Owned, Origin Unknown" }
 local function Taken(left)
@@ -426,6 +426,77 @@ T.case("a pattern and materials in the bank: Go to Bank before the step, the nea
 	T.ok(d:Find("Go to Mailbox") and d:Find("Go to Mailbox").sub:find("Item 7114", 1, true), "the mail's: Go to Mailbox")
 end)
 
+-- C1, C3 (2026-12-18): what a tool made first and a part still to make take is in the bank stop too, each
+-- item once, at the step's whole need less the bags: the bank first, then the mail.
+local function StockPage(stock, edit)
+	local plan = PG.Plan()
+	local st = plan.steps[1]
+	st.learn, st.gate = nil, nil
+	edit(st)
+	local w = World({ [197] = plan })
+	w.ns.Store = { Count = function(id)
+		local h = stock[id] or {}
+		return { bags = h.bags or 0, bank = h.bank or 0, mail = h.mail or 0 }
+	end, BankOpen = function() return false end, MailOpen = function() return false end }
+	local d = w.Draw()
+	local bank, mail = d:Find("Go to Bank"), d:Find("Go to Mailbox")
+	return bank and bank.sub or "", mail and mail.sub or "", d
+end
+local function Times(text, word)
+	local n, at = 0, 1
+	while true do
+		local a, b = text:find(word, at, true)
+		if not a then return n end
+		n, at = n + 1, b + 1
+	end
+end
+-- (The step's own materials in the bags: only the case's item is short.)
+local function RodStep(st)
+	st.tools = { { kind = "make", key = 373, item = 6218, spell = 7421, mats = { { 6217, 1, 1 }, { 247786, 1, 1 } } } }
+	st.all.need[6217], st.all.have[6217], st.all.need[247786], st.all.have[247786] = 1, 1, 1, 1
+end
+local function Full(extra)
+	local out = { [4306] = { bags = 99 }, [2321] = { bags = 99 }, [247786] = { bags = 1 } }
+	for id, h in pairs(extra) do out[id] = h end
+	return out
+end
+
+T.case("C1: a tool's Copper Rod only in the bank, or only in the mail: the stop names it", function()
+	local bank, mail, d = StockPage(Full({ [6217] = { bank = 1 } }), RodStep)
+	T.eq(Times(bank, "Item 6217"), 1, "Go to Bank names the Copper Rod once: " .. bank)
+	T.eq(mail, "", "no mailbox stop")
+	T.ok(not (bank .. mail):find("Item 6218", 1, true), "never the Runed Copper Rod it makes")
+	Rules(d, "tool material in the bank")
+	bank, mail = StockPage(Full({ [6217] = { mail = 1 } }), RodStep)
+	T.eq(bank, "", "no bank stop")
+	T.eq(Times(mail, "Item 6217"), 1, "Go to Mailbox names it once: " .. mail)
+	bank, mail = StockPage(Full({ [6217] = { bags = 1, bank = 5 } }), RodStep)
+	T.eq(bank .. mail, "", "in the bags: no stop")
+end)
+
+T.case("C1: Silk Cloth for a bolt still to make: bags, then bank, then mail", function()
+	local function BoltStep(st)
+		st.perCraft.mats = { { 4305, 1 } }
+		st.all.need, st.all.have = { [4305] = 4, [4306] = 16 }, { [4305] = 0, [4306] = 16 }
+		st.all.make = { [4305] = 4 }
+	end
+	local bank, mail = StockPage({ [4306] = { bags = 3, bank = 4, mail = 20 } }, BoltStep)
+	T.ok(bank:find("Item 4306 x4", 1, true), "4 from the bank: " .. bank)
+	T.ok(mail:find("Item 4306 x9", 1, true), "the other 9 from the mail: " .. mail)
+	T.ok(not (bank .. mail):find("Item 4305", 1, true), "the bolt itself is made, not fetched")
+end)
+
+T.case("C3: an item the step and its tool share: one bank entry for all of it", function()
+	local bank, mail = StockPage({ [2840] = { bags = 4, bank = 12 } }, function(st)
+		st.perCraft.mats = { { 2840, 1 } }
+		st.all.need, st.all.have = { [2840] = 16 }, { [2840] = 16 }
+		st.tools = { { kind = "make", key = 14, item = 6219, spell = 7430, mats = { { 2840, 6, 6 } } } }
+	end)
+	T.eq(Times(bank, "Item 2840"), 1, "named once")
+	T.ok(bank:find("Item 2840 x12", 1, true), "10 and 6 less the 4 in the bags: " .. bank)
+	T.eq(mail, "", "no mailbox stop")
+end)
+
 T.case("5.2.0 keep for later and skill-ups: on the card and in the list", function()
 	local plan = PG.Plan()
 	plan.steps[1].keep = { count = 12, spells = { 2546 } }
@@ -475,6 +546,35 @@ T.case("Plan From Bags switch: off, the owner's disclaimer under it, one press",
 	T.eq(set.routeOwned, true, "a press turns it on (a controller stop)")
 	T.eq(w.Draw():Find("Plan From Bags").right, "On", "drawn on")
 	Rules(d, "plan from bags")
+end)
+
+T.case("Use Disenchants: the switch on Enchanting only; the section, the saving's row, the material's note", function()
+	local plan = PG.Plan()
+	local set = { routeDisenchant = true }
+	local w = World({ [197] = PG.Plan(), [333] = plan })
+	w.ns.Get = function(k) return set[k] end
+	w.ns.Set = function(k, v) set[k] = v return true end
+	T.eq(w.Draw(197):Find("Use Disenchants"), nil, "Tailoring: no switch")
+	T.eq(w.Draw(197):Has("From Disenchanting"), false, "and no section")
+	plan.dust = { items = { { item = 10940, used = 54, bags = 4.2, lines = { [197] = 49.6, [164] = 0.2 } } }, waiting = { 164 } }
+	plan.total.toBuy, plan.total.cost, plan.total.dust = 7000, 10000, 3000
+	plan.total.owned = { gathered = 0, bought = 0, unknown = 0 }
+	local d = w.Draw(333)
+	local sw = d:Find("Use Disenchants")
+	T.eq(sw and sw.right, "On", "Enchanting: the switch")
+	T.ok(d:Has("From Disenchanting"), "the section")
+	local row = d:Find("Item 10940")
+	T.eq(row and row.right, "54", "how many the route counts on")
+	T.eq(row and row.sub, "Expected: Tailoring 50 · Bags 4", "where from; under half of one unnamed")
+	local wait = d:Find("Blacksmithing")
+	T.eq(wait and wait.sub, "Working out the route...", "a route still being worked out says so")
+	local saves = d:Find("From Disenchanting (Estimate)")
+	T.eq(saves and saves.right, w.Money(3000), "its own row in the totals")
+	Rules(d, "use disenchants")
+	sw.onClick()
+	T.eq(set.routeDisenchant, false, "a press turns it off (a controller stop)")
+	plan.dust = { items = {} }
+	T.ok(w.Draw(333):Has("No planned craft or bag gear gives what this route needs."), "nothing to count: said")
 end)
 
 T.case("Craft From Bags: above the steps, its chance and how many; none, no block", function()
@@ -1150,6 +1250,31 @@ T.case("capped at a quest rank: the real route's step card names the quest", fun
 		Rules(d, what .. " capped")
 	end
 	C_QuestLog = nil
+end)
+
+T.case("C1: the real Enchanting route, the Copper Rod in the bank: Go to Bank names it", function()
+	local RW = dofile(ADDON_ROOT .. "/Tools/tests/mocks_route.lua")
+	local w = RW.World{ line = 333, skill = 1, max = 300 }
+	w.Solver.WHOLE = false   -- (test_route_tools' way: the route opens with the rod's step)
+	for _, data in pairs(w.ns.Recipes) do
+		for i = 1, #data[3], 2 do w.price[data[3][i]] = w.price[data[3][i]] or 10 end
+	end
+	w.ns.Store.Count = function(id)
+		local n = id == 6217 and 1 or 0
+		return { mine = n, bags = 0, bank = n, mail = 0, alts = {}, altTotal = 0 }
+	end
+	w.SetSkill(1, 300)
+	local ns = w.ns
+	PG.Doc(ns)
+	ns.Calc.PriceInfo = function() return nil end
+	ns.Tips = { LineName = function() return "Enchanting" end }
+	PG.Load(ns, "RoutePage.lua")
+	local plan = w.Route.Solve(333)
+	T.ok((plan.steps[1].all.need[6217] or 0) >= 1, "(step 1 makes the Runed Copper Rod)")
+	local d = PG.NewDoc()
+	ns.RoutePage.Draw(d, { redraw = function() end }, 333)
+	local bank = d:Find("Go to Bank")
+	T.ok(bank and bank.sub and bank.sub:find(ns.Doc.ItemName(6217), 1, true), "named: " .. tostring(bank and bank.sub))
 end)
 
 return T.done()

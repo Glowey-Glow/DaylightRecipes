@@ -12,7 +12,7 @@
 --     steps = { { spell, from, to, crafts, sure (every craft gives a point), gap (no recipe gives a point),
 --        perCraft = { mats = { { item, n, made } }, cost, exact, unpriced = { item... }, old = { item... }, grade },
 --        all = { cost, exact, toBuy, need = { [item] = n }, have = { [item] = n }, gather = { [item] = n },
---          make = { [item] = n } | nil (Gather It Yourself: parts no step makes, made from their maker: Still to Make) },
+--          make = { [item] = n } | nil (Gather It Yourself: parts no earlier step makes, from their maker: Still to Make) },
 --        other = { spell, each = copper a point } | { none = true } | nil (not all points guaranteed: the
 --          dearer craft that is, or that there is none; buy mode),
 --        perPoint, learn = { how, fee, words (a currency price), npcs, item, level,
@@ -51,6 +51,9 @@ Route.SLICE_MS = 1           -- the time a frame a solve spread over frames may 
 local GATHER_VENDOR = 0.1    -- a vendor good's steer weight under Gather It Yourself (loots a unit)
 local GATHER_CRAFTED = 1     -- a material another profession of the player's makes
 local GATHER_CRAFT = 0.1     -- what one craft counts for under Gather It Yourself, in loots (RouteSolver's CRAFT_PRICE)
+-- What one loot counts for in copper under Gather It Yourself: one craft is CRAFT_PRICE copper in Buy
+-- mode and GATHER_CRAFT loots here, so both modes weigh a craft the same against what is bought.
+local LOOT_COPPER = ns.RouteSolver.CRAFT_PRICE / GATHER_CRAFT
 local ENCHANTING = 333
 local COOKING, FISHING = 185, 356
 local POISONS = 40   -- (a rogue's, never in the game's professions list: Character.Has asks WindowMenu)
@@ -58,7 +61,11 @@ local MIN_SHARE = 0.25       -- a credited craft still steers at no less than th
 
 local kept = {}      -- line -> { key, plan, alt (the cheaper route not taken), costs }
 local forgets = 0    -- bumped by Route.Forget: every kept plan is old
-local job            -- the solve under way: { line, key, co }
+local retries = 0    -- as forgets, but not for the game's skill list event alone (FAILED SOLVES)
+local job            -- the solve under way: { line, key, co, stamp, passive (the list's, not a page's) }
+local wanted         -- a line the list still wants, refused while a solve ran or in a fight (one, never saved)
+local failed = {}    -- line -> { n (solves failed), none (no route at all), its Stamp }
+local MAX_FAILS = 2  -- failed solves of a line before it is left alone
 local heldMemo = {}  -- line -> { version (Store.version), guide, held }
 
 -- ---------------------------------------------------------------------------------------------
@@ -345,9 +352,23 @@ local function BuyPrice(guide, ctx)
 end
 
 -- Gather It Yourself: loots a unit for what the player gathers, a little for vendor goods, one for
--- what another of their professions makes; the rest has no price (steered around).
+-- what another of their professions makes; the rest has no price (steered around). What the plan buys
+-- (no gathering data: dust, essences, drops; Buy Instead; a rod's parts) costs gold in Still to Buy, so
+-- it steers by that gold, in loots (LOOT_COPPER), never under a vendor good's weight; no price: flat.
 local function GatherPrice(guide, ctx)
 	local RD, RS = ns.RouteData, ns.RouteSourcing
+	local buy = BuyPrice(guide, ctx)
+	local function Bought(item)
+		local copper = buy(item)
+		return copper and max(GATHER_VENDOR, copper / LOOT_COPPER) or GATHER_CRAFTED, "collect"
+	end
+	-- The materials of the route's tools (an enchanting rod's): bought once, whoever could make them.
+	local toolMats = {}
+	for _, t in pairs(guide.tools or {}) do
+		for _, id in ipairs(t.makers or {}) do
+			for _, pair in ipairs(guide.recipes[id] and guide.recipes[id].reagents or {}) do toolMats[pair[1]] = true end
+		end
+	end
 	for item, info in pairs(guide.items) do
 		local _, src = RD.SteerWeight(item)
 		info.src = src
@@ -364,12 +385,21 @@ local function GatherPrice(guide, ctx)
 		-- for at a made one's; the rest at its loots.)
 		if Can then
 			local a = Can.Get(guide, item, ctx.skills, ctx.fishing, true)
-			if not a.ok then return nil end
+			-- (Not gettable, but a tool's: the route buys it all the same. With no weight each rod counted as
+			-- RouteSolver's UNKNOWN_PRICE, 50,000 loots, in every route, so none was ever BETTER_BY cheaper
+			-- and the shown one always stayed.)
+			if not a.ok then
+				if toolMats[item] and not prep[item] and buy(item) then return Bought(item) end
+				return nil
+			end
 			-- (A vendor's in limited stock: one visit's worth, the rest bought, so at a bought one's weight.)
 			if a.how == "vendor" and a.limit then return GATHER_CRAFTED, "collect" end
 			if a.how == "vendor" then return GATHER_VENDOR, "collect" end
-			if a.how == "buy" then return GATHER_CRAFTED, "collect" end
-			return RD.SteerWeight(item) or GATHER_CRAFTED, "collect"
+			if a.how == "buy" then return Bought(item) end
+			local weight = RD.SteerWeight(item)
+			-- (Loot with no gathering data is never "To gather" (Gathered, below): the plan buys it.)
+			if not weight and a.how == "loot" then return Bought(item) end
+			return weight or GATHER_CRAFTED, "collect"
 		end
 		if info and info.unlimited then return GATHER_VENDOR, "collect" end
 		if RS.CanGet(guide, item, ctx.skills, ctx.fishing) then
@@ -983,6 +1013,18 @@ local function MakeMore(guide, steps, made)
 	end
 end
 
+-- The recipe that makes part `item` of a route under Gather It Yourself (nil: bought, or gathered): a prep
+-- material (guide.prep) the solve didn't buy and not answered Buy Instead (Can.PartBuy), up to PART_DEPTH
+-- parts inside one another (the solver's PREP_DEPTH). Still to Make (Dress) and the queue (PartsFor) alike.
+local PART_DEPTH = 3
+local function MakerOf(ctx, item, depth)
+	local guide, Can = ctx.guide, ns.Can
+	if not ctx.gather or depth >= PART_DEPTH or (guide.bought and guide.bought[item]) then return nil end
+	if Can and Can.PartBuy and Can.PartBuy(item) == true then return nil end
+	local id = guide.prep and guide.prep[item]
+	return id and guide.recipes[id] and id or nil
+end
+
 local function Dress(ctx, plan)
 	local guide = ctx.guide
 	local made = {}       -- items a step of the route makes
@@ -1007,6 +1049,28 @@ local function Dress(ctx, plan)
 		end
 	end
 	local supply, haveLeft = {}, {}
+	-- USE DISENCHANTS (routeDisenchant, Enchanting's route only): what planned crafts and bag gear are
+	-- expected to give is taken after the bags, before buying: off Still to Buy, never in the pick nor
+	-- in what is owned. plan.dust: { items = { { item, used, bags, lines } }, waiting = { line } }.
+	plan.dustKey, plan.dust = Route.DustKey(ctx.line), nil
+	local dustOf, dustLeft = nil, {}
+	if plan.dustKey then
+		dustOf = ns.RouteExtras.DustSupply(ctx.skills)
+		plan.dust = { items = {}, waiting = Route.DustWaits() }
+		for item, e in pairs(dustOf) do dustLeft[item] = floor(e.n + 1e-6) end
+	end
+	local function FromDust(item, short)
+		local take = min(dustLeft[item] or 0, short)
+		if take <= 0 then return 0 end
+		dustLeft[item] = dustLeft[item] - take
+		local e = dustOf[item]
+		if not e.used then
+			plan.dust.items[#plan.dust.items + 1] = { item = item, used = 0, bags = e.bags, lines = e.lines }
+			e.used = plan.dust.items[#plan.dust.items]
+		end
+		e.used.used = e.used.used + take
+		return take
+	end
 	-- (Bought across the steps, in order: a later step buys up the ladder from where the earlier
 	-- ones stopped, so the same cheap listings are never counted twice. Profit's BuyCost alike.)
 	local used, bought = {}, {}
@@ -1019,14 +1083,14 @@ local function Dress(ctx, plan)
 		counts[item] = before + n
 		return c - was, exact, grade
 	end
-	-- Where each step's units come from (st.all.src[item] = { bags, gather, vendor, ah, none }: DESIGN 3.4):
+	-- Where each step's units come from (st.all.src[item] = { bags, dust, gather, vendor, ah, none }: DESIGN 3.4):
 	-- the bags first, then gathered, then a vendor (one visit's stock in all when it sells only a few:
 	-- Calc.VendorStock; restock time is unknown, owner answer 7), then the Auction House, else no price.
 	local vendorLeft = {}
-	local function Sources(item, need, have, gathered)
+	local function Sources(item, need, have, gathered, dust)
 		local Calc = ns.Calc
-		local src = { bags = have }
-		local left = need - have
+		local src = { bags = have, dust = dust > 0 and dust or nil }
+		local left = need - have - dust
 		if left <= 0 then return src end
 		if gathered then src.gather = left return src end
 		local ok, _, _, _, how = pcall(Calc.PlanCost, item, 1)
@@ -1048,7 +1112,7 @@ local function Dress(ctx, plan)
 		return src
 	end
 	local makerUnit = {}  -- item -> { cost of one, exact, grade } from the step that makes it
-	local total = { cost = 0, training = 0, unpriced = 0, old = 0, exact = true, toSkill = plan.target, toBuy = 0 }
+	local total = { cost = 0, training = 0, unpriced = 0, old = 0, exact = true, toSkill = plan.target, toBuy = 0, dust = 0 }
 	-- What the owned materials the route uses are worth (cost less what is still bought), by where they
 	-- came from (Origins.lua, the oldest owned first, in step order): gathered, bought (with what was
 	-- paid), unknown. Total Purchase Cost less these is Still to Buy.
@@ -1084,26 +1148,64 @@ local function Dress(ctx, plan)
 			if not s.counted then t.boughtN = t.boughtN + s.b end
 		end
 	end
+	-- (`worth`: the cost less what is still bought, shared by count between what disenchanting gives and
+	-- what is owned, so the rows always add up.)
+	local function Share(all, item, have, dust, worth)
+		if dust > 0 then
+			local part = have > 0 and floor(worth * dust / (have + dust) + 0.5) or worth
+			total.dust = total.dust + part
+			worth = worth - part
+		end
+		Own(all.owned, item, have, worth)
+	end
 	local unpricedAll, oldAll, seenNone, seenOld = {}, {}, {}, {}
 	-- STILL TO MAKE (owner, 2026-12-18): under Gather It Yourself a part the route's profession makes
-	-- (guide.prep: a bolt, a tube, a cured hide) that no step makes (its maker gone gray: never a step,
-	-- RouteSourcing's Maker) and the solve didn't buy is made, not bought: the bags first, the rest
+	-- (guide.prep: a bolt, a tube, a cured hide) that earlier steps make too few of (its maker gone gray, or
+	-- its step comes later) and the solve didn't buy is made, not bought: theirs, then the bags, the rest
 	-- st.all.make[item] and plan.toMake, never in Still to Buy nor the owned rows. Its maker's materials
 	-- for those runs are what the step takes, counted as a step material is; a part inside it (up to the
 	-- solver's PREP_DEPTH) alike. Buy mode never comes here.
 	plan.toMake = {}
-	local prep, partsBought = guide.prep or {}, guide.bought or {}
+	local prep = guide.prep or {}
 	local makeAt = {}
-	-- (A part answered Buy Instead (Can.PartBuy: the solve bought it already) is never made here either.)
-	local Can = ns.Can
-	local function ToMake(item, depth)
-		if not ctx.gather or depth >= 3 or made[item] or partsBought[item] then return nil end
-		if Can and Can.PartBuy and Can.PartBuy(item) == true then return nil end
-		local id = prep[item]
-		return id and guide.recipes[id] and id or nil
+	local reached = {}    -- items whose maker step is behind
+	local function ToMake(item, depth) return MakerOf(ctx, item, depth) end
+	-- Whether a step before this one makes `item`. (Buy mode, and gear only the route makes: any step, as ever.)
+	local function Earlier(item)
+		if ctx.gather and prep[item] then return reached[item] end
+		return made[item]
 	end
 	local Material
 	local unpricedN = 0   -- (materials found with no usable price: a maker's run counting one has no make cost)
+	-- (A step can take an item twice, for itself and inside a part: each time's own units are added, never
+	-- Sources again on the sum, which would count a vendor's stock twice.)
+	local function AddSrc(all, item, src)
+		local was = all.src[item]
+		if not was then all.src[item] = src return end
+		for k, v in pairs(src) do was[k] = (was[k] or 0) + v end
+	end
+	-- What a step takes of a material: where it comes from, its cost, and what is still bought.
+	local function Charge(all, item, need, have, gathered)
+		if gathered then all.gather[item] = (all.gather[item] or 0) + need - have end
+		local dust = not gathered and FromDust(item, need - have) or 0
+		if ns.Calc and ns.Calc.PlanCost then AddSrc(all, item, Sources(item, need, have, gathered, dust)) end
+		local c, exact, grade = Next(used, item, need)
+		all.grade = Worse(all.grade, grade)
+		if c then
+			all.cost = all.cost + c
+			all.exact = all.exact and exact
+			local b = 0
+			if not gathered and need - have - dust > 0 then
+				b = Next(bought, item, need - have - dust) or 0
+				all.toBuy = all.toBuy + b
+			end
+			if not gathered then Share(all, item, have, dust, c - b) end
+		else
+			all.exact, all.partial = false, true
+			if not gathered and need - have > 0 then unpricedN = unpricedN + 1 end
+			if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
+		end
+	end
 	local function MakePart(all, item, count, depth)
 		local id = ToMake(item, depth)
 		local m = guide.recipes[id]
@@ -1126,7 +1228,7 @@ local function Dress(ctx, plan)
 	end
 	-- (A maker's material, as the step's own: made by a step first, then the bags, then made, gathered or bought.)
 	Material = function(all, item, need, depth)
-		if made[item] then
+		if Earlier(item) then
 			local take = min(supply[item] or 0, need)
 			supply[item] = (supply[item] or 0) - take
 			need = need - take
@@ -1138,35 +1240,12 @@ local function Dress(ctx, plan)
 		all.need[item] = (all.need[item] or 0) + need
 		all.have[item] = (all.have[item] or 0) + have
 		if ToMake(item, depth) then
+			-- (Owned ones of a part a step of the route makes keep their cost and source, as before.)
+			if have > 0 and made[item] then Charge(all, item, have, have, false) end
 			if need - have > 0 then MakePart(all, item, need - have, depth) end
 			return
 		end
-		local gathered = Gathered(ctx, guide, item)
-		if gathered then all.gather[item] = (all.gather[item] or 0) + need - have end
-		if ns.Calc and ns.Calc.PlanCost then
-			local src, was = Sources(item, need, have, gathered), all.src[item]
-			if was then
-				for k, v in pairs(src) do was[k] = (was[k] or 0) + v end
-			else
-				all.src[item] = src
-			end
-		end
-		local c, exact, grade = Next(used, item, need)
-		all.grade = Worse(all.grade, grade)
-		if c then
-			all.cost = all.cost + c
-			all.exact = all.exact and exact
-			local b = 0
-			if not gathered and need - have > 0 then
-				b = Next(bought, item, need - have) or 0
-				all.toBuy = all.toBuy + b
-			end
-			if not gathered then Own(all.owned, item, have, c - b) end
-		else
-			all.exact, all.partial = false, true
-			if not gathered and need - have > 0 then unpricedN = unpricedN + 1 end
-			if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
-		end
+		Charge(all, item, need, have, Gathered(ctx, guide, item))
 	end
 	for _, st in ipairs(plan.steps) do
 		local r = st.spell and guide.recipes[st.spell]
@@ -1180,7 +1259,7 @@ local function Dress(ctx, plan)
 			local seenU, seenO = {}, {}
 			for _, pair in ipairs(r.reagents) do
 				local item, n = pair[1], pair[2]
-				local routeMade = made[item] or nil
+				local routeMade = Earlier(item) or nil
 				per.mats[#per.mats + 1] = { item, n, routeMade }
 				local need = n * crafts
 				if routeMade then
@@ -1193,12 +1272,13 @@ local function Dress(ctx, plan)
 					if haveLeft[item] == nil then haveLeft[item] = Have(item) end
 					have = min(haveLeft[item], need)
 					haveLeft[item] = haveLeft[item] - have
-					all.need[item], all.have[item] = need, have
+					all.need[item] = (all.need[item] or 0) + need
+					all.have[item] = (all.have[item] or 0) + have
 				end
 				-- Per craft: what one craft's bought materials cost; a route-made one at its maker
 				-- step's own cost of one (PLAN-FINAL C#2), counted once in the totals. Still to Make: no
 				-- price of its own per craft (its maker's materials are in all).
-				local toMake = not routeMade and ToMake(item, 0)
+				local toMake = ToMake(item, 0)
 				if routeMade then
 					local m = makerUnit[item]
 					if m then
@@ -1221,26 +1301,10 @@ local function Dress(ctx, plan)
 					end
 				end
 				if need > 0 and toMake then
+					if have > 0 and made[item] then Charge(all, item, have, have, false) end
 					if need - have > 0 then MakePart(all, item, need - have, 0) end
 				elseif need > 0 then
-					local gathered = Gathered(ctx, guide, item)
-					if gathered then all.gather[item] = need - have end
-					if ns.Calc and ns.Calc.PlanCost then all.src[item] = Sources(item, need, have, gathered) end
-					local c, exact, grade = Next(used, item, need)
-					all.grade = Worse(all.grade, grade)
-					if c then
-						all.cost = all.cost + c
-						all.exact = all.exact and exact
-						local b = 0
-						if not gathered and need - have > 0 then
-							b = Next(bought, item, need - have) or 0
-							all.toBuy = all.toBuy + b
-						end
-						if not gathered then Own(all.owned, item, have, c - b) end
-					else
-						all.exact, all.partial = false, true
-						if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
-					end
+					Charge(all, item, need, have, Gathered(ctx, guide, item))
 				end
 			end
 			-- What one craft of each tool made first takes (RouteData.ToolNeeds' mats): in the step's
@@ -1254,6 +1318,7 @@ local function Dress(ctx, plan)
 						local have = min(haveLeft[item], n)
 						haveLeft[item] = haveLeft[item] - have
 						mat[3] = have
+						local dust = FromDust(item, n - have)
 						all.need[item] = (all.need[item] or 0) + n
 						all.have[item] = (all.have[item] or 0) + have
 						local c, exact, grade = Next(used, item, n)
@@ -1261,9 +1326,9 @@ local function Dress(ctx, plan)
 						if c then
 							all.cost = all.cost + c
 							all.exact = all.exact and exact
-							local b = n - have > 0 and (Next(bought, item, n - have) or 0) or 0
+							local b = n - have - dust > 0 and (Next(bought, item, n - have - dust) or 0) or 0
 							all.toBuy = all.toBuy + b
-							Own(all.owned, item, have, c - b)
+							Share(all, item, have, dust, c - b)
 						else
 							all.exact, all.partial = false, true
 							if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
@@ -1301,6 +1366,7 @@ local function Dress(ctx, plan)
 			st.gate = next(gate) and gate or nil
 			st.limited = (r.limited and not ctx.learned[st.spell]) or nil
 			if r.makes and made[r.makes] then
+				reached[r.makes] = true
 				local count = crafts * (r.yield or 1)
 				supply[r.makes] = (supply[r.makes] or 0) + count
 				-- (What one costs, made here: the step's materials over what it makes. Not with a
@@ -1382,6 +1448,39 @@ local function Dress(ctx, plan)
 		for _, need in ipairs(st.tools or {}) do Pattern(need.learn, need.spell) end
 	end
 	plan.total = total
+end
+
+-- USE DISENCHANTS. Whether `line`'s failed solves leave it alone (Blocked, below).
+local LeftAlone
+
+-- What the disenchants Enchanting's route counts hang on, or nil (off, or another line): each gear
+-- profession's kept route and live skill, and the bag gear. A kept plan dressed with another key is
+-- dressed again (Route.Get), never solved again.
+function Route.DustKey(line)
+	local X = ns.RouteExtras
+	if line ~= ENCHANTING or Get("routeDisenchant") ~= true or not (X and X.DustSupply) then return nil end
+	local DE, skills = ns.Disenchant, Skills()
+	local parts = { DE and DE.Version and DE.Version() or 0 }
+	for _, other in ipairs(X.GEAR_LINES) do
+		if skills[other] then
+			local k = kept[other]
+			parts[#parts + 1] = other .. (k and "=" .. k.at or LeftAlone(other) and "x" or "-") .. ":" .. ((Route.SkillOf(other)) or 0)
+		end
+	end
+	return table.concat(parts, "|")
+end
+
+-- The gear professions whose route isn't worked out yet (one that can't be is left out): { line }, or nil.
+function Route.DustWaits()
+	local out
+	local skills = Skills()
+	for _, line in ipairs(ns.RouteExtras.GEAR_LINES) do
+		if skills[line] and not kept[line] and not LeftAlone(line) then
+			out = out or {}
+			out[#out + 1] = line
+		end
+	end
+	return out
 end
 
 -- The rank rows: where each pending rank stands, the trainer visit it rides, and gates.
@@ -1561,7 +1660,9 @@ local function Run(line, ctx, pause)
 			t.committed[SettingsKey(ctx)] = { steps = Freeze(shown), skill = ctx.skill, owned = ctx.ownedKey }
 		end
 	end
-	kept[line] = { key = ctx.key, plan = plan, alt = alt, ctx = ctx, dressed = ctx.version }
+	kept[line] = { key = ctx.key, plan = plan, alt = alt, ctx = ctx, dressed = ctx.version,
+		at = Route.version }
+	failed[line] = nil
 	Route.version = Route.version + 1
 	return plan
 end
@@ -1576,11 +1677,54 @@ local function Now()
 	return os.clock() * 1000
 end
 
+local function Fighting() return InCombatLockdown and InCombatLockdown() and true or false end
+
+local function Report(err)
+	if geterrorhandler then geterrorhandler()(err) end
+end
+
+-- FAILED SOLVES. A line whose solve fails is tried MAX_FAILS times, by the list and the page together, then
+-- left alone until something its route hangs on moves (its Stamp: the skill, a setting, prices, the data).
+-- Not the bags: every change there would try a broken solve again. Nor SKILL_LINES_CHANGED by itself: what it
+-- changes (a skill, a cap, the professions: Character.version) is in the Stamp. Route.Solve never asks this.
+local function Stamp(line)
+	local skill, cap = Route.SkillOf(line)
+	local Calc, RD, TF, Ch = ns.Calc, ns.RouteData, ns.TrainerFacts, ns.Character
+	return skill or -1, cap or 0, retries, Calc and Calc.version or 0, RD and RD.version or 0,
+		TF and TF.version or 0, Ch and Ch.version or 0, ns.HasData ~= nil and ns.HasData()
+end
+
+-- (Compared value by value: the list asks on every row it paints, so nothing is made for it.)
+local function Same(f, skill, cap, retry, calc, data, facts, who, here)
+	return f[1] == skill and f[2] == cap and f[3] == retry and f[4] == calc and f[5] == data
+		and f[6] == facts and f[7] == who and f[8] == here
+end
+
+local function Note(line, stamp, none)
+	local f = failed[line]
+	if not (f and Same(f, unpack(stamp, 1, 8))) then
+		f = { n = 0, unpack(stamp, 1, 8) }
+		failed[line] = f
+	end
+	if none then f.none = true else f.n = f.n + 1 end
+end
+
+-- Whether `line` is left alone for now. list: the list asks (no route at all counts too).
+local function Blocked(line, list)
+	local f = failed[line]
+	if not f or not (f.n >= MAX_FAILS or list and f.none) then return false end
+	return Same(f, Stamp(line))
+end
+
+LeftAlone = function(line) return Blocked(line, true) end
+
 local driver
+local Continue
 local function Finish()
 	if driver then driver:SetScript("OnUpdate", nil) end
 	job = nil
 	if ns.ChangedSoon then ns.ChangedSoon() elseif ns.Changed then ns.Changed() end
+	Continue()
 end
 
 local function Step()
@@ -1597,9 +1741,9 @@ local function Step()
 	repeat
 		local ok, err = coroutine.resume(job.co)
 		if not ok then
-			job = nil
+			Note(job.line, job.stamp)
 			Finish()
-			if geterrorhandler then geterrorhandler()(err) end
+			Report(err)
 			return
 		end
 		if coroutine.status(job.co) == "dead" then
@@ -1609,11 +1753,72 @@ local function Step()
 	until Now() - began >= Route.SLICE_MS
 end
 
-local function Start(line, ctx)
+-- (passive: started for the list, Route.Warm, not for a page that asks.)
+local function Start(line, ctx, passive)
 	if job and job.line == line and job.key == ctx.key then return end
-	job = { line = line, key = ctx.key, co = coroutine.create(function() Run(line, ctx, coroutine.yield) end) }
+	-- (A page's ask takes the place of the list's solve: that line goes on after it.)
+	if job and job.passive and job.line ~= line and not wanted then wanted = job.line end
+	if wanted == line then wanted = nil end
+	job = { line = line, key = ctx.key, passive = passive, stamp = { Stamp(line) },
+		co = coroutine.create(function() Run(line, ctx, coroutine.yield) end) }
 	if not driver then driver = CreateFrame("Frame") end
 	driver:SetScript("OnUpdate", Step)
+end
+
+-- Starts `line`'s solve, Enchanting's first while Plan for Enchanting waits on it. Enchanting's left alone
+-- (Blocked): the line is solved without its needs.
+local function Launch(line, ctx, passive)
+	if ctx.enchantCold and not Blocked(ENCHANTING) then
+		local stamp = { Stamp(ENCHANTING) }
+		local ok, first = pcall(Context, ENCHANTING)
+		if not ok then
+			Note(ENCHANTING, stamp)
+			Report(first)
+		elseif first then
+			Start(ENCHANTING, first, passive)
+			if passive then wanted = line end
+			return
+		end
+	end
+	Start(line, ctx, passive)
+end
+
+-- The list's solve of `line` (nothing running, out of a fight). An error here counts and is said too.
+local function Begin(line)
+	local stamp = { Stamp(line) }
+	local ok, ctx = pcall(Context, line)
+	if not ok then
+		Note(line, stamp)
+		Report(ctx)
+	elseif not ctx then
+		Note(line, stamp, true)
+	else
+		Launch(line, ctx, true)
+	end
+end
+
+-- The line the list still wants, once nothing runs (a solve's end, a fight's end): on the same driver.
+function Continue()
+	local line = wanted
+	if job or not line or Fighting() then return end
+	wanted = nil
+	if not kept[line] and not Blocked(line, true) then Begin(line) end
+end
+
+-- USE DISENCHANTS, the page asks for Enchanting's route: the gear professions' routes it counts on are
+-- worked out too, one at a time after it, when missing or out of date (as Route.Warm: never in a fight
+-- nor over a running solve). No loop: they hang on what Enchanting needs, which no disenchant moves.
+local function WarmGear()
+	if job or Fighting() then return end
+	local skills = Skills()
+	for _, line in ipairs(ns.RouteExtras.GEAR_LINES) do
+		if skills[line] and not Blocked(line, true) then
+			local k = kept[line]
+			if not k then return Begin(line) end
+			local ok, ctx = pcall(Context, line)
+			if ok and ctx and k.key ~= ctx.key then return Launch(line, ctx, true) end
+		end
+	end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -1627,6 +1832,8 @@ end
 -- live skill (Route.Step, Route.Needs), so a skill-up never silences them. Without it, a
 -- plan that no longer fits is solved again over the next frames; the old one comes back meanwhile
 -- with plan.stale set (nil, "solving" when there is none).
+-- A line left alone after its solves failed (Blocked): the last plan, not marked stale, or nil; why is
+-- "failed".
 function Route.Get(line, cachedOnly)
 	local k = kept[line]
 	-- (A cache-only ask with nothing kept: nil at once, without building the context. The recipe
@@ -1637,13 +1844,14 @@ function Route.Get(line, cachedOnly)
 	-- (The bags, bank or mail read again since the kept plan was dressed (Store.version, bumped only
 	-- by a read that changed something): its have, Still to Buy and Craft From Bags follow, without
 	-- a solve. Plan From Bags also changes the key below: a new solve follows.)
-	if k and k.dressed ~= ctx.version then
+	if k and (k.dressed ~= ctx.version or k.plan.dustKey ~= Route.DustKey(line)) then
 		k.dressed = ctx.version
 		DressOwned(k.ctx, k.plan)
 		Route.version = Route.version + 1
 	end
 	if k and k.key == ctx.key then
 		k.plan.stale = nil
+		if k.plan.dustKey and not cachedOnly then WarmGear() end
 		return k.plan
 	end
 	if cachedOnly then
@@ -1653,18 +1861,19 @@ function Route.Get(line, cachedOnly)
 		end
 		return nil, "stale"
 	end
+	-- (Never "Updating the route..." for a solve that isn't coming. The page has no words of its own for
+	-- "failed": with nothing kept it says No route for this profession.)
+	if Blocked(line) then
+		if k then k.plan.stale = nil end
+		return k and k.plan or nil, "failed"
+	end
 	if InCombatLockdown and InCombatLockdown() then
 		if k then k.plan.stale = true end
 		return k and k.plan or nil, "combat"
 	end
 	-- (Plan for Enchanting, cold: Enchanting's route first, over the next frames as any solve; its
 	-- end draws the page again (Finish), and this line's is solved then with Enchanting's needs.)
-	local warm = ctx.enchantCold and Context(ENCHANTING)
-	if warm then
-		Start(ENCHANTING, warm)
-	else
-		Start(line, ctx)
-	end
+	Launch(line, ctx)
 	if k then
 		k.plan.stale = true
 		return k.plan, "solving"
@@ -1733,15 +1942,18 @@ function Route.Later(line)
 	return out
 end
 
--- The list's route mark with nothing kept yet this session: start the route's solve once per line,
--- out of a fight. It runs over the next frames as on the Route tab and redraws when done (Finish).
+-- The list's route mark with nothing kept yet: start the route's solve, out of a fight. It runs over the
+-- next frames as on the Route tab and redraws when done (Finish). Asked on every row painted, so all that
+-- says no comes before Context. It never takes a running solve's place: the line is remembered and goes on
+-- after it (Continue). A line is done once it is kept, not once it was started.
 -- (5.0.1 marked the best recipe in every list from the start; 5.2.0's mark waited for the Route tab.)
-local warmed = {}
 function Route.Warm(line)
-	if not line or warmed[line] or kept[line] then return end
-	if InCombatLockdown and InCombatLockdown() then return end
-	warmed[line] = true
-	pcall(Route.Get, line)
+	if not line or kept[line] then return end
+	if job or Fighting() then
+		if not job or job.line ~= line then wanted = line end
+		return
+	end
+	if not Blocked(line, true) then Begin(line) end
 end
 
 function Route.Step(line)
@@ -1869,16 +2081,109 @@ local function QueueMore(line, plan, st)
 	return crafts
 end
 
+-- PARTS IN THE QUEUE: under Gather It Yourself the parts a queued step is short of (Still to Make) are queued
+-- before it, so the shopping list has their materials and not the parts. For `steps` ({ spell }) in order and
+-- the crafts queued of each (`counts`): out[i] = { { spell (a part's maker), crafts }... }, a part inside
+-- another first. What earlier steps make, then stock(item), then made: whole crafts, what is over going to
+-- `supply`. A maker not in `known` is left out: its part stays on the shopping list. Changes only `supply`.
+-- Crafts that aren't a step of the route ({ uses = { { item, n } }, makes, each (made a craft) }, a craft's):
+-- they take and make as a step does, but what they are short of gets no parts (out[i] empty).
+local function PartsFor(ctx, steps, counts, supply, stock, known)
+	local guide, left, out = ctx.guide, {}, {}
+	-- What is still short of `n` after the supply and the stock.
+	local function Take(item, n)
+		local take = min(supply[item] or 0, n)
+		supply[item], n = (supply[item] or 0) - take, n - take
+		if left[item] == nil then left[item] = stock(item) end
+		take = min(left[item], n)
+		left[item] = left[item] - take
+		return n - take
+	end
+	for i, st in ipairs(steps) do
+		local runs, order, parts, placed = {}, {}, {}, {}
+		local function Need(item, n, depth)
+			n = Take(item, n)
+			local id = n > 0 and MakerOf(ctx, item, depth)
+			if not (id and known[id]) then return end
+			local m = guide.recipes[id]
+			local yield = m.yield or 1
+			local crafts = math.ceil(n / yield - 1e-9)
+			supply[item] = supply[item] + crafts * yield - n
+			if not runs[id] then order[#order + 1] = id end
+			runs[id] = (runs[id] or 0) + crafts
+			for _, pair in ipairs(m.reagents) do Need(pair[1], pair[2] * crafts, depth + 1) end
+		end
+		local function Place(id)
+			if placed[id] then return end
+			placed[id] = true
+			for _, pair in ipairs(guide.recipes[id].reagents) do
+				local inner = guide.prep[pair[1]]
+				if inner and runs[inner] then Place(inner) end
+			end
+			parts[#parts + 1] = { spell = id, crafts = runs[id] }
+		end
+		local r, count = st.spell and guide.recipes[st.spell], counts[i] or 0
+		if st.uses then
+			for _, pair in ipairs(st.uses) do Take(pair[1], pair[2] * count) end
+			if st.makes then supply[st.makes] = (supply[st.makes] or 0) + count * (st.each or 1) end
+		elseif r and count > 0 then
+			for _, pair in ipairs(r.reagents) do Need(pair[1], pair[2] * count, 0) end
+			for _, id in ipairs(order) do Place(id) end
+			if r.makes then supply[r.makes] = (supply[r.makes] or 0) + count * (r.yield or 1) end
+		end
+		out[i] = parts
+	end
+	return out
+end
+Route.PartsFor = PartsFor   -- (the tests')
+
+-- Queues the parts `line`'s queued steps are short of, each entry's right before it (Queue.SetParts), worked
+-- out from the queue as it stands, in its order: every entry takes from what the ones before it make, then
+-- from what is owned. So crafts the player queued ahead of a step count, and those behind it don't. Only
+-- `line`'s own steps (their Make n More crafts too) get parts; the player's entries and other routes' are never
+-- changed. `line`'s parts queued before are left out and set again: pressed twice is pressed once. The counts
+-- are exact at the press, and stay as they are until the next one.
+local function QueueParts(line)
+	local ctx = kept[line] and kept[line].ctx
+	if not ctx then return end
+	local steps, counts, entries = {}, {}, {}
+	-- (Queue.Of: never an unlearned profession's entries, which nobody crafts.)
+	for _, pair in ipairs(ns.Queue.Of()) do
+		local e = pair[1]
+		local r = type(e.route) == "table" and e.route or nil
+		local own = r ~= nil and (r.line or e.line) == line
+		if not (own and r.part) then
+			local i = #steps + 1
+			counts[i] = e.count
+			if own and ctx.guide.recipes[e.spell] then
+				steps[i], entries[i] = { spell = e.spell }, e
+			else
+				-- (What it makes as Queue.Needs counts it. A spell with no data: no materials, makes nothing.)
+				local makes, each = ns.Calc.Output(e.spell)
+				steps[i] = { uses = ns.Calc.Materials(e.spell), makes = makes, each = max(1, floor(each or 1)) }
+			end
+		end
+	end
+	local sets = {}
+	for i, parts in ipairs(PartsFor(ctx, steps, counts, {}, Have, Learned(line))) do
+		if entries[i] and parts[1] then sets[#sets + 1] = { entry = entries[i], parts = parts } end
+	end
+	ns.Queue.SetParts(line, sets)
+end
+
 -- Queues the current step's crafts (tagged, so the queue trims it as the skill passes the step), and
--- its Make n More crafts (QueueMore).
+-- its Make n More crafts (QueueMore), with the parts they are short of (QueueParts). Answers the step's
+-- crafts and the more ones, never the parts'.
 function Route.QueueStep(line)
 	local st = Route.Step(line)
 	if not (st and st.spell and ns.Queue) or (st.crafts or 0) <= 0 then return 0 end
 	ns.Queue.Add(st.spell, st.crafts, { route = { line = line, from = st.from, to = st.to } })
-	return st.crafts + QueueMore(line, Route.Get(line, true), st)
+	local more = QueueMore(line, Route.Get(line, true), st)
+	QueueParts(line)
+	return st.crafts + more
 end
 
--- Queues every step up to skill `toSkill`.
+-- Queues every step up to skill `toSkill`, as QueueStep does one.
 function Route.Queue(line, toSkill)
 	local plan = Route.Get(line, true)
 	if not (plan and ns.Queue) then return 0 end
@@ -1896,6 +2201,7 @@ function Route.Queue(line, toSkill)
 			end
 		end
 	end
+	if added > 0 then QueueParts(line) end
 	return added
 end
 
@@ -1968,9 +2274,11 @@ function Route.Check(line, plan)
 end
 
 -- Every kept route is old (a setting, an item answer, a sold-out pattern, prices): the next ask
--- solves again. Nothing is solved here.
-function Route.Forget()
+-- solves again. Nothing is solved here. `why`: a word for what changed, or the event's name
+-- ("SKILL_LINES_CHANGED" can come with nothing changed: no new tries for a solve that failed).
+function Route.Forget(why)
 	forgets = forgets + 1
+	if why ~= "SKILL_LINES_CHANGED" then retries = retries + 1 end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -1986,8 +2294,8 @@ if type(CreateFrame) == "function" then
 	end
 	f:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_REGEN_ENABLED" then
-			-- (A solve a fight paused goes on.)
-			if job and driver then driver:SetScript("OnUpdate", Step) end
+			-- (A solve a fight paused goes on; with none, the line the list asked for in it.)
+			if job then driver:SetScript("OnUpdate", Step) else Continue() end
 			return
 		end
 		if event == "NEW_RECIPE_LEARNED" and ns.RouteData then ns.RouteData.ForgetGather() end
