@@ -457,6 +457,7 @@ local function MaterialRows(d, st, fishing, fishKnown)
 		local sub = L["%d per craft"]:format(n)
 		if made then sub = sub .. " · " .. L["Made on the route"] end
 		if all.gather and all.gather[item] then sub = sub .. " · " .. L["To gather"] end
+		if all.make and all.make[item] then sub = sub .. " · " .. L["To make"] end
 		-- (A material the character can't get under Gather It Yourself: its reason, Can.lua.)
 		for _, e in ipairs(st.needs and st.needs.items or {}) do
 			if e.item == item and e.text then sub = sub .. " · " .. e.text break end
@@ -1318,6 +1319,21 @@ local function CantGatherAsk(d, line)
 	end
 end
 
+-- Gather It Yourself's "Still to Make" (owner, 2026-12-18): the parts the route uses that no step makes
+-- (their maker gone gray), made from the maker's materials, never bought (RoutePlan's plan.toMake): how
+-- many, the recipe, and how to learn it when it isn't known.
+local function StillToMake(d, plan)
+	if plan.mode ~= "gather" or not (plan.toMake and plan.toMake[1]) then return end
+	d:Heading(L["Still to Make"])
+	for _, e in ipairs(plan.toMake) do
+		local name, icon = Doc.ItemName(e.item, d)
+		local sub = L["Make with %s"]:format(Doc.RecipeName(e.spell))
+		if e.learn then sub = sub .. " · " .. (LEARN_WORDS[e.learn.how] or L["Buy Pattern"]) end
+		d:Row({ icon = icon, left = name, right = tostring(e.count), rightInk = "VALUE", sub = sub, subInk = "OFF",
+			tip = Doc.ItemTip(e.item) })
+	end
+end
+
 -- The step a click picked for the detail column: shown there (the details opened), or, without a
 -- detail column (the pane), picked in the profession window beside when it's known.
 function RoutePage.Pick(line, spell, ctx)
@@ -1382,6 +1398,7 @@ function RoutePage.Draw(d, ctx, line)
 	-- (Above the steps, only with a step to do: without one, the card lists the same recipes.)
 	if CurrentStep(plan) then BagRows(d, plan, ctx, line) end
 	StepList(d, plan, ctx, line, true)
+	StillToMake(d, plan)
 	Totals(d, plan, ctx, line, page.said)
 	RoutePage.Switches(d, line)
 	SpecRows(d, line, ctx)

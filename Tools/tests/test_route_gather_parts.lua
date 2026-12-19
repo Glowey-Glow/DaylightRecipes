@@ -172,4 +172,129 @@ T.case("Leatherworking 150 alone: Cured Heavy Hide not bought", function()
 	T.ok(not (k.ctx.guide.bought or {})[4236], "Cured Heavy Hide not bought")
 end)
 
+-- STILL TO MAKE (owner, 2026-12-18): the part those routes make but no step makes (its maker gray) was
+-- priced as bought in Still to Buy (RoutePlan's Dress: made[item] nil), while the trainer taught its maker.
+-- Under Gather It Yourself it is made: plan.toMake, the maker's materials in the step's accounting, and a
+-- "Still to Make" section on the page. Buy mode: nothing of it.
+local SILK_BOLT, SILK, CURED_HEAVY, HEAVY_HIDE = 4305, 4306, 4236, 4235
+local function Short(k, item)
+	local n = 0
+	for _, st in ipairs(k.plan.steps) do n = n + (st.all and st.all.make and st.all.make[item] or 0) end
+	return n
+end
+local function ToMakeRow(plan, item)
+	for _, e in ipairs(plan.toMake or {}) do if e.item == item then return e end end
+	return nil
+end
+-- What a step still buys of `item`: its Sources' Auction House, vendor or unpriced units.
+local function BuysOf(k, item)
+	local n = 0
+	for _, st in ipairs(k.plan.steps) do
+		local s = st.all and st.all.src and st.all.src[item]
+		if s then n = n + (s.ah or 0) + (s.vendor or 0) + (s.none or 0) end
+	end
+	return n
+end
+local function ToBuySum(k)
+	local n = 0
+	for _, st in ipairs(k.plan.steps) do n = n + (st.all and st.all.toBuy or 0) end
+	return n
+end
+
+T.case("Still to Make: Tailoring 120 alone, Bolt of Silk Cloth made with its gray maker, not in Still to Buy", function()
+	local _, k = Alone(197, 120, 150)
+	local plan = k.plan
+	local row = ToMakeRow(plan, SILK_BOLT)
+	T.ok(row, "Bolt of Silk Cloth is in plan.toMake")
+	T.eq(row and row.spell, 3839, "made with Bolt of Silk Cloth (3839)")
+	T.ok(row and row.count > 0 and row.count == Short(k, SILK_BOLT), "its count is the steps' short sum: " .. tostring(row and row.count))
+	T.eq(BuysOf(k, SILK_BOLT), 0, "no step buys Bolt of Silk Cloth")
+	local gathered = 0
+	for _, st in ipairs(plan.steps) do gathered = gathered + (st.all and st.all.gather and st.all.gather[SILK] or 0) end
+	local maker = k.ctx.guide.recipes[3839]
+	local each = 0
+	for _, pair in ipairs(maker.reagents) do if pair[1] == SILK then each = pair[2] end end
+	local runs = math.ceil(row.count / (maker.yield or 1))
+	T.ok(each > 0 and gathered >= runs * each, ("its Silk Cloth gathered (loot): %d for %d runs of %d"):format(gathered, runs, each))
+	T.eq(BuysOf(k, SILK), 0, "no Silk Cloth bought")
+	T.eq(plan.total.toBuy, ToBuySum(k), "Still to Buy is the steps' sum (no bolt in it): " .. tostring(plan.total.toBuy))
+end)
+
+T.case("Still to Make: Tailoring 120 alone, the page draws the section and the bolt's row", function()
+	local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
+	local w = RW.World{ line = 197, skill = 120, max = 150, gatherData = true, professions = { { 197, 120, 150 } } }
+	w.PriceAll(5000)
+	w.settings.routeGather = true
+	w.Route.Forget("test")
+	local ns = w.ns
+	PG.Doc(ns)
+	ns.Calc.PriceInfo = function() return nil end
+	ns.Tips = { LineName = function() return "Tailoring" end }
+	PG.Load(ns, "RoutePage.lua")
+	local plan = w.Route.Solve(197)
+	local d = PG.NewDoc()
+	ns.RoutePage.Draw(d, { redraw = function() end }, 197)
+	local boltName = ns.Doc.ItemName(SILK_BOLT)
+	local at, heading, totals
+	for i, e in ipairs(d.items) do
+		if e.kind == "heading" and e.text == "Still to Make" then heading = i end
+		if e.kind == "row" and heading and not at and e.left == boltName then at = i end
+		if e.kind == "row" and e.left:find("^Still to Buy") then totals = i end
+	end
+	T.ok(heading, "the Still to Make heading")
+	T.ok(at, "the Bolt of Silk Cloth row under it")
+	T.ok(at and totals and at < totals, "the section comes before the totals")
+	local e = at and d.items[at]
+	local row = ToMakeRow(plan, SILK_BOLT)
+	T.eq(e and e.right, tostring(row and row.count), "its count on the right")
+	T.ok(e and e.sub and e.sub:find("Make with " .. ns.SpellName(3839), 1, true), "its maker under it: " .. tostring(e and e.sub))
+	local mat = false
+	for _, x in ipairs(d.items) do
+		if x.kind == "row" and x.left == boltName and x.sub and x.sub:find("To make", 1, true) then mat = true end
+	end
+	T.ok(mat, "the step's material row says To make")
+end)
+
+-- (Without Skinning Heavy Hide can't be gathered, so the route steers around Cured Heavy Hide: none of
+-- it to make. With "Buy Instead" answered for Heavy Hide (Can't Be Gathered) Guardian Gloves uses it.)
+local function Leather(gather)
+	local w = RW.World{ line = 165, skill = 150, max = 225, gatherData = true, professions = { { 165, 150, 225 } } }
+	w.PriceAll(5000)
+	w.settings.routeGather = gather
+	w.ns.Can.SetBuyInstead(HEAVY_HIDE, true)
+	w.Route.Forget("test")
+	w.Route.Solve(165)
+	return w, w.Route.Kept(165)
+end
+
+T.case("Still to Make: Leatherworking 150 alone, Cured Heavy Hide made; its Heavy Hide bought (no Skinning)", function()
+	local _, k = Leather(true)
+	local row = ToMakeRow(k.plan, CURED_HEAVY)
+	T.ok(row, "Cured Heavy Hide is in plan.toMake")
+	T.eq(row and row.spell, 3818, "made with Cured Heavy Hide (3818)")
+	T.eq(BuysOf(k, CURED_HEAVY), 0, "no step buys Cured Heavy Hide")
+	local hides, gathered = 0, false
+	for _, st in ipairs(k.plan.steps) do
+		local s = st.all and st.all.src and st.all.src[HEAVY_HIDE]
+		if s then hides = hides + (s.ah or 0) + (s.vendor or 0) + (s.none or 0) end
+		if st.all and st.all.gather and st.all.gather[HEAVY_HIDE] then gathered = true end
+	end
+	T.ok(hides > 0, "its Heavy Hide bought: " .. hides)
+	T.ok(not gathered, "Heavy Hide not gathered without Skinning")
+	T.eq(k.plan.total.toBuy, ToBuySum(k), "Still to Buy is the steps' sum: " .. tostring(k.plan.total.toBuy))
+end)
+
+T.case("Still to Make: Buy mode on the same worlds, nothing to make", function()
+	for _, s in ipairs({ { 197, 120, 150 }, { 165, 150, 225 } }) do
+		local w = RW.World{ line = s[1], skill = s[2], max = s[3], gatherData = true, professions = { s } }
+		w.PriceAll(5000)
+		w.Route.Forget("test")
+		local plan = w.Route.Solve(s[1])
+		T.eq(#(plan.toMake or {}), 0, s[1] .. ": plan.toMake empty in Buy mode")
+		for _, st in ipairs(plan.steps) do T.ok(not (st.all and st.all.make), s[1] .. ": no step makes a part") end
+	end
+	local _, k = Leather(false)
+	T.eq(#(k.plan.toMake or {}), 0, "Leatherworking, Heavy Hide Buy Instead: plan.toMake empty in Buy mode")
+end)
+
 return T.done()

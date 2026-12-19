@@ -11,7 +11,8 @@
 --   plan = { line, skill, cap, target, mode = "buy" | "gather", solvedAt,
 --     steps = { { spell, from, to, crafts, sure (every craft gives a point), gap (no recipe gives a point),
 --        perCraft = { mats = { { item, n, made } }, cost, exact, unpriced = { item... }, old = { item... }, grade },
---        all = { cost, exact, toBuy, need = { [item] = n }, have = { [item] = n }, gather = { [item] = n } },
+--        all = { cost, exact, toBuy, need = { [item] = n }, have = { [item] = n }, gather = { [item] = n },
+--          make = { [item] = n } | nil (Gather It Yourself: parts no step makes, made from their maker: Still to Make) },
 --        other = { spell, each = copper a point } | { none = true } | nil (not all points guaranteed: the
 --          dearer craft that is, or that there is none; buy mode),
 --        perPoint, learn = { how, fee, words (a currency price), npcs, item, level,
@@ -26,6 +27,8 @@
 --     fallbacks = { { spell, chance, can } } | nil (no step to do: learned recipes still giving points),
 --     ranks = { { rank, before, at, capped, levelShort, visit } }, visits = { RouteGuide.TrainStops' },
 --     total = { cost, training, patterns, unpriced = n, old = n, exact, toSkill, toBuy },
+--     toMake = { { item, count, spell (its maker), learn (LearnOf, nil when learned) } } (Gather It Yourself's
+--       Still to Make, in step order, counts summed; empty in Buy mode),
 --     better = { saves = copper, learning counted } | nil,
 --     offer = { saves = copper after paying for the patterns, price = copper, spells } | nil (patterns on
 --       the Auction House a route BETTER_BY cheaper would use: never planned, only said), stale (a newer solve is under way) }
@@ -1075,6 +1078,79 @@ local function Dress(ctx, plan)
 		end
 	end
 	local unpricedAll, oldAll, seenNone, seenOld = {}, {}, {}, {}
+	-- STILL TO MAKE (owner, 2026-12-18): under Gather It Yourself a part the route's profession makes
+	-- (guide.prep: a bolt, a tube, a cured hide) that no step makes (its maker gone gray: never a step,
+	-- RouteSourcing's Maker) and the solve didn't buy is made, not bought: the bags first, the rest
+	-- st.all.make[item] and plan.toMake, never in Still to Buy nor the owned rows. Its maker's materials
+	-- for those runs are what the step takes, counted as a step material is; a part inside it (up to the
+	-- solver's PREP_DEPTH) alike. Buy mode never comes here.
+	plan.toMake = {}
+	local prep, partsBought = guide.prep or {}, guide.bought or {}
+	local makeAt = {}
+	local function ToMake(item, depth)
+		if not ctx.gather or depth >= 3 or made[item] or partsBought[item] then return nil end
+		local id = prep[item]
+		return id and guide.recipes[id] and id or nil
+	end
+	local Material
+	local function MakePart(all, item, count, depth)
+		local id = ToMake(item, depth)
+		local m = guide.recipes[id]
+		all.make = all.make or {}
+		all.make[item] = (all.make[item] or 0) + count
+		local row = makeAt[item]
+		if not row then
+			row = { item = item, count = 0, spell = id, learn = not ctx.learned[id] and LearnOf(m) or nil }
+			makeAt[item] = row
+			plan.toMake[#plan.toMake + 1] = row
+		end
+		row.count = row.count + count
+		local runs = math.ceil(count / (m.yield or 1) - 1e-9)
+		for _, pair in ipairs(m.reagents) do Material(all, pair[1], pair[2] * runs, depth + 1) end
+	end
+	-- (A maker's material, as the step's own: made by a step first, then the bags, then made, gathered or bought.)
+	Material = function(all, item, need, depth)
+		if made[item] then
+			local take = min(supply[item] or 0, need)
+			supply[item] = (supply[item] or 0) - take
+			need = need - take
+		end
+		if need <= 0 then return end
+		if haveLeft[item] == nil then haveLeft[item] = Have(item) end
+		local have = min(haveLeft[item], need)
+		haveLeft[item] = haveLeft[item] - have
+		all.need[item] = (all.need[item] or 0) + need
+		all.have[item] = (all.have[item] or 0) + have
+		if ToMake(item, depth) then
+			if need - have > 0 then MakePart(all, item, need - have, depth) end
+			return
+		end
+		local gathered = Gathered(ctx, guide, item)
+		if gathered then all.gather[item] = (all.gather[item] or 0) + need - have end
+		if ns.Calc and ns.Calc.PlanCost then
+			local src, was = Sources(item, need, have, gathered), all.src[item]
+			if was then
+				for k, v in pairs(src) do was[k] = (was[k] or 0) + v end
+			else
+				all.src[item] = src
+			end
+		end
+		local c, exact, grade = Next(used, item, need)
+		all.grade = Worse(all.grade, grade)
+		if c then
+			all.cost = all.cost + c
+			all.exact = all.exact and exact
+			local b = 0
+			if not gathered and need - have > 0 then
+				b = Next(bought, item, need - have) or 0
+				all.toBuy = all.toBuy + b
+			end
+			if not gathered then Own(all.owned, item, have, c - b) end
+		else
+			all.exact, all.partial = false, true
+			if grade == "old" then Add(oldAll, seenOld, item) else Add(unpricedAll, seenNone, item) end
+		end
+	end
 	for _, st in ipairs(plan.steps) do
 		local r = st.spell and guide.recipes[st.spell]
 		if not r then
@@ -1103,7 +1179,9 @@ local function Dress(ctx, plan)
 					all.need[item], all.have[item] = need, have
 				end
 				-- Per craft: what one craft's bought materials cost; a route-made one at its maker
-				-- step's own cost of one (PLAN-FINAL C#2), counted once in the totals.
+				-- step's own cost of one (PLAN-FINAL C#2), counted once in the totals. Still to Make: no
+				-- price of its own per craft (its maker's materials are in all).
+				local toMake = not routeMade and ToMake(item, 0)
 				if routeMade then
 					local m = makerUnit[item]
 					if m then
@@ -1113,7 +1191,7 @@ local function Dress(ctx, plan)
 					else
 						Add(per.unpriced, seenU, item)
 					end
-				else
+				elseif not toMake then
 					local c, exact, grade = PlanCost(item, n)
 					per.grade = Worse(per.grade, grade)
 					if c then
@@ -1125,7 +1203,9 @@ local function Dress(ctx, plan)
 						Add(per.unpriced, seenU, item)
 					end
 				end
-				if need > 0 then
+				if need > 0 and toMake then
+					if need - have > 0 then MakePart(all, item, need - have, 0) end
+				elseif need > 0 then
 					local gathered = Gathered(ctx, guide, item)
 					if gathered then all.gather[item] = need - have end
 					if ns.Calc and ns.Calc.PlanCost then all.src[item] = Sources(item, need, have, gathered) end

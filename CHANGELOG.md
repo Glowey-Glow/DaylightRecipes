@@ -14,6 +14,8 @@
 - Text: Missing is named To Learn everywhere (a linked profession's note, the data addon's description); the shop strips' tour step What You Buy is now Purchases; the .toc notes name every price source.
 - Credits and Licenses: the gathering data credits the skinning and open-water fishing loot recorded by ItemTree's players (ItemTree states no license); QuestieDB's credit says its caveat; both data licenses link the source and generators.
 - The download no longer holds AGENTS.md (notes for coding tools).
+- Route: with Gather It Yourself on, a part the profession makes (a Bolt of Silk Cloth, a Cured Heavy Hide) is made from its materials when no step makes it, never counted in Still to Buy. Its materials count as gathered or bought like any other, and the material row says To make.
+- Route: new Still to Make section above the totals under Gather It Yourself: each such part, how many, the recipe that makes it, and how to learn that recipe when it isn't known.
 
 ## 5.7.0
 
