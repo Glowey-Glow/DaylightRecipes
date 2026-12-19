@@ -24,6 +24,7 @@
 - Route: new Still to Make section above the totals under Gather It Yourself: each such part, how many, the recipe that makes it, and how to learn that recipe when it isn't known.
 - Route: a Still to Make part that costs less to buy than what making it still buys says so ("Buying Costs Less", both amounts), with Buy Instead and Make. Buy Instead buys it on the route (Still to Buy, its recipe no longer taught for it); Make keeps it made and the note goes. The answer is kept per character; Reset Buy Instead Answers forgets these too.
 - Route: new Where to Farm section under Gather It Yourself, after Still to Make: each material the route gathers that the bags don't cover, how many, and the best zone to farm it (and the next best). A click sets a waypoint on its busiest spot. A gathered material's row says Farm in its best zone. Fish keep their own line.
+- Route: Gather It Yourself no longer stops with an error when a material is made by one profession the character doesn't have and by another whose skill is still too low.
 
 ## 5.7.0
 

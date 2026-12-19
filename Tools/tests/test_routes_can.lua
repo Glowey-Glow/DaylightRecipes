@@ -109,6 +109,17 @@ T.case("works (v5.6.1 too): Cooking, no Fishing, Gather It Yourself: no unmarked
 	T.eq(#bad, 0, "unmarked refused steps: " .. table.concat(bad, "; "))
 end)
 
+T.case("Can.Make: a maker line not had, then one had below its skill: a plain no, no error", function()
+	local w = Gatherer(BLACKSMITHING, { { BLACKSMITHING, 1, 300 }, { ALCHEMY, 1, 300 } })
+	local R, ITEM = w.ns.Recipes, 990001
+	R[990002], R[990003] = { MINING, { 50 }, {}, { ITEM, 1 } }, { ALCHEMY, { 200 }, {}, { ITEM, 1 } }
+	w.RD.Makers = function(item) return item == ITEM and { 990002, 990003 } or {} end
+	local a = w.ns.Can.Make(ITEM, { [BLACKSMITHING] = 1, [ALCHEMY] = 1 }, BLACKSMITHING)
+	T.eq(a.ok, false, "not made")
+	T.eq(a.why, "rank", "the line had says why")
+	T.eq(a.need, 200, "... and the skill")
+end)
+
 -- ---- owner answer 6: can't be gathered -> asked, Buy Instead / Keep -------------------------------------
 
 T.case("Alchemy without Herbalism: the page says what can't be gathered and asks Buy Instead / Keep", function()

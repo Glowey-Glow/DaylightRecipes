@@ -1103,4 +1103,32 @@ T.case("Gather It Yourself's weights: gold for what is bought, loots for what is
 	T.eq((hc.price(PEACEBLOOM, hc.guide.items[PEACEBLOOM])), (h.RD.SteerWeight(PEACEBLOOM)), "gathered: its loots")
 end)
 
+-- (Audit 2026-12-19: the bought fish took the Fishing Route's loots a unit for its copper, so a dear one
+-- weighed 0.1, as a vendor's salt.)
+T.case("Gather It Yourself, Fishing Route: a fish over the skill, Buy Instead, steers by its gold", function()
+	local COOKING, FISHING = 185, 356
+	local w = RW.World{ line = COOKING, skill = 1, max = 300, gatherData = true,
+		professions = { { COOKING, 1, 300 }, { FISHING, 1, 300 } } }
+	w.PriceAll(25000)
+	w.settings.routeGather = true
+	w.Route.SetFishingRoute(true)
+	w.Route.Solve(COOKING)
+	local ctx = w.Route.Kept(COOKING).ctx
+	T.eq(ctx.fishing, true, "the plan fishes")
+	local fish, caught
+	for item, info in pairs(ctx.guide.items) do
+		if w.RD.Gather(item) == "fish" and not info.unlimited and not info.stock and not info.craftedBy then
+			local a = w.ns.Can.Get(ctx.guide, item, ctx.skills, true, true)
+			if a.ok then caught = caught or item elseif a.why == "rank" then fish = fish or item end
+		end
+	end
+	T.ok(fish, "a fish over Fishing 1")
+	w.char.buyInstead = { [fish] = true }
+	w.Route.Forget("buyInstead")
+	w.Route.Solve(COOKING)
+	ctx = w.Route.Kept(COOKING).ctx
+	T.eq((ctx.price(fish, ctx.guide.items[fish])), 10, "25,000 copper: 10 loots")
+	if caught then T.eq((ctx.price(caught, ctx.guide.items[caught])), w.RD.SteerWeight(caught) or 1, "one it catches: its loots") end
+end)
+
 return T.done()

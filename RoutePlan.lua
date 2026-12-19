@@ -357,7 +357,8 @@ end
 -- it steers by that gold, in loots (LOOT_COPPER), never under a vendor good's weight; no price: flat.
 local function GatherPrice(guide, ctx)
 	local RD, RS = ns.RouteData, ns.RouteSourcing
-	local buy = BuyPrice(guide, ctx)
+	-- (No ctx: a fish bought costs its gold too. The Fishing Route's loots a unit are for one caught.)
+	local buy = BuyPrice(guide)
 	local function Bought(item)
 		local copper = buy(item)
 		return copper and max(GATHER_VENDOR, copper / LOOT_COPPER) or GATHER_CRAFTED, "collect"

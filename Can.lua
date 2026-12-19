@@ -155,7 +155,8 @@ function Can.Make(item, skills, own, lines)
 			local learn = type(data[2]) == "table" and tonumber(data[2][1]) or 1
 			local known = c and type(c.known) == "table" and type(c.known[line]) == "table" and c.known[line][spell]
 			if known or rank >= learn then return { ok = true, how = "make", line = line } end
-			if not best or learn < best.need then best = { ok = false, why = "rank", line = line, need = learn } end
+			-- (`best` can be a maker of a line not had, "noskill", with no need to compare.)
+			if not best or not best.need or learn < best.need then best = { ok = false, why = "rank", line = line, need = learn } end
 		elseif line and not best then
 			best = { ok = false, why = "noskill", line = line }
 		end
