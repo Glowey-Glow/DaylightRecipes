@@ -528,13 +528,16 @@ local function Whole(guide, skill, cap, own)
 	end
 
 	-- What one made part costs away from the route's own steps: { buy, make, crafts, at (the skill it can
-	-- be made from), by (its maker) }.
+	-- be made from), by (its maker), steer }. `steer`: its buy is Gather It Yourself's steer weight ("collect",
+	-- loots, no price anyone pays), so it is made whenever it can be, as Solver.CraftCost and the
+	-- point-by-point pass count it; bought only while it can't be made.
 	local parts = {}
 	local function partOf(item, depth)
 		local u = parts[item]
 		if u then return u end
 		local info = guide.items and guide.items[item]
-		u = { buy = own.price(item, info) or nil, crafts = 0 }
+		local buy, how = own.price(item, info)
+		u = { buy = buy or nil, crafts = 0, steer = how == "collect" }
 		local id = prep[item]
 		local m = id and recipes[id]
 		if m and depth < PREP_DEPTH and own.makes(id) then
@@ -545,7 +548,7 @@ local function Whole(guide, skill, cap, own)
 					at = math.huge
 				elseif prep[pair[1]] then
 					local sub = partOf(pair[1], depth + 1)
-					if sub.make and (not sub.buy or sub.make + craftPrice * sub.crafts < sub.buy) then
+					if sub.make and (sub.steer or not sub.buy or sub.make + craftPrice * sub.crafts < sub.buy) then
 						cost, crafts = cost + sub.make * pair[2], crafts + sub.crafts * pair[2]
 						at = math.max(at, sub.at)
 					else
@@ -569,6 +572,7 @@ local function Whole(guide, skill, cap, own)
 		if craftOnly[item] or own.rare(item) then return 0 end
 		local u = partOf(item, 0)
 		local make = u.make and u.make + craftPrice * u.crafts
+		if make and u.steer then return make end
 		return make and u.buy and math.min(make, u.buy) or make or u.buy or NONE
 	end
 
@@ -732,7 +736,7 @@ local function Whole(guide, skill, cap, own)
 							local make = u.make and u.at <= a and (u.make + each * u.crafts) * need
 								+ (know[u.by] and 0 or feeOf(u.by))
 							local buy = u.buy and u.buy * need
-							if make and (not buy or make < buy) then
+							if make and (u.steer or not buy or make < buy) then
 								pays, crafts = pays + u.make * need, crafts + u.crafts * need
 								if not know[u.by] then
 									know[u.by] = true

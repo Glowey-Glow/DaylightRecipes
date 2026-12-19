@@ -359,9 +359,21 @@ function RS.Filter(guide, ctx)
 		if ok then return false end
 		return why == "spec" or why == "undiscovered" or why == "soldout" or why == "drop" or why == "none" or why == "gated"
 	end
-	-- A maker the player can craft, whatever its own materials take.
+	-- A maker the player can craft, whatever its own materials take. Under Gather It Yourself a gray one
+	-- too, asked again with no skill so every other rule stands: gray gives no point but still makes the
+	-- part, as the point-by-point pass (RouteSolver's prepCost) and Solver.CraftCost count it. The settle
+	-- pass never plans it as a step (no chance of a point there). Buy mode keeps the gray rule.
+	local anySkill
 	local function Maker(id)
-		local ok = Verdict(id)
+		local ok, why = Verdict(id)
+		if not ok and why == "grey" and ctx.gather then
+			if not anySkill then
+				anySkill = {}
+				for k, v in pairs(actx) do anySkill[k] = v end
+				anySkill.skill = nil
+			end
+			ok = RD.Allowed(guide, id, anySkill)
+		end
 		return ok
 	end
 	return Allow, Candidate, Locked, Maker
