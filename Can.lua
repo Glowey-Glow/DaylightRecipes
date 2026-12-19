@@ -13,6 +13,9 @@
 --                                       Gather It Yourself's whole answer (below); Buy mode: yes
 --   Can.BuyInstead(item)                the character's answer for a material it can't gather: true
 --                                       (Buy Instead), false (Keep) or nil (not asked yet)
+--   Can.PartBuy(item)                   the character's answer for a Still to Make part: true (Buy
+--                                       Instead), false (Make) or nil (not asked yet); SetPartBuy,
+--                                       PartBuyCount, ResetPartBuy beside it
 --
 -- An answer: { ok, how = "gather"|"fish"|"make"|"vendor"|"buy"|"loot", why = "setting"|"noskill"|
 -- "rank"|"blocked"|"camp"|"none", line, need }. `skills`: line -> rank (the solve's ctx.skills, the game's
@@ -195,6 +198,50 @@ function Can.ResetBuyInstead()
 	if not (c and type(c.buyInstead) == "table" and next(c.buyInstead)) then return false end
 	c.buyInstead = nil
 	if ns.Route and ns.Route.Forget then ns.Route.Forget("buyInstead") end
+	if ns.Changed then ns.Changed() end
+	return true
+end
+
+-- MAKE OR BUY (owner, 2026-12-18: "let the player choose"): under Gather It Yourself a Still to Make part
+-- (RoutePlan's plan.toMake) that costs less bought than what making it still buys gets Buy Instead /
+-- Make on the route page. Saved on the character (chars[guid].partBuy[item]): true Buy Instead (the route
+-- buys it: RoutePlan's GatherPrice, how "bought"), false Make (made, no note), nil not asked yet (made,
+-- with the note). Apart from buyInstead (a raw material the character can't gather): another question.
+local function PartTable()
+	local c = ns.Store and ns.Store.Char and ns.Store.Char()
+	return c, c and type(c.partBuy) == "table" and c.partBuy or nil
+end
+
+function Can.PartBuy(item)
+	local _, t = PartTable()
+	local v = t and t[item]
+	if v == true or v == false then return v end
+	return nil
+end
+
+function Can.SetPartBuy(item, on)
+	local c = PartTable()
+	if not (c and item) then return end
+	if type(c.partBuy) ~= "table" then c.partBuy = {} end
+	c.partBuy[item] = on == true
+	if ns.Route and ns.Route.Forget then ns.Route.Forget("partBuy") end
+	if ns.Changed then ns.Changed() end
+end
+
+function Can.PartBuyCount()
+	local _, t = PartTable()
+	local n = 0
+	for _, v in pairs(t or {}) do
+		if v == true or v == false then n = n + 1 end
+	end
+	return n
+end
+
+function Can.ResetPartBuy()
+	local c, t = PartTable()
+	if not (t and next(t)) then return false end
+	c.partBuy = nil
+	if ns.Route and ns.Route.Forget then ns.Route.Forget("partBuy") end
 	if ns.Changed then ns.Changed() end
 	return true
 end

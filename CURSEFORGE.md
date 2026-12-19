@@ -2,7 +2,7 @@
 
 **A profession window that levels you up:** your recipes with their skill-up chance, cost and value, a crafting queue, every recipe you don't know yet, and what to buy or learn at the vendor, the Auction House and the trainer, all in the Daylight UI look.
 
-By Glowey. A standalone addon that **integrates with Daylight UI** when it's installed: its pages sit in Daylight UI's options window, in its look, and ride in its profiles (not part of Daylight UI itself: report its bugs here, not to Daylight UI). Without Daylight UI, its settings are in the Glowey's Plugins window (**/glowey**, or Options > AddOns). It keeps its own Auction House prices, uses **DaylightMogul**'s when Mogul is loaded, and can use Auctionator's, TSM's, AuctionMaster's, AHDB's, Auctioneer's, ForeverForge Auction's or Oribos Exchange's instead. With it installed you can turn ForeverRecipes off.
+By Glowey. A standalone addon that **integrates with Daylight UI** when it's installed: its pages sit in Daylight UI's options window, in its look, and ride in its profiles (not part of Daylight UI itself: report its bugs here, not to Daylight UI). Without Daylight UI, its settings are in the Glowey's Addons window (**/glowey**, or Options > AddOns). It keeps its own Auction House prices, uses **DaylightMogul**'s when Mogul is loaded, and can use Auctionator's, TSM's, AuctionMaster's, AHDB's, Auctioneer's, ForeverForge Auction's or Oribos Exchange's instead. With it installed you can turn ForeverRecipes off.
 
 ---
 
@@ -22,7 +22,7 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 Open any profession and Glowey's Recipes' window takes the place of the game's (and Daylight UI's or Mogul's): one compact column at the left of the screen, out of the way of your character. It opens the way you left it.
 - **Compact, with details on demand:** the picked recipe's chance, cost and sale value are one line above the craft bar. The **Details** button (or a press on that line) slides its full page out beside the list. Drag the bottom edge to make the window taller.
 - **Roll Up** folds the window to its header and one bar while you craft. The bar says what it acts on: what is being made (with Stop), else the next craft in your queue (with **Craft Next**), else the picked recipe.
-- **Your professions across the title bar:** each profession's icon (its name in the tooltip), the open one lit with its skill; press another to open it. Herbalism, Skinning and Fishing open their section of the **Gathering** page (skill, rank, where to train next, leveling guide, camping items and zones), and a **Camping** chip lists every profession's camping items. A right-click on a chip has **Link to Chat** and **Unlearn** (Unlearn asks first). The professions icon at the end opens the **Professions** page: a card per profession with its skill and its spells (tracking on or off), **Unlearn**, a **Character** picker with each alt's professions (and what each alt knows), and **Cooldowns** and **Disenchant**.
+- **Professions across the title bar:** each profession's icon (its name in the tooltip), the open one lit with its skill; press another to open it. Herbalism, Skinning and Fishing open their section of the **Gathering** page (skill, rank, where to train next, leveling guide, camping items and zones), and a **Camping** chip lists every profession's camping items. A right-click on a chip has **Link to Chat** and **Unlearn** (Unlearn asks first). The professions icon at the end opens the **Professions** page: a card per profession with its skill and its spells (tracking on or off), **Unlearn**, a **Character** picker with each alt's professions (and what each alt knows), and **Cooldowns** and **Disenchant**.
 - **Blizzard Layout** (an option): the window laid out like the game's own profession window instead, a **Professions** tab on top and your professions as tabs down its left side, the recipe always on the right.
 - **Swap button** beside the X: switch to the game's profession window and back any time.
 - **Recipes:** search, "Can Make" and "Skill-ups" filters, folding categories and how many you can make. The picked recipe shows its skill-up chance, what its materials cost and what you hold of them (bags, bank, mail, alts), what it's worth, and Create, Max and Queue (Max fills in all you can make).
@@ -41,14 +41,14 @@ A thin strip docks flush to the window you are at, and only where there is somet
 - The lists count what this character has in bags, bank and mail, and what you just bought at the Auction House; an alt's stock is a note.
 
 ## Enchanting
-Drag a cheap item into the slot and level on it: enchant after enchant, with the game's "replace the enchant?" answered for you (Auto-replace, a switch).
+Drag a cheap item into the slot and level on it: enchant after enchant, with the game's "replace the enchant?" answered for you (**Auto-Replace**, a switch).
 
 ## Around the game
 - **Item tooltips:** what uses a material, and for a recipe who on your account knows it and who could learn it, in class colors, with the skill still needed.
 - **Recipes marked at vendors:** a small square on any recipe a vendor sells that you or an alt on this server can learn, bright when you can learn it now.
 - **Trainer reminders** in chat when a skill-up opens new recipes or you reach your rank's cap, and an update alert when a newer version is out.
 - **Controller support:** the whole window, the strips and the tours work with a controller.
-- **Docked Pane:** prefer Daylight UI's or Mogul's own profession window? The same recipe and To Learn pages sit in a pane beside it, with the enchanting slot too. Beside Daylight UI 2.1.2's window, which shows cost and profit itself, the pane leaves those to it.
+- **Docked Pane:** prefer Daylight UI's or Mogul's own profession window? The same recipe and To Learn pages sit in a pane beside it, with the enchanting slot too. Beside Daylight UI's window (2.1.2 or later), which shows cost and profit itself, the pane leaves those to it.
 
 ## Professionally Lost
 Professionally Lost by PinnoWasHere is part of Glowey's Recipes now, with its author's permission. Its settings, specialization picks and disenchant ignore list come over once; each character is asked to **Turn Off and Reload** Professionally Lost. `/proflost` opens the Route tab.
@@ -58,14 +58,14 @@ Professionally Lost by PinnoWasHere is part of Glowey's Recipes now, with its au
 
 ---
 
-## In your language
+## Languages
 Glowey's Recipes speaks German, French, Spanish, Russian, Korean and Simplified Chinese (machine drafts, corrections welcome; words the game already translates use the game's own wording), and shows recipe, item, profession, zone and quest names in your game's language.
 
 ---
 
 ## Settings
-Daylight UI options > **Plugins > Recipes**. Help there has the tours, What's New (with **Start Tour** for the latest changes), Credits and Licenses, and **Revert to** the profession window you had. Window opacity follows Daylight UI's, or set your own there.
+With Daylight UI: its options > **Plugins > Glowey's Recipes > Recipes** (**Plugins > Glowey's > Recipes** on a Daylight UI before 3.0.1 with another of Glowey's addons). Without it: the Glowey's Addons window (**/glowey**). Help there has the tours, What's New (with **Start Tour** for the latest changes), Credits and Licenses, and **Revert to** the profession window you had. With Daylight UI, window opacity follows Daylight UI's, or set its own there.
 
 ---
 
-*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0 and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (under the Questie team's GPLv3 terms); gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead); routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04). Keep all three folders, DaylightRecipes, DaylightRecipes_Data and DaylightRecipes_GatherData. Glowey's Recipes: Profit (a fourth folder, DaylightRecipesProfit): All rights reserved (its 1.0.0 beta zips were GPL-3.0 and stay so).*
+*Glowey's Recipes: All rights reserved (versions up to 3.4.0 were GPL-3.0-or-later and stay so). Its data ships in the same download as a separate addon, Glowey's Recipes: Data (GPL-3.0): recipe and source data from ForeverRecipes by Ismail (GPL-3.0); data from ForeverDB.net (https://foreverdb.net); Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0; more recipe sources, reputation and camping data from Polestar (GPL-3.0); source corrections and additions from QuestieDB (offered under GPLv3 terms; QuestieDB asks that content it doesn't cover be treated as all rights reserved: see the data addon's LICENSE.md); gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore positions in Forever's new zones from GatherLite by Wuild (MIT; positions from Wowhead), and skinning and open-water fishing loot recorded by ItemTree's players (as Professionally Lost's data has it); some NPC names and places from TrinityCore's Forever world database (GPL-2.0-or-later); routes, specializations and gathering build on Professionally Lost by PinnoWasHere: its code and art, used and changed with its author's permission (2026-12-04). Keep the three folders DaylightRecipes, DaylightRecipes_Data and DaylightRecipes_GatherData (four with Profit, DaylightRecipesProfit). Glowey's Recipes: Profit: All rights reserved (its 1.0.0 beta zips were GPL-3.0-or-later and stay so). Source and data generators: https://github.com/Glowey-Glow/DaylightRecipes*

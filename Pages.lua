@@ -461,7 +461,7 @@ function Pages.Missing(d, ctx)
 	local st = d.state
 	st.open = st.open or {}
 	if S.linked then
-		d:Line(L["Someone else's recipes: Missing lists only your own."], "small", "OFF")
+		d:Line(L["Someone else's recipes: To Learn lists only your own."], "small", "OFF")
 		return
 	end
 	if Pages.NoData(d) then return end

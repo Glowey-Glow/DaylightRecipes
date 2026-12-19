@@ -28,10 +28,14 @@ Exceptions, under their own licenses:
 - The DaylightRecipes_Data folder, "Glowey's Recipes: Data" (an addon of its own that ships in the
   same download): the recipe, source, NPC, camping and disenchant data from ForeverRecipes by Ismail
   (GPL-3.0), Polestar by the Polestar authors (GPL-3.0) and QuestieDB by the Questie team (under the
-  GPLv3 terms the Questie team offers); the gathering, spawn, fishing and cloth data from
-  Professionally Lost's GPL-3.0 data files by PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0)
-  and ForeverDB.net, with herb and ore positions from GatherLite by Wuild (MIT); data from
-  ForeverDB.net (https://foreverdb.net); and the scripts that generate it. It is under the GNU
+  GPLv3 terms the Questie team offers, with its caveat: see DaylightRecipes_Data/LICENSE.md); the
+  gathering, spawn, fishing and cloth data from Professionally Lost's GPL-3.0 data files by
+  PinnoWasHere, made from CMaNGOS classic-db (GPL-3.0) and ForeverDB.net, with herb and ore
+  positions from GatherLite by Wuild (MIT), and skinning and open-water fishing loot recorded by
+  ItemTree's players (ItemTree states no license; included by the owner's decision of 2026-12-10);
+  data from ForeverDB.net (https://foreverdb.net) and from Efficient Games (https://efficient.games),
+  licensed under CC BY 4.0. The scripts that generate it are in the repository:
+  https://github.com/Glowey-Glow/DaylightRecipes (DaylightRecipes_Data/Tools). It is under the GNU
   General Public License, version 3 only: see its own DaylightRecipes_Data/LICENSE.md, which names whose each file is. Glowey's Recipes holds none of
   that data; it reads it from that addon while the game runs (DataLink.lua).
 - Daylight UI, DaylightMogul and the other addons Glowey's Recipes works with belong to their

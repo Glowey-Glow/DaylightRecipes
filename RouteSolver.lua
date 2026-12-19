@@ -528,16 +528,20 @@ local function Whole(guide, skill, cap, own)
 	end
 
 	-- What one made part costs away from the route's own steps: { buy, make, crafts, at (the skill it can
-	-- be made from), by (its maker) }.
+	-- be made from), by (its maker), steer }. `steer`: its buy is Gather It Yourself's steer weight ("collect",
+	-- loots, no price anyone pays), so it is made whenever it can be, as Solver.CraftCost and the
+	-- point-by-point pass count it; bought only while it can't be made.
 	local parts = {}
 	local function partOf(item, depth)
 		local u = parts[item]
 		if u then return u end
 		local info = guide.items and guide.items[item]
-		u = { buy = own.price(item, info) or nil, crafts = 0 }
+		local buy, how = own.price(item, info)
+		u = { buy = buy or nil, crafts = 0, steer = how == "collect" }
 		local id = prep[item]
 		local m = id and recipes[id]
-		if m and depth < PREP_DEPTH and own.makes(id) then
+		-- (how "bought": the player answered Buy Instead for this part (RoutePlan's GatherPrice): never made.)
+		if m and depth < PREP_DEPTH and how ~= "bought" and own.makes(id) then
 			local cost, crafts, at = 0, 1, math.max(m.gate or 0, learned[id] and 0 or m.learn or 0)
 			local bill = newBill()
 			for _, pair in ipairs(m.reagents) do
@@ -545,7 +549,7 @@ local function Whole(guide, skill, cap, own)
 					at = math.huge
 				elseif prep[pair[1]] then
 					local sub = partOf(pair[1], depth + 1)
-					if sub.make and (not sub.buy or sub.make + craftPrice * sub.crafts < sub.buy) then
+					if sub.make and (sub.steer or not sub.buy or sub.make + craftPrice * sub.crafts < sub.buy) then
 						cost, crafts = cost + sub.make * pair[2], crafts + sub.crafts * pair[2]
 						at = math.max(at, sub.at)
 					else
@@ -569,6 +573,7 @@ local function Whole(guide, skill, cap, own)
 		if craftOnly[item] or own.rare(item) then return 0 end
 		local u = partOf(item, 0)
 		local make = u.make and u.make + craftPrice * u.crafts
+		if make and u.steer then return make end
 		return make and u.buy and math.min(make, u.buy) or make or u.buy or NONE
 	end
 
@@ -732,7 +737,7 @@ local function Whole(guide, skill, cap, own)
 							local make = u.make and u.at <= a and (u.make + each * u.crafts) * need
 								+ (know[u.by] and 0 or feeOf(u.by))
 							local buy = u.buy and u.buy * need
-							if make and (not buy or make < buy) then
+							if make and (u.steer or not buy or make < buy) then
 								pays, crafts = pays + u.make * need, crafts + u.crafts * need
 								if not know[u.by] then
 									know[u.by] = true
@@ -1185,7 +1190,9 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 			local item, use = pair[1], pair[2] / p
 			if craftOnly[item] then
 				if (made[item] or 0) + 1e-9 < use then return nil end
-			elseif prep[item] then
+			elseif prep[item] and select(2, priceFn(item, guide.items and guide.items[item])) ~= "bought" then
+				-- (A part the player answered Buy Instead for ("bought": RoutePlan's GatherPrice) is priced
+				-- as a plain material below, never made.)
 				local short = use - (s < reserveEnd and 0 or (stock[item] or 0))
 				if short > 0 and not prepCost(item, s, short, bill) then return nil end
 			else

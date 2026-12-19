@@ -6,8 +6,10 @@ and/or modify it under the terms of the GNU General Public License as published 
 Foundation, version 3 of the License only (GPL-3.0-only: Data/Polestar.lua is Polestar's data, which
 is licensed under the GPL version 3 only). The full license follows below.
 
-It holds data and the scripts that generate it, no code of Glowey's Recipes. Glowey's Recipes
-(the DaylightRecipes folder) loads it (load on demand) and reads it from the globals
+It holds data, no code of Glowey's Recipes. The scripts that generate it (Tools/*.py, named below)
+are left out of the download and kept in the repository.
+Source and generators: https://github.com/Glowey-Glow/DaylightRecipes (folder DaylightRecipes_Data/Tools).
+Glowey's Recipes (the DaylightRecipes folder) loads it (load on demand) and reads it from the globals
 DaylightRecipesData and DaylightRecipesGatherData that the Export.lua files set (the format is in
 README.md); Glowey's Recipes is a separate work under its own license.
 
@@ -70,6 +72,8 @@ What is in it, and whose it is:
   as 'all rights reserved'"; the Questie team "is alright with others forking the repository or
   copying code from it under the GPLv3 terms, but we can not promise all contributors are." The
   Questie name and logo are not used.
+  A build can leave QuestieDB out: Tools/questie.py --no-questie writes Data/Corrections.lua with
+  its tables empty, and Glowey's Recipes then reads ForeverRecipes' and Polestar's sources alone.
 - Data/GatherItems.lua, here, and the DaylightRecipes_GatherData folder ("Glowey's Recipes:
   Gathering Data", an addon of its own in the same download and the same repository, folder
   DaylightRecipes_Data/DaylightRecipes_GatherData, under these same GPL-3.0-only terms, with its own

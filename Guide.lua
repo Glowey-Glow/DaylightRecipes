@@ -26,7 +26,7 @@
 --   change it in a release to show them all again), revert = { label (the row), text (the button:
 --   a string, or a function asked each time it's drawn), fn, desc, available() } or nil (the
 --   options' Revert button, hidden while available() says there's nothing to go back to),
---   help (where the Help card is, for the toast: "Plugins > Recipes > Help"), offerTour(id) (the
+--   help (where the Help card is, for the toast: a string, or a function asked as it shows), offerTour(id) (the
 --   tour the Help card starts for the place Guide.Offer(id) names; the id itself when left out),
 --   moreTours = { { id, label, desc, when } ... } (more tours on the Help card, under Retake Tour;
 --   when(): false hides the button, for a tour about something not there now).
@@ -65,7 +65,7 @@
 -- the D-pad (ns.Pad, below): it starts on Next (or the main button), A presses, B skips the tour
 -- (Done on its last card) or closes the note.
 -- luacheck: read globals CreateFrame UIParent C_Timer InCombatLockdown GetScreenWidth GetScreenHeight
--- luacheck: read globals GetTime geterrorhandler
+-- luacheck: read globals GetTime geterrorhandler IsMouseButtonDown
 local ADDON, ns = ...
 
 -- ---------------------------------------------------------------------------------------------
@@ -348,7 +348,17 @@ ns.Guide = Guide
 local CARD_W, EDGE, GAP, BTN_H = 320, 14, 8, 24
 local KEY_PAD, KEY_FILL, KEY_EDGE = 8, 0.15, 0.6   -- the key point band: padding, fill and border alpha
 local PAD, MARGIN, DIM = 6, 8, 0.55
-local WATCH = 0.2
+-- No watcher every 0.2 s while a tour shows (audit OPT-A-4, 2026-12-17; the way GloweyLib Guide
+-- MINOR 8 does it): a step's done() and its light are looked at in bursts (Watch), WATCH_LOOKS
+-- one-shot looks WATCH s apart, as its card is drawn and after each thing that can change them while
+-- the tour is up: a mouse button pressed or let go (GLOBAL_MOUSE_DOWN / UP), a key pressed with the
+-- card up (its OnKeyDown), the player starting a cast or channel (UNIT_SPELLCAST_START /
+-- CHANNEL_START / SUCCEEDED). While a mouse button is held (a window dragged) the layer's OnUpdate
+-- looks every WATCH s, taken off as the button comes up. The events are heard only while the layer
+-- shows.
+local WATCH, WATCH_LOOKS = 0.2, 10
+local WATCH_EVENTS = { "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP" }
+local WATCH_UNIT_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED" }
 
 local spec
 local tours = {}
@@ -659,6 +669,41 @@ local function Box(regions)
 	return { l = l - PAD, b = b - PAD, r = r + PAD, t = t + PAD }
 end
 
+-- A burst of looks at the step (Guide.Paint(true)): each look a timer of its own, none schedules
+-- another. A newer burst replaces the one running (its token); one asked for within WATCH s of the
+-- last is left to it (a held key repeats). Over when the tour ends or moves on to another tour.
+local function Look(run, token)
+	if S ~= run or run.watch ~= token then return end
+	-- (Only once the step's card is drawn: its done() and light belong to that card.)
+	if S.shown == S.i then Guide.Paint(true) end
+end
+local function Watch()
+	if not S then return end
+	local now = GetTime()
+	if S.watchAt and now - S.watchAt < WATCH then return end
+	S.watchAt = now
+	local run, token = S, {}
+	S.watch = token
+	for k = 1, WATCH_LOOKS do
+		C_Timer.After(WATCH * k, function() Look(run, token) end)
+	end
+end
+Guide.Watch = Watch
+-- While a mouse button is held (a window dragged): a look every WATCH s from the layer's OnUpdate,
+-- set at GLOBAL_MOUSE_DOWN, taken off at GLOBAL_MOUSE_UP, as the button is found up (let go outside
+-- the game) and as the layer hides; a burst follows.
+local function Drag(self, dt)
+	self.since = (self.since or 0) + dt
+	if self.since < WATCH then return end
+	self.since = 0
+	if type(IsMouseButtonDown) == "function" and IsMouseButtonDown() then
+		if S and S.shown == S.i then Guide.Paint(true) end
+	else
+		self:SetScript("OnUpdate", nil)
+		Watch()
+	end
+end
+
 local function BuildLayer()
 	if layer then return end
 	layer = CreateFrame("Frame", nil, UIParent)
@@ -749,6 +794,7 @@ local function BuildLayer()
 			Guide.Skip()
 		else
 			self:SetPropagateKeyboardInput(true)
+			Watch()
 		end
 	end)
 	card:HookScript("OnShow", PassKeys)
@@ -775,12 +821,25 @@ local function BuildLayer()
 	end)
 	Pad.Follow(layer, function() Guide.Close() end)
 
-	layer:SetScript("OnUpdate", function(self, dt)
-		self.since = (self.since or 0) + dt
-		if self.since < WATCH then return end
-		self.since = 0
-		-- (Only once the step's card is drawn: its done() and light belong to that card.)
-		if S and S.shown == S.i then Guide.Paint(true) end
+	-- (What can change a step's done() or its light starts a burst of looks, Watch; no OnUpdate but
+	-- the one while a mouse button is held, Drag.)
+	layer:SetScript("OnEvent", function(self, event)
+		if event == "GLOBAL_MOUSE_DOWN" then
+			self.since = 0
+			self:SetScript("OnUpdate", Drag)
+		elseif event == "GLOBAL_MOUSE_UP" then
+			self:SetScript("OnUpdate", nil)
+		end
+		Watch()
+	end)
+	layer:HookScript("OnShow", function(self)
+		for _, e in ipairs(WATCH_EVENTS) do pcall(self.RegisterEvent, self, e) end
+		for _, e in ipairs(WATCH_UNIT_EVENTS) do pcall(self.RegisterUnitEvent, self, e, "player") end
+	end)
+	layer:HookScript("OnHide", function(self)
+		self:SetScript("OnUpdate", nil)
+		for _, e in ipairs(WATCH_EVENTS) do pcall(self.UnregisterEvent, self, e) end
+		for _, e in ipairs(WATCH_UNIT_EVENTS) do pcall(self.UnregisterEvent, self, e) end
 	end)
 
 	toast = CreateFrame("Frame", nil, UIParent)
@@ -1015,6 +1074,7 @@ local function Show()
 	S.box = false
 	S.shown = S.i
 	Guide.Paint()
+	Watch()
 	-- A controller: the cursor back on the card (a window the step opened may have taken it), on
 	-- Next unless it's on a button of the card that's still there.
 	if Pad.On() then
@@ -1254,7 +1314,9 @@ function Guide.Offer(id)
 			return false
 		end
 		Told()[tour] = true
-		Toast(string.format(L["Take the Tour: %s"], Guide.Pop(spec.help or (spec.name or ""))))
+		local help = spec.help
+		if type(help) == "function" then help = help() end
+		Toast(string.format(L["Take the Tour: %s"], Guide.Pop(help or (spec.name or ""))))
 		return true
 	end
 	C_Timer.After(0.5, function()

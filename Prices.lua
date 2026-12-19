@@ -794,6 +794,8 @@ end
 local function ReadCommodity(itemID)
 	local count, get = C_AuctionHouse.GetNumCommoditySearchResults, C_AuctionHouse.GetCommoditySearchResultInfo
 	if type(count) ~= "function" or type(get) ~= "function" or type(itemID) ~= "number" then return end
+	-- (An item no recipe uses: its rows aren't read. SetSteps would drop them anyway. Audit OPT-A-6.)
+	if not Wanted()[itemID] then return end
 	local ok, n = pcall(count, itemID)
 	if not ok or type(n) ~= "number" then return end
 	local rows = {}
@@ -818,6 +820,7 @@ end
 local function ReadItem(itemKey)
 	local count, get = C_AuctionHouse.GetNumItemSearchResults, C_AuctionHouse.GetItemSearchResultInfo
 	if type(count) ~= "function" or type(get) ~= "function" or type(itemKey) ~= "table" or not itemKey.itemID then return end
+	if not Wanted()[itemKey.itemID] then return end
 	local ok, n = pcall(count, itemKey)
 	if not ok or type(n) ~= "number" then return end
 	local rows = {}
@@ -1256,6 +1259,10 @@ f:SetScript("OnEvent", function(self, event, arg)
 		if Prices.Daylight() then Touched(true) end
 		-- (The Queue tab's Scan button, or its Reading line, goes with the Auction House.)
 		if ns.ShowingPlan() then ns.Changed() end
+	elseif not ns.Get("useAH") and not scanning then
+		-- Use Auction House Prices off: no result is read or saved (every reader of them is off
+		-- too: Calc.lua's useAH checks; our scan and Check Prices aren't offered, CanCheck). Audit OPT-A-2.
+		return
 	elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
 		-- (An answer came: the watch on the last request stands down.)
 		if scanning then

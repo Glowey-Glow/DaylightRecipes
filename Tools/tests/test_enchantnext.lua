@@ -220,6 +220,53 @@ T.case("Auto-replace: only the question our own cast raised, for our item, while
 	Craft.Cancel()
 end)
 
+-- (Audit COUNTER-REVIEW-1 / REVIEW-A-2, 2026-12-17: the popup was hidden right after asking,
+-- whether or not the game took the reply; a reply not taken lost the cast with no question left.)
+T.case("Auto-replace: the game's question closes only once the cast moves on", function()
+	S.line = 333
+	G.worn = {}
+	G.replaced = 0
+	local hidden = {}
+	local wasHide = StaticPopup_Hide
+	StaticPopup_Hide = function(which) hidden[#hidden + 1] = which end
+	Craft.SetAutoReplace(true)
+	Craft.KeepTarget("bag-guid-1")
+	-- Taken: the game moves the cast on (CURRENT_SPELL_CAST_CHANGED), and only then is the popup closed.
+	Craft.EnchantNext()
+	Fire("REPLACE_TRADESKILL_ENCHANT")
+	T.eq(G.replaced, 1, "answered yes")
+	T.eq(#hidden, 0, "the question stays until the game moves the cast on")
+	Fire("CURRENT_SPELL_CAST_CHANGED", false)
+	T.eq(hidden[1], "REPLACE_TRADESKILL_ENCHANT", "closed as the cast moved on")
+	T.run(0.1)
+	T.eq(#hidden, 2, "and once more a frame on")
+	Fire("CURRENT_SPELL_CAST_CHANGED", false)
+	T.eq(#hidden, 2, "a later cast change: nothing of ours to close")
+	Craft.Cancel()
+	-- Not taken (a blocked call does nothing): the cast never moves on, the question stays for the player.
+	hidden = {}
+	Craft.EnchantNext()
+	Fire("REPLACE_TRADESKILL_ENCHANT")
+	T.run(1)
+	T.eq(#hidden, 0, "a reply not taken: the game's question is left up")
+	Craft.Cancel()
+	-- An error from the call: reported (BugSack), the question left up.
+	local wasReplace, wasHandler = C_Item.ReplaceTradeskillEnchant, rawget(_G, "geterrorhandler")
+	local reported = {}
+	rawset(_G, "geterrorhandler", function() return function(e) reported[#reported + 1] = tostring(e) end end)
+	C_Item.ReplaceTradeskillEnchant = function() error("refused") end
+	Craft.EnchantNext()
+	Fire("REPLACE_TRADESKILL_ENCHANT")
+	Fire("CURRENT_SPELL_CAST_CHANGED", true)
+	T.run(0.1)
+	T.eq(#reported, 1, "the error reported")
+	T.eq(#hidden, 0, "the question left for the player")
+	C_Item.ReplaceTradeskillEnchant = wasReplace
+	rawset(_G, "geterrorhandler", wasHandler)
+	Craft.Cancel()
+	StaticPopup_Hide = wasHide
+end)
+
 T.case("a secret spell ID from a cast event: asked first, never compared, never taken off the queue", function()
 	-- (Under the client's restrictions UNIT_SPELLCAST_* can hand a secret spell ID: type() says
 	-- "number", but comparing it errors. Here BRACER is the secret one while the flag is up.)

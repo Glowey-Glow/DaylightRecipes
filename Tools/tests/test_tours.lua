@@ -130,8 +130,7 @@ local guideSrc = read("RecipesGuide.lua")
 local popped = 0
 for label in guideSrc:gmatch('Pop%(L%["(.-)"%]%)') do
 	popped = popped + 1
-	-- ("Plugins > Recipes" is the way through Daylight UI's options to ours, not a label of ours.)
-	T.ok(label == "Plugins > Recipes" or onScreen(label), ("the tours name \"%s\": it is still a label of the plugin"):format(label))
+	T.ok(onScreen(label), ("the tours name \"%s\": it is still a label of the plugin"):format(label))
 end
 T.ok(popped >= 20, "the tours' labels were found (" .. popped .. ")")
 -- And every title that is a control's own name is that control's name.
@@ -286,7 +285,7 @@ for i, step in ipairs(shop.steps) do
 	T.ok(ok and got == nil, ("shop step %d: with no strip up it points at nothing, and raises nothing"):format(i))
 end
 for _, title in ipairs({ "The Strip", "Buying and Learning", "The List", "Profession Tags", "The Cheapest Place", "Remove",
-	"Check Prices", "What You Buy" }) do
+	"Check Prices", "Purchases" }) do
 	T.ok(shopTitles[title] ~= nil, "the strips' tour has the step: " .. title)
 end
 T.ok(words(shopTitles["The Strip"]):find("bottom right corner", 1, true), "the strip's step says where it is at the Auction House")

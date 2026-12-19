@@ -5,6 +5,22 @@
 - Route: pointing at a step's Learn Pattern row now shows the pattern's own tooltip, with the skill the game asks to learn it.
 - Route: a step whose pattern or materials are in the bank now starts with Go to Bank: what to take and the nearest banker of the character's side, with a Go button. What only the mailbox holds says Go to Mailbox.
 - A grayed button now says why when pointed at, such as Take Pattern with the bank closed.
+- Help: every "change it in" line (What's New, the Help toast, the price-source question) names the settings page as it is now: with Daylight UI 3.0.1 or later, Plugins > Glowey's Recipes > Recipes; on an older Daylight UI with another of Glowey's addons, Plugins > Glowey's > Recipes; without Daylight UI, /glowey > Recipes. Before, it said Plugins > Recipes everywhere.
+- Enchanting: Auto-Replace closes the game's "replace the enchant?" question only once the game moves on from it, as the game's own Yes button does. If the reply doesn't go through, the question stays up to answer by hand. Before, it was hidden either way.
+- An error in what follows a profession or skill change (routes, gathering, the map) now reaches the game's error display (BugSack and the like) instead of passing unseen.
+- Auction House: with Use Auction House Prices off, the Auction House's results are no longer read or saved. Only items recipes use are read from a search.
+- Bags: with Bag Marks off and no mark showing, a bag change no longer walks every slot.
+- Route: the materials a route still needs are worked out once until the plan, the bags or a skill change, not at every redraw.
+- Help: a tour step's "done" check runs in short bursts after a click, a key or a cast, not five times a second while the tour is up.
+- Data: Basic Campfire's trainers all ask Cooking 20, as every recorded trainer window shows (Data from Efficient Games, https://efficient.games, licensed under CC BY 4.0). Before, half its trainers said 1 and half 20. It is still learned with Cooking, from 1.
+- Data: correction to 5.4.1's notes: eight trainer skills are calculated, not read from trainer windows, as no recorded window has them yet: Truesilver Gauntlets 200, Truesilver Breastplate 220, Dragonscale Gauntlets 200, Gauntlets of the Sea 205, Helm of Fire 225, Dragonscale Breastplate 230, Green Dragonscale Gauntlets 255, Shadoweave Boots 200.
+- Text: Missing is named To Learn everywhere (a linked profession's note, the data addon's description); the shop strips' tour step What You Buy is now Purchases; the .toc notes name every price source.
+- Credits and Licenses: the gathering data credits the skinning and open-water fishing loot recorded by ItemTree's players (ItemTree states no license); QuestieDB's credit says its caveat; both data licenses link the source and generators.
+- The download no longer holds AGENTS.md (notes for coding tools).
+- Route: with Gather It Yourself on, a part the profession makes (a Bolt of Silk Cloth, a Cured Heavy Hide) is made from its materials when no step makes it, never counted in Still to Buy. Its materials count as gathered or bought like any other, and the material row says To make.
+- Route: new Still to Make section above the totals under Gather It Yourself: each such part, how many, the recipe that makes it, and how to learn that recipe when it isn't known.
+- Route: a Still to Make part that costs less to buy than what making it still buys says so ("Buying Costs Less", both amounts), with Buy Instead and Make. Buy Instead buys it on the route (Still to Buy, its recipe no longer taught for it); Make keeps it made and the note goes. The answer is kept per character; Reset Buy Instead Answers forgets these too.
+- Route: new Where to Farm section under Gather It Yourself, after Still to Make: each material the route gathers that the bags don't cover, how many, and the best zone to farm it (and the next best). A click sets a waypoint on its busiest spot. A gathered material's row says Farm in its best zone. Fish keep their own line.
 
 ## 5.7.0
 

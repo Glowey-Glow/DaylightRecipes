@@ -15,7 +15,7 @@ items `GatherItems` names), never in a fight. Neither is in Glowey's Recipes'
 `## OptionalDeps`: that only orders addons that load anyway, it doesn't load one on demand.
 
 Glowey's Recipes runs without it: crafting through the game's own profession window keeps working,
-and the pages that need the data (Missing, recipe sources) say "Glowey's Recipes: Data
+and the pages that need the data (To Learn, recipe sources) say "Glowey's Recipes: Data
 is missing or turned off".
 
 ## Files

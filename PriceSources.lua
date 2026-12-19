@@ -565,7 +565,7 @@ local function Build()
 	f.lead:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -8)
 	f.lead:SetWidth(W - EDGE * 2)
 	f.lead:SetWordWrap(true)
-	f.lead:SetText(L["An Auction House addon is installed. Pick whose prices Glowey's Recipes uses for materials, sales and disenchants. Change it any time in Plugins > Recipes > Prices."])
+	-- (Its words are set as it shows, S.ShowDialog: the way to the settings is asked then.)
 	Ink(f.lead, "TEXT")
 	local close = API.Close(f, function() f:Hide() end)
 	close:SetPoint("TOPRIGHT", -10, -10)
@@ -611,10 +611,14 @@ function S.ShowDialog()
 	if #ready == 0 or InCombatLockdown() then return false end
 	if not dialog then Build() end
 	local f = dialog
+	-- Where Prices is, asked now (ns.SettingsPath, RecipesGuide.lua): Daylight UI's options rail
+	-- names it as it is today, or Glowey's own window (/glowey) without Daylight UI.
+	local where = ns.SettingsPath and ns.SettingsPath(L["Prices"]) or L["Prices"]
+	f.lead:SetText(L["An Auction House addon is installed. Pick whose prices Glowey's Recipes uses for materials, sales and disenchants. Change it any time in %s."]:format(where))
 	-- Ours (or DaylightMogul's, which stands in for ours while it's loaded) first, then each addon.
 	local choices = {}
 	if MogulLoaded() then
-		choices[1] = { id = "mogul", name = "Daylight Mogul", desc = L["DaylightMogul's prices, as before."] .. " " .. L["An unchanged price adds no Price Day."] }
+		choices[1] = { id = "mogul", name = "DaylightMogul", desc = L["DaylightMogul's prices, as before."] .. " " .. L["An unchanged price adds no Price Day."] }
 	else
 		choices[1] = { id = "own", name = "Glowey's Recipes",
 			desc = L["What you browse and scan at the Auction House, plus Daylight UI's prices when it has them."] }

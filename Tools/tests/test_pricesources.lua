@@ -342,6 +342,24 @@ T.case("the question: asked for addons not asked about, Apply saves the pick for
 	T.ok(not f:IsShown(), "closed")
 end)
 
+-- (Audit PROOF-A-1: it said "Plugins > Recipes > Prices" whatever the setup.)
+T.case("the question names where Prices is, as it shows", function()
+	local f = _G.DaylightRecipesPriceSource
+	f:Hide()
+	local path = "Plugins > Glowey's Recipes > Recipes > Prices"
+	local was = NS.SettingsPath
+	NS.SettingsPath = function(group) T.eq(group, "Prices", "asked for the Prices group") return path end
+	T.ok(S.ShowDialog(), "shown")
+	T.ok(f.lead:GetText():find(path, 1, true) ~= nil, "names Daylight UI's way: " .. tostring(f.lead:GetText()))
+	f:Hide()
+	path = "/glowey > Recipes > Prices"
+	T.ok(S.ShowDialog(), "shown again")
+	T.ok(f.lead:GetText():find(path, 1, true) ~= nil, "names Glowey's own window: " .. tostring(f.lead:GetText()))
+	T.ok(not f.lead:GetText():find("Plugins > Recipes", 1, true), "no fixed path")
+	f:Hide()
+	NS.SettingsPath = was
+end)
+
 T.case("at login: waits for the Professionally Lost window (Retire.lua), then asks only about a newly installed addon", function()
 	-- (The login was fired above; its question is due 10 s on.)
 	local f = _G.DaylightRecipesPriceSource

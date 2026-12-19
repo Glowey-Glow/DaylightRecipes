@@ -139,14 +139,36 @@ T.case("fees ForeverDB.net saw at a Forever trainer, Professionally Lost agreein
 	Every(Named("Enchant Chest - Intellect"), 2, 2400, "Enchant Chest - Intellect stays 2400")
 end)
 
-T.case("Basic Campfire: learned at Cooking 1 (a character knows it at 4), orange at 1", function()
+-- (CurseForge audit FACT-A-2, 2026-12-17: Data/Fixes.lua set its trainers to 1, and the trainers Data/EGLink.lua
+-- adds later stayed at 20: 9 rows at 1, 9 at 20. Every trainer window on record asks 20 (EG Link, 17 trainers);
+-- the client teaches it with Cooking (SkillLineAbility AcquireMethod 1), so orange stays at 1.)
+T.case("Basic Campfire: its trainers ask 20 (EG Link); learned with Cooking, orange at 1", function()
 	local fire = 1229737
-	T.eq(Where.Required(fire), 1, "Where.Required: 1 (was 20)")
-	T.eq(API.LearnAt(fire), 1, "API.LearnAt: 1")
+	Every(fire, 3, 20, "Basic Campfire: skill 20")
+	T.eq(Where.Required(fire), 20, "Where.Required: 20, as its trainers ask")
+	T.eq(API.LearnAt(fire), 20, "API.LearnAt: 20")
 	local t = ns.Calc.Thresholds(fire)
 	T.ok(type(t) == "table" and t[1] == 1 and t[2] == 1 and t[3] == 3 and t[4] == 5,
 		"thresholds 1 / 1 / 3 / 5 (was orange 20 above yellow 1): " .. table.concat(t or {}, "/"))
 	T.eq(ns.OrangeFixes, nil, "Data/Fixes.lua set its orange rows and left")
+end)
+
+-- Every trainer of a recipe asks one skill, once every data file has loaded (Data/EGLink.lua's rows, added after
+-- Data/Fixes.lua, among them): a page never says "trainer, skill 1" at one and "skill 20" at another.
+T.case("every trainer row of a recipe asks the same skill, after the data has loaded", function()
+	local split = {}
+	for spell, list in pairs(ns.Trainers) do
+		local seen
+		for _, rec in ipairs(list) do
+			local k = type(rec) == "table" and rec[3]
+			if type(k) == "number" then
+				if seen == nil then seen = k elseif seen ~= k then split[#split + 1] = ("%s %d: %d and %d"):format(
+					tostring(ns.RecipeNames[spell]), spell, seen, k) break end
+			end
+		end
+	end
+	table.sort(split)
+	T.eq(#split, 0, "recipes whose trainers ask different skills: " .. table.concat(split, "; "))
 end)
 
 T.case("orange starts at the skill a trainer teaches it at", function()
