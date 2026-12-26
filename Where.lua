@@ -656,7 +656,7 @@ local function AddPolestar(item, groups)
 	group("gift", L["Given By"], given)
 	if #found > 0 then groups[#groups + 1] = { kind = "drop", title = L["Found In"], lines = found, more = 0 } end
 	if world then
-		local lines = { { name = L["Enemies of level %d to %d"]:format(world[2], world[3]) } }
+		local lines = { { name = L["Enemies of Level %d to %d"]:format(world[2], world[3]) } }
 		groups[#groups + 1] = { kind = "drop", title = L["World Drop"], lines = lines, more = 0 }
 	end
 	QuestGroup(groups, quests)
@@ -679,11 +679,11 @@ end
 -- The nearest one (where to train a rank: Where.RankInfo)
 -- ---------------------------------------------------------------------------------------------
 
--- Of a list of the data's NPCs (ids, or records whose first field is one), the nearest your
--- faction can reach, from where you stand now: { name, place, rec }, or nil when none is yours.
-local function NearestOf(list)
+-- Of a list of the data's NPCs (ids, or records whose first field is one), those your faction can
+-- reach, from where you stand now, in the list's order: { { name, place, rank, dist, rec }, ... }.
+local function Reach(list)
 	ReadHere()
-	local best
+	local out = {}
 	for _, rec in ipairs(list or {}) do
 		local name, place
 		if type(rec) == "table" and rec.name then
@@ -702,9 +702,17 @@ local function NearestOf(list)
 		end
 		if name then
 			local rank, dist = Near(place)
-			local line = { name = name, place = place, rank = rank, dist = dist, rec = rec }
-			if not best or NearestFirst(line, best) then best = line end
+			out[#out + 1] = { name = name, place = place, rank = rank, dist = dist, rec = rec }
 		end
+	end
+	return out
+end
+
+-- The nearest of them: { name, place, rec }, or nil when none is yours.
+local function NearestOf(list)
+	local best
+	for _, line in ipairs(Reach(list)) do
+		if not best or NearestFirst(line, best) then best = line end
 	end
 	return best
 end
@@ -717,6 +725,18 @@ function Where.Nearest(list)
 	local best = NearestOf(list)
 	if not best then return nil end
 	return best.name, best.place, best.rec
+end
+
+-- Every one of a list as near as the nearest: { { name, place, rank, dist, rec }, ... }, Where.Nearest's own first
+-- (then by zone and name), empty when none is yours. More than one: which is nearer isn't known (no spot of yours, or
+-- all on another continent). The route page picks among a pattern's sellers with it.
+function Where.NearestTied(list)
+	local lines = Reach(list)
+	table.sort(lines, NearestFirst)
+	for i = #lines, 2, -1 do
+		if lines[i].rank ~= lines[1].rank or lines[i].dist ~= lines[1].dist then lines[i] = nil end
+	end
+	return lines
 end
 
 -- How the rank whose cap is `newCap` (150, 225, 300) is learned, as Ranks.lua has it (looked up,
@@ -849,7 +869,7 @@ end
 
 -- The open profession's missing recipes: { { spell, name, required, level, reachable, item,
 -- groups, summary } }, by the skill they need, then name. filter: lower-case text to match.
-local UNKNOWN_SOURCE = L["Source not known yet"]
+local UNKNOWN_SOURCE = L["Source Not Known Yet"]
 
 -- The open profession's missing recipes, everything that doesn't depend on your skill or level:
 -- made once per profession opening and again only when a recipe is learned (a skill point only
@@ -940,9 +960,18 @@ function Where.HereZoneName()
 	return z and ZoneName(z, nil) or nil
 end
 
+-- An NPC's records, as Where.Npc takes them: the corrected one alone, else ForeverRecipes' and then
+-- Polestar's. (Never a nil before a record: ipairs stops there, and an NPC only Polestar has was lost.)
+local function Records(id)
+	local fix = ns.CorrectionNpcs and ns.CorrectionNpcs[id]
+	if fix then return { fix } end
+	local npc, other = ns.Npcs and ns.Npcs[id], ns.PolestarNpcs and ns.PolestarNpcs[id]
+	if npc then return { npc, other } end
+	return { other }
+end
+
 local function NpcIn(id, zone)
-	for _, rec in ipairs({ (ns.CorrectionNpcs and ns.CorrectionNpcs[id]) or (ns.Npcs and ns.Npcs[id]),
-		ns.PolestarNpcs and ns.PolestarNpcs[id] }) do
+	for _, rec in ipairs(Records(id)) do
 		if type(rec) == "table" then
 			for i = 3, #rec do
 				local l = rec[i]
@@ -959,8 +988,7 @@ Where.NpcIn = NpcIn
 -- it, so a vendor whose nearest spawn is in another zone still gets its pin here (M12).
 function Where.PlaceOn(id, mapID)
 	if type(mapID) ~= "number" then return nil end
-	for _, rec in ipairs({ (ns.CorrectionNpcs and ns.CorrectionNpcs[id]) or (ns.Npcs and ns.Npcs[id]),
-		ns.PolestarNpcs and ns.PolestarNpcs[id] }) do
+	for _, rec in ipairs(Records(id)) do
 		if type(rec) == "table" then
 			for i = 3, #rec do
 				local l = rec[i]
@@ -1007,6 +1035,9 @@ end
 -- your zone sells; never a camping craft while the player ignores those (Ignore.lua), and second, how
 -- many that left out. Cheap: no data is read here.
 local shown = {}
+local function Reachable(e, skill, level)
+	return (not e.required or skill >= e.required) and (not e.level or level >= e.level)
+end
 function Where.Missing(filter)
 	local S = ns.state
 	wipe(shown)
@@ -1019,13 +1050,29 @@ function Where.Missing(filter)
 	local skill = S.skill or 0
 	for _, e in ipairs(Base()) do
 		if not filter or filter == "" or e.lower:find(filter, 1, true) then
-			e.reachable = (not e.required or skill >= e.required) and (not e.level or level >= e.level)
+			e.reachable = Reachable(e, skill, level)
 			if (not only or e.reachable) and (not soldOnly or Where.SoldHere(e)) then
 				if ns.Ignore and ns.Ignore.Craft(e.spell) then ignored = ignored + 1 else shown[#shown + 1] = e end
 			end
 		end
 	end
 	return shown, ignored
+end
+
+-- One missing recipe's entry, as Missing gives it, whatever the To Learn tab's filters leave out: a page about
+-- that recipe (a route step's, a pick's) isn't its list. Nil for one that isn't missing here: known, another
+-- profession's, only the other faction's, or no profession of yours open.
+function Where.MissingOne(spell)
+	local S = ns.state
+	if not spell or not S.line or S.linked then return nil end
+	Where.Refresh()
+	for _, e in ipairs(Base()) do
+		if e.spell == spell then
+			e.reachable = Reachable(e, S.skill or 0, UnitLevel("player") or 0)
+			return e
+		end
+	end
+	return nil
 end
 
 -- ---------------------------------------------------------------------------------------------

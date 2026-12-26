@@ -19,7 +19,7 @@ local ADDON, ns = ...
 -- for ours, which stays as the fallback when the client lacks the global. English clients keep
 -- ours. Left out on purpose: same words in another sense (Missing, Recommended, Remove, Queued,
 -- Recipe, Poisons, Clear, Guide), "Recipes" (also the plugin's short name on DaylightUI's rail),
--- and "Skill-ups" and "Auction House", whose game words are too long for where they sit.
+-- and "Skill-Ups" and "Auction House", whose game words are too long for where they sit.
 -- (The game's words don't stand in for ours on an English game, nor for ours picked in another
 -- language than the game's.)
 local GAME = {
@@ -60,9 +60,9 @@ local GAME = {
 	["Yes"] = "YES",
 }
 
--- ns.Plural(n, one, many[, few]): one and many are whole English sentences ("%d recipe you don't
--- know" / "%d recipes you don't know"); few is Russian's 2-4 form, which defaults to many and is
--- found in ruRU.lua under the key "<many>|few" when a language needs it.
+-- ns.Plural(n, one, many[, few]): one and many are whole English texts ("%d Recipe Not Known" /
+-- "%d Recipes Not Known"); few is Russian's 2-4 form, which defaults to many and is found in
+-- ruRU.lua under the key "<many>|few" when a language needs it.
 ns.Locale.New(ADDON, ns, GAME, { plural = "key" })
 
 -- A keyword in a sentence (a setting or button name, an amount) in the game's gold, the same gold

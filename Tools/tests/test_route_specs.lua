@@ -74,12 +74,12 @@ T.case("the page shows Unlocks N recipes and the turn-in cost in all", function(
 	local armorName = ns.SpellName(9788)
 	local row = d:Find(armorName)
 	T.ok(row, "an Armorsmith row")
-	local n = row and row.sub and tonumber(row.sub:match("Unlocks (%d+) recipes"))
-	T.ok(n and n >= 26, "its line: Unlocks N recipes (" .. tostring(row and row.sub) .. ")")
+	local n = row and row.sub and tonumber(row.sub:match("Unlocks (%d+) Recipes"))
+	T.ok(n and n >= 26, "its line: Unlocks N Recipes (" .. tostring(row and row.sub) .. ")")
 	-- 4 x 100 + 2 x 200 + 1 x 300 = 1100 copper, every turn-in priced.
 	local found
 	for _, e in ipairs(d.items) do
-		if e.kind == "row" and e.left == "Turn-In Cost in All" and e.right == ns.Text.Money(1100) then found = true end
+		if e.kind == "row" and e.left == "Total Turn-In Estimate" and e.right == ns.Text.Money(1100) then found = true end
 	end
 	T.ok(found, "Armorsmith's turn-in cost in all: 4x7937 + 2x7936 + 1x7935")
 end)

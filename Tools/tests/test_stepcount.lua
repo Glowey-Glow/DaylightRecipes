@@ -20,6 +20,18 @@ local function World(skill)
 	w.ns.Changed = function() end
 	assert(loadfile(ADDON_ROOT .. "/Craft.lua"))("DaylightRecipes", w.ns)
 	w.Craft, w.asked = w.ns.Craft, asked
+	-- (After the solve, as test_makemore: the recipes this test crafts (w.learned, set by each case just before it
+	-- presses) answer the game's GetRecipeInfo as the world answers a known one. The game's Create makes only a learned
+	-- recipe, and Craft.Count asks that since DDS-04's ruling of 2026-12-20. The route and w.known stay as solved.)
+	w.learned = {}
+	local info = C_TradeSkillUI.GetRecipeInfo
+	C_TradeSkillUI.GetRecipeInfo = function(id)
+		if not w.learned[id] or w.known[id] then return info(id) end
+		w.known[id] = true
+		local r = info(id)
+		w.known[id] = nil
+		return r
+	end
 	return w
 end
 
@@ -44,6 +56,7 @@ T.case("Create on the route's step asks for the crafts the step still needs, not
 	local w = World(1)
 	local st = w.Route.Step(129)
 	T.ok(st and st.spell and st.crafts and st.crafts > 1, "a step with crafts to make")
+	w.learned[st.spell] = true
 	local n, need = w.Craft.StepCount(st.spell)
 	T.eq(need, st.crafts, "the step's own need: the route's crafts")
 	T.eq(n, st.crafts, "materials for 999: the need itself")
@@ -56,6 +69,7 @@ end)
 T.case("never more than the materials make; a smaller number typed stands", function()
 	local w = World(1)
 	local st = w.Route.Step(129)
+	w.learned[st.spell] = true
 	w.craftable = st.crafts - 1
 	T.eq((w.Craft.StepCount(st.spell)), st.crafts - 1, "materials for one fewer: that many")
 	w.Craft.Make(st.spell, 999)
@@ -91,6 +105,7 @@ T.case("a recipe that isn't the route's step: the count typed, untouched", funct
 		if data[1] == 129 and id ~= st.spell then other = id break end
 	end
 	T.eq(w.Craft.StepCount(other), nil, "no step count")
+	w.learned[other] = true
 	w.Craft.Make(other, 7)
 	T.eq(w.asked[1].count, 7, "7 typed: 7 asked for")
 	w.Craft.Cancel()

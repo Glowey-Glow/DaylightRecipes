@@ -101,4 +101,71 @@ T.case("a step re-planned with a new end: Queue This Step again replaces its ent
 	T.eq(n, 2, "a later step of the same recipe: its own entry")
 end)
 
+-- A step queued in two pieces by an older version, each with its own Copper Tubes (Gather It Yourself): Rough
+-- Boomstick from 53, the player's own Boomsticks ahead of it, a Gather mark on each piece's tubes.
+-- crafting: which entry a craft is under way on ("step": the second piece, "tubes": its tubes, nil: none).
+local LINE, TUBE, GUN, BAR, FLUX = 202, 3924, 3925, 2840, 2880
+local function Pieces(crafting)
+	local w = RW.World{ line = LINE, skill = 53, max = 75, gatherData = true, professions = { { LINE, 53, 75 }, { 186, 100, 150 } },
+		known = { 3922, TUBE, GUN } }
+	w.held[BAR], w.held[4359] = 52, 20
+	w.PriceAll(5000)
+	w.settings.routeGather = true
+	w.char.route = { [LINE] = { committed = { g = { steps = { { 53, 75, GUN } }, skill = 53 } } } }
+	local function Entry(spell, count, from, to, part, gather)
+		return { spell = spell, count = count, line = LINE, route = from and { line = LINE, from = from, to = to, part = part } or nil, gather = gather }
+	end
+	local mine, second, tubes = Entry(GUN, 4), Entry(GUN, 40, 55, 75), Entry(TUBE, 20, 55, 75, GUN, { [BAR] = true })
+	w.char.queue = { mine, Entry(TUBE, 2, 53, 55, GUN, { [FLUX] = true }), Entry(GUN, 2, 53, 55), tubes, second }
+	local run = crafting and { entry = crafting == "step" and second or tubes }
+	w.ns.Craft = { Making = function() return run end }
+	w.Route.Forget("test")
+	local st = w.Route.Solve(LINE).steps[1]
+	T.ok(st and st.spell == GUN and st.from == 53 and st.crafts > 2, "(the saved step)")
+	return w, st, mine, run and run.entry
+end
+-- The route's entries of a recipe, and the first one's place.
+local function Routed(w, spell)
+	local out, at = {}, nil
+	for i, e in ipairs(w.Queue.List()) do
+		if e.spell == spell and e.route then out[#out + 1], at = e, at or i end
+	end
+	return out, at
+end
+
+T.case("a step queued in two pieces, pressed again: one entry, its parts' Gather marks kept", function()
+	for _, press in ipairs({ "QueueStep", "Queue" }) do
+		local w, st, mine = Pieces()
+		for n = 1, 2 do
+			local what = press .. ", press " .. n
+			w.Route[press](LINE, 75)
+			local guns, gunAt = Routed(w, GUN)
+			local tubes, tubeAt = Routed(w, TUBE)
+			T.eq(#guns, 1, what .. ": one entry for the step")
+			T.eq(guns[1].count, st.crafts, what .. ": its crafts")
+			T.eq(guns[1].route.from .. "-" .. guns[1].route.to, "53-" .. st.to, what .. ": its range")
+			T.eq(#tubes, 1, what .. ": one entry for its tubes")
+			T.eq(tubes[1].count, st.crafts, what .. ": a tube each")
+			T.ok(w.Queue.Gathers(tubes[1], BAR) and w.Queue.Gathers(tubes[1], FLUX), what .. ": both pieces' marks on the tubes")
+			T.ok(w.Queue.List()[1] == mine and mine.count == 4 and not mine.route and not mine.gather, what .. ": the player's own untouched")
+			T.ok(tubeAt < gunAt, what .. ": the tubes before the step")
+		end
+	end
+end)
+
+T.case("a craft under way on a piece goes on counting on the step's entry, never the player's own", function()
+	for _, crafting in ipairs({ "step", "tubes" }) do
+		local w, st, mine, entry = Pieces(crafting)
+		w.Route.QueueStep(LINE)
+		T.ok(w.Queue.Place(entry), crafting .. ": the entry being crafted stays")
+		local list = Routed(w, entry.spell)
+		T.ok(#list == 1 and list[1] == entry, crafting .. ": the only one")
+		T.eq(entry.count, st.crafts, crafting .. ": with the step's count")
+		T.eq(entry.route.from .. "-" .. entry.route.to, "53-" .. st.to, crafting .. ": and its range")
+		w.Queue.Made(entry.spell, entry)
+		T.eq(entry.count, st.crafts - 1, crafting .. ": the craft comes off it")
+		T.eq(mine.count, 4, crafting .. ": the player's own as it was")
+	end
+end)
+
 return T.done()

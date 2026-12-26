@@ -107,7 +107,7 @@ T.case("5.7.0's entry: its tour of ten cards, a title, words and a key point eac
 	T.ok(plain(value(byTitle["Vendor Stock"].text)):find("Vendor Has 5", 1, true), "Vendor Stock: Vendor Has 5")
 	T.ok(plain(value(byTitle["Vendor Stock"].key)):find("Vendor Has 5 (Max Qty Unknown)", 1, true), "and (Max Qty Unknown)")
 	T.ok(plain(value(byTitle["Make More"].text)):find("Make 5 More", 1, true), "Make More: Make 5 More")
-	T.ok(plain(value(byTitle["Make More"].key)):find("Materials in All", 1, true), "and where their materials are")
+	T.ok(plain(value(byTitle["Make More"].key)):find("Total Materials", 1, true), "and where their materials are, by the page's own heading")
 end)
 
 -- ---- each card on the stand-ins --------------------------------------------------------------------
@@ -282,6 +282,7 @@ T.case("each card's words are drawn by the page it lights", function()
 	T.ok(route:find('L["Vendor Has %d (Max Qty Unknown)"] or L["Vendor Has %d"]', 1, true), "RoutePage.lua: Vendor Has n")
 	T.ok(route:find('d:Row({ left = L["Make %d More"]', 1, true), "RoutePage.lua: Make n More's card row")
 	T.ok(route:find('L["Make %d More"]:format(st.makeMore.crafts)', 1, true), "and its words on the step's line")
+	T.ok(route:find('d:Heading(L["Total Materials"])', 1, true), "RoutePage.lua: Total Materials' heading, the one Make More names")
 	T.ok(route:find('d:Row({ left = L["Not Available Now"]', 1, true), "RoutePage.lua: Not Available Now's card row")
 	T.ok(pages:find('d:Heading(L["Unlearned Professions"])', 1, true), "Pages.lua: Unlearned Professions' heading")
 	T.ok(list:find('W.learn = learn', 1, true), "WindowList.lua: the To Learn switch is W.learn")

@@ -2,7 +2,7 @@
 -- its Doc.lua's d:Line, d:Row, d:Pickers...): where the prices come from, the pickers (the recipes
 -- searched, the plan's budget, the four profit floors), Best Profit (the top three
 -- from prices at most a day old), the plan (what to craft and how many, the
--- gold it takes and makes if all sell, Estimate or Exact Costs, Check Prices, Queue the Plan), and
+-- gold it takes and makes if all sell, Estimate (Exact Costs from vendors alone), Check Prices, Queue the Plan), and
 -- every recipe that clears the floors, best first, with one count line for the ones under them and
 -- a Change Floors link. The numbers are Glowey's Recipes' (Profit.lua's header).
 local _, ns = ...
@@ -33,21 +33,21 @@ local function MarketText(sig)
 	if note then return note, "WARN", true end
 	if not (sig and sig.usual) then return L["Price Days: %d of %d"]:format(days, 14), "TEXT", true end
 	local t = sig.trend or 0
-	if t >= 0.05 then return L["%s over usual price"]:format(Pct(t)), "TEXT" end
-	if t <= -0.05 then return L["%s under usual price"]:format(Pct(t)), "TEXT" end
-	return L["at usual price"], "TEXT"
+	if t >= 0.05 then return L["%s Over Usual Price"]:format(Pct(t)), "TEXT" end
+	if t <= -0.05 then return L["%s Under Usual Price"]:format(Pct(t)), "TEXT" end
+	return L["At Usual Price"], "TEXT"
 end
 
 -- The notes a recipe's line can have, the most important first: it can't be crafted yet (learn it,
--- and how many crafts pay that back), the price is probably not real (over 6x its materials), the
--- costs are an estimate (until Check Prices). The row's line says the first; the tooltip the rest.
--- warn: said in the warning ink (an estimate isn't a warning: the quiet ink).
+-- and how many crafts pay that back), the price is probably not real (over 6x its materials). The
+-- row's line says the first; the tooltip the rest. (That the profit is an estimate, always, its own
+-- words say.) warn: said in the warning ink.
 local function Warnings(r)
 	local out = {}
 	if not r.known then
-		local text = r.learnHow == "auction" and L["buy the recipe first"] or L["learn it first"]
+		local text = r.learnHow == "auction" and L["Buy the Recipe First"] or L["Learn It First"]
 		if r.payback then
-			text = Plural(r.payback, "%s, pays back in %d craft", "%s, pays back in %d crafts"):format(text, r.payback)
+			text = Plural(r.payback, "%s, Pays Back in %d Craft", "%s, Pays Back in %d Crafts"):format(text, r.payback)
 		end
 		out[#out + 1] = { key = "learn", text = text, warn = true }
 	end
@@ -56,8 +56,7 @@ local function Warnings(r)
 		local s = r.signal
 		out[#out + 1] = { key = "thin", text = R.DataNote(s and s.days or 0, s and s.need, s and s.window) or L["Estimate"], warn = true }
 	end
-	if r.suspect then out[#out + 1] = { key = "suspect", text = L["over 6x materials: check price"], warn = true } end
-	if r.confidence ~= "sure" then out[#out + 1] = { key = "estimate", text = L["Estimate"] } end
+	if r.suspect then out[#out + 1] = { key = "suspect", text = L["Over 6x Materials: Check Price"], warn = true } end
 	return out
 end
 
@@ -85,7 +84,7 @@ local function LearnText(r)
 	if r.learnHow == "vendor" then
 		return at and L["learn from a vendor (%s) at %d"]:format(cost, at) or L["learn from a vendor (%s)"]:format(cost)
 	elseif r.learnHow == "auction" then
-		return L["buy the recipe on the Auction House (%s)"]:format(cost)
+		return L["buy the recipe on the Auction House (Estimate: %s)"]:format(cost)
 	end
 	return at and L["learn from a trainer (%s) at %d"]:format(cost, at) or L["learn from a trainer (%s)"]:format(cost)
 end
@@ -113,9 +112,11 @@ local function RowTip(r, why, planned)
 		if tip.SetItemByID then tip:SetItemByID(r.itemID) else tip:SetSpellByID(r.spell) end
 		tip:AddLine(" ")
 		local each = r.each ~= 1 and (" " .. L["(Makes %s)"]:format(r.each)) or ""
-		tip:AddDoubleLine(L["Materials per Craft"], Money(r.cost), 1, 1, 1, 1, 1, 1)
-		tip:AddDoubleLine(L["Sale After the %d%% Cut"]:format(CutPercent()) .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
-		tip:AddDoubleLine(L["Profit per Craft"], Money(r.profit), 1, 1, 1, Color("GOOD"))
+		-- (The sale is an Auction House price, so it and the profit are always an estimate; the materials when one
+		-- of them is bought there: r.ah.)
+		tip:AddDoubleLine(r.ah and L["Materials per Craft (Estimate)"] or L["Materials per Craft"], Money(r.cost), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine(L["Sale Estimate After the %d%% Cut"]:format(CutPercent()) .. each, Money(r.sale), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine(L["Profit per Craft (Estimate)"], Money(r.profit), 1, 1, 1, Color("GOOD"))
 		local s = r.signal
 		-- (The price the sale is worked out at, by the basis used: Price Basis, or the one that stood
 		-- in for it. The 14-day median besides only when that isn't it.)
@@ -145,7 +146,7 @@ local function RowTip(r, why, planned)
 		for i, w in ipairs(warns) do
 			if w.key == "learn" then
 				tip:AddLine(L["First, %s."]:format(LearnText(r)), Color("WARN"))
-			elseif i > 1 and w.key ~= "estimate" then
+			elseif i > 1 then
 				also[#also + 1] = w.text
 			end
 		end
@@ -155,9 +156,9 @@ local function RowTip(r, why, planned)
 		tip:AddLine(L["%s return on gold."]:format(Pop(Pct(r.margin or 0))), Color("TEXT"))
 		local basis = R.BasisWord(Profit.Basis())
 		if r.confidence == "sure" then
-			tip:AddLine(L["Sure: exact costs, a price under a day old, 5 of 14 days."], Color("GOOD"))
+			tip:AddLine(L["Estimate: checked costs, a price under a day old, 5 of 14 days."], Color("GOOD"))
 		else
-			tip:AddLine(L["Estimate: costs at the %s. Check Prices for exact."]:format(basis), Color("OFF"))
+			tip:AddLine(L["Estimate: costs and sale at the %s."]:format(basis), Color("OFF"))
 		end
 		if r.cooldown then
 			local left, wait = Profit.Cooling(r.spell)
@@ -302,18 +303,73 @@ local function AgeWords(plan)
 	return Plural(n, "Prices %d Hour Old", "Prices %d Hours Old"):format(n)
 end
 
+-- What a plan's Auction House prices, all just read by Check Prices, are: still an estimate, with how long ago the
+-- oldest was read.
+local function CheckedWords(plan)
+	local oldest
+	for itemID, count in pairs(plan.buy or {}) do
+		local _, _, _, how = R.PlanCost(itemID, count)
+		local s = how == "auction" and ns.Market.Signal(itemID)
+		if s and type(s.age) == "number" and (not oldest or s.age > oldest) then oldest = s.age end
+	end
+	if not oldest then return L["Estimate"] end
+	return L["Estimate · Prices Checked %d Min Ago"]:format(math.max(1, math.floor(oldest / 60)))
+end
+
 -- Nothing clears the floors: said, and which floor the best plan missed, with no amount (an amount
 -- under the floors is never drawn: owner decisions 7 and 8). The Change Floors link follows.
 local function NothingClears(d, plan)
 	d:Line(L["No plan clears the floors."], "small", "OFF")
 	if plan.short and plan.short > 0 then
-		d:Line(L["Profit if all sell, under %s"]:format(Pop(L["Least per Plan"])), "small", "OFF")
+		d:Line(L["Profit If All Sell, Under %s"]:format(Pop(L["Least per Plan"])), "small", "OFF")
 	end
 end
 
-local function PlanPart(d, ctx, found)
-	local budget, have = Profit.Spendable()
-	local plan = PlanFor(found, budget)
+-- Why the page has nothing to list: "linked" | "nodata" | "noprices", or nil.
+local function Blocked()
+	local prof = R.Profession()
+	if prof and prof.linked then return "linked" end
+	if not prof then return "nodata" end
+	if not R.HasPrices() then return "noprices" end
+	return nil
+end
+
+-- What the page shows, read only (R.RegisterTab's view; the page draws from it):
+--   { state = "linked" (another player's recipes) | "nodata" (no profession) | "noprices" (no Auction House prices) |
+--       "working" (the first search under way: nothing to list yet) | "ready",
+--     updating (true: a newer search is under way; the rows are the last one's),
+--     note (LineNote(row): the words on a row's line, whether they warn), tip (RowTip(row, why, planned)),
+--     and when ready: rows (every recipe that clears the floors, best first), best (Best Profit's rows), stale (how many
+--     have stale prices), ageless (a price of `best` has no known age), plan (Profit.Plan's), budget, have (gold the plan
+--     may spend, gold on hand; nil: not known), under (how many are under the floors), stats (the search's) }
+-- Amounts are copper a craft on the rows, in all on the plan. A sale or profit is always an estimate; a cost is one when
+-- its `ah` is set (row.ah, pick.ah, plan.ah).
+-- Asked as the page is drawn: like it, it starts the search when the answer is out of date (Profit.Peek).
+function Page.View(d)
+	local v = { state = Blocked(), updating = false, note = LineNote, tip = RowTip }
+	if v.state then return v end
+	local found, working = Profit.Peek()
+	v.updating = working and true or false
+	if not found then
+		v.state = "working"
+		return v
+	end
+	v.state = "ready"
+	-- (An item the game has no data for yet: the doc is drawn again once it has.)
+	for _, id in ipairs(found.unsure or {}) do ItemName(id, d) end
+	v.best, v.stale, v.ageless = Profit.Best(found)
+	v.budget, v.have = Profit.Spendable()
+	v.plan = PlanFor(found, v.budget)
+	v.rows = {}
+	for _, r in ipairs(found.rows) do
+		if not Profit.Bound(r.itemID) then v.rows[#v.rows + 1] = r end
+	end
+	v.stats, v.under = found.stats, found.stats.under or 0
+	return v
+end
+
+local function PlanPart(d, ctx, v)
+	local budget, have, plan = v.budget, v.have, v.plan
 	d:Heading(L["Plan"])
 	if budget then
 		d:Line(L["Up to %s of %s."]:format(Money(math.floor(budget * 10000)), Money(math.floor(have * 10000))), "small", "LABEL")
@@ -322,9 +378,9 @@ local function PlanPart(d, ctx, found)
 		NothingClears(d, plan)
 		return plan
 	end
-	d:Row({ left = L["Total Crafting Cost"], leftInk = "LABEL", right = Money(plan.cost), rightInk = "VALUE" })
-	d:Row({ left = L["Profit If All Sell"], leftInk = "LABEL", right = Money(plan.profit), rightInk = "GOOD" })
-	-- Exact only after Check Prices (or vendors); else an Estimate, with how to make it exact.
+	d:Row({ left = plan.ah and L["Total Crafting Estimate"] or L["Total Crafting Cost"], leftInk = "LABEL", right = Money(plan.cost), rightInk = "VALUE" })
+	d:Row({ left = L["Profit If All Sell (Estimate)"], leftInk = "LABEL", right = Money(plan.profit), rightInk = "GOOD" })
+	-- Exact only with everything bought at vendors; else an Estimate, with how old its prices are.
 	local buttons = {}
 	local queued = Profit.Queued(plan)
 	buttons[1] = { text = queued and L["Plan Queued"] or L["Queue the Plan"], onClick = function()
@@ -336,8 +392,10 @@ local function PlanPart(d, ctx, found)
 			R.Print(L["Plan already queued: see the %s tab."]:format(Pop(L["Queue"])))
 		end
 	end }
-	if plan.exact then
+	if plan.exact and not plan.ah then
 		d:Line(L["Exact Costs"], "small", "GOOD")
+	elseif plan.exact then
+		d:Line(CheckedWords(plan), "small", "TEXT")
 	elseif R.CanCheckPrices and R.CanCheckPrices() then
 		d:Line(L["Estimate · Check Prices"], "small", "WARN")
 		buttons[2] = { text = L["Check Prices"], onClick = function() Profit.CheckPrices(plan) end }
@@ -351,8 +409,9 @@ local function PlanPart(d, ctx, found)
 		local name, icon = ItemName(r.itemID, d)
 		local made = {}
 		for _, m in ipairs(p.make) do made[#made + 1] = ("%s x %d"):format(RecipeName(m.spell), m.crafts) end
-		local sub = L["Profit if all sell"] .. " · " .. L["Total crafting cost %s"]:format(Money(p.cost))
-		if #made > 0 then sub = sub .. " · " .. L["first make %s"]:format(table.concat(made, ", ")) end
+		local sub = L["Profit If All Sell (Estimate)"] .. " · "
+			.. (p.ah and L["Total Crafting Estimate %s"] or L["Total Crafting Cost %s"]):format(Money(p.cost))
+		if #made > 0 then sub = sub .. " · " .. L["First Make %s"]:format(table.concat(made, ", ")) end
 		local note, warned = LineNote(r)
 		if warned then sub = sub .. " · " .. note end
 		d:Row({ icon = icon, left = ("%s x %d"):format(name, p.n), right = Money(p.profit), rightInk = "GOOD",
@@ -367,7 +426,7 @@ local function RecipeRow(d, ctx, r, plan)
 	local name, icon = ItemName(r.itemID, d)
 	-- One line: the scale of the amount, then the one note that matters most (Warnings).
 	local note, warned = LineNote(r)
-	local sub = note and (L["Profit per craft"] .. " · " .. note) or L["Profit per craft"]
+	local sub = L["Profit per Craft (Estimate)"] .. (note and " · " .. note or "")
 	local row = { icon = icon, left = name, dim = not r.known,
 		right = Money(r.profit), rightInk = r.suspect and "WARN" or "GOOD",
 		sub = sub, subInk = warned and "WARN" or "OFF", tip = RowTip(r, plan.why[r]) }
@@ -382,22 +441,20 @@ end
 
 -- Best Profit: the top three from prices at most a day old (Profit.Best). Recipes with a
 -- stale price aren't in it: counted, and the Auction House to be scanned again.
-local function BestPart(d, ctx, found)
-	local rows, stale, ageless = Profit.Best(found)
+local function BestPart(d, ctx, v)
+	local rows, stale, ageless = v.best, v.stale, v.ageless
 	if #rows == 0 and stale == 0 then return end
 	d:Heading(L["Best Profit"])
 	if stale > 0 then
 		d:Line(Plural(stale, "%d recipe has stale prices. Rescan the Auction House for updated prices.",
 			"%d recipes have stale prices. Rescan the Auction House for updated prices."):format(stale), "small", "WARN")
 	end
-	local plan = PlanFor(found, (Profit.Spendable()))
-	for _, r in ipairs(rows) do RecipeRow(d, ctx, r, plan) end
+	for _, r in ipairs(rows) do RecipeRow(d, ctx, r, v.plan) end
 	if ageless then d:Line(L["Price age not known."], "tiny", "OFF") end
 end
 
 -- Why the list is empty. (The stats count only what can be sold.)
-local function Empty(d, found)
-	local st = found.stats
+local function Empty(d, st)
 	if st.checked == 0 then
 		d:Line(L["Nothing these recipes make can be sold on the Auction House."], "small", "OFF")
 	elseif st.priced == 0 then
@@ -408,36 +465,33 @@ local function Empty(d, found)
 end
 
 function Page.Draw(d, ctx)
-	local prof = R.Profession()
-	if prof and prof.linked then
+	local blocked = Blocked()
+	if blocked == "linked" then
 		d:Line(L["Another player's recipes: Profit covers only this character's."], "small", "OFF")
 		return
 	end
-	if not prof then
+	if blocked == "nodata" then
 		d:Line(L["No recipe data for this profession."], "small", "OFF")
 		return
 	end
 	R.PricesNote(d)
-	if not R.HasPrices() then
+	if blocked == "noprices" then
 		d:Line(L["Needs Auction House prices: turn on %s in the options, then scan or browse the Auction House."]:format(Pop(L["Use Auction House Prices"])), "small", "WARN")
 		return
 	end
 	Pickers(d)
-	local found, working = Profit.Peek()
-	if not found then
+	-- (After the pickers, so a search starts where it did.)
+	local v = Page.View(d)
+	if v.state ~= "ready" then
 		d:Line(L["Working out what sells..."], "small", "OFF")
 		return
 	end
-	if working then d:Line(L["Updating prices..."], "tiny", "OFF") end
-	for _, id in ipairs(found.unsure or {}) do ItemName(id, d) end
-	BestPart(d, ctx, found)
-	local plan = PlanPart(d, ctx, found)
+	if v.updating then d:Line(L["Updating prices..."], "tiny", "OFF") end
+	BestPart(d, ctx, v)
+	local plan = PlanPart(d, ctx, v)
 	d:Heading(L["Recipes That Sell for More"])
-	local rows = {}
-	for _, r in ipairs(found.rows) do
-		if not Profit.Bound(r.itemID) then rows[#rows + 1] = r end
-	end
-	if #rows == 0 then Empty(d, found) end
+	local rows, stats = v.rows, v.stats
+	if #rows == 0 then Empty(d, stats) end
 	local st = d.state
 	local limit = st.profitMore and #rows or math.min(#rows, SHOWN)
 	for i = 1, limit do
@@ -451,13 +505,13 @@ function Page.Draw(d, ctx)
 			end })
 	end
 	-- (Under the floors: not listed, one count line and the way to change them.)
-	local under = found.stats.under or 0
+	local under = v.under
 	if under > 0 then
 		d:Line(Plural(under, "%d recipe under the floors.", "%d recipes under the floors."):format(under), "small", "OFF")
 	end
 	-- (Priced, but a material isn't: not listed. Said so, unless the empty list's line says it.)
-	local hidden = found.stats.priced - found.stats.costed
-	if hidden > 0 and found.stats.costed > 0 then
+	local hidden = stats.priced - stats.costed
+	if hidden > 0 and stats.costed > 0 then
 		d:Line(Plural(hidden, "%d more needs a material price.", "%d more need a material price."):format(hidden), "small", "OFF")
 	end
 	if under > 0 or #plan.picks == 0 then ChangeFloors(d) end
@@ -465,7 +519,7 @@ function Page.Draw(d, ctx)
 	d:Line(L["Sales aren't known: a plan makes a tenth of what's listed, else 1."], "tiny", "OFF")
 end
 
-R.RegisterTab("profit", L["Profit"], Page.Draw)
+R.RegisterTab("profit", L["Profit"], Page.Draw, Page.View)
 
 -- (For the tests.)
 Page._MarketText = MarketText

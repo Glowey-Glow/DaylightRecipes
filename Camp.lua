@@ -175,8 +175,8 @@ local function ItemRow(d, c, p, redraw)
 			local effect = Effect(c.item)
 			if effect then tip:AddLine(effect, 1, 1, 1, true) end
 			if c.use then tip:AddLine(L["Use at skill %d."]:format(c.use), Doc.Color(skill >= c.use and "GOOD" or "WARN")) end
-			tip:AddLine(c.teach and L["From a blueprint"] or L["From a trainer"], Doc.Color("LABEL"))
-			tip:AddLine(L["Click: materials, how to learn and make it"], Doc.Color("LABEL"))
+			tip:AddLine(c.teach and L["From a Blueprint"] or L["From a Trainer"], Doc.Color("LABEL"))
+			tip:AddLine(L["Click: Materials, How to Learn and Make It"], Doc.Color("LABEL"))
 		end,
 		marked = st.camp[c.spell] == true,
 		onClick = function()
@@ -211,7 +211,7 @@ function Camp.Section(d, line, redraw)
 	local list = Items(line)
 	if #list == 0 then return end
 	if not d:Fold({ key = "camp", title = L["Camping"], open = true, tip = NOTE, redraw = redraw,
-		count = ns.Plural(#list, "%d item", "%d items"):format(#list) }) then return end
+		count = ns.Plural(#list, "%d Item", "%d Items"):format(#list) }) then return end
 	local p = Mine(line)
 	for _, c in ipairs(list) do ItemRow(d, c, p, redraw) end
 end
@@ -252,7 +252,7 @@ function Camp.Page(d, redraw)
 	end
 	for _, line in ipairs(lines) do
 		local p = Mine(line)
-		Section(line, p and L["%s (skill %d)"]:format(Name(line), p.skill or 0) or Name(line), p)
+		Section(line, p and L["%s (Skill %d)"]:format(Name(line), p.skill or 0) or Name(line), p)
 	end
 	if #others > 0 then
 		-- Folded away to start (a click shows them, another folds them again): the page opens on

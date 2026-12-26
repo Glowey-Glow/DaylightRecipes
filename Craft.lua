@@ -48,10 +48,25 @@ end
 
 function Craft.Making() return making end
 
--- How many you can make now from your bags.
+local function Plain(v)
+	local secret = rawget(_G, "issecretvalue")
+	if secret and secret(v) then return nil end
+	return v
+end
+
+-- Whether the open profession has learned the recipe: GetRecipeInfo's learned, as the game's own Create
+-- button asks (Blizzard_Professions/Blizzard_ProfessionsCrafting.lua:713). Anything else: not learned.
+local function Learned(spell)
+	local info = TS("GetRecipeInfo", spell)
+	return type(info) == "table" and Plain(info.learned) == true
+end
+
+-- How many you can make now from your bags: 0 unless the recipe is learned and the game answers a number
+-- (an unknown answer never makes anything; DDS-04 ruling, 2026-12-20).
 function Craft.Count(spell)
-	local n = TS("GetCraftableCount", spell)
-	return type(n) == "number" and n or 0
+	if not Learned(spell) then return 0 end
+	local n = Plain((TS("GetCraftableCount", spell)))
+	return type(n) == "number" and n >= 1 and n or 0
 end
 
 -- The gear you wear an enchant can go on, by the enchant's own name in the data (English, as
@@ -352,6 +367,13 @@ end
 function Craft.Make(spell, count, target, entry)
 	if making or type(spell) ~= "number" then return false end
 	if not target and Craft.IsEnchant(spell) then target = Craft.EnchantTarget(spell) end
+	-- (At the press, whatever was drawn: a recipe not learned, or none to make, is never asked for. An enchant
+	-- on a kept item asks only that it is learned.)
+	if target and target.location then
+		if not Learned(spell) then return false end
+	elseif Craft.Count(spell) < 1 then
+		return false
+	end
 	count = Craft.Will(spell, count, target, entry)
 	local fn = C_TradeSkillUI
 	if not fn then return false end

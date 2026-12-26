@@ -135,7 +135,7 @@ local function UsedText(itemID)
 	table.sort(parts, function(a, b) return a[2] > b[2] end)
 	local out = {}
 	for i = 1, math.min(3, #parts) do
-		out[i] = Plural(parts[i][2], "%s (%d recipe)", "%s (%d recipes)"):format(parts[i][1], parts[i][2])
+		out[i] = Plural(parts[i][2], "%s (%d Recipe)", "%s (%d Recipes)"):format(parts[i][1], parts[i][2])
 	end
 	if #parts > 3 then out[#out + 1] = "..." end
 	local text = table.concat(out, ", ")
@@ -149,7 +149,7 @@ end
 
 -- Up to three names, then how many more: a tooltip line stays one short line. Names are in full
 -- (first and last), so past about 44 letters shown (color codes don't count) the rest go into
--- "+N more" too; the first name always shows.
+-- "+N More" too; the first name always shows.
 local SHORT_NAMES, SHORT_LETTERS = 3, 44
 local function Letters(text)
 	text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
@@ -164,7 +164,7 @@ local function Short(names)
 		shown, used = i, used + add
 	end
 	if shown == #names then return table.concat(names, ", ") end
-	return table.concat(names, ", ", 1, shown) .. " " .. L["+%d more"]:format(#names - shown)
+	return table.concat(names, ", ", 1, shown) .. " " .. L["+%d More"]:format(#names - shown)
 end
 
 -- ROW OR SENTENCE. Daylight UI's Rich card keeps a row's value whole at its right edge and cuts
@@ -265,12 +265,12 @@ local function RecipeLines(itemID, spell, recipe)
 	local learn = ns.Learn and ns.Learn.For(itemID)
 	if learn or have[recipe[1]] then
 		local who = ns.Store.WhoKnows(spell, true)
-		known = #who > 0 and Short(who) or L["No character knows it"]
+		known = #who > 0 and Short(who) or L["No Character Knows It"]
 		local can = {}
 		for _, e in ipairs(learn and learn.list or {}) do
 			if not e.knows then
 				local name = ns.Learn.ClassName(e)
-				if e.short > 0 then name = name .. " " .. Dim(L["(needs skill %d)"]:format(learn.need)) end
+				if e.short > 0 then name = name .. " " .. Dim(L["(Needs Skill %d)"]:format(learn.need)) end
 				can[#can + 1] = name
 			end
 		end

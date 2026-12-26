@@ -106,7 +106,8 @@ end
 -- Calc.MakeOrBuy in small: this profession's recipes known, depth down, a cooldown maker one craft.
 local function MOB(id, n, depth, line, busy)
 	local bc, bex, bg, bhow = PlanCost(id, n)
-	local best = bc and { bc, bex, bg, bhow } or nil
+	-- (The fifth: an Auction House price is in it.)
+	local best = bc and { bc, bex, bg, bhow, bhow == "auction" } or nil
 	if depth > 0 and line and not busy[id] then
 		busy[id] = true
 		local spells = {}
@@ -118,17 +119,17 @@ local function MOB(id, n, depth, line, busy)
 				local each = data[4][2] or 1
 				local crafts, rest = n / each, 0
 				if COOLDOWN[spell] and crafts > 1 then crafts, rest = 1, n - each end
-				local total, ex, ok = 0, true, true
+				local total, ex, ok, ah = 0, true, true, false
 				for i = 1, #data[3], 2 do
 					local r = MOB(data[3][i], data[3][i + 1] * crafts, depth - 1, line, busy)
 					if not r[1] then ok = false break end
-					total, ex = total + r[1], ex and r[2]
+					total, ex, ah = total + r[1], ex and r[2], ah or r[5]
 				end
 				if ok and rest > 0 then
-					local rc, rex = PlanCost(id, rest)
-					if rc then total, ex = total + rc, ex and rex else ok = false end
+					local rc, rex, _, rhow = PlanCost(id, rest)
+					if rc then total, ex, ah = total + rc, ex and rex, ah or rhow == "auction" else ok = false end
 				end
-				if ok and (not best or total < best[1]) then best = { total, ex, "fresh", spell } end
+				if ok and (not best or total < best[1]) then best = { total, ex, "fresh", spell, ah } end
 			end
 		end
 		busy[id] = nil
@@ -195,18 +196,18 @@ local R = {
 	PlanCost = function(id, n) return PlanCost(id, n or 1) end,
 	MakeOrBuy = function(id, n, depth, line)
 		local r = MOB(id, n or 1, depth or 2, line, {})
-		return r[1], r[2], r[3], {}, r[4]
+		return r[1], r[2], r[3], {}, r[4], r[5] == true
 	end,
 	Worth = function(spell)
 		local data = RECIPES[spell]
 		local id, count = data[4][1], data[4][2] or 1
 		local out = { itemID = id, count = count, routes = {}, unpriced = {} }
-		local total, ok, ex = 0, true, true
+		local total, ok, ex, ah = 0, true, true, false
 		for i = 1, #data[3], 2 do
-			local c, e = Self.MakeOrBuy(data[3][i], data[3][i + 1], 2, data[1])
-			if c then total, ex = total + c, ex and e else ok = false end
+			local c, e, _, _, _, byAH = Self.MakeOrBuy(data[3][i], data[3][i + 1], 2, data[1])
+			if c then total, ex, ah = total + c, ex and e, ah or byAH else ok = false end
 		end
-		if ok then out.cost = total end
+		if ok then out.cost, out.costAH = total, ah end
 		out.costExact = ok and ex
 		local info = Info(id)
 		if info and info.price and Usable(info.grade) then
@@ -417,7 +418,7 @@ T.case("Learnable Too: the trainer's recipe, what learning it costs and how many
 	T.eq(cloak.learnHow, "trainer", "from a trainer")
 	-- D10: 5000 to learn, 70 profit a craft (570 - 500): 72 crafts.
 	T.eq(cloak.payback, 72, "pays back in 72 crafts")
-	T.eq(ns.Page._Warnings(cloak)[1].text, "learn it first, pays back in 72 crafts", "said on its line")
+	T.eq(ns.Page._Warnings(cloak)[1].text, "Learn It First, Pays Back in 72 Crafts", "said on its line")
 end)
 
 T.case("Learnable Too: only the recipes the skill can learn now", function()
@@ -542,7 +543,7 @@ T.case("D2: a plan under Least per Plan is no plan; the floor is named, no amoun
 	local d = ns._DrawDone()
 	T.ok(ns._Says(d, "No plan clears the floors."), "said: " .. table.concat(ns._Lines(d), " | "))
 	T.eq(ns._Drawn(d, "row", "Best Plan"), nil, "no Best Plan row")
-	T.ok(ns._Says(d, "Profit if all sell, under |cffffd100Least per Plan|r"), "the floor it missed, named")
+	T.ok(ns._Says(d, "Profit If All Sell, Under |cffffd100Least per Plan|r"), "the floor it missed, named")
 	for _, it in ipairs(d.items) do
 		T.ok(not (it.kind == "row" and it.a.right == "3750"), "the plan's 37s 50c is never drawn")
 		T.ok(not (it.kind == "line" and tostring(it.a):find("3750", 1, true)), "not in a line either")
@@ -595,7 +596,7 @@ T.case("D3: a 4-day-old price is no row; a 2-day-old one is planned as an Estima
 end)
 
 -- D4: bulk materials at the dearer of now and usual (Estimate), exact only from price steps.
-T.case("D4: a pick's costs are an Estimate until Check Prices; Exact Costs after", function()
+T.case("D4: a pick's costs are an Estimate until Check Prices, and after it", function()
 	Prices()
 	-- The bolt: cloth now 100, usual 110 -> costed at 110 (220 a bolt), 5 bolts: 1100.
 	USUAL[1000] = 110
@@ -629,7 +630,32 @@ T.case("D4: a pick's costs are an Estimate until Check Prices; Exact Costs after
 	T.eq(bolt.cost, 1000, "10 cloth at its steps' 100")
 	T.ok(bolt.exact and plan.exact, "exact")
 	d = ns._DrawDone()
-	T.ok(ns._Drawn(d, "line", "Exact Costs"), "the header: Exact Costs")
+	-- (Owner, 2026-12-21: an Auction House price is always an estimate, just checked or not.)
+	T.eq(ns._Drawn(d, "line", "Exact Costs"), nil, "checked Auction House prices: never Exact Costs")
+	T.ok(ns._Says(d, "Estimate · Prices Checked 1 Min Ago"), "an estimate, with when they were checked: " .. table.concat(ns._Lines(d), " | "))
+	T.ok(ns._Drawn(d, "row", "Total Crafting Estimate"), "Total Crafting Estimate")
+	T.eq(ns._Drawn(d, "row", "Total Crafting Estimate").a.right, "1000", "the amount the same")
+end)
+
+T.case("a plan bought at vendors alone: a cost, Exact Costs; its sale still an estimate", function()
+	Prices()
+	VENDOR[1000] = 50
+	AHP[3000], AHP[3002] = nil, nil
+	version = version + 1
+	local found = Profit._Search(197, "known")
+	local plan = Profit.Plan(found, nil)
+	T.ok(Row(found, 100).ah == false and plan.exact == true and not plan.ah, "no Auction House price in its costs")
+	T.eq(Pick(plan, 100).ah and true or false, false, "nor in the pick's")
+	local d = ns._DrawDone()
+	T.ok(ns._Says(d, "Exact Costs"), "Exact Costs")
+	T.ok(ns._Drawn(d, "row", "Total Crafting Cost") and not ns._Drawn(d, "row", "Total Crafting Estimate"), "Total Crafting Cost")
+	T.ok(ns._Drawn(d, "row", "Profit If All Sell (Estimate)"), "sold on the Auction House: the profit an estimate")
+	-- One material from the Auction House: the costs are an estimate too.
+	VENDOR[1000] = nil
+	version = version + 1
+	found = Profit._Search(197, "known")
+	plan = Profit.Plan(found, nil)
+	T.ok(Row(found, 100).ah == true and plan.ah == true and Pick(plan, 100).ah == true, "cloth from the Auction House: said on the row, the pick and the plan")
 end)
 
 -- C#6: after Check Prices, a pick that no longer clears the floors leaves the plan.
@@ -763,6 +789,54 @@ T.case("the plan: a pick's product another pick buys, partly: the rest still sol
 	T.eq(plan.profit, truth, "each bolt sold or used, once")
 end)
 
+-- (2026-12-21: a pick whose units are all a vendor's was an estimate when an earlier pick took Auction House ones.)
+-- A vendor at 10, five on the Auction House at 8: R.PlanCost's fifth answer says how many of the n are the Auction House's.
+T.case("an estimate only where the pick's own units include Auction House ones; no amount moves", function()
+	Prices()
+	local real, units = R.PlanCost, true
+	local function Cost(id, n)
+		if id ~= 1000 then return real(id, n) end
+		local a = math.min(n, 5)
+		return a * 8 + (n - a) * 10, true, "exact", "auction", units and a or nil
+	end
+	local good, err = pcall(function()
+		R.PlanCost = Cost
+		local function Buys(n, before, cost, ah, what)
+			local c, exact, byAH = Profit._BuyCost({ [1000] = n }, { [1000] = before })
+			T.ok(c == cost and exact == true and byAH == ah, ("%s: %s, %s"):format(what, tostring(c), tostring(byAH)))
+		end
+		Buys(5, nil, 40, true, "the first five")
+		Buys(5, 5, 50, false, "the next five, a vendor's")
+		Buys(10, nil, 90, true, "ten at once")
+		-- A vendor with 3, the rest on the Auction House at 12.
+		R.PlanCost = function(_, n)
+			local a = math.min(n, 5)
+			local v = math.min(n - a, 3)
+			return a * 8 + v * 10 + (n - a - v) * 12, true, "exact", "auction", n - v
+		end
+		Buys(5, 5, 54, true, "past a vendor's stock")
+		-- An older Recipes, four answers: as before, by the whole amount.
+		R.PlanCost, units = Cost, false
+		Buys(5, 5, 50, true, "how many not said")
+		units = true
+		-- The plan: two picks of five, one cloth a craft.
+		RECIPES[301] = { 197, nil, { 1000, 1 }, { 5001, 1 } }
+		RECIPES[302] = { 197, nil, { 1000, 1 }, { 5002, 1 } }
+		local function Hand(spell, item, profit)
+			return { spell = spell, itemID = item, known = true, takes = 5, each = 1, sale = 100, cost = 10, profit = profit }
+		end
+		local first, second = Hand(301, 5001, 92), Hand(302, 5002, 90)
+		local plan = Profit.Plan({ line = 197, rows = { first, second }, stats = {} }, nil)
+		local a, b = Pick(plan, 301), Pick(plan, 302)
+		T.ok(a and b, "(both picked)")
+		T.ok(a.cost == 40 and a.ah == true, "the first pick: 40, an estimate")
+		T.ok(b.cost == 50 and b.ah == false, "the second: 50, none")
+		T.ok(plan.cost == 90 and plan.ah == true, "the plan: 90, an estimate")
+	end)
+	R.PlanCost, RECIPES[301], RECIPES[302] = real, nil, nil
+	if not good then error(err, 0) end
+end)
+
 -- D9: a craft that makes 1.5 on average: the value moved is at 1.5 a craft, not 1.
 T.case("D9: what a craft makes is its average everywhere a value is worked out", function()
 	Prices()
@@ -842,13 +916,13 @@ T.case("what the market says: Glowey's Recipes' usual price and the trend", func
 	T.ok(math.abs(s.trend + 0.1) < 1e-9, "10% under it now")
 	T.eq(Market.SellPrice, nil, "no second sale rule here: Glowey's Recipes' Worth only (P10)")
 	T.eq(s.basis, 1000, "the price at Price Basis (Median)")
-	T.eq(ns.Page._MarketText(s), "10% under usual price", "the market line")
+	T.eq(ns.Page._MarketText(s), "10% Under Usual Price", "the market line")
 	T.eq(ns.Page._MarketText({ days = 1 }), "Price Days: 1 of 14", "a day's history says so plainly")
 	T.eq(ns.Page._MarketText({ days = 0 }), "No Price History", "none at all")
 	FLOORS.days = 5
 	T.eq(ns.Page._MarketText({ days = 3, usual = 1000, trend = 0 }), "Price Days: 3 of 14",
 		"Price Days 5: three days is short of it")
-	T.eq(ns.Page._MarketText({ days = 5, usual = 1000, trend = 0 }), "at usual price", "five days: the market line")
+	T.eq(ns.Page._MarketText({ days = 5, usual = 1000, trend = 0 }), "At Usual Price", "five days: the market line")
 	FLOORS.days = 3
 	T.eq(DaylightRecipesProfitDB.market, nil, "no history of Profit's own is written")
 end)
@@ -900,16 +974,16 @@ T.case("the page: its choices in plain sight, the plan and Queue the Plan, the l
 	T.eq(pickers[2].label, "Spend", "Spend")
 	T.ok(Drawn(d, "heading", "Plan"), "the plan's heading")
 	T.ok(Drawn(d, "line", "Up to 500000 of 1000000."), "what it may spend")
-	local cost, gain = Drawn(d, "row", "Total Crafting Cost"), Drawn(d, "row", "Profit If All Sell")
+	local cost, gain = Drawn(d, "row", "Total Crafting Estimate"), Drawn(d, "row", "Profit If All Sell (Estimate)")
 	T.ok(cost and gain and cost.a.leftInk == "LABEL" and gain.a.rightInk == "GOOD",
-		"the plan's totals: Total Crafting Cost, Profit if All Sell (D5)")
+		"the plan's totals: Total Crafting Estimate, Profit If All Sell (Estimate) (D5)")
 	T.eq(Drawn(d, "row", "Profit in All"), nil, "not 'Profit in All'")
 	local planRows = 0
 	for _, it in ipairs(d.items) do
 		if it.kind == "row" and type(it.a) == "table" and type(it.a.left) == "string" and it.a.left:find(" x %d+$") then
 			planRows = planRows + 1
 			T.ok(not it.a.right:find("[+-]"), "a plan row's right side is the amount alone: " .. it.a.right)
-			T.ok(it.a.sub:find("^Profit if all sell · Total crafting cost "), "its line says both are for all its crafts: " .. it.a.sub)
+			T.ok(it.a.sub:find("Profit If All Sell (Estimate) · Total Crafting Estimate ", 1, true) == 1, "its line says both are for all its crafts: " .. it.a.sub)
 		end
 	end
 	T.ok(planRows > 0, "the plan has rows (" .. planRows .. ")")
@@ -922,7 +996,7 @@ T.case("the page: its choices in plain sight, the plan and Queue the Plan, the l
 	T.ok(Drawn(d, "heading", "Recipes That Sell for More"), "the list's heading")
 	local shirt = Drawn(d, "row", "Item 3000")
 	T.ok(shirt and shirt.a.right == "300", "a recipe's row: its profit alone on the right")
-	T.ok(shirt.a.sub:find("^Profit per craft"), "and its line says it is per craft: " .. tostring(shirt.a.sub))
+	T.ok(shirt.a.sub:find("Profit per Craft (Estimate)", 1, true) == 1, "and its line says it is per craft, an estimate: " .. tostring(shirt.a.sub))
 	T.ok(shirt.a.shift and shirt.a.shift.text == "Queue 1", "Shift-click queues one")
 	redraws = 0
 	pickers[1].onPick("all")
@@ -1002,8 +1076,8 @@ T.case("bound when made, its data in late: out of the plan and the counts once i
 		T.ok(not (it.kind == "row" and type(it.a) == "table" and tostring(it.a.left):find("Item 3000", 1, true)),
 			"the shirt is no row and no pick once it's known bound")
 	end
-	local cost = Drawn(d, "row", "Total Crafting Cost")
-	local gain = Drawn(d, "row", "Profit If All Sell")
+	local cost = Drawn(d, "row", "Total Crafting Estimate")
+	local gain = Drawn(d, "row", "Profit If All Sell (Estimate)")
 	T.ok(cost and cost.a.right == "1000" and gain and gain.a.right == "900", "the plan's totals without it")
 	BIND, NODATA, GetMoney = {}, {}, nil
 end)
@@ -1060,7 +1134,7 @@ T.case("a recipe's tooltip: Title Case labels, price days, the deposit only when
 	local r = { spell = 101, itemID = 3000, each = 2, cost = 650, sale = 1900, profit = 1250, known = true,
 		signal = { usual = 1000, days = 5, basis = 1000, basisHow = "median" } }
 	ns.Page._RowTip(r)(tip)
-	local want = { "Materials per Craft", "Sale After the 5% Cut (Makes 2)", "Profit per Craft",
+	local want = { "Materials per Craft", "Sale Estimate After the 5% Cut (Makes 2)", "Profit per Craft (Estimate)",
 		"Median (14 Days)", "Price Days", "Listed at Last Scan" }
 	T.eq(table.concat(labels, " | "), table.concat(want, " | "), "the labels: the basis by its word, the median once")
 	T.eq(rights["Price Days"], "5 of 14", "price days: 5 of 14")
@@ -1082,9 +1156,15 @@ T.case("a recipe's tooltip: Title Case labels, price days, the deposit only when
 	ns.Page._RowTip(r)(tip)
 	T.eq(rights["Deposit If Unsold (24 Hours)"], "300", "the deposit, when the game says it, for the duration it's for (P4)")
 	for _, l in ipairs(labels) do T.ok(TitleCase(l), "'" .. l .. "' is Title Case") end
-	T.ok(TitleCase("Profit If All Sell") and TitleCase("Total Crafting Cost") and TitleCase("Change Floors")
-		and TitleCase("Exact Costs"), "the page's new labels are Title Case")
-	T.eq(rights["Profit per Craft"], "1250", "and the profit unchanged by it (paid back on a sale)")
+	T.ok(TitleCase("Profit If All Sell (Estimate)") and TitleCase("Total Crafting Cost") and TitleCase("Total Crafting Estimate")
+		and TitleCase("Change Floors") and TitleCase("Exact Costs"), "the page's new labels are Title Case")
+	T.eq(rights["Profit per Craft (Estimate)"], "1250", "and the profit unchanged by it (paid back on a sale)")
+	-- A material from the Auction House: the materials are an estimate too.
+	T.eq(rights["Materials per Craft"], "650", "vendors alone: a cost")
+	labels, rights = {}, {}
+	r.ah = true
+	ns.Page._RowTip(r)(tip)
+	T.eq(rights["Materials per Craft (Estimate)"], "650", "an Auction House price in it: an estimate, the same amount")
 end)
 
 local function TipLines(r, why, planned)
@@ -1107,36 +1187,33 @@ T.case("a row's line: Profit per craft and the one note that matters most", func
 		return r
 	end
 	T.eq(#W(base), 0, "sure, known: no note")
-	T.eq(W(with({ confidence = "likely" }))[1].text, "Estimate", "likely: Estimate")
-	T.ok(not W(with({ confidence = "likely" }))[1].warn, "an Estimate isn't a warning")
+	T.eq(#W(with({ confidence = "likely" })), 0, "likely: no note (every profit's own words say Estimate)")
 	local r = with({ known = false, learnHow = "trainer", learn = 15000, learnAt = 275, confidence = "likely" })
-	T.eq(W(r)[1].text, "learn it first", "learn it first, before all")
-	T.eq(W(with({ learnHow = "auction", known = false }))[1].text, "buy the recipe first", "buy the recipe first")
-	T.eq(W(with({ suspect = true, confidence = "likely" }))[1].text, "over 6x materials: check price", "a suspect price before an estimate")
+	T.eq(W(r)[1].text, "Learn It First", "learn it first, before all")
+	T.eq(W(with({ learnHow = "auction", known = false }))[1].text, "Buy the Recipe First", "buy the recipe first")
+	T.eq(W(with({ suspect = true, confidence = "likely" }))[1].text, "Over 6x Materials: Check Price", "a suspect price")
 	-- (One craft pays it back: singular.)
 	T.eq(W(with({ known = false, learnHow = "trainer", learn = 100, payback = 1 }))[1].text,
-		"learn it first, pays back in 1 craft", "1 craft, not 1 crafts")
+		"Learn It First, Pays Back in 1 Craft", "1 craft, not 1 crafts")
 	-- D2 / ADV-10: a thin row's line always says its Price Days, before the learn note.
 	local LN = ns.Page._LineNote
 	local thinRow = with({ known = false, learnHow = "trainer", learn = 100, payback = 1, thin = true,
 		confidence = "likely", signal = { days = 2, need = 3 } })
 	local text, warn = LN(thinRow)
-	T.eq(text, "Price Days: 2 of 14 · learn it first, pays back in 1 craft", "days first, then learn")
+	T.eq(text, "Price Days: 2 of 14 · Learn It First, Pays Back in 1 Craft", "days first, then learn")
 	T.ok(warn, "in the warning ink")
 	text, warn = LN(with({ thin = true, confidence = "likely", signal = { days = 0, need = 3 } }))
 	T.eq(text, "No Price History", "thin alone: its note, not Estimate")
 	T.ok(warn, "warned")
-	text, warn = LN(with({ confidence = "likely" }))
-	T.eq(text, "Estimate", "not thin: the first note as before")
-	T.ok(not warn, "quiet")
+	T.eq(LN(with({ confidence = "likely" })), nil, "not thin, nothing to warn of: no note")
 	T.eq(LN(base), nil, "nothing: no note")
 	local tip, raw, colors = TipLines(r)
 	T.ok(tip:find("First, learn from a trainer (15000) at 275.", 1, true), "how to learn it: " .. tip)
-	T.ok(tip:find("Market: at usual price", 1, true), "the market in one line")
+	T.ok(tip:find("Market: At Usual Price", 1, true), "the market in one line")
 	T.ok(tip:find("38% return on gold.", 1, true), "the margin")
 	T.ok(raw:find("|cffffd10038%|r return on gold.", 1, true), "in gold")
-	T.ok(tip:find("Estimate: costs at the Median (14 Days). Check Prices for exact.", 1, true), "an estimate says its basis and how to make it exact")
-	T.ok(TipLines(base):find("Sure: exact costs, a price under a day old, 5 of 14 days.", 1, true), "a sure one says so")
+	T.ok(tip:find("Estimate: costs and sale at the Median (14 Days).", 1, true), "an estimate says its basis")
+	T.ok(TipLines(base):find("Estimate: checked costs, a price under a day old, 5 of 14 days.", 1, true), "a sure one says what it rests on, an estimate still")
 	T.eq(colors["Sale priced at the Median (14 Days)."], 0.5, "the method note, by the basis, in the quiet ink")
 	R.SetBasis("lowest")
 	T.ok(TipLines(base):find("Sale priced at the Lowest Posting.", 1, true), "another basis: its words")
@@ -1162,7 +1239,7 @@ T.case("a row's line: Profit per craft and the one note that matters most", func
 			listed = listed + 1
 			local line = it.a.sub or ""
 			local _, dots = line:gsub(" · ", "")
-			T.ok(line:find("^Profit per craft") and dots <= 1, "one fact and at most one note: " .. line)
+			T.ok(line:find("^Profit per Craft") and dots <= 1, "one fact and at most one note: " .. line)
 		end
 	end
 	T.ok(listed > 0, "rows were drawn (" .. listed .. ")")

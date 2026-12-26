@@ -1,7 +1,7 @@
 -- A recipe item's Known By and Can Learn lines (Tips.lua) and the names in them (Store.lua): every
 -- character in full, first and last name (on this client characters can share a first name), a
 -- record saved with the first name alone takes the full one, a hidden (secret) name is never
--- written, and Known By says "No character knows it" when no one on the account knows the recipe.
+-- written, and Known By says "No Character Knows It" when no one on the account knows the recipe.
 -- Store.lua and Tips.lua themselves, loaded over this test's own saved table and game facts.
 -- luacheck: globals UnitGUID UnitName UnitClass GetRealmName issecretvalue GetProfessions GetProfessionInfo C_Spell
 -- luacheck: read globals T LoadGloweyLib
@@ -19,7 +19,7 @@ GetProfessionInfo = function() return "Tailoring", nil, 100, 300, nil, nil, 197 
 
 local SPELL, ITEM = 5000, 6000
 local function Ns()
-	local ns = { ok = true, L = L, Plural = function(n, one, many) return n == 1 and one or many end, state = {} }
+	local ns = { ok = true, L = L, Plural = function(n, one, many) return math.floor(math.abs(n)) == 1 and one or many end, state = {} }
 	ns.Recipes = { [SPELL] = { 197, { 50, 60, 70, 80 }, {}, nil, ITEM } }
 	ns.Faction = function() return "H" end
 	ns.Get = function() return true end
@@ -100,7 +100,7 @@ T.case("Known By: every name in full; None of your characters know it when no on
 	ns = Ns()
 	LoadStore(ns)
 	got = Lines(ns, plainLearn({}))
-	T.eq(got["Known By"], "No character knows it", "no one knows it")
+	T.eq(got["Known By"], "No Character Knows It", "no one knows it")
 end)
 
 T.case("Can Learn: two-word names in full, long lists folded into +N more", function()
@@ -122,7 +122,7 @@ T.case("Can Learn: two-word names in full, long lists folded into +N more", func
 		{ name = "Aria Brightwater", knows = false, short = 0 },
 		{ name = "Aria Stonefield", knows = false, short = 0 },
 	}))
-	T.eq(got["Can Learn"], "Bartholomew Longfellow, Constantine Whitmore " .. L["+%d more"]:format(2), "two shown, two counted")
+	T.eq(got["Can Learn"], "Bartholomew Longfellow, Constantine Whitmore " .. L["+%d More"]:format(2), "two shown, two counted")
 	-- Class colors don't count toward the width.
 	ns = Ns()
 	LoadStore(ns)
@@ -156,9 +156,9 @@ T.case("a value too wide for the card's row goes under its label as a sentence",
 	end
 	put("world", "Mining 1", "Tin Ore 100%")
 	T.eq(#rows, 1, "short: one row"); T.eq(rows[1][2], "Tin Ore 100%", "the value beside its label"); T.eq(#texts, 0, "no sentence")
-	put("world", "Mining 75", "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0% +3 more")
+	put("world", "Mining 75", "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0% +3 More")
 	T.eq(#rows, 1, "the Tin Vein: the label's row"); T.eq(rows[1][2], "", "with no value beside it")
-	T.eq(texts[1][1], "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0% +3 more", "the list as a sentence")
+	T.eq(texts[1][1], "Tin Ore 100%, Coarse Stone 44%, Moss Agate 1.0% +3 More", "the list as a sentence")
 	T.eq(texts[1][2][1], 1, "in the value's color")
 	-- The card's own width: an item card is wider than a node's.
 	local mid = "Blacksmithing 12, Engineering 8"

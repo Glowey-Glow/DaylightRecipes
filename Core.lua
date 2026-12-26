@@ -39,6 +39,16 @@ local DEFAULTS = {
 	detailsDefault = false,
 	-- The window laid out like the game's own profession window (WindowLayout.lua).
 	blizzardLayout = false,
+	-- The new recipe book and Route ledger, drawn in place of either layout while on (WindowPreview.lua).
+	newLayout = false,
+	-- Card Look (Preview): New Layout's pages drawn as cards, "standard" or "bold" (WindowPreview.lua).
+	cardLook = false,
+	cardStyle = "standard",
+	-- (Bold's own two: its materials as "lanes" or a "wall", its skill-up chances as a "graph" or "blocks".)
+	cardMaterials = "lanes",
+	cardChance = "graph",
+	-- How New Layout was before Card Look turned it on (WindowPreview.lua's SetCards; no row of its own).
+	cardLookBefore = false,
 	altProfs = true,
 	-- Parts another addon may already give (off hides only ours): the professions as icons across
 	-- the title bar (WindowChips.lua; off: the name, which opens the Professions page: Window.lua's
@@ -83,6 +93,9 @@ local DEFAULTS = {
 	opacity = 0.85,
 	-- Buy All Needed at a vendor asks first (Shop.lua).
 	askBuyAll = true,
+	-- Pinned List Look (Modules/PinnedList.lua): "full", "slim" or "grid". Whether the list is open is
+	-- each character's own saved state there, not a setting here.
+	pinnedLook = "slim",
 	-- (plStep, plGather, plGuide, plShop, plTrainer, plTips and plPrices, the hand-offs to
 	-- Professionally Lost before it became part of Glowey's Recipes (5.1.0), may still be in a saved
 	-- profile: nothing reads them.)
@@ -128,6 +141,8 @@ local DEFAULTS = {
 	mapButton = true,
 	-- The one-time Map switch migration done in this profile (GatherMap.Migrate; no row of its own).
 	mapSwitches = 0,
+	-- The account record (DaylightRecipesDB.lookPicks, Modules/Styles.lua) this profile last took; no row.
+	lookTaken = 0,
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},
 }
@@ -436,6 +451,13 @@ end
 function ns.ItemArrived(itemID)
 	if ns.Waiting(itemID) then ns.ChangedSoon() end
 	if ns.Shop and ns.Shop.ItemArrived then ns.Shop.ItemArrived(itemID) end
+	if ns.PinnedList then ns.PinnedList.ItemArrived(itemID) end
+end
+
+-- Prices were forgotten: the pinned list (Modules/PinnedList.lua, loaded after this file) follows even
+-- with no window of ours open. (It does nothing while hidden.)
+local function RefreshPinned()
+	if ns.PinnedList then ns.PinnedList.Refresh() end
 end
 
 function ns.MogulOwns()
@@ -520,6 +542,7 @@ events:SetScript("OnEvent", function(_, event)
 		if type(M) == "table" and type(M.API) == "table" and type(M.API.On) == "function" then
 			pcall(M.API.On, "PricesChanged", function()
 				if ns.Calc then ns.Calc.Forget() end
+				RefreshPinned()
 				if PaneShown() then ns.Changed() end
 			end)
 		end
@@ -559,6 +582,7 @@ events:SetScript("OnEvent", function(_, event)
 		if changed and PaneShown() then ns.ChangedSoon() end
 	elseif event == "TRAIT_CONFIG_UPDATED" then
 		if ns.Calc then ns.Calc.Forget() end
+		RefreshPinned()
 		if PaneShown() then ns.Changed() end
 	elseif event == "UPDATE_FACTION" then
 		-- (Vendor prices are worked out again only when a vendor's discount moved, Calc.RepMoved;
@@ -567,6 +591,7 @@ events:SetScript("OnEvent", function(_, event)
 			ns.Calc.Forget()
 			-- (Fees and pattern prices the pages show are this character's: worked out again.)
 			if ns.Where and ns.Where.ForgetPrices then ns.Where.ForgetPrices() end
+			RefreshPinned()
 			if PaneShown() then ns.Changed() end
 		elseif PaneShown() then
 			ns.ChangedSoon()
@@ -642,6 +667,33 @@ local function FindsSet(v)
 	ns.Set("mapFinds", v)
 end
 
+-- Card Look (Preview): on turns New Layout on too, off puts New Layout back as it was before
+-- (WindowPreview.lua's SetCards, loaded after this file: looked up at the press).
+local function CardsGet() return ns.Get("cardLook") == true end
+local function CardsSet(v)
+	v = v and true or false
+	local Preview = ns.Preview
+	if Preview and Preview.SetCards then Preview.SetCards(v) else ns.Set("cardLook", v) end
+end
+local CARD_STYLES = { standard = L["Standard"], bold = L["Bold"] }
+local CARD_MATERIALS = { lanes = L["Lanes"], wall = L["Wall"] }
+local CARD_CHANCES = { graph = L["Graph"], blocks = L["Blocks"] }
+local function CardsOff(get) return WindowOff(get) or get("cardLook") ~= true end
+local function BoldOff(get) return CardsOff(get) or get("cardStyle") ~= "bold" end
+
+-- Show the Pinned List: the switch reads and sets the list itself, so it is right whichever way the list
+-- was opened or closed. (Modules/PinnedList.lua, loaded after this file: looked up at the press.)
+local function NoPinned() return ns.PinnedList == nil end
+local function PinnedGet()
+	if ns.PinnedList then return ns.PinnedList.Shown() == true end
+	return false
+end
+local function PinnedSet(v)
+	if not ns.PinnedList then return end
+	if v then ns.PinnedList.Show() else ns.PinnedList.Hide() end
+end
+local PINNED_LOOKS = { full = L["Full List"], slim = L["Slim Tracker"], grid = L["Icon Grid"] }
+
 -- Money in the floors' choices, in the game's coin icons (no word to translate).
 local function Coins(copper)
 	local g, s = math.floor(copper / 10000), math.floor(copper % 10000 / 100)
@@ -693,6 +745,10 @@ local pages = {
 			  order = ns.CanDock() and { "recipes", "game", "pane" } or { "recipes", "game" },
 			  desc = ns.CanDock() and L["Recipes Window: Glowey's Recipes' own (turns off Daylight UI's). Default Window: Blizzard's, via the swap button by the X. Docked Pane: Daylight UI's or DaylightMogul's window with a pane beside it."]
 				or L["Recipes Window: Glowey's Recipes' own. Default Window: Blizzard's, via the swap button by the X."] },
+			-- (Modules/Styles.lua, loaded after this file: looked up at the press.)
+			{ type = "button", label = L["Pick a Look"], text = L["Open"], alsoKeys = { "styles" },
+			  desc = L["Samples of each look. Nothing changes until Finish."], disabled = WindowOff,
+			  func = function() if ns.Styles then ns.Guide.CloseOptions() ns.Styles.Open() end end },
 			{ type = "slider", key = "winScale", label = L["Window Size"], min = 0.7, max = 1.2, step = 0.05,
 			  desc = L["Scales Glowey's Recipes' window."], disabled = WindowOff },
 			{ type = "slider", key = "winHeight", label = L["Window Height"], min = 400, max = 720, step = 20,
@@ -704,16 +760,19 @@ local pages = {
 			  func = function() if ns.Window then ns.Window.ResetPlace() end end },
 			{ type = "toggle", key = "blizzardLayout", label = L["Blizzard Layout"],
 			  desc = L["Laid out like the game's window, profession tabs on the left."], disabled = WindowOff },
+			{ type = "toggle", key = "newLayout", label = L["New Layout (Preview)"],
+			  desc = L["New recipe book and Route ledger. Off: back to the layout above."], disabled = WindowOff },
 			{ type = "toggle", key = "detailsDefault", label = L["Open Details by Default"],
 			  desc = L["Recipe details start open on every tab until closed there."],
-			  -- (The Blizzard Layout's details are always open.)
-			  disabled = function(get) return WindowOff(get) or get("blizzardLayout") == true end },
+			  -- (The Blizzard Layout's details are always open; New Layout drawn instead honors this.)
+			  disabled = function(get) return WindowOff(get) or (get("blizzardLayout") == true and get("newLayout") ~= true) end },
 			{ type = "toggle", key = "altProfs", label = L["Show Alts' Professions"],
 			  desc = L["Other characters' professions, in the Professions page's %s picker."]:format(ns.Gold(L["Character"])), disabled = WindowOff },
 			{ type = "toggle", key = "profChips", label = L["Show Profession Icons"],
 			  desc = L["Title bar icons that switch professions. Off: the name opens a list."],
-			  -- (The Blizzard Layout keeps its professions as side tabs: no icons in its title bar.)
-			  disabled = function(get) return WindowOff(get) or get("blizzardLayout") == true end },
+			  -- (The Blizzard Layout keeps its professions as side tabs: no icons in its title bar.
+			  -- New Layout, drawn in its place while on, honors this.)
+			  disabled = function(get) return WindowOff(get) or (get("blizzardLayout") == true and get("newLayout") ~= true) end },
 			{ type = "toggle", key = "showMissing", label = L["Show Missing Tab"],
 			  desc = L["Recipes not known yet and where to get them, on a tab of their own."] },
 			{ type = "toggle", key = "skillChance", label = L["Show Skill-Up Chance"],
@@ -723,6 +782,18 @@ local pages = {
 			{ type = "toggle", key = "duiProfit", label = L["Leave Cost and Profit to Daylight UI"],
 			  hidden = function() return not (ns.Pane and ns.Pane.ProfitCould and ns.Pane.ProfitCould()) end, disabled = PaneOff,
 			  desc = L["Beside Daylight UI's window, the pane leaves materials total and Auction House profit to it."] },
+		} },
+		-- (Every choice of how Card Look looks is here and nowhere else: the window has no buttons for them.)
+		{ label = L["Card Look (Preview)"], items = {
+			{ type = "toggle", key = "cardLook", label = L["Card Look (Preview)"], saves = { ADDON, "cardLook" },
+			  get = CardsGet, set = CardsSet, default = function() return DEFAULTS.cardLook end,
+			  desc = L["Pages as cards; turns on New Layout. Off: back to the look before."], disabled = WindowOff },
+			{ type = "dropdown", key = "cardStyle", label = L["Card Style"], values = CARD_STYLES, order = { "standard", "bold" },
+			  desc = L["Standard: lists and details. Bold: more color, pictures and bars."], disabled = CardsOff },
+			{ type = "dropdown", key = "cardMaterials", label = L["Materials View"], values = CARD_MATERIALS, order = { "lanes", "wall" },
+			  desc = L["Bold only. Lanes: grouped by source. Wall: one grid of large icons."], disabled = BoldOff },
+			{ type = "dropdown", key = "cardChance", label = L["Chance View"], values = CARD_CHANCES, order = { "graph", "blocks" },
+			  desc = L["Bold only. Skill-up chance as a graph to drag or a block per point."], disabled = BoldOff },
 		} },
 		{ label = L["Look"], items = {
 			{ type = "toggle", key = "duiOpacity", label = L["Use Daylight UI's Opacity"], hidden = NoDaylight,
@@ -763,6 +834,12 @@ local pages = {
 			{ type = "toggle", key = "askBuyAll", label = L["Ask Before Buying All"],
 			  desc = L["%s at a vendor shows the total and asks first. A single item never asks."]:format(ns.Gold(L["Buy All Needed"])),
 			  disabled = function(get) return get("vendorStrip") == false end },
+			{ type = "toggle", label = L["Show the Pinned List"], alsoKeys = { "pinnedList" },
+			  get = PinnedGet, set = PinnedSet, default = function() return false end, hidden = NoPinned,
+			  desc = L["The queue's materials in a small window: Farm, Vendor and AH."] },
+			{ type = "dropdown", key = "pinnedLook", label = L["Pinned List Look"], values = PINNED_LOOKS,
+			  order = { "full", "slim", "grid" }, hidden = NoPinned,
+			  desc = L["Full List: all details. Slim Tracker: one line each. Icon Grid: icons."] },
 			{ type = "toggle", key = "gatherTips", label = L["Gathering Loot in Tooltips"],
 			  desc = L["On creatures, herbs, ore veins and fishing pools: what your gathering professions get, in skill color."] },
 			{ type = "toggle", key = "farmTips", label = L["Farm in Zone"],
@@ -990,7 +1067,7 @@ me.On("SettingChanged", function(scope, path)
 		if ns.GatherFollow then ns.GatherFollow.Changed() end
 		return
 	end
-	if path == "recordFinds" or path == "mapSwitches" then return end
+	if path == "recordFinds" or path == "mapSwitches" or path == "lookTaken" then return end
 	if path == "paneWidth" then
 		if ns.Pane then ns.Pane.Resize() end
 		return
@@ -1019,10 +1096,13 @@ me.On("SettingChanged", function(scope, path)
 	if ROUTE_KEYS[path] and ns.Route and ns.Route.Forget then ns.Route.Forget("settings") end
 	-- (The vendors' marks leave camping blueprints out too.)
 	if path == "ignoreCamping" and ns.Learn then ns.Learn.Refresh() end
-	-- (Read where they're used: nothing is drawn from these.)
+	-- (Read where they're used: no price or plan rests on these. The window's own are drawn by Window.lua.)
 	if path == "askBuyAll" or path == "winHeight" or path == "detailsDefault" or path == "blizzardLayout"
-		or path == "duiCraftChecked" then return end
+		or path == "newLayout" or path == "cardLook" or path == "cardStyle" or path == "cardLookBefore"
+		or path == "cardMaterials" or path == "cardChance"
+		or path == "duiCraftChecked" or path == "pinnedLook" then return end
 	if ns.Calc then ns.Calc.Forget() end
+	RefreshPinned()
 	if PaneShown() then ns.Changed() end
 	-- Price Basis picked (here or on Profit's tab, both write it through Set): how many items it
 	-- covers is counted a slice a frame, and when some are short one chat line says which stands in.
@@ -1036,6 +1116,7 @@ end)
 me.On("StyleChanged", function()
 	ns.ReskinWindows()
 	if ns.Doc then ns.Doc.Restyle() end
+	if ns.Cards and ns.Cards.Restyle then ns.Cards.Restyle() end
 	if ns.Pane then ns.Pane.Restyle() end
 	if ns.Window then ns.Window.Restyle() end
 end)
@@ -1043,7 +1124,12 @@ end)
 -- /recipes (or /dr): the window, on the open profession or the last one you had open.
 SLASH_DAYLIGHTRECIPES1 = "/recipes"
 SLASH_DAYLIGHTRECIPES2 = "/dr"
-SlashCmdList.DAYLIGHTRECIPES = function()
+-- /recipes list: the pinned list, opened or closed, whichever profession window is in use.
+SlashCmdList.DAYLIGHTRECIPES = function(msg)
+	if type(msg) == "string" and msg:lower():match("^%s*(.-)%s*$") == "list" then
+		if ns.PinnedList then ns.PinnedList.Toggle() end
+		return
+	end
 	if ns.Get("window") ~= "recipes" then
 		ns.Print(L["The Docked Pane is in use: set %s to %s in the options."]:format(ns.Gold(L["Profession Window"]), ns.Gold(L["Recipes Window"])))
 		return

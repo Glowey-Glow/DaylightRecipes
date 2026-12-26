@@ -6,8 +6,10 @@
 -- DaylightUI (and DaylightMogul) park the same window under one of their own for their profession
 -- windows. They read the window being moved under another parent as "taken by another addon",
 -- close their own and leave the trade skill alone (Windows\Follow.lua, "Away"), so none fight.
--- Held only out of combat (the game's panel layout is protected in a fight): a profession opened in
--- a fight shows the game's own window until the fight ends.
+-- In a fight Recipes is closed (owner, 2026-12-21): the start of one closes our window, and nothing
+-- opens it until it ends. The game's window waits under the holder meanwhile, so a profession cast in
+-- the fight shows nothing but a chat line. We never hide it in a fight, nor as one starts: a profession in
+-- it is closed as the fight ends, and its book page, opened in the fight, is handed to the player then.
 -- Left to the game: the whole guild's crafters and an NPC's crafting (the game's window has their
 -- own controls). Someone's linked recipes and a guild member's show in ours, to look at only.
 local _, ns = ...
@@ -28,6 +30,7 @@ local before          -- the game window's parent before we held it (UIParent, o
 local open = false    -- a trade skill is open (TRADE_SKILL_SHOW until TRADE_SKILL_CLOSE)
 local ours = false    -- this session shows in our window
 local fightStart = false   -- in the moment a fight starts (PLAYER_REGEN_DISABLED, one frame)
+local fighting = false     -- from PLAYER_REGEN_DISABLED to PLAYER_REGEN_ENABLED (the lockdown may come a moment later)
 local ParkForFight, ShownInFight   -- (below: the game's window under our holder for a fight)
 
 local function Game()
@@ -126,10 +129,34 @@ function Take.Release() return Release(false, ns.Get("window") == "game") end
 
 function Take.Holding() return holding end
 
+-- Whether the game's window is on its professions book, up or not: the page keeps its own shown flag
+-- after the window closes, until a profession next opens. We never ask for one by its skill line then
+-- (Window.OpensByLine): the game hides the page inside that call (Blizzard_ProfessionsFrame.lua:210-215).
+function Take.BookOn()
+	local f = Game()
+	local page = f and f.BookPage
+	return type(page) == "table" and page:IsShown() and true or false
+end
+
+-- The game's window is up on its professions book. Never hidden by us then: the page's OnHide hides the
+-- action bars' empty slots (Blizzard_ProfessionsBook.lua:73-86, MultiActionBar_HideAllGrids), which from
+-- our code taints the bars.
+local function BookUp()
+	return Take.BookOn() and Game():IsShown() and true or false
+end
+
 -- Closes the trade skill the way the game does (our window's X): the game's window hides and its
 -- own OnHide ends the session. In a fight the panel can't be hidden: the session is ended directly.
 function Take.Close()
 	local f = Game()
+	if BookUp() then
+		-- (The swap button pressed on the book, a trade skill open behind it: the window goes back to the
+		-- screen, and the game ends the session as the player closes it.)
+		ours = false
+		Release(false, true)
+		if ns.Window then ns.Window.SessionEnded() end
+		return
+	end
 	if f and f:IsShown() and not InCombatLockdown() and type(HideUIPanel) == "function" then
 		HideUIPanel(f)
 	else
@@ -150,9 +177,24 @@ function Take.ToScreen()
 	end)
 end
 
+-- The game's window is out of sight under our holder now (not only meant to be: another addon may have
+-- moved it since).
+local function UnderOurs()
+	local f = Game()
+	return holding and f ~= nil and f:GetParent() == veil
+end
+
 -- A session that belongs in our window, held (or to be held once the fight ends).
 local function Start()
 	ours = Take.Wanted() and Take.Ours()
+	-- (In a fight with the game's window under our holder, whoever's list it is: nothing shows, a line says
+	-- so. The session is left open and closed as the fight ends (PLAYER_REGEN_ENABLED): closing it makes the
+	-- game hide its panel, which it may refuse aloud in a fight.)
+	if (fighting or InCombatLockdown()) and (UnderOurs() or (ours and Hold())) then
+		ours = false
+		if ns.Window and ns.Window.Blocked then ns.Window.Blocked() end
+		return
+	end
 	if not ours then
 		-- (Ours was held for the last profession: the game's or DaylightUI's window shows this one.)
 		Take.Release()
@@ -160,7 +202,8 @@ local function Start()
 		Take.ToScreen()
 		return
 	end
-	-- (In a fight the game's own window shows it: ours takes over once the fight ends.)
+	-- (The game's window already on screen as the fight began can't be moved: it shows this one, and ours
+	-- takes over once the fight ends.)
 	if Hold() and ns.Window then ns.Window.SessionStarted() end
 end
 
@@ -234,11 +277,12 @@ end
 
 -- Between sessions the game's window goes back: on Forever it is the professions book too (K and
 -- the micro menu open it with no trade skill), which must show. Put off a frame, so another
--- profession picked in the window's menu (a close and an open at once) keeps it held.
+-- profession picked in the window's menu (a close and an open at once) keeps it held. Not in a fight: it
+-- stays under our holder until the fight ends.
 local function ReleaseAfter()
 	C_Timer.After(0, function()
 		local f = Game()
-		if open or not f or f:IsShown() then return end
+		if fighting or open or not f or f:IsShown() then return end
 		Release(false, ns.Get("window") == "game")
 	end)
 end
@@ -249,34 +293,45 @@ end
 -- can't be moved, and a profession opened then showed the game's window beside ours (2026-11-28).
 -- The game still lets a closed window be moved as the fight starts (PLAYER_REGEN_DISABLED, as
 -- Daylight UI hands its windows back then), so with our window in use it goes under our holder now:
--- a profession opened in the fight opens there out of sight, and ours shows it. Daylight UI handing
--- it back in the same moment (its Follow.Unpark) is undone at once (the SetParent hook below).
--- When the fight ends with no profession open, it goes back to the game as between sessions.
+-- a profession opened in the fight opens there out of sight, and a chat line says it is blocked (Start).
+-- Daylight UI handing it back in the same moment (its Follow.Unpark) is undone at once (the SetParent
+-- hook above). When the fight ends, it goes back to the game as between sessions.
+-- (The lockdown on already: a protected window's SetParent is refused, and the hook above, which runs all
+-- the same, would ask again without end.)
 ParkForFight = function(f)
-	if not (f and Take.Wanted()) or f:IsShown() or f:GetParent() == veil then return end
+	if not (f and Take.Wanted()) or f:IsShown() or f:GetParent() == veil or not Movable(f) then return end
 	local was = f:GetParent()
 	if pcall(f.SetParent, f, veil) and f:GetParent() == veil then
 		if not holding then before = was end
 		holding = true
 	end
 end
+-- And Recipes closes, a session open or not (a gathering page, an alt's recipes). Only our own window: the
+-- game's stays under the holder with its session open until the fight ends (PLAYER_REGEN_ENABLED). The
+-- lockdown may be on already in this event (DaylightUI\Windows\Follow.lua:319-321), and hiding the game's
+-- window then is a blocked action.
 function Take.FightStarts()
+	fighting, fightStart = true, true
+	C_Timer.After(0, function() fightStart = false end)
+	-- (Not ours any more before our window closes: its closing mustn't end the trade skill.)
+	local was = ours
+	ours = false
+	if ns.Window and ns.Window.FightStarts then ns.Window.FightStarts() end
+	if was and ns.Window then ns.Window.SessionEnded() end
 	local f = Game()
 	if not f then return end
 	-- (The hand-back watch set up now if no profession was opened yet this session.)
 	HookWatch()
-	fightStart = true
 	ParkForFight(f)
-	C_Timer.After(0, function() fightStart = false end)
 end
 
 -- The professions book opened in a fight (the micro menu) while the window is held out of sight:
--- our window shows instead, with your professions (Toggle without asking the game).
+-- nothing shows, so a chat line says why.
 ShownInFight = function()
 	if not (InCombatLockdown() and holding and not open) then return end
 	C_Timer.After(0, function()
 		if open or not InCombatLockdown() then return end
-		if ns.Window and ns.Window.Shown and not ns.Window.Shown() and ns.Window.Toggle then ns.Window.Toggle(true) end
+		if ns.Window and ns.Window.Shown and not ns.Window.Shown() and ns.Window.Blocked then ns.Window.Blocked() end
 	end)
 end
 
@@ -331,10 +386,23 @@ events:SetScript("OnEvent", function(_, event, name)
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		Take.FightStarts()
 	elseif event == "PLAYER_REGEN_ENABLED" then
-		fightStart = false
+		fightStart, fighting = false, false
 		-- (Its watch, if the window first came in the fight.)
 		if Game() then HookWatch() end
-		-- (again: the same session, a page shown in the fight stays. Window.lua)
+		if BookUp() then
+			-- (The book, opened by the player in the fight: theirs, on the screen itself, whatever holder it
+			-- had before ours. Ours takes nothing over.)
+			ours = false
+			Release(false, true)
+		elseif UnderOurs() and not ours then
+			-- (A profession left out of sight through the fight is closed: nothing opens by itself after one.
+			-- A plain Hide, whose OnHide ends the session, never HideUIPanel: from an addon that taints the
+			-- next game window, DaylightUI\Windows\Follow.lua:180-192.)
+			local f = Game()
+			if f:IsShown() then pcall(f.Hide, f) end
+			if open then TS("CloseTradeSkill") end
+		end
+		-- (The game's window was on screen through the fight: ours takes its profession over now.)
 		if open and ours and Hold() and ns.Window then ns.Window.SessionStarted(true) end
 		-- (Held through the fight with no profession open now: the game's again, as between sessions.)
 		if not open and holding then Release(false, ns.Get("window") == "game") end

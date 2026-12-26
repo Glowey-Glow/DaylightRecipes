@@ -34,7 +34,9 @@ Exceptions, under their own licenses:
   positions from GatherLite by Wuild (MIT), and skinning and open-water fishing loot recorded by
   ItemTree's players (ItemTree states no license; included by the owner's decision of 2026-12-10);
   data from ForeverDB.net (https://foreverdb.net) and from Efficient Games (https://efficient.games),
-  licensed under CC BY 4.0. The scripts that generate it are in the repository:
+  licensed under CC BY 4.0; names, places and factions of some NPCs and the open world's bankers from
+  TrinityCore's Forever world database (ForeverCore, GPL-2.0-or-later). The scripts that generate it
+  are in the repository:
   https://github.com/Glowey-Glow/DaylightRecipes (DaylightRecipes_Data/Tools). It is under the GNU
   General Public License, version 3 only: see its own DaylightRecipes_Data/LICENSE.md, which names whose each file is. Glowey's Recipes holds none of
   that data; it reads it from that addon while the game runs (DataLink.lua).

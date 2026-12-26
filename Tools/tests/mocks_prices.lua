@@ -87,7 +87,8 @@ function PW.World(o)
 		assert(loadfile(ROOT .. "/" .. file))("DaylightRecipes", ns)
 	end
 	CreateFrame = real
-	ns.Doc = { Ago = function(at) return ("%d s ago"):format(GAME.clock - at) end }
+	ns.Doc = { Ago = function(at) return ("%d s ago"):format(GAME.clock - at) end,
+		AgoLabel = function(at) return ("%d Sec Ago"):format(GAME.clock - at) end }
 	w.ns, w.Calc, w.Prices, w.Store, w.API = ns, ns.Calc, ns.Prices, ns.Store, _G.DaylightRecipes.API
 	function w.Fire(event, ...)
 		for _, f in ipairs(w.frames) do

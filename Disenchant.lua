@@ -227,20 +227,20 @@ end
 
 local BEST_WORD = { Disenchant = L["Disenchant"], Vendor = L["Vendor"], ["Auction House"] = L["Auction House"] }
 
--- "Disenchant: 1g · Vendor: 30s · Auction House: 2g", the best in your accent.
+-- "Disenchant Estimate: 1g · Vendor: 30s · AH Estimate: 2g", the best in your accent. (Disenchanting's figure
+-- is an average, at the Auction House's prices; a vendor's is the price itself.)
 local function ValueText(e)
 	local parts = {}
 	local function part(label, copper, word)
 		if not copper then return end
-		-- (Disenchanting's figure is an average: "about".)
-		local text = (label == "Disenchant" and L["%s: about %s"] or L["%s: %s"]):format(word, Calc.Money(copper))
+		local text = L["%s: %s"]:format(word, Calc.Money(copper))
 		if e.best == label then text = ns.Doc.Hex(ns.Doc.Color("GOOD")) .. text .. "|r" end
 		parts[#parts + 1] = text
 	end
-	part("Disenchant", e.de.complete and e.deValue or nil, L["Disenchant"])
+	part("Disenchant", e.de.complete and e.deValue or nil, L["Disenchant Estimate"])
 	part("Vendor", e.vendor, L["Vendor"])
-	part("Auction House", e.ah, L["Auction House"])
-	if not e.de.complete then parts[#parts + 1] = L["Disenchant: no price yet for some of what it gives"] end
+	part("Auction House", e.ah, L["AH Estimate"])
+	if not e.de.complete then parts[#parts + 1] = L["Disenchant: No Price Yet for Some of What It Gives"] end
 	return table.concat(parts, " · ")
 end
 
@@ -359,9 +359,10 @@ function DE.Page(d, ctx)
 	for _, m in ipairs(picked.de.mats) do
 		local mname, micon = ns.Doc.ItemName(m.itemID, d)
 		local range = m.lo == m.hi and tostring(m.lo) or (m.lo .. "-" .. m.hi)
-		d:Row({ icon = micon, left = mname, right = m.value and L["about %s"]:format(Calc.Money(m.value)) or L["No price yet"],
+		d:Row({ icon = micon, left = mname, right = m.value and Calc.Money(m.value) or L["No Price Yet"],
 			rightInk = m.value and "VALUE" or "OFF",
-			sub = L["Per disenchant · %s at a time, %s of the time"]:format(range, ns.Doc.Pct(m.chance)), tip = ns.Doc.ItemTip(m.itemID) })
+			sub = (m.value and L["Estimate per Disenchant · %s at a Time, %s of the Time"]
+				or L["Per Disenchant · %s at a Time, %s of the Time"]):format(range, ns.Doc.Pct(m.chance)), tip = ns.Doc.ItemTip(m.itemID) })
 	end
 	d:Line(L["Classic yields: not yet checked on Forever."], "tiny", "OFF")
 	d:Gap(4)

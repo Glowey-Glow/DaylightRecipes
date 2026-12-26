@@ -136,6 +136,15 @@ function State.ClampSpot(left, top, w, screenW, screenH)
 	return floor(left + 0.5), floor(top + 0.5)
 end
 
+-- Where a dragged window's top-left corner may stand (its own units, from the screen's bottom-left): all of it on the screen, with
+-- what its clamp insets count beside it (SetClampRectInsets' order and signs: left and bottom negative, right and top positive).
+-- Along a side it is too large for, its left or top edge stays on. sw, sh: the screen in the same units; nil: no limit. Not rounded.
+function State.DragSpot(left, top, w, h, sw, sh, inL, inR, inT, inB)
+	if sw then left = max(-(inL or 0), min(left, sw - w - (inR or 0))) end
+	if sh then top = min(sh - (inT or 0), max(top, h - (inB or 0))) end
+	return left, top
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Tabs
 -- ---------------------------------------------------------------------------------------------
@@ -155,11 +164,26 @@ State.VIEWS = { missing = "recipes" }
 -- Other names a caller may use for a view (API.Showing("learn"), Window.SetTab("learn")).
 State.ALIASES = { learn = "missing" }
 
--- The tabs that show, in order (a view inside a tab has no button).
+-- Card Look (Preview) (WindowPreview.lua's Preview.Cards, Modules/Look.lua): the window's one width, and its own tabs
+-- in their order. "materials" and "spec" are tabs only there: with the look off a saved one opens on Recipes (TabFor).
+State.LOOK_W = 760
+State.LOOK_KEYS = { "route", "materials", "recipes", "queue", "profit", "spec" }
+
+-- The tabs that show, in order (a view inside a tab has no button). In Card Look its own first (those the open
+-- profession has: Look.Shows), then any other plugin's.
 function State.Tabs()
 	local out = {}
+	local Preview, ours = ns.Preview, nil
+	if Preview and Preview.Cards and Preview.Cards() then
+		local Look = ns.Look
+		ours = {}
+		for _, key in ipairs(State.LOOK_KEYS) do
+			ours[key] = true
+			if not (Look and Look.Shows) or Look.Shows(key) then out[#out + 1] = key end
+		end
+	end
 	for _, key in ipairs(State.TAB_KEYS) do
-		if not State.VIEWS[key] then out[#out + 1] = key end
+		if not State.VIEWS[key] and not (ours and ours[key]) then out[#out + 1] = key end
 	end
 	return out
 end
@@ -171,11 +195,12 @@ end
 
 -- The tab (or view) to show when `tab` was asked for: itself while it shows (an alias read as its
 -- view), else Recipes (a tab saved by an older version, such as the Leveling Guide's, is no tab now).
-function State.TabFor(tab)
+-- keys: State.Tabs()' answer when the caller has it already.
+function State.TabFor(tab, keys)
 	tab = State.ALIASES[tab] or tab
 	if tab == "missing" and not State.MissingOn() then return "recipes" end
 	if State.VIEWS[tab] then return tab end
-	for _, key in ipairs(State.Tabs()) do
+	for _, key in ipairs(keys or State.Tabs()) do
 		if key == tab then return key end
 	end
 	return "recipes"

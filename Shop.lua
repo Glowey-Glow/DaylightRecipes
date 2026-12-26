@@ -64,7 +64,8 @@
 -- (Prices.Steps: read from any search result, and for the whole list by "Check Prices"; carried
 -- over from 2.7.0): an Auction House row's cost walks the steps cheapest first (Calc.AHCost), says
 -- "only 40 for sale" when there are fewer than needed, and its tooltip lists the steps the
--- purchase takes. Without steps the cost is the count times the lowest price, said as "about".
+-- purchase takes. Without steps the cost is the count times the lowest price, said on the row. Either way it
+-- says Estimate (owner, 2026-12-21: the prices vary so often).
 -- Where a vendor sells the item too, only the units cheaper than the vendor are the Auction
 -- House's (Calc.Split, in Shop.Sift): the rest is the vendor strip's, so the two ask for the whole
 -- between them and nothing twice. Check Prices / Stop is a line of the Auction House strip's list
@@ -219,11 +220,13 @@ end
 -- tag: a profession (its line) of that list: only its items, each with that profession's share,
 -- buy = the smaller of what is still to buy in all and what that profession needs of it.
 -- Second answer: the rows the player removed from that list (the same shape, not in the first).
+-- Third: what the kept routes gather or catch for the queue's route entries ({ itemID, need, have, gather }):
+-- to get, never to buy (Route.Gathers).
 -- What your alts hold is only mentioned (row.alert), never taken off.
-function Shop.List(_, tag)
+function Shop.List(_, tag, withShares)
 	local c = ns.Store and ns.Store.Char()
-	local out, gone = {}, {}
-	if not c then return out, gone end
+	local out, gone, gathering = {}, {}, {}
+	if not c then return out, gone, gathering end
 	-- (One list: the queue's. Every name asks for it.)
 	local kind = "queue"
 	local need, lines, by = {}, {}, {}
@@ -243,6 +246,20 @@ function Shop.List(_, tag)
 			end
 		end
 	end
+	-- (A Make X First tool the queue doesn't make (its maker not learned for that step): got, so listed, one.
+	-- Route.ToolsToGet; DDS-01 ruling, 2026-12-20.)
+	if ns.Route and ns.Route.ToolsToGet then
+		local tools, lineOf = ns.Route.ToolsToGet()
+		for itemID, n in pairs(tools) do
+			need[itemID] = (need[itemID] or 0) + n
+			lines[itemID] = { queue = need[itemID] }
+			local line = lineOf and lineOf[itemID]
+			if line then
+				by[itemID] = by[itemID] or {}
+				by[itemID][line] = (by[itemID][line] or 0) + n
+			end
+		end
+	end
 	-- (A removal that has ended: the list needs the item no more, or more than it did then.)
 	local removed = Removed(c, kind)
 	if removed then
@@ -251,14 +268,65 @@ function Shop.List(_, tag)
 			if not n or type(was) ~= "number" or n > was then removed[itemID] = nil end
 		end
 	end
+	-- (What the kept routes gather or catch, Route.Gathers by profession, as far as that profession's own route
+	-- entries take it: a reminder row, never bought, never in Buy All Needed (DDS-01 ruling 1, 2026-12-20). The
+	-- player's own entries, Profit's, and another profession's route entries still buy theirs (H4).)
+	local gathers, gathersByLine = {}, {}
+	if ns.Route and ns.Route.Gathers then gathers, gathersByLine = ns.Route.Gathers() end
+	gathersByLine = gathersByLine or {}
+	local routeUse = {}   -- line -> item -> what that line's route entries take
+	if next(gathers or {}) and ns.Queue and ns.Queue.Of then
+		for _, pair in ipairs(ns.Queue.Of()) do
+			local e = pair[1]
+			local line = type(e.route) == "table" and (e.route.line or e.line) or nil
+			local own = line and gathersByLine[line]
+			if own then
+				routeUse[line] = routeUse[line] or {}
+				for _, m in ipairs(Calc.Materials(e.spell)) do
+					if own[m[1]] then routeUse[line][m[1]] = (routeUse[line][m[1]] or 0) + m[2] * e.count end
+				end
+			end
+		end
+	end
+	-- (An item's gathered share: each profession's plan up to its own entries' use; under a tag, that one's.)
+	local function Gathered(itemID, byLine)
+		local n = 0
+		for line, use in pairs(routeUse) do
+			if (tag == nil or line == tag) and use[itemID] then
+				local g = math.min(use[itemID], gathersByLine[line][itemID] or 0)
+				n = n + g
+				if byLine then byLine[line] = g end
+			end
+		end
+		return n
+	end
+	local entryGather = ns.Preview ~= nil and ns.Preview.On() == true and ns.Queue ~= nil
+		and type(ns.Queue.GatherShort) == "function"
+	local shares = (withShares and tag == nil and entryGather and type(ns.Queue.Shares) == "function") and {} or nil
 	for itemID, n in pairs(need) do
 		local have = Have(itemID)
 		-- (What this character lacks: an alt's are only mentioned. Just bought, not in the bag
 		-- snapshot yet: taken off already.)
 		local buy = math.max(0, n - have.mine - Shop.Bought(itemID, have))
+		local whole = buy
 		if tag ~= nil then
 			local share = by[itemID] and by[itemID][tag]
 			buy = share and math.min(buy, share) or 0
+		end
+		local routeBy = entryGather and {} or nil
+		local gather = math.min(buy, Gathered(itemID, routeBy))
+		-- (Asked for (Shop.EntryShare, untagged): each queued entry's own shortfall of the item, the same allocation.)
+		if shares and entryGather then shares[itemID] = ns.Queue.Shares(itemID, whole, routeBy) end
+		-- (New Layout (Preview): what the player marked Gather on one queued recipe, that entry's shortfall
+		-- (Queue.GatherShort), to get, never bought, as the route's; under a tag, that profession's entries'.
+		-- Preview off: not read, the list as before. Director decision 4, 2026-12-20.)
+		if entryGather and buy > gather then
+			gather = gather + math.min(buy - gather, ns.Queue.GatherShort(itemID, whole, tag, routeBy))
+		end
+		if gather > 0 then
+			buy = buy - gather
+			gathering[#gathering + 1] = { itemID = itemID, need = n, have = have, buy = 0, gather = gather, lines = lines[itemID],
+				by = by[itemID] }
 		end
 		if buy > 0 then
 			local row = { itemID = itemID, need = n, have = have, buy = buy, lines = lines[itemID], by = by[itemID],
@@ -272,7 +340,115 @@ function Shop.List(_, tag)
 	end
 	table.sort(out, most)
 	table.sort(gone, most)
-	return out, gone
+	table.sort(gathering, function(a, b) return a.itemID < b.itemID end)
+	return out, gone, gathering, shares
+end
+
+-- What buying n of an item costs, at the prices and by the split of the two strips (Calc.Split with its price
+-- steps known, else Calc.Unit's one place):
+--   { vendor (copper at a vendor, whole lots as Shop.Offer), ah (copper on the Auction House: an estimate),
+--     missing (how many of n have no price, or aren't for sale), vendorUnits, ahUnits (how many of n `vendor` and `ah`
+--     pay for: with missing they are n) }
+-- A vendor with limited stock (Calc.VendorStock) sells one visit's worth: the rest at the Auction House's price,
+-- as Calc.BuyCost has it, else missing.
+function Shop.BuyPrice(itemID, n)
+	local out = { missing = 0, vendorUnits = 0, ahUnits = 0 }
+	local atAH, atVendor, known = Calc.Split(itemID, n)
+	local unit, src = Calc.Unit(itemID)
+	if not known then
+		atAH, atVendor = src == "ah" and n or 0, src == "vendor" and n or 0
+		out.missing = n - atAH - atVendor
+	end
+	if atVendor > 0 then
+		local stock = Calc.VendorStock and Calc.VendorStock(itemID)
+		local here = stock and math.min(atVendor, stock) or atVendor
+		local lot = Calc.VendorLot and Calc.VendorLot(itemID) or 1
+		out.vendor = math.floor(math.ceil(here / lot) * lot * (Calc.Vendor(itemID) or 0) + 0.5)
+		out.vendorUnits = here
+		atAH = atAH + atVendor - here
+	end
+	if atAH > 0 then
+		local cost, covered
+		if known then
+			cost, covered = Calc.AHCost(itemID, atAH)
+		else
+			local each = src == "ah" and unit or Calc.AH(itemID)
+			cost, covered = each and math.floor(each * atAH + 0.5), each and atAH or 0
+		end
+		if covered > 0 then out.ah, out.ahUnits = cost, covered end
+		out.missing = out.missing + atAH - covered
+	end
+	return out
+end
+
+-- The Queue tab's costs: what the queue (tag: one profession's part of it) still needs, from one Shop.List, each
+-- bought item priced as the strips price it. Not the strips' totals with Gather It Yourself on: what the player can
+-- gather (Pages.Gatherable, the rule of the row's word Gather) is to gather here, whichever recipe needs it, with no
+-- price and not in the sum, while the strips still list it to buy. What he answered Buy Instead for on the route is
+-- bought and priced. With it off, or that answer, only what the list itself gathers (a recipe's material marked
+-- Gather, a kept route's) has no price: that share alone, the rest of the item is bought.
+--   { rows = { [itemID] = { need, buy, gather, removed, and of `buy` Shop.BuyPrice's vendor, ah, missing, vendorUnits,
+--     ahUnits } },
+--     cost (the sum of the rows' prices), vendorCost, ahCost (its two parts: ahCost is an estimate), ah (an Auction
+--     House price is in it), missing (some have none), buying (something is still to buy) }
+-- An item with no row is held, or on its way to the bags. removed: taken off the list by the player (still
+-- needed, not bought, in no price, as on the strips; one the player can gather too). nil before this
+-- character's holdings are known.
+function Shop.QueueCosts(tag)
+	if not (ns.Store and ns.Store.Char and ns.Store.Char()) or not (Calc.Split and Calc.Unit) then return nil end
+	local out = { rows = {}, cost = 0, vendorCost = 0, ahCost = 0, ah = false, missing = false, buying = false }
+	local list, gone, gathering = Shop.List(nil, tag)
+	local function RowOf(r)
+		local row = out.rows[r.itemID]
+		if not row then
+			row = { need = tag ~= nil and r.by and r.by[tag] or r.need, buy = 0, gather = 0, removed = 0, missing = 0,
+				vendorUnits = 0, ahUnits = 0 }
+			out.rows[r.itemID] = row
+		end
+		return row
+	end
+	local Gatherable = ns.Pages and ns.Pages.Gatherable
+	for _, r in ipairs(gathering) do RowOf(r).gather = r.gather end
+	for _, r in ipairs(gone) do RowOf(r).removed = r.buy end
+	for _, r in ipairs(list) do
+		local row = RowOf(r)
+		if Gatherable and Gatherable(r.itemID) then
+			row.gather = row.gather + r.buy
+		else
+			local p = Shop.BuyPrice(r.itemID, r.buy)
+			row.buy, row.vendor, row.ah, row.missing = r.buy, p.vendor, p.ah, p.missing
+			row.vendorUnits, row.ahUnits = p.vendorUnits, p.ahUnits
+			out.buying = true
+			out.cost = out.cost + (p.vendor or 0) + (p.ah or 0)
+			out.vendorCost, out.ahCost = out.vendorCost + (p.vendor or 0), out.ahCost + (p.ah or 0)
+			out.ah = out.ah or p.ah ~= nil
+			out.missing = out.missing or p.missing > 0
+		end
+	end
+	return out
+end
+
+-- What one queued entry still needs of an item (New Layout (Preview)): its own share of what the whole list
+-- buys or gathers, by Queue.Shares' allocation over Shop.List's numbers (the bags, what was just bought, what
+-- the queue makes, what the route gathers). The number Pages.Cost's Gather button and "To Gather n" say, and the
+-- one Gather takes off the buy list. 0 with the preview off or the entry not queued. DDS-09/10 D7.
+-- memo (optional): a table the caller keeps for one paint, so its rows share one Shop.List instead of one each
+-- (DDS-15 P4-3: N rows made N rebuilds; measured, tasks/06/profile_entryshare.lua). Same numbers either way.
+function Shop.EntryShare(entry, itemID, memo)
+	if type(entry) ~= "table" then return 0 end
+	local shares
+	if type(memo) == "table" and memo.shares ~= nil then
+		shares = memo.shares or nil
+	else
+		local _, _, _, s = Shop.List(nil, nil, true)
+		shares = s
+		if type(memo) == "table" then memo.shares = s or false end
+	end
+	local n = 0
+	for _, t in ipairs(shares and shares[itemID] or {}) do
+		if t[1] == entry then n = n + t[2] end
+	end
+	return n
 end
 
 -- Takes an item off the list ("queue") for this character: true when it was on it. What the list
@@ -290,9 +466,17 @@ function Shop.Remove(kind, itemID)
 	return false
 end
 
--- Puts back everything removed from a list.
-function Shop.PutBack(kind)
+-- Puts back everything removed from a list; with items ({ [itemID] = true }), those alone: every other removal stays
+-- as it was, the need kept with it too.
+function Shop.PutBack(kind, items)
 	local c = ns.Store and ns.Store.Char()
+	if items then
+		local t = c and Removed(c, kind)
+		if t then
+			for itemID in pairs(items) do t[itemID] = nil end
+		end
+		return
+	end
 	if c and type(c.removed) == "table" then c.removed[kind] = nil end
 end
 
@@ -768,10 +952,12 @@ local function RowTip(r, more)
 		-- the mail is said here, which DaylightUI doesn't count.
 		local listed = (have and have.altHeld or 0) > 0
 			or ((have and have.bank or 0) > 0 and DaylightAtLeast({ 2, 1, 1 }))
+		if where then where = L["On Hand: %s"]:format(where) end
 		if where and have and listed and DuiListsHoldings() then
-			where = have.mail > 0 and L["%d in the mail"]:format(have.mail) or nil
+			-- (A part of what is on hand: without the name of the whole.)
+			where = have.mail > 0 and L["In Mail %d"]:format(have.mail) or nil
 		end
-		if where then tip:AddLine(L["Held: %s"]:format(where), Color("TEXT")) end
+		if where then tip:AddLine(where, Color("TEXT")) end
 		if more then more(tip) end
 	end
 end
@@ -786,16 +972,16 @@ local function StepLines(r)
 		if not known then return end
 		tip:AddLine(" ")
 		for i = 1, math.min(#used, STEP_LINES) do
-			tip:AddLine(L["%d at %s each"]:format(used[i].q, Calc.Money(used[i].p)), Color("TEXT"))
+			tip:AddLine(L["%d at %s Each"]:format(used[i].q, Calc.Money(used[i].p)), Color("TEXT"))
 		end
 		if #used > STEP_LINES then
 			local rest = #used - STEP_LINES
-			tip:AddLine(Plural(rest, "and %d more step", "and %d more steps"):format(rest), Color("LABEL"))
+			tip:AddLine(Plural(rest, "And %d More Step", "And %d More Steps"):format(rest), Color("LABEL"))
 		end
-		if covered > 0 then tip:AddLine(L["Average: %s each"]:format(Calc.Money(cost / covered)), Color("TEXT")) end
-		if covered < r.buy then tip:AddLine(L["only %d for sale"]:format(covered), Color("WARN")) end
+		if covered > 0 then tip:AddLine(L["Average Estimate: %s Each"]:format(Calc.Money(cost / covered)), Color("TEXT")) end
+		if covered < r.buy then tip:AddLine(L["Only %d for Sale"]:format(covered), Color("WARN")) end
 		local steps = Calc.Steps(r.itemID)
-		if steps then tip:AddLine(L["Prices checked %s"]:format(Doc.Ago(steps.at)), Color("LABEL")) end
+		if steps then tip:AddLine(L["Prices Checked %s"]:format(Doc.AgoLabel(steps.at)), Color("LABEL")) end
 	end
 end
 
@@ -809,7 +995,7 @@ local function StaleLine(r, more)
 		if old and ns.Pages then
 			local grade = type(Calc.Grade) == "function" and Calc.Grade(age, false) or nil
 			if grade == "old" or grade == "none" then
-				tip:AddLine(L["Too old to plan with, seen %s"]:format(Doc.Ago(time() - (age or 0))), Color("WARN"))
+				tip:AddLine(L["Too Old to Plan With (Seen %s)"]:format(Doc.AgoLabel(time() - (age or 0))), Color("WARN"))
 			else
 				tip:AddLine(ns.Pages.StaleText(age), Color("WARN"))
 			end
@@ -1903,10 +2089,10 @@ end
 -- what the source filter lists, hidden (cheaper on the Auction House) and look (no price, not sold
 -- here: to look for on the Auction House).
 local function AtVendor(kind, shelf, tag)
-	local list, gone = Shop.List(kind, tag)
+	local list, gone, gathering = Shop.List(kind, tag)
 	local shown, hidden, look = Shop.Sift(list, "vendor", shelf)
 	local here, away, cost = Shop.Offer(shown, shelf)
-	return { list = list, gone = gone, here = here, away = away, cost = cost, hidden = hidden, look = look }
+	return { list = list, gone = gone, gathering = gathering, here = here, away = away, cost = cost, hidden = hidden, look = look }
 end
 
 -- The strips drawn again after the player changed what they show (a tag, an item removed or put
@@ -1942,10 +2128,26 @@ local function Remover(kind, itemID)
 	end }
 end
 
+-- What the route gathers or catches for the queue (Shop.List's third answer): one quiet line, to get, never
+-- bought (DDS-01 ruling 1, 2026-12-20), the count on the right. Its tooltip names them. ("To Gather or
+-- Catch" with a fish among them: DDS-10/12 wording.)
+local function GatherRow(d, rows)
+	if not (rows and rows[1]) then return end
+	local X, fish = ns.RouteExtras, false
+	for _, r in ipairs(rows) do
+		if X and X.IsFish and X.IsFish(r.itemID) then fish = true end
+	end
+	local label = fish and L["To Gather or Catch"] or L["To Gather"]
+	d:Row({ left = label, leftInk = "OFF", right = tostring(#rows), rightInk = "OFF", tip = function(tip)
+		tip:SetText(label)
+		for _, r in ipairs(rows) do tip:AddDoubleLine(Name(r.itemID), r.gather, 1, 1, 1, 1, 1, 1) end
+	end })
+end
+
 -- The list's last line when something was removed from it: how many; a press puts them all back.
 local function RemovedRow(d, kind, n)
 	if n <= 0 then return end
-	QuietRow(d, Plural(n, "%d removed from this list: put it back", "%d removed from this list: put them back"):format(n), nil,
+	QuietRow(d, Plural(n, "%d Removed From This List: Put It Back", "%d Removed From This List: Put Them Back"):format(n), nil,
 		function()
 			Shop.PutBack(kind)
 			Redraw()
@@ -2054,7 +2256,7 @@ function Shop.Vendor()
 		local right, ink, sub, subInk
 		if h.soldOut then
 			right, ink = L["Sold Out"], "OFF"
-			sub, subInk = L["Look again after the vendor restocks"], "OFF"
+			sub, subInk = L["Look Again After the Vendor Restocks"], "OFF"
 		elseif not p then
 			right, ink = L["Can't Afford"], "BAD"
 		else
@@ -2062,7 +2264,7 @@ function Shop.Vendor()
 			if p.count < r.buy then
 				-- (Fewer here than needed, or fewer than the gold reaches: the line says how many.)
 				if h.only then
-					sub = L["Buys %d of the %d · only %d here"]:format(p.count, r.buy, h.only)
+					sub = L["Buys %d of the %d · Only %d Here"]:format(p.count, r.buy, h.only)
 				else
 					sub = L["Buys %d of the %d"]:format(p.count, r.buy)
 				end
@@ -2071,9 +2273,9 @@ function Shop.Vendor()
 				-- (Sold in lots: a whole lot is what a press buys.)
 				sub = L["Buys %d"]:format(p.count)
 			elseif p.count == 2 then
-				sub = L["Buys both"]
+				sub = L["Buys Both"]
 			else
-				sub = Plural(p.count, "Buys %d", "Buys all %d"):format(p.count)
+				sub = Plural(p.count, "Buys %d", "Buys All %d"):format(p.count)
 			end
 		end
 		local itemID = r.itemID
@@ -2092,10 +2294,10 @@ function Shop.Vendor()
 	local count = Hex("ACCENT") .. #here .. "|r"
 	Show(vendor, host, hostKind, "below", {
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s Needed Here"]:format(count),
-		cost = #here > 0 and (short and L["In All: %s · Gold: %s"]:format(Calc.Money(cost), Calc.Money(money))
-			or L["In All: %s"]:format(Calc.Money(cost))) or nil,
+		cost = #here > 0 and (short and L["Total: %s · Gold: %s"]:format(Calc.Money(cost), Calc.Money(money))
+			or L["Total: %s"]:format(Calc.Money(cost))) or nil,
 		-- (Without the "You Have" half, for a strip too narrow for both: Layout.)
-		costShort = #here > 0 and L["In All: %s"]:format(Calc.Money(cost)) or nil,
+		costShort = #here > 0 and L["Total: %s"]:format(Calc.Money(cost)) or nil,
 		costInk = short and "BAD" or "VALUE",
 		note = #away > 0 and L["+%d Not Sold Here"]:format(#away) or nil,
 		main = (shortOfGold and #picks > 0) and L["Buy What I Can Afford"] or L["Buy All Needed"],
@@ -2122,7 +2324,7 @@ function Shop.Vendor()
 			-- (never by Buy All Needed).
 			if #hidden > 0 then
 				local n = #hidden
-				QuietRow(d, Plural(n, "%d more is cheaper on the Auction House", "%d more are cheaper on the Auction House"):format(n),
+				QuietRow(d, Plural(n, "%d More Is Cheaper on the Auction House", "%d More Are Cheaper on the Auction House"):format(n),
 					v.reveal == true, function()
 						visit.vendor.reveal = not visit.vendor.reveal or nil
 						Shop.Vendor()
@@ -2134,7 +2336,7 @@ function Shop.Vendor()
 				end
 			end
 			if #look > 0 then
-				QuietRow(d, L["%d more to look for on the Auction House"]:format(#look), v.look == true, function()
+				QuietRow(d, L["%d More to Look For on the Auction House"]:format(#look), v.look == true, function()
 					visit.vendor.look = not visit.vendor.look or nil
 					Shop.Vendor()
 				end)
@@ -2143,6 +2345,7 @@ function Shop.Vendor()
 				end
 			end
 			-- What the player removed from this list: the last line; a press puts them back.
+			GatherRow(d, a.gathering)
 			RemovedRow(d, kind, #gone)
 		end,
 	})
@@ -2297,9 +2500,9 @@ function Shop.Auction()
 	-- The list, whole (no tag), as the Auction House lists it (Shop.Sift: without what is cheapest
 	-- at a vendor): for whether there is anything to say.
 	local function At(k, tag)
-		local list, gone = Shop.List(k, tag)
+		local list, gone, gathering = Shop.List(k, tag)
 		local shown, left = Shop.Sift(list, "auction")
-		return { list = list, gone = gone, shown = shown, hidden = left }
+		return { list = list, gone = gone, gathering = gathering, shown = shown, hidden = left }
 	end
 	local pick = KIND
 	local whole = At(pick)
@@ -2353,23 +2556,13 @@ function Shop.Auction()
 	-- A row's price. A vendor's (a row the player asked to see: the item, or its share, that a
 	-- vendor sells for less): the vendor's. On the Auction House, with the item's price steps
 	-- known: what r.buy of them cost, step by step (Calc.AHCost), and how many of them are for
-	-- sale; else the count times the lowest price, said as "about" (est). (As 2.7.0's rows.)
+	-- sale; else the count times the lowest price, said to be. (As 2.7.0's rows.)
 	-- The right side holds the amount alone (or Sold Out / No Price); the line under the row says
-	-- what it covers and where ("Auction House, for all 16"), and any warning, in the warning ink.
-	-- (How many characters an amount takes, written plain: "1g 6s" is 5. The coins are drawn as
-	-- icons, so the text's own length says nothing.)
-	local function CoinChars(copper)
-		copper = math.floor((copper or 0) + 0.5)
-		local parts = {}
-		local g, sv, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-		if g > 0 then parts[#parts + 1] = g .. "g" end
-		if sv > 0 then parts[#parts + 1] = sv .. "s" end
-		if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
-		return #table.concat(parts, " ")
-	end
+	-- what it covers and where ("AH Estimate, for All 16"), and any warning, in the warning ink. (An
+	-- Auction House amount is an estimate, checked or not: the listings change by the minute.)
 	local function For(place, n)
 		if n == 1 then return L["%s, for 1"]:format(place) end
-		return L["%s, for all %d"]:format(place, n)
+		return L["%s, for All %d"]:format(place, n)
 	end
 	-- (The price now on purpose, not Price Basis: the strip buys at today's listings.)
 	local function Priced(r)
@@ -2382,43 +2575,35 @@ function Shop.Auction()
 		if known then
 			if covered <= 0 then
 				return { r = r, right = L["Sold Out"], ink = "OFF",
-					sub = L["%s · look again later"]:format(For(L["Auction House"], r.buy)), subInk = "OFF" }
+					sub = L["%s · Look Again Later"]:format(For(L["Auction House"], r.buy)), subInk = "OFF" }
 			end
 			if covered < r.buy then
 				-- (The amount is what the ones for sale cost: the line says for how many.)
 				return { r = r, right = Calc.Money(cost), ink = "WARN", subInk = "WARN",
-					sub = L["Auction House, for %d of the %d · no more for sale"]:format(covered, r.buy),
+					sub = L["AH Estimate, for %d of the %d · No More for Sale"]:format(covered, r.buy),
 					ah = cost, saved = vend and vend * covered - cost or 0 }
 			end
-			return { r = r, right = Calc.Money(cost), ink = "GOOD", sub = For(L["Auction House"], r.buy),
+			return { r = r, right = Calc.Money(cost), ink = "GOOD", sub = For(L["AH Estimate"], r.buy),
 				ah = cost, saved = vend and vend * covered - cost or 0 }
 		elseif r.src == "ah" and ah then
-			-- An estimate keeps "about" with its amount; past 12 characters the right side keeps the
-			-- coins only and the line says it's a guess. A price seen over a day ago (Calc.Stale):
-			-- "Stale, seen ..." at the end of the line, which is then in the warning ink.
+			-- Not checked yet: the line says its amount goes by the lowest price. One seen over a day ago
+			-- (Calc.Stale): "Stale (n Days Old)" at the end of the line, which is then in the warning ink.
 			local old, age = Calc.Stale(r.itemID)
-			local right = L["about %s"]:format(Calc.Money(ah * r.buy))
-			local sub = For(L["Auction House"], r.buy)
-			if CoinChars(ah * r.buy) + 6 > 12 then
-				right = Calc.Money(ah * r.buy)
-				sub = L["%s · a guess from the lowest price"]:format(sub)
-			end
+			local sub = L["%s · From the Lowest Price"]:format(For(L["AH Estimate"], r.buy))
 			if old and ns.Pages then sub = sub .. " · " .. ns.Pages.StaleText(age) end
-			return { r = r, right = right, ink = old and "WARN" or "GOOD", sub = sub, subInk = old and "WARN" or nil,
-				ah = ah * r.buy, est = true, stale = old or nil, saved = vend and (vend - ah) * r.buy or 0 }
+			return { r = r, right = Calc.Money(ah * r.buy), ink = old and "WARN" or "GOOD", sub = sub, subInk = old and "WARN" or nil,
+				ah = ah * r.buy, stale = old or nil, saved = vend and (vend - ah) * r.buy or 0 }
 		end
 		return { r = r, right = L["No Price"], ink = "OFF",
-			sub = L["Not on the Auction House yet: %s reads it"]:format(ns.Gold(L["Check Prices"])), subInk = "OFF" }
+			sub = L["Not on the Auction House Yet: %s Reads It"]:format(ns.Gold(L["Check Prices"])), subInk = "OFF" }
 	end
-	-- What the list costs on the Auction House, and what that saves over a vendor. (about: some
-	-- row's cost is an estimate, so the total is one too, and says so.)
-	local ahTotal, saved, about, stale = 0, 0, false, 0
+	-- What the list costs on the Auction House, and what that saves over a vendor: estimates, both.
+	local ahTotal, saved, stale = 0, 0, 0
 	local rows = {}
 	for i, r in ipairs(list) do
 		rows[i] = Priced(r)
 		ahTotal = ahTotal + (rows[i].ah or 0)
 		saved = saved + math.max(0, rows[i].saved or 0)
-		if rows[i].est then about = true end
 		if rows[i].stale then stale = stale + 1 end
 	end
 	-- "Check Prices" (Prices.Check, as 2.7.0's FitCheck): asks the Auction House for the price
@@ -2446,16 +2631,16 @@ function Shop.Auction()
 		end
 		check = { word = done and L["Stop"] or L["Check Prices"], off = not done and #ids == 0 }
 		if done then
-			check.status, check.ink = L["Checking prices: %d of %d"]:format(math.min(done + 1, total), total), "VALUE"
+			check.status, check.ink = L["Checking Prices: %d of %d"]:format(math.min(done + 1, total), total), "VALUE"
 			check.busy = check.status
 		elseif oldest then
-			check.status, check.ink = L["Prices checked %s"]:format(Doc.Ago(oldest)), "LABEL"
+			check.status, check.ink = L["Prices Checked %s"]:format(Doc.AgoLabel(oldest)), "LABEL"
 		end
 		local stamp = oldest
 		check.tip = function(tip)
 			tip:SetText(L["Check Prices"])
 			tip:AddLine(L["Reads how many are for sale at each price."], Color("TEXT"))
-			if stamp then tip:AddLine(L["Prices checked %s"]:format(Doc.Ago(stamp)), Color("LABEL")) end
+			if stamp then tip:AddLine(L["Prices Checked %s"]:format(Doc.AgoLabel(stamp)), Color("LABEL")) end
 		end
 		check.run = function()
 			if P.Checking() then
@@ -2497,17 +2682,12 @@ function Shop.Auction()
 		local most = Hex("ACCENT") .. #whole.shown .. "|r"
 		local leads = { L["%s To Buy"]:format(most) }
 		for _, t in ipairs(tags) do leads[#leads + 1] = most .. " " .. ProfName(t.line) end
-		local wholeTotal, wholeAbout = ahTotal, about
+		local wholeTotal = ahTotal
 		if tag ~= nil then
-			wholeTotal, wholeAbout = 0, false
-			for _, r in ipairs(whole.shown) do
-				local p = Priced(r)
-				wholeTotal = wholeTotal + (p.ah or 0)
-				if p.est then wholeAbout = true end
-			end
+			wholeTotal = 0
+			for _, r in ipairs(whole.shown) do wholeTotal = wholeTotal + (Priced(r).ah or 0) end
 		end
-		steady = { leads = leads, cost = wholeTotal > 0 and (wholeAbout and L["Auction House, in All: about %s"]
-			or L["Auction House, in All: %s"]):format(Calc.Money(wholeTotal)) or nil }
+		steady = { leads = leads, cost = wholeTotal > 0 and L["Total AH Estimate: %s"]:format(Calc.Money(wholeTotal)) or nil }
 	end
 	Shop.placingAuction = true
 	Show(auction, host, kind, mode, {
@@ -2515,12 +2695,12 @@ function Shop.Auction()
 		drop = drop, at = mode == "side" and outer or nil, adopt = true, full = true, outer = outer,
 		lead = tag ~= nil and (count .. " " .. ProfName(tag)) or L["%s To Buy"]:format(count),
 		steady = steady,
-		cost = ahTotal > 0 and (about and L["Auction House, in All: about %s"] or L["Auction House, in All: %s"]):format(Calc.Money(ahTotal)) or nil,
+		cost = ahTotal > 0 and L["Total AH Estimate: %s"]:format(Calc.Money(ahTotal)) or nil,
 		-- (While a check runs the note says how far it is; it drops first where the strip is narrow.)
 		-- (Prices seen over a day ago, Calc.Stale: how many, before what the list saves. Check
 		-- Prices reads them again.)
 		note = check and check.busy or (stale > 0 and Plural(stale, "%d Stale Price", "%d Stale Prices"):format(stale))
-			or (saved > 0 and L["Saves %s"]:format(Calc.Money(saved)))
+			or (saved > 0 and L["Saves %s (Estimate)"]:format(Calc.Money(saved)))
 			or (not Calc.HasAH() and L["No Auction House Prices Yet"] or nil),
 		noteInk = (check and check.busy) and "VALUE" or (stale > 0 and "WARN") or (saved > 0 and "GOOD" or "OFF"),
 		noteMust = check ~= nil and check.busy ~= nil,
@@ -2564,7 +2744,7 @@ function Shop.Auction()
 			if #hidden > 0 then
 				local n = #hidden
 				local open = visit.auction.reveal == true
-				QuietRow(d, Plural(n, "%d more is cheaper at a vendor", "%d more are cheaper at a vendor"):format(n), open, function()
+				QuietRow(d, Plural(n, "%d More Is Cheaper at a Vendor", "%d More Are Cheaper at a Vendor"):format(n), open, function()
 					visit.auction.reveal = not visit.auction.reveal or nil
 					Shop.Auction()
 				end)
@@ -2573,6 +2753,7 @@ function Shop.Auction()
 				end
 			end
 			-- What the player removed from this list: the last line; a press puts them back.
+			GatherRow(d, a.gathering)
 			RemovedRow(d, pick, #gone)
 		end,
 	})
@@ -2634,6 +2815,9 @@ function Shop.Queue()
 	local S = ns.state or {}
 	local here = Q.NextHere()
 	local can = here and Craft.Count(here.spell) or 0
+	-- (Craft Next off as its recipe is still to learn: the strip's note says so, as the Queue tab does.)
+	local LearnWord = ns.Pages and ns.Pages.LearnWord
+	local learn = here and can < 1 and LearnWord and LearnWord(here.spell) or nil
 	local verb = L["Craft Next"]
 	local lines = Q.Lines()
 	local several = #lines > 1
@@ -2645,7 +2829,9 @@ function Shop.Queue()
 		local made = mine and Craft.Count(e.spell) or nil
 		local name = Doc.RecipeName(e.spell)
 		local sub = several and ProfName(line) or nil
-		if made then sub = (sub and sub .. " · " or "") .. L["you can make %d"]:format(made) end
+		if made then
+			sub = (sub and sub .. " · " or "") .. (made < 1 and LearnWord and LearnWord(e.spell) or L["Can Make %d"]:format(made))
+		end
 		d:Row({ left = ("%s x %d"):format(name, e.count), leftInk = e == here and "VALUE" or "TEXT",
 			right = made and ("%d / %d"):format(math.min(made, e.count), e.count) or nil,
 			rightInk = made and (made >= e.count and "GOOD" or "WARN") or nil,
@@ -2663,6 +2849,8 @@ function Shop.Queue()
 		lead = L["Queue (%d)"]:format(#list):gsub("%d+", count, 1),
 		-- (One width while it counts down: as wide as the row with the longest words it can have.)
 		steady = { leads = { L["Queue (%d)"]:format(#list) } },
+		-- (The reason Craft Next is off is never dropped for room: the strip is wider while it says it.)
+		note = learn, noteInk = "WARN", noteMust = learn ~= nil,
 		main = here and Craft.Words(verb, here.spell, here.count, here) or verb,
 		mainOff = not here or can < 1 or Craft.Making() ~= nil,
 		onMain = function()
@@ -2993,6 +3181,8 @@ end
 -- later, after the bag snapshot has been read).
 local queued = false
 function Shop.Refresh()
+	-- (The pinned list counts the same, with no vendor or window open too: Modules/PinnedList.lua.)
+	if ns.PinnedList then ns.PinnedList.Refresh() end
 	if queued then return end
 	if not (merchantOpen or ahOpen or trainerOpen or craftOpen) then return end
 	queued = true
@@ -3052,7 +3242,9 @@ end
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE", "AUCTION_HOUSE_SHOW",
 	"AUCTION_HOUSE_CLOSED", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED", "BAG_UPDATE_DELAYED",
-	"PLAYER_MONEY", "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "PLAYER_REGEN_ENABLED" }) do
+	"PLAYER_MONEY", "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "PLAYER_REGEN_ENABLED",
+	-- (A recipe learned: the queue's strip says it is to learn no more, and Craft Next follows. Shop.Refresh.)
+	"NEW_RECIPE_LEARNED" }) do
 	pcall(events.RegisterEvent, events, e)
 end
 -- An item a strip's list waited on came (its doc's D:Wait, through ns.ItemArrived: GloweyLib's

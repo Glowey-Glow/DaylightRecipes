@@ -87,6 +87,7 @@ local PROTECTED = { SetPoint = true, ClearAllPoints = true, SetSize = true, SetW
 -- rect: SimpleFrameScriptObjectAPIDocumentation.lua; GetName, the W11 cast notes, the same file:107. ClearFocus and
 -- SetFocus, the Unlearn box's word: SimpleEditBoxAPIDocumentation.lua:20, 668.)
 -- (SetMotionScriptsWhileDisabled, an off button's tooltip: SimpleButtonAPIDocumentation.lua:403.)
+-- (UpdateScrollChildRect, a fold's press: SimpleScrollFrameAPIDocumentation.lua:115.)
 local VERIFIED = {}
 for name in ([[
 ClearAllPoints Click CreateTexture EnableMouse EnableMouseWheel GetBottom GetEffectiveScale
@@ -99,10 +100,11 @@ SetFrameStrata SetHeight SetHorizTile SetIgnoreParentAlpha SetJustifyH SetMinMax
 SetPoint SetScale SetScript SetScrollChild SetShown SetSize SetTexCoord SetText SetTextColor
 SetTexture SetToplevel SetUserPlaced SetValue SetVertexColor SetVerticalScroll SetWidth SetWordWrap Show
 StartMoving StopMovingOrSizing UnregisterEvent
-CreateMaskTexture AddMaskTexture SetClampRectInsets
+CreateMaskTexture AddMaskTexture SetClampRectInsets GetClampRectInsets
 GetObjectType GetName SetMouseClickEnabled IsMouseClickEnabled
 ClearFocus SetFocus
 SetMotionScriptsWhileDisabled
+UpdateScrollChildRect
 ]]):gmatch("%S+") do VERIFIED[name] = true end
 local IMPL = {}
 local MT = {}
@@ -322,6 +324,14 @@ function IMPL.CreateFontString(self) return NewObj("FontString", nil, self) end
 function IMPL.CreateMaskTexture(self) return NewObj("MaskTexture", nil, self) end
 function IMPL.SetTexCoord(self, ...) rawset(self, "texCoord", { ... }) end
 function IMPL.SetClampRectInsets(self, l, r, t, b) rawset(self, "clampInsets", { l, r, t, b }) end
+-- (SimpleFrameAPIDocumentation.lua:337: the header drag keeps the window and these on the screen.)
+function IMPL.GetClampRectInsets(self)
+	local i = rawget(self, "clampInsets") or { 0, 0, 0, 0 }
+	return i[1], i[2], i[3], i[4]
+end
+-- (Neither is called on the Recipes window any more: test_window_drag.lua has why.)
+function IMPL.StartMoving(self) if self == rawget(_G, "DaylightRecipesWindow") then error("StartMoving on the Recipes window", 0) end end
+function IMPL.StopMovingOrSizing(self) if self == rawget(_G, "DaylightRecipesWindow") then error("StopMovingOrSizing on the Recipes window", 0) end end
 function IMPL.GetVerticalScrollRange() return 0 end
 function IMPL.GetVerticalScroll() return 0 end
 function IMPL.SetScrollChild(self, child) rawset(self, "child", child) end
@@ -625,7 +635,9 @@ local MISSING = {
 }
 ns.Where = {
 	Required = function() return nil end,
-	Missing = function() return MISSING end,
+	-- (As Where.lua: the list by To Learn's filters, one recipe's own entry past them. The filters hide both here.)
+	Missing = function() return (SETTINGS.soldHere or SETTINGS.learnableOnly) and {} or MISSING end,
+	MissingOne = function(spell) for _, e in ipairs(MISSING) do if e.spell == spell then return e end end end,
 	Rep = function() return nil end,
 	StandingName = function() return "Honored" end,
 	Npc = function() return nil end,
@@ -786,8 +798,8 @@ Window.Select(8762)
 Flush()
 eq(S.recipe, 8762, "a recipe picked from a list row")
 ok(strip(W.summary.name.textValue) == "Silk Headband", "the summary line names it")
-ok(tostring(W.summary.sub.textValue):find("Materials per craft: 4380c", 1, true) and tostring(W.summary.sub.textValue):find("Sells for 6100c per Craft", 1, true),
-	"and says what one craft costs and, as it clears the profit floors, what it sells for")
+ok(tostring(W.summary.sub.textValue):find("Materials per Craft: 4380c", 1, true) and tostring(W.summary.sub.textValue):find("Sells for 6100c per Craft (Estimate)", 1, true),
+	"and says what one craft costs and, as it clears the profit floors, what it sells for: an Auction House price, an estimate")
 
 -- ---- details: slide out, remembered per tab ------------------------------------------------------
 Window.ToggleDetails()
@@ -928,7 +940,7 @@ do
 	-- (Where to level it is Gathering.lua's stretches (Team D's, Professionally Lost's guide since
 	-- the merge); this one-zone world is too small for them, so the row says either.)
 	local where = herbRow and strip(herbRow.sub.textValue)
-	ok(where == "Level it in Littlewood" or where == "No known zone gives points at your skill now.", "where to level it, from the zones: " .. tostring(where))
+	ok(where == "Level It in Littlewood" or where == "No known zone gives points at your skill now.", "where to level it, from the zones: " .. tostring(where))
 	Hover("the Gathering page")
 	-- (One section a gathering profession, on the real Doc (owner 2026-12-10): its heading is its row,
 	-- skill / cap on the right; the one still leveling first open, with only its own materials under
@@ -952,7 +964,7 @@ do
 	eq(W.gather, W.GATHERING, "a press folds it: the page stays")
 	eq(herbRow and herbRow.hover and herbRow.hover.text, "Show", "pressed: folded (Show)")
 	local folded = herbRow and strip(herbRow.sub.textValue) or ""
-	ok(folded:find("1 item", 1, true) ~= nil, "folded: its count after the sub: " .. folded)
+	ok(folded:find("1 Item", 1, true) ~= nil, "folded: its count after the sub: " .. folded)
 	herbRow.scripts.OnClick(herbRow, "LeftButton")
 	Flush()
 	DocRow("Herbalism").scripts.OnClick(DocRow("Herbalism"), "RightButton")
@@ -1416,14 +1428,26 @@ do
 	ok(skins >= 1, "and the shell dressed for its new size")
 	eq(SETTINGS.winHeight, 630, "saved")
 	ns.SkinWindow, W.Lay.Shape = realSkin, realShape
-	-- The header drag the same way (W1b): StartMoving runs until StopMovingOrSizing.
+	-- The header drag the same way (W1b): the window follows the cursor while it lasts.
 	win.left, win.bottom = 16, 404
 	cursorY = win.bottom + win.h - 10
 	win.scripts.OnDragStart(win)
 	ok(win.dragging, "a header drag")
+	local top = win.bottom + win.h
+	cursorY = cursorY - 50
+	Tick()
+	local at = win.points[1]
+	ok(#win.points == 1 and at[1] == "TOPLEFT" and at[2] == UIParent and at[3] == "BOTTOMLEFT", "one point, its top-left corner")
+	ok(at[4] == 16 and at[5] == top - 50, "50 down with the cursor")
+	win.bottom = win.bottom - 50      -- (the game lays it out there)
 	MOUSE_DOWN = false
+	cursorY = cursorY - 200
 	Tick()
 	ok(not win.dragging, "a lost release ends the header drag too")
+	Tick()
+	ok(#win.points == 1 and win.points[1][5] == top - 50, "and it no longer follows the cursor")
+	win.bottom = 404
+	cursorY = win.bottom + win.h - 10
 	MOUSE_DOWN = true
 	win.scripts.OnDragStart(win)
 	Fire("GLOBAL_MOUSE_UP", "LeftButton")
@@ -1498,7 +1522,17 @@ win.left, win.bottom = 16, 404
 cursorY = win.bottom + win.h - 10
 win.scripts.OnDragStart(win)
 ok(win.dragging, "a drag on the header moves it")
-win.left, win.bottom = 240, 300
+do
+	-- (The cursor 224 right and 104 down, and the game lays the window out where its point is.)
+	local was = GetCursorPosition   -- luacheck: ignore 421/was
+	GetCursorPosition = function() return 524, cursorY - 104 end
+	Tick()
+	GetCursorPosition = was
+	local at = win.points[1]
+	ok(#win.points == 1 and at[1] == "TOPLEFT" and at[2] == UIParent and at[3] == "BOTTOMLEFT", "by one point, its top-left corner")
+	ok(at[4] == 240 and at[5] == 300 + win.h, "as far as the cursor went")
+	win.left, win.bottom = at[4], at[5] - win.h
+end
 win.scripts.OnDragStop(win)
 local spot = DaylightRecipesDB.win.spot
 ok(spot and spot[1] == 240 and spot[2] == 300 + win.h, "its top-left corner is remembered")
@@ -1958,7 +1992,7 @@ end
 Case("L13: someone's linked recipes always say whose they are", function()
 	local function Note()
 		for _, o in ipairs(ALL) do
-			if o.kind == "FontString" and type(o.textValue) == "string" and o.textValue:find("'s recipes", 1, true) then return o end
+			if o.kind == "FontString" and type(o.textValue) == "string" and o.textValue:find("'s Recipes", 1, true) then return o end
 		end
 	end
 	S.linked = true
@@ -1966,7 +2000,7 @@ Case("L13: someone's linked recipes always say whose they are", function()
 	Window.Render()
 	Flush()
 	local note = Note()
-	ok(note and note:IsShown() and note.textValue == "Bob's recipes", "a short name: the owner's note after the profession's")
+	ok(note and note:IsShown() and note.textValue == "Bob's Recipes", "a short name: the owner's note after the profession's")
 	C_TradeSkillUI.IsTradeSkillLinked = function() return true, "Bartholomeusz of the Very Long Name" end
 	Window.Render()
 	Flush()
@@ -2279,7 +2313,7 @@ Case("rolled up: something queued that can be made is the bar's, with one button
 	Flush()
 	local bar = W.craftBar
 	ok(bar.what:IsShown(), "the bar says what it acts on")
-	eq(bar.what.text.textValue, "Queue: Silk Headband x 3 · and 1 more", "the queue's next, how many, and what waits behind it")
+	eq(bar.what.text.textValue, "Queue: Silk Headband x 3 · +1 More", "the queue's next, how many, and what waits behind it")
 	eq(bar.make.text.textValue, "Craft Next", "one button: Craft Next")
 	ok(bar.make:IsShown() and not bar.make.off, "which is on, though the picked recipe can't be made")
 	ok(not bar.queue:IsShown() and not bar.count:IsShown() and not bar.max:IsShown() and not bar.plus:IsShown(),
@@ -2322,7 +2356,7 @@ Case("rolled up: the queue's next short of materials says so; a later one is not
 	Window.SetRolled(true)
 	Flush()
 	local bar = W.craftBar
-	ok(bar.what.text.textValue:find("Queue: Crimson Silk Belt x 2 · and 1 more", 1, true), "the queue's next is named, in its order")
+	ok(bar.what.text.textValue:find("Queue: Crimson Silk Belt x 2 · +1 More", 1, true), "the queue's next is named, in its order")
 	ok(bar.what.text.textValue:find("Short of Materials", 1, true), "and the bar says you are short of materials for it")
 	ok(bar.make:IsShown() and bar.make.off, "Craft Next is off")
 	local n = #CRAFTED
@@ -2759,7 +2793,7 @@ Case("queue: a route's entries land under their own profession; other readers ke
 	-- Rolled up: what waits behind is this profession's.
 	Window.SetRolled(true)
 	Flush()
-	eq(bar.what.text.textValue, "Queue: Bolt of Silk Cloth x 20 \194\183 and 1 more", "one more of Tailoring's")
+	eq(bar.what.text.textValue, "Queue: Bolt of Silk Cloth x 20 \194\183 +1 More", "one more of Tailoring's")
 end, TwoDone)
 end
 
@@ -3155,8 +3189,8 @@ end)
 
 -- ---- 2026-12-16 (routes redesign phase 7): an alt's snapshot says how old it is ------------------
 -- (DESIGN 3.2: each alt snapshot carries its date. Character.Reconcile, Store.SaveProfession and
--- SaveGathering stamp `at`; the Character picker's cards say "Last seen 3 days ago" from the newest;
--- a record saved before has none: "As of their last visit", as before.)
+-- SaveGathering stamp `at`; the Character picker's cards say "Last Seen 3 Days Ago" from the newest;
+-- a record saved before has none: "As of Their Last Visit", as before.)
 Case("phase 7: an alt's cards say when they were last seen", function()
 	altsWas = ns.Store.Alts
 	ns.Store.Alts = function() return {
@@ -3183,13 +3217,13 @@ Case("phase 7: an alt's cards say when they were last seen", function()
 	picker.button:Click()
 	MENU.onPick("Player-1")
 	Flush()
-	ok(Said("Last seen 3 days ago"), "Mira's cards: the newest read, 3 days ago")
-	ok(not Said("As of their last visit"), "not the undated line")
+	ok(Said("Last Seen 3 Days Ago"), "Mira's cards: the newest read, 3 days ago")
+	ok(not Said("As of Their Last Visit"), "not the undated line")
 	MENU = nil
 	picker.button:Click()
 	MENU.onPick("Player-2")
 	Flush()
-	ok(Said("As of their last visit"), "Toma's record has no date: the line as before")
+	ok(Said("As of Their Last Visit"), "Toma's record has no date: the line as before")
 end, function()
 	ns.Store.Alts = altsWas
 	Menu.profsWho = nil
@@ -3692,11 +3726,11 @@ Case("3.0.2: your professions are chips across the title bar", function()
 		ok(#lines <= 4, name .. "'s tooltip: name, skill and two hints at most")
 		return text
 	end
-	eq(Tip("Tailoring"), "Tailoring | 187 / 225 | Right-click: more", "the open primary profession: nothing for a click, More for the rest")
-	eq(Tip("Cooking"), "Cooking | 153 / 225 | Click: open | Shift-click: link to chat", "a secondary one with recipes: its More would hold only the link")
-	eq(Tip("Herbalism"), "Herbalism | 96 / 150 | Click: show its page | Right-click: more", "a primary gathering profession")
-	eq(Tip("Fishing"), "Fishing | 120 / 150 | Click: show its page", "Fishing: nothing more")
-	eq(Tip("Camping"), "Camping | All professions | Click: show its page", "Camping")
+	eq(Tip("Tailoring"), "Tailoring | 187 / 225 | Right-click: More", "the open primary profession: nothing for a click, More for the rest")
+	eq(Tip("Cooking"), "Cooking | 153 / 225 | Click: Open | Shift-click: Link to Chat", "a secondary one with recipes: its More would hold only the link")
+	eq(Tip("Herbalism"), "Herbalism | 96 / 150 | Click: Show Its Page | Right-click: More", "a primary gathering profession")
+	eq(Tip("Fishing"), "Fishing | 120 / 150 | Click: Show Its Page", "Fishing: nothing more")
+	eq(Tip("Camping"), "Camping | All Professions | Click: Show Its Page", "Camping")
 	-- Unlearn, chosen in a chip's More, asks first in our own box (never the game's popup) that names
 	-- the profession and the skill, and unlearns only once the game's word is typed, as the game's own
 	-- UNLEARN_SKILL does (5.3.0; before, a single Yes did it).
@@ -4008,7 +4042,7 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	ns.Host.TipLines = function(_, fn) fn({ Line = function(text) said[#said + 1] = text end }) end
 	side[1].scripts.OnEnter(side[1])
 	ns.Host.TipLines = realTipLines
-	eq(table.concat(said, " | "), "Professions | Ready to craft", "its tooltip says so, as the chip's")
+	eq(table.concat(said, " | "), "Professions | Ready to Craft", "its tooltip says so, as the chip's")
 	local realCools = ns.Cooldowns.List
 	ns.Cooldowns.List = function() return {} end
 	Lay.PaintReady()
@@ -4132,7 +4166,7 @@ Case("Blizzard Layout: laid out like the game's window, its professions as tabs 
 	ok(filter, "a Filter button beside the search")
 	MENU = nil
 	filter:Click()
-	ok(MENU and MENU.keys[1] == "canMake" and MENU.keys[2] == "skillUps", "its menu holds Can Make and Skill-ups")
+	ok(MENU and MENU.keys[1] == "canMake" and MENU.keys[2] == "skillUps", "its menu holds Can Make and Skill-Ups")
 	MENU.onPick("canMake")
 	Flush()
 	eq(DaylightRecipesDB.win.canMake, true, "a pick turns the filter on")
@@ -4682,6 +4716,92 @@ end, function()
 	ns.LINES[185], ns.LINES[129] = nil, nil
 end)
 
+-- 2026-12-21 (DDS-15's audit): the game's window on its professions book, up or not (Take.BookOn). The game
+-- hides that page inside OpenTradeSkill, as our code, which taints the action bars: a primary profession
+-- isn't asked for by line then, its page with the Open button shows instead.
+Case("the game's window on its professions book: nothing is asked by line, the page's Open button casts", function()
+	local asked, said, book = {}, {}, true
+	C_TradeSkillUI.OpenTradeSkill = function(line) asked[#asked + 1] = line return true end
+	ns.Print = function(m) said[#said + 1] = m end
+	GetProfessionInfo = function(i)
+		local name, icon, skill, max, n, _, line = realProfessionInfo(i)
+		return name, icon, skill, max, n, i * 10, line
+	end
+	Enum = { SpellBookSpellBank = { Player = 0 } }
+	C_SpellBook = { GetSpellBookItemInfo = function(slot) return { spellID = 5000 + slot } end }
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = function(spell) return spell ~= 5021 end
+	ns.Take.OursNow = function() return false end   -- (no trade skill open)
+	ns.Take.BookOn = function() return book end
+	S.mode = nil
+	local last = Window.Last()
+	local function Fresh()
+		if Window.Shown() then Window.Toggle() end
+		Flush()
+		W.alt, W.gather = nil, nil
+		last.line, last.gather = 197, nil
+		wipe(asked)
+		wipe(said)
+	end
+	local function OpenButton()
+		for _, o in ipairs(ALL) do
+			if o.kind == "Button" and o.text and o.text.textValue == "Open Tailoring" and o:IsVisible() then return o end
+		end
+	end
+	Fresh()
+	Window.Toggle()
+	Flush()
+	eq(#asked, 0, "/recipes: Tailoring isn't asked for by line")
+	ok(Window.Shown(), "the window shows")
+	eq(W.gather, 197, "on Tailoring's own page")
+	local open = OpenButton()
+	local a = open and type(open.padSecure) == "function" and open.padSecure()   -- luacheck: ignore 431/a
+	eq(a and a.spell, 5011, "whose Open button casts its spell")
+	Fresh()
+	last.gather = 197
+	eq(Window.KeySpell(), 5011, "that page seen last: the key still casts Tailoring's spell")
+	last.gather = nil
+	Window.OpenProfession(197, 197)
+	Flush()
+	eq(#asked, 0, "OpenProfession: not by line")
+	eq(W.gather, 197, "its page shows")
+	a = Window.OpenAttrs(197)
+	eq(a and a.type, "spell", "OpenAttrs: a spell")
+	eq(a and a.spell, 5011, "Tailoring's")
+	Fresh()
+	Window.LinkProfession(197, 197)
+	Flush()
+	eq(#asked, 0, "Link to Chat: not by line")
+	eq(said[1], "Open Tailoring first, then link it.", "it says how")
+	eq(Window.OpensByLine(999), true, "one we can't place: still true, with no entry to read")
+	Window.OpenProfession(999, 999)
+	Flush()
+	eq(#asked, 0, "and OpenProfession doesn't ask for it either")
+	-- The book not on, or a Take without BookOn: by line, as before.
+	for _, how in ipairs({ "not on", "no BookOn" }) do
+		book = false
+		if how == "no BookOn" then ns.Take.BookOn = nil end
+		Fresh()
+		Window.Toggle()
+		eq(asked[1], 197, how .. ": /recipes asks by line")
+		eq(W.gather, nil, how .. ": no page in its place")
+		Fresh()
+		Window.OpenProfession(197, 197)
+		eq(asked[1], 197, how .. ": OpenProfession too")
+	end
+end, function()
+	local last = Window.Last()
+	if last then last.line, last.gather = 197, nil end
+	GetProfessionInfo = realProfessionInfo
+	ns.Take.BookOn = nil
+	ns.Take.OursNow = function() return TAKE.ours end
+	ns.Print = function() end
+	C_TradeSkillUI.OpenTradeSkill = realOpen
+	C_TradeSkillUI.CanTradeSkillShowCraftingUI = nil
+	C_SpellBook, Enum = nil, nil
+	W.alt, W.gather = nil, nil
+	Flush()
+end)
+
 -- Fishing as the last page, then Tailoring cast (TRADE_SKILL_SHOW with Tailoring's info): our
 -- window shows Tailoring, and Tailoring is the last page from then on.
 Case("5.1.1: Fishing's page last, Tailoring cast: Tailoring shows", function()
@@ -4866,7 +4986,7 @@ Case("API.OnDress: each part with its kind, those made before at once, later one
 	local function Count(kind) local n = 0 for _, k in pairs(got) do if k == kind then n = n + 1 end end return n end
 	for _, b in ipairs(W.tabButtons) do eq(got[b], "tab", "a page tab") end
 	eq(got[W.filters[1]], "toggle", "Can Make")
-	eq(got[W.filters[2]], "toggle", "Skill-ups")
+	eq(got[W.filters[2]], "toggle", "Skill-Ups")
 	eq(got[W.search], "input", "the recipe search")
 	for _, k in ipairs({ "make", "max", "minus", "plus", "queue", "stop" }) do eq(got[W.craftBar[k]], "button", "craft bar " .. k) end
 	eq(got[W.closeButton], "close", "the close button")
@@ -5008,12 +5128,12 @@ Case("Show Skill-Up Chance off: no chance in the details or the summary line", f
 	for _ = 1, 10 do Tick(0.05) end
 	Flush()
 	ok(RowNamed("Chance of Skill Up"), "on: the details show the chance")
-	ok(strip(W.summary.right.textValue or ""):find("chance", 1, true), "and the summary line: " .. tostring(W.summary.right.textValue))
+	ok(strip(W.summary.right.textValue or ""):find("Chance", 1, true), "and the summary line: " .. tostring(W.summary.right.textValue))
 	SETTINGS.skillChance = false
 	Window.Render()
 	Flush()
 	ok(not RowNamed("Chance of Skill Up"), "off: no chance row in the details")
-	ok(not TextOnShow("Skill-up"), "nor its heading")
+	ok(not TextOnShow("Skill-Up"), "nor its heading")
 	eq(strip(W.summary.right.textValue or ""), "", "the summary line's right side empty")
 	ok(TextOnShow("Silk Headband"), "the rest of the details still drawn")
 	SETTINGS.skillChance = nil
@@ -5026,6 +5146,270 @@ end, function()
 	for _ = 1, 10 do Tick(0.05) end
 	Flush()
 end)
+
+-- ---- The Details panel's folds (owner's checklist, 2026-12-21: Show did nothing there) ----------------
+-- New Layout, the Route tab, the real panel's doc: each fold pressed, its rows come and go, each press one draw,
+-- the panel's scroll kept, its state right on another step. FAILS while that doc has no redraw (Window.lua).
+do
+	local detail = Window.Parts().detail
+	local plan = ROUTE.Get(197)
+	local wasLearn, wasFaction, wasLayout, wasWindow = plan.steps[1].learn, ns.Where.Faction, SETTINGS.newLayout, SETTINGS.window
+	local function PanelRow(text)
+		for _, o in ipairs(ALL) do
+			local l = rawget(o, "left")
+			if rawget(o, "doc") == detail and type(l) == "table" and o:IsVisible() and strip(l.textValue) == text then return o end
+		end
+	end
+	local function Right(text) local r = PanelRow(text) return r and strip(r.right.textValue) end
+	Case("Details panel: every fold's Show and Hide work", function()
+		Load("WindowPreview.lua")
+		SETTINGS.newLayout, SETTINGS.window = true, "recipes"
+		eq(S.line, 197, "(Tailoring open)")
+		ROUTE.Kept = function()
+			return { plan = plan, ctx = { guide = { recipes = { [3839] = { yellow = 155, grey = 166, ups = 1 },
+				[8762] = { yellow = 170, grey = 191, ups = 1 } } } } }
+		end
+		ns.RouteGuide = { Chance = function(r, s) return s < r.yellow and 1 or math.max(0, (r.grey - s) / (r.grey - r.yellow)) end }
+		plan.steps[1].learn = { how = "vendor", item = 99001, npcs = { 4001 } }
+		ns.VendorFaction = { [4001] = { 576, 3 } }
+		ns.RepQuests = { [576] = { { 8466, 150, 1, "Beads for Brerufa" }, { 8467, 250, 1, "Feathers for Grazle" } } }
+		ns.Where.Faction = function() return "Barkskin Burrow" end
+		W.gather, W.alt = nil, nil
+		Window.SetTab("route")
+		if Window.Mode() ~= "expanded" then Window.ToggleDetails() end
+		for _ = 1, 10 do Tick(0.05) end
+		ns.RoutePage.Pick(197, 3839, nil, 150)
+		Window.Render()
+		Flush()
+		eq(Window.Mode(), "expanded", "(the panel open)")
+		-- (A scroll that keeps its offset within the page, as the game's does.)
+		local s, at = detail.scroll, 0
+		local function Range() return math.max(0, detail.child:GetHeight() - 200) end
+		rawset(s, "GetHeight", function() return 200 end)
+		rawset(s, "GetVerticalScroll", function() return at end)
+		rawset(s, "GetVerticalScrollRange", function() return Range() end)
+		rawset(s, "SetVerticalScroll", function(_, v) at = math.max(0, math.min(v, Range())) end)
+		local draws, begin = 0, detail.Begin
+		detail.Begin = function(...) draws = draws + 1 return begin(...) end
+		s:SetVerticalScroll(40)
+		local quests = "2 Quests · +400 Reputation"
+		-- (The fold, a row of its section. The quests' fold is inside Reputation's, open by then.)
+		local FOLDS = { { "Chance by Skill Point", "Skill 150-155 · Every Craft" }, { "Reputation", "Barkskin Burrow" },
+			{ quests, "Beads for Brerufa" } }
+		for _, f in ipairs(FOLDS) do
+			local name, inside = f[1], f[2]
+			eq(Right(name), "Show", name .. ": closed")
+			ok(not PanelRow(inside), name .. ": its rows away")
+			for _, want in ipairs({ "Hide", "Show", "Hide" }) do
+				draws = 0
+				PanelRow(name):Click()
+				Flush()
+				eq(draws, 1, name .. ": one draw a press")
+				eq(Right(name), want, name .. ": pressed, reads " .. want)
+				eq(PanelRow(inside) ~= nil, want == "Hide", name .. ": its rows with it")
+				eq(at, 40, name .. ": the panel's scroll kept")
+			end
+		end
+		-- (Its size changing never draws it: its width is fixed.)
+		draws = 0
+		s.scripts.OnSizeChanged(s, 300)
+		Flush()
+		eq(draws, 0, "a change of size: no draw")
+		-- Another step picked: still open, with that step's own rows; closed there, closed on the first too.
+		ns.RoutePage.Pick(197, 8762, nil, 165)
+		Window.Render()
+		eq(Right("Chance by Skill Point"), "Hide", "another step: still open")
+		ok(PanelRow("Skill 165-170 · Every Craft") and not PanelRow("Skill 150-155 · Every Craft"), "with its own rows")
+		PanelRow("Chance by Skill Point"):Click()
+		eq(Right("Chance by Skill Point"), "Show", "closed there")
+		ns.RoutePage.Pick(197, 3839, nil, 150)
+		Window.Render()
+		eq(Right("Chance by Skill Point"), "Show", "and on the first step")
+	end, function()
+		detail.Begin = nil
+		for _, k in ipairs({ "GetHeight", "GetVerticalScroll", "GetVerticalScrollRange", "SetVerticalScroll" }) do rawset(detail.scroll, k, nil) end
+		detail.state.fold = nil
+		plan.steps[1].learn, ns.Where.Faction = wasLearn, wasFaction
+		ROUTE.Kept, ns.RouteGuide, ns.VendorFaction, ns.RepQuests, ns.Preview = nil, nil, nil, nil, nil
+		SETTINGS.newLayout, SETTINGS.window = wasLayout, wasWindow
+		if Window.Mode() == "expanded" then Window.ToggleDetails() end
+		for _ = 1, 10 do Tick(0.05) end
+		Window.SetTab("recipes")
+		Flush()
+	end)
+
+	-- (2026-12-21: with Sold in This Zone or Learnable Now on, an open step said "Pick a recipe." under its ledger.)
+	local step
+	for _, st in ipairs(plan.steps) do if st.spell == 8762 then step = st end end
+	Case("Details panel: a step's recipe that To Learn's filters hide still says where to get it", function()
+		Load("WindowPreview.lua")
+		SETTINGS.newLayout, SETTINGS.window = true, "recipes"
+		SETTINGS.soldHere, SETTINGS.learnableOnly = true, true
+		step.spell = 8791
+		ROUTE.Kept = function()
+			return { plan = plan, ctx = { guide = { recipes = { [3839] = { yellow = 155, grey = 166, ups = 1 },
+				[8791] = { yellow = 170, grey = 191, ups = 1 } } } } }
+		end
+		ns.RouteGuide = { Chance = function(r, s) return s < r.yellow and 1 or math.max(0, (r.grey - s) / (r.grey - r.yellow)) end }
+		W.gather, W.alt = nil, nil
+		Window.SetTab("route")
+		if Window.Mode() ~= "expanded" then Window.ToggleDetails() end
+		for _ = 1, 10 do Tick(0.05) end
+		ns.RoutePage.Pick(197, 8791, nil, 165)
+		Window.Render()
+		Flush()
+		eq(Window.Mode(), "expanded", "(the panel open)")
+		ok(PanelRow("Crimson Silk Vest"), "the step's recipe, by its name")
+		ok(PanelRow("Tepa"), "and who teaches it")
+		ok(not TextOnShow("Pick a recipe."), "never Pick a recipe.")
+		-- (The To Learn tab itself: its list stays filtered.)
+		eq(#ns.Where.Missing(""), 0, "(the list hides it)")
+	end, function()
+		step.spell = 8762
+		SETTINGS.soldHere, SETTINGS.learnableOnly = nil, nil
+		ns.RoutePage.Pick(197, 3839, nil, 150)
+		ROUTE.Kept, ns.RouteGuide, ns.Preview = nil, nil, nil
+		SETTINGS.newLayout, SETTINGS.window = wasLayout, wasWindow
+		if Window.Mode() == "expanded" then Window.ToggleDetails() end
+		for _ = 1, 10 do Tick(0.05) end
+		Window.SetTab("recipes")
+		Flush()
+	end)
+end
+
+-- ---- Closed in a fight (owner, 2026-12-21) -------------------------------------------------------------
+do
+	local realPrint, wasMode, wasOurs = ns.Print, S.mode, TAKE.ours
+	local said, asked = {}, 0
+	local function Begin()
+		said, asked = {}, 0
+		ns.Print = function(m) said[#said + 1] = m end
+		C_TradeSkillUI.OpenTradeSkill = function() asked = asked + 1 return true end
+		NOW = NOW + 5
+	end
+	-- The window up again on Tailoring's recipes, as every other case leaves it.
+	local function Restore()
+		FIGHT = false
+		ns.Print, C_TradeSkillUI.OpenTradeSkill = realPrint, realOpen
+		ns.Host.Shown, win.__gloweyWin = nil, nil
+		TAKE.ours, S.mode = wasOurs, wasMode
+		W.alt, W.gather = nil, nil
+		if not Window.Shown() then Window.Toggle(true) end
+		Flush()
+	end
+	Case("closed in a fight: nothing opens it, nothing is asked of the game, one line a second", function()
+		Begin()
+		TAKE.ours, S.mode = false, nil
+		W.alt, W.gather = nil, nil
+		win:Hide()
+		Flush()
+		local last = Window.Last()
+		last.line, last.gather = 197, nil
+		FIGHT = true
+		local OPENERS = {
+			{ "Toggle", function() Window.Toggle() end },
+			{ "ShowGather", function() Window.ShowGather(356) end },
+			{ "ShowAlt", function() Window.ShowAlt("Player-1", 171) end },
+			{ "OpenProfession, a primary", function() Window.OpenProfession(197, 197) end },
+			{ "OpenProfession, a secondary", function() Window.OpenProfession(185, 185) end },
+			{ "OpenRecipe", function() Window.OpenRecipe(197, 8762) end },
+		}
+		for _, o in ipairs(OPENERS) do
+			o[2]()
+			Flush()
+			ok(not Window.Shown(), o[1] .. ": stays closed")
+			eq(W.gather, nil, o[1] .. ": no gathering page kept for later")
+			eq(W.alt, nil, o[1] .. ": nor an alt's")
+			eq(last.line, 197, o[1] .. ": the last page as it was")
+			eq(last.gather, nil, o[1] .. ": and no gathering page there")
+		end
+		eq(asked, 0, "the game is never asked to open a profession")
+		eq(#said, 1, "all within a second: one line")
+		eq(said[1], "Blocked in combat.", "its words")
+		NOW = NOW + 0.5
+		Window.Toggle()
+		eq(#said, 1, "half a second on: no other")
+		NOW = NOW + 1
+		Window.Toggle()
+		eq(#said, 2, "a later press: said again")
+		FIGHT = false
+		Window.Toggle(true)
+		Flush()
+		ok(Window.Shown(), "after the fight it opens")
+		eq(#said, 2, "with nothing said")
+		-- (Up in a fight, which can't happen by itself: not blocked, so a press still closes it.)
+		FIGHT = true
+		eq(Window.Blocked(), false, "a window that is up isn't blocked")
+	end, Restore)
+
+	Case("a fight starts: the window closes at once, one line; closed or fading, none", function()
+		Begin()
+		TAKE.ours = false
+		ok(Window.Shown(), "(up)")
+		local list, n = CHAR.queue, #CHAR.queue
+		ns.Queue.Add(8762, 2)
+		local added = #CHAR.queue
+		-- (The event may come before the lockdown: hidden either way, with no fade to wait for.)
+		Window.FightStarts()
+		ok(not Window.Shown(), "hidden at once")
+		eq(#said, 1, "one line")
+		eq(said[1], "Closed. Combat started.", "its words")
+		eq(CHAR.queue, list, "the queue is the same one")
+		eq(#CHAR.queue, added, "with the same entries")
+		Window.FightStarts()
+		eq(#said, 1, "already closed: nothing said")
+		Flush()
+		ok(not Window.Shown(), "and it stays closed")
+		-- (Closed a moment before and still fading out: GloweyLib's Host.Shown says no, the frame yes.)
+		Window.Toggle(true)
+		Flush()
+		ok(Window.Shown(), "(up again)")
+		win.__gloweyWin = "room"
+		ns.Host.Shown = function() return false end
+		Window.FightStarts()
+		ok(not Window.Shown(), "fading: gone at once too")
+		eq(#said, 1, "with nothing said")
+		while #CHAR.queue > n do table.remove(CHAR.queue) end
+	end, Restore)
+
+	-- (WindowMenu.lua shows the window again a moment after an unlearn: not in a fight.)
+	local realMine, realPad = GetProfessions, ns.Pad.On
+	Case("an unlearn shows the window again a moment later; a fight begun meanwhile leaves it closed", function()
+		Begin()
+		TAKE.ours, S.mode = false, nil
+		ns.Pad.On = function() return true end
+		-- Herbalism unlearned with the window closed, the fight begun (or not) before it shows again.
+		local function Unlearn(fight)
+			GetProfessions = realMine
+			Menu.Fresh()
+			local herb = Window.Prof(182)
+			ok(herb and herb.primary, "(Herbalism, a primary one)")
+			Menu.Unlearn(herb)
+			local box = Menu.UnlearnBox()
+			box.yes.scripts.OnClick(box.yes)
+			box.yes.scripts.OnClick(box.yes)
+			win:Hide()
+			Flush()
+			local a, _, c, d, e = realMine()   -- luacheck: ignore 431/a
+			GetProfessions = function() return a, nil, c, d, e end
+			Menu.Fresh()
+			Fire("SKILL_LINES_CHANGED")
+			FIGHT = fight
+			Flush()
+		end
+		Unlearn(false)
+		ok(Window.Shown(), "no fight: it is up again")
+		eq(#said, 0, "with nothing said")
+		Unlearn(true)
+		ok(not Window.Shown(), "a fight: it stays closed")
+		eq(#said, 1, "one line")
+		eq(said[1], "Blocked in combat.", "its words")
+	end, function()
+		GetProfessions, ns.Pad.On = realMine, realPad
+		Menu.Fresh()
+		Restore()
+	end)
+end
 
 if #FAILED > 0 then error(#FAILED .. " case(s) failed: " .. table.concat(FAILED, " || ")) end
 if #ERRORS > 0 then error("an error reached the error handler: " .. ERRORS[1]) end

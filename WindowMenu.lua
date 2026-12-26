@@ -345,7 +345,8 @@ unlearnEvents:SetScript("OnEvent", function()
 	unlearning = nil
 	Forgotten(p)
 	C_Timer.After(0.1, function()
-		if W.win and not W.win:IsShown() then W.win:Show() end
+		-- (A fight begun meanwhile: it stays closed, as every other way to open it. Window.Blocked.)
+		if W.win and not W.win:IsShown() and not ns.Window.Blocked() then W.win:Show() end
 		ns.Window.Render()
 	end)
 end)
@@ -1042,7 +1043,7 @@ local function ReadEntries()
 	if ns.Camp and ns.Camping and #ns.Camping > 0 then
 		out[#out + 1] = { key = W.CAMP, camp = true,
 			icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(CAMP_ICON) or nil,
-			name = L["Camping"], sub = L["All professions"],
+			name = L["Camping"], sub = L["All Professions"],
 			picked = not alt and gather == W.CAMP, onClick = function()
 				Menu.Close()
 				ns.Window.ShowGather(W.CAMP)
@@ -1053,7 +1054,7 @@ local function ReadEntries()
 	local icon = GP and GP.Has() and GP.Icon()
 	if icon then
 		out[#out + 1] = { key = W.GATHERING, gathering = true, icon = icon,
-			name = L["Gathering"], sub = L["All gathering professions"],
+			name = L["Gathering"], sub = L["All Gathering Professions"],
 			picked = not alt and gather == W.GATHERING, onClick = function()
 				Menu.Close()
 				ns.Window.ShowGather(W.GATHERING)
@@ -1359,9 +1360,9 @@ end)
 
 Menu.altFilter = ""
 
--- How old an alt's snapshot is: "Last seen 3 days ago", from the newest read of its professions (`at`:
+-- How old an alt's snapshot is: "Last Seen 3 Days Ago", from the newest read of its professions (`at`:
 -- Character.Reconcile, Store.SaveProfession/SaveGathering, since 2026-12-16; DESIGN 3.2 "each alt
--- snapshot carries its date"); a record saved before then has none: "As of their last visit".
+-- snapshot carries its date"); a record saved before then has none: "As of Their Last Visit".
 local function SnapshotLine(c)
 	local at = 0
 	for _, t in ipairs({ type(c) == "table" and c.prof, type(c) == "table" and c.gather }) do
@@ -1372,8 +1373,8 @@ local function SnapshotLine(c)
 			end
 		end
 	end
-	if at > 0 then return L["Last seen %s"]:format(Doc.Ago(at)) end
-	return L["As of their last visit"]
+	if at > 0 then return L["Last Seen %s"]:format(Doc.AgoLabel(at)) end
+	return L["As of Their Last Visit"]
 end
 Menu.SnapshotLine = SnapshotLine
 
@@ -1403,7 +1404,7 @@ function Menu.AltPage(d)
 		end
 	end
 	table.sort(all, function(a, b) return ns.NameLess(a.name, b.name) end)
-	d:Line(Plural(#all, "%d recipe known", "%d recipes known"):format(#all), "small", "LABEL")
+	d:Line(Plural(#all, "%d Recipe Known", "%d Recipes Known"):format(#all), "small", "LABEL")
 	d:Line(SnapshotLine(c), "tiny", "OFF")
 	d:Gap(2)
 	-- On the recipe list's shelves (Shelves.lua: the game's category order, armor by type and slot),
@@ -1561,7 +1562,7 @@ local function CooldownsPage(d)
 		local more = {}
 		for i = 2, #(t.names or {}) do more[#more + 1] = t.names[i] end
 		d:Row({ icon = t.icon or 134400, left = (t.names and t.names[1]) or "?", leftInk = "VALUE",
-			right = ready and L["Ready to craft"] or L["Ready in %s"]:format(ns.Cooldowns.Left(t.readyAt)),
+			right = ready and L["Ready to Craft"] or L["Ready in %s"]:format(ns.Cooldowns.Left(t.readyAt)),
 			rightInk = ready and "GOOD" or "WARN",
 			sub = #more > 0 and table.concat(more, ", ") or (ns.Tips and t.line and ns.Tips.LineName(t.line)) or nil,
 			subInk = "TEXT",
@@ -1734,7 +1735,7 @@ function Card(d, o)
 			right = t and (t.on and L["On"] or L["Off"]) or nil, rightInk = t and (t.on and "GOOD" or "OFF") or nil,
 			tip = function(tip)
 				if not pcall(tip.SetSpellByID, tip, spell) then tip:SetText(c.name or "") end
-				tip:AddLine(L["Drag: to an action bar"], Color("LABEL"))
+				tip:AddLine(L["Drag: To an Action Bar"], Color("LABEL"))
 			end,
 			drag = function() PickupTracking(spell, c.name) end,
 			-- (The spell, cast through the secure button over the row; none in a fight.)
@@ -1779,7 +1780,7 @@ local function MyCards(d)
 			unlearn = p.primary and p or nil, spells = Castables(p),
 			tip = function(tip)
 				tip:SetText(p.name)
-				tip:AddLine(L["Click: open"], API.Accent())
+				tip:AddLine(L["Click: Open"], API.Accent())
 			end,
 			-- (Its spell, unless it is the one open now: Menu.Entries' cast. None in a fight.)
 			secure = function()
@@ -1834,7 +1835,7 @@ local function MyCards(d)
 			skill = skill, max = max,
 			tip = function(tip)
 				tip:SetText(name)
-				tip:AddLine(L["Click: open"], API.Accent())
+				tip:AddLine(L["Click: Open"], API.Accent())
 			end,
 			secure = function()
 				if InCombatLockdown() or OpenNow() then return nil end
@@ -1900,7 +1901,7 @@ local function AltCards(d, guid, c)
 			skill = tonumber(p.skill) or 0, max = tonumber(p.max) or 0,
 			tip = function(tip)
 				tip:SetText(name)
-				if recipes then tip:AddLine(L["Click: show known recipes"], API.Accent()) end
+				if recipes then tip:AddLine(L["Click: Show Known Recipes"], API.Accent()) end
 			end,
 			onClick = recipes and function() ns.Window.ShowAlt(guid, line) end or nil })
 	end

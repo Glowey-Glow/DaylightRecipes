@@ -114,7 +114,9 @@ ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() 
 	ItemName = function(id) return ns.ItemNames and ns.ItemNames[id] or ("Item " .. id), "icon" end,
 	ItemTip = function() return function() end end, SpellTip = function() return function() end end,
 	Pct = function(v) return tostring(v) end,
+	Ago = function() return "2 days ago" end, AgoLabel = function() return "2 Days Ago" end,
 	RecipeName = function(id) return ns.RecipeNames[id] end }, { __index = function() return Any end })
+ns.PinnedList = false   -- (Modules/PinnedList.lua isn't loaded here: without this the catch-all below says it is.)
 setmetatable(ns, { __index = function() return Any end })
 load("Pages.lua")
 local Pages = ns.Pages
@@ -166,6 +168,7 @@ local READ = {
 	"NpcFactions",
 	-- Data/EGLink.lua
 	"QuestSides", "QuestGivers", "CostItems", "GatherEstimate", "VendorStock", "VendorUnlimited", "VendorStockFloor",
+	"CostCurrencies", "VendorFaction", "FactionStart", "RepQuests", "CostItemDrops", "CostItemSpenders",
 	-- Data/Banks.lua
 	"Banks",
 	-- Data/Shelves.lua
@@ -496,9 +499,393 @@ T.case("Ignore Camping Crafts: the Missing tab leaves them out and says how many
 	local d = NewDoc()
 	Pages.Missing(d, "")
 	local said = false
-	for _, t in ipairs(d.lines) do said = said or (type(t) == "string" and t:find("camping craft") ~= nil and t:find(tostring(ignored), 1, true) ~= nil) end
+	for _, t in ipairs(d.lines) do said = said or (type(t) == "string" and t:find("Camping Craft", 1, true) ~= nil and t:find("Ignored", 1, true) ~= nil and t:find(tostring(ignored), 1, true) ~= nil) end
 	T.ok(said, "said on the page")
 	ns.Get = get
+end)
+
+-- (2026-12-21: an open route step's recipe that the tab's filters hide said "Pick a recipe." under it.)
+T.case("a recipe's own page: shown whatever To Learn's filters hide; the list still filtered", function()
+	S.line, S.name, S.skill, S.max, S.linked = 197, "Tailoring", 1, 300, false
+	ns.Store.version = ns.Store.version + 1
+	Where.Refresh()
+	local all = {}
+	for i, e in ipairs(Where.Missing("")) do all[i] = e end
+	local get = ns.Get
+	ns.Get = function(key)
+		if key == "soldHere" or key == "learnableOnly" or key == "ignoreCamping" then return true end
+		return get(key)
+	end
+	local listed, left = {}, 0
+	for _, e in ipairs(Where.Missing("")) do listed[e.spell] = true left = left + 1 end
+	T.ok(left < #all, ("(the list is filtered: %d of %d)"):format(left, #all))
+	local hidden, camping = 0, 0
+	for _, e in ipairs(all) do
+		if not listed[e.spell] then
+			hidden = hidden + 1
+			if ns.Ignore.CampCraft(e.spell) then camping = camping + 1 end
+			local d = NewDoc()
+			Pages.MissingDetail(d, e.spell)
+			T.eq(d.rows[1] and d.rows[1].left, e.name, e.name .. ": headed by its name")
+			for _, t in ipairs(d.lines) do T.ok(t ~= "Pick a recipe.", e.name .. ": never Pick a recipe.") end
+			local one = Where.MissingOne(e.spell)
+			T.eq(one.reachable, (not e.required or e.required <= 1) and (not e.level or e.level <= 60), e.name .. ": what skill 1 allows")
+		end
+	end
+	T.ok(hidden > 0, "hidden recipes drawn: " .. hidden)
+	T.ok(camping > 0, "camping crafts among them: " .. camping)
+	-- One of them picked from Profit with no detail column: pinned at the top all the same.
+	local pinned
+	for _, e in ipairs(all) do if not listed[e.spell] then pinned = e break end end
+	local pd = NewDoc()
+	Pages.Missing(pd, { filter = "", redraw = function() end, pinSpell = pinned.spell })
+	local top
+	for _, r in ipairs(pd.rows) do if type(r.left) == "string" and r.left ~= "" then top = r break end end
+	T.eq(top and top.left, pinned.name, "a hidden recipe picked elsewhere: pinned at the top")
+	T.eq(top and top.marked, true, "and marked")
+	-- The skill moves: worked out again.
+	local high
+	for _, e in ipairs(all) do if not high and (e.required or 0) > 1 and e.required <= 300 and (e.level or 0) <= 60 then high = e end end
+	T.eq(Where.MissingOne(high.spell).reachable, false, "skill 1: not yet")
+	S.skill = 300
+	T.eq(Where.MissingOne(high.spell).reachable, true, "skill 300: now")
+	-- Nothing to show: nothing picked, no such recipe, someone else's recipes, no profession.
+	local function Says(spell)
+		local d = NewDoc()
+		Pages.MissingDetail(d, spell)
+		return d.lines[1]
+	end
+	T.eq(Says(nil), "Pick a recipe.", "nothing picked")
+	T.eq(Says(-1), "Pick a recipe.", "no such recipe")
+	S.linked = true
+	T.eq(Says(high.spell), "Pick a recipe.", "a linked profession")
+	S.linked, S.line = false, nil
+	T.eq(Says(high.spell), "Pick a recipe.", "no profession")
+	S.line = 197
+	ns.Get = get
+	T.eq(#Where.Missing(""), #all, "the filters off: every one listed again")
+end)
+
+-- (2026-12-21: a row said "Gather" and, under it, "buy 96". 2026-12-23: the place is said once, in the buy phrase.)
+T.case("a material row whose word is Gather says Need n More, never Buy; one to buy names its place once", function()
+	local get, count = ns.Get, ns.Store.Count
+	local was = { Vendor = Calc.Vendor, AH = Calc.AH, Unit = Calc.Unit, Stale = Calc.Stale }
+	local gather, mine = true, 19
+	local answer
+	ns.Can = { Gather = function() return { ok = true, how = "gather" } end, BuyInstead = function() return answer end }
+	ns.Get = function(key) if key == "routeGather" then return gather end return get(key) end
+	ns.Store.Count = function() return { bags = 0, bank = mine, mail = 0, mine = mine, alts = {}, altTotal = 0 } end
+	Calc.Vendor, Calc.AH = function() return nil end, function() return 100 end
+	Calc.Unit, Calc.Stale = function() return 100, "ah" end, function() return false end
+	-- (One place has them all here, Calc.Unit's. The real Shop.BuyPrice, units that split: test_routes_queue.)
+	local function BuyPrice(id, n)
+		local _, kind = Calc.Unit(id)
+		return { missing = 0, vendorUnits = kind == "vendor" and n or 0, ahUnits = kind == "ah" and n or 0 }
+	end
+	ns.Shop = { BuyPrice = BuyPrice }
+	local function Row(word)
+		local d = NewDoc()
+		Pages.MaterialRow(d, 2592, 115, 0, word)
+		return d.rows[1]
+	end
+	local good, err = pcall(function()
+		local r = Row(true)
+		T.ok(r.left:find("Gather", 1, true), "its word: Gather (" .. r.left .. ")")
+		T.eq(r.sub, "In Bank 19 · Need 96 More", "the rest is needed")
+		T.eq(r.right, "19 / 115", "the count as before")
+		mine = 115
+		T.eq(Row(true).sub, "In Bank 115", "all held: nothing more")
+		mine = 19
+		local name = ns.ItemNames[2592]
+		r = Row(nil)
+		T.ok(r.left == name and r.sub == "In Bank 19 · Buy On AH 96", "no word (Camping's rows): the buy phrase says the place (" .. r.left .. ", " .. tostring(r.sub) .. ")")
+		answer = true
+		r = Row(true)
+		T.ok(r.left == name and r.sub == "In Bank 19 · Buy On AH 96", "Buy Instead on the route: bought, its place said once (" .. r.left .. ", " .. tostring(r.sub) .. ")")
+		answer = false
+		T.ok(Row(true).left:find("Gather", 1, true), "Keep: Gather")
+		answer = nil
+		gather = false
+		r = Row(true)
+		T.eq(r.left, name, "not gathering: no Gather, and the place is not beside the name")
+		T.eq(r.sub, "In Bank 19 · Buy On AH 96", "it is in the buy phrase")
+		Calc.Unit, Calc.Vendor = function() return 5, "vendor" end, function() return 5 end
+		r = Row(true)
+		T.ok(r.left == name and r.sub == "In Bank 19 · Buy From Vendor 96", "a vendor's alike (" .. r.left .. ", " .. tostring(r.sub) .. ")")
+		-- (An Auction House price a day old and more: its age in whole days.)
+		Calc.Unit, Calc.Vendor = function() return 100, "ah" end, function() return nil end
+		local age = 86400 + 3600
+		Calc.Stale = function() return true, age end
+		T.eq(Row(true).sub, "In Bank 19 · Buy On AH 96 · Stale (1 Day Old)", "one day: singular")
+		age = 2 * 86400
+		T.eq(Row(true).sub, "In Bank 19 · Buy On AH 96 · Stale (2 Days Old)", "two days: plural")
+		-- Where each unit is bought isn't known: how many, and no place with that number.
+		Calc.Stale = function() return false end
+		ns.Shop = {}
+		T.eq(Row(nil).sub, "In Bank 19 · Buy 96", "no split: Buy alone")
+	end)
+	ns.Can, ns.Get, ns.Store.Count, ns.Shop = nil, get, count, nil
+	for k, v in pairs(was) do Calc[k] = v end
+	if not good then error(err, 0) end
+end)
+
+-- (Owner, 2026-12-21: the Queue tab says what each material that can't be gathered costs, a vendor's a price, the
+-- Auction House's an estimate, and the sum. Shop.QueueCosts' numbers: test_lists.)
+T.case("the Queue tab: what a material still costs and where; then the total", function()
+	local THREAD, VIAL, CLOTH, GEM, ORE, DUST, TOOL = 2320, 3371, 2589, 7777, 2770, 10940, 5956
+	local costs = { cost = 7118, ah = true, missing = true, buying = true, rows = {
+		[THREAD] = { need = 118, buy = 118, gather = 0, removed = 0, missing = 0, vendor = 5900, vendorUnits = 118, ahUnits = 0 },
+		[CLOTH] = { need = 96, buy = 40, gather = 56, removed = 0, missing = 0, ah = 1200, vendorUnits = 0, ahUnits = 40 },
+		[GEM] = { need = 2, buy = 2, gather = 0, removed = 0, missing = 2, vendorUnits = 0, ahUnits = 0 },
+		[ORE] = { need = 10, buy = 0, gather = 10, removed = 0, missing = 0, vendorUnits = 0, ahUnits = 0 },
+		[DUST] = { need = 5, buy = 0, gather = 0, removed = 5, missing = 0, vendorUnits = 0, ahUnits = 0 },
+		[TOOL] = { need = 1, buy = 1, gather = 0, removed = 0, missing = 0, vendor = 18, vendorUnits = 1, ahUnits = 0 } } }
+	local kinds = { [THREAD] = "vendor", [VIAL] = "vendor", [CLOTH] = "ah", [ORE] = "ah", [DUST] = "ah", [TOOL] = "vendor" }
+	local was = { Unit = Calc.Unit, Stale = Calc.Stale, Steps = Calc.Steps }
+	local count, prices = ns.Store.Count, Pages.Prices
+	local listings = {}                -- item -> its listings, once checked (Calc.Steps)
+	Calc.Steps = function(id) return listings[id] end
+	Calc.Unit = function(id) if kinds[id] then return 1, kinds[id] end end
+	Calc.Stale = function() return false end
+	ns.Store.Count = function(id)
+		local n = id == VIAL and 4 or 0
+		return { bags = n, bank = 0, mail = 0, mine = n, alts = {}, altTotal = 0 }
+	end
+	Pages.Prices = function() end
+	S.line, S.linked = 197, false
+	local entry = { spell = 3839, count = 4, line = 197 }
+	ns.Queue = { Count = function() return 1 end, Unlearned = function() return {} end, View = function() return nil end,
+		Of = function() return { { entry, 1 } } end, Lines = function() return { 197 }, { [197] = 1 } end,
+		NextHere = function() return nil end, LineOf = function() return 197 end,
+		Needs = function() return { [THREAD] = 118, [CLOTH] = 96, [GEM] = 2, [ORE] = 10, [DUST] = 5, [VIAL] = 4 } end }
+	ns.Craft = { Count = function() return 0 end, Making = function() return nil end }
+	ns.Shop = { QueueCosts = function() return costs end }
+	ns.Tips = { LineName = function(line) return LINES[line] end }
+	local function Draw()
+		local d = NewDoc()
+		Pages.Queue(d, { redraw = function() end })
+		return d
+	end
+	local function Row(d, id)
+		local name = ns.ItemNames[id] or ("Item " .. id)
+		-- (The name alone where the buy phrase says the place, else with its one word.)
+		for _, r in ipairs(d.rows) do if r.left == name or r.left:find(name .. " · ", 1, true) == 1 then return r end end
+		return {}
+	end
+	local function Total(d)
+		for _, r in ipairs(d.rows) do if r.left:find("Purchase", 1, true) then return r end end
+	end
+	local good, err = pcall(function()
+		local d = Draw()
+		local r = Row(d, THREAD)
+		T.eq(r.sub, "Buy From Vendor 118 · Total Vendor Price: " .. Calc.Money(5900), "a vendor's: how many and their price")
+		T.eq(r.left, ns.ItemNames[THREAD], "the place is said once: the name stands alone")
+		T.eq(r.right, "0 / 118", "the count alone on the right")
+		r = Row(d, CLOTH)
+		T.eq(r.sub, "Need 56 More · Buy On AH 40 · Total AH Estimate: " .. Calc.Money(1200), "partly gathered: only the bought ones priced, an estimate")
+		T.eq(r.left, ns.ItemNames[CLOTH], "the Auction House once too")
+		r = Row(d, GEM)
+		T.eq(r.sub, "Buy 2 · No Price Yet", "no price: said, never 0")
+		T.ok(r.left ~= nil and not r.left:find("No Price", 1, true), "and once: " .. tostring(r.left))
+		-- (After Check Prices what is missing isn't for sale: the Auction House strip's words. 10 needed.)
+		local gem = costs.rows[GEM]
+		gem.need, gem.buy, gem.missing, gem.ah, gem.ahUnits = 10, 10, 6, 400, 4
+		T.eq(Row(Draw(), GEM).sub, "Buy On AH 4 · Total AH Estimate: " .. Calc.Money(400) .. " · 6 with No Price Yet", "partly priced, not checked: the priced ones have the place")
+		listings[GEM], kinds[GEM] = { at = 1, list = { { q = 4, p = 100 } }, full = true }, "ah"
+		T.eq(Row(Draw(), GEM).sub, "Buy On AH 4 · Total AH Estimate: " .. Calc.Money(400) .. " · 6 Short, No More for Sale", "checked, 4 listed: 4 to buy, never 10")
+		listings[GEM], kinds[GEM] = { at = 1, list = {}, full = true }, nil
+		gem.missing, gem.ah, gem.ahUnits = 10, nil, 0
+		r = Row(Draw(), GEM)
+		T.eq(r.sub, "Buy On AH 10 · Sold Out", "checked, none listed: its place, not No Price Yet")
+		T.ok(r.left ~= nil and not r.left:find("No Price", 1, true) and not r.left:find("Auction House", 1, true), "and nothing of it beside the name: " .. tostring(r.left))
+		listings[GEM] = nil
+		gem.need, gem.buy, gem.missing = 2, 2, 2
+		r = Row(d, ORE)
+		T.ok(r.sub == "Need 10 More" and r.left:find("Gather", 1, true), "gathered: no price")
+		T.eq(Row(d, DUST).sub, "5 Removed From the List", "taken off the list: said, no price")
+		r = Row(d, VIAL)
+		T.ok(r.right == "4 / 4" and r.sub == nil, "all held: no words, no price")
+		T.eq(Row(d, TOOL).sub, "Buy From Vendor 1 · Total Vendor Price: " .. Calc.Money(18), "a tool to get, not among the queue's materials: a row too")
+		r = Total(d)
+		T.ok(r and r.left == "Known Purchase Estimate" and r.right == Calc.Money(7118), "the sum: known prices, with an Auction House one")
+		costs.missing = false
+		T.eq(Total(Draw()).left, "Total Purchase Estimate", "all priced: Total")
+		costs.ah = false
+		T.eq(Total(Draw()).left, "Total Purchase Cost", "vendors only: a cost")
+		costs.missing = true
+		T.eq(Total(Draw()).left, "Known Purchase Cost", "vendors only, one unpriced")
+		costs.cost = 0
+		T.eq(Total(Draw()).right, "No Price Yet", "nothing priced: never an amount of 0")
+		costs.buying = false
+		T.eq(Total(Draw()), nil, "nothing to buy: no total")
+	end)
+	ns.Queue, ns.Craft, ns.Shop, ns.Tips, ns.Store.Count, Pages.Prices = nil, nil, nil, nil, count, prices
+	for k, v in pairs(was) do Calc[k] = v end
+	if not good then error(err, 0) end
+end)
+
+-- (2026-12-21: with one profession shown, "0 / 20" while 20 were held: another profession's entries take them. FAILS there.
+-- have: what is held; costs' numbers as Shop.QueueCosts gives them, test_lists' "held for 50".)
+T.case("the Queue tab, one profession: the count is what is held, and what others take is said in words", function()
+	local THREAD = 2320
+	local was = { Unit = Calc.Unit, Stale = Calc.Stale }
+	local count, prices = ns.Store.Count, Pages.Prices
+	ns.Tips = { LineName = function(line) return LINES[line] end }
+	local view, need, mine, cost = 197, 20, 20, nil
+	Calc.Unit, Calc.Stale = function() return 1, "vendor" end, function() return false end
+	ns.Store.Count = function() return { bags = mine, bank = 0, mail = 0, mine = mine, alts = {}, altTotal = 0 } end
+	Pages.Prices = function() end
+	S.line, S.linked = 197, false
+	local entry = { spell = 3839, count = 4, line = 197 }
+	ns.Queue = { Count = function() return 1 end, Unlearned = function() return {} end, View = function() return view end,
+		Of = function() return { { entry, 1 } } end, Lines = function() return { 197, 171 }, { [197] = 1, [171] = 1 } end,
+		NextHere = function() return nil end, LineOf = function() return 197 end,
+		Needs = function() return { [THREAD] = need } end, NeedsByLine = function() return { [197] = { [THREAD] = need } } end }
+	ns.Craft = { Count = function() return 0 end, Making = function() return nil end }
+	ns.Shop = { QueueCosts = function() return { cost = 0, rows = { [THREAD] = cost } } end }
+	local function Row()
+		local d = NewDoc()
+		Pages.Queue(d, { redraw = function() end })
+		for _, r in ipairs(d.rows) do if r.right and r.right:find(" / ", 1, true) then return r end end
+		return {}
+	end
+	local function Costs(o)
+		cost = { need = need, buy = o.buy or 0, gather = o.gather or 0, removed = o.removed or 0, missing = 0, vendor = o.buy and o.buy * 10 or nil,
+			vendorUnits = o.buy or 0, ahUnits = 0 }
+	end
+	local function Buy(n) return "Buy From Vendor " .. n .. " · Total Vendor Price: " .. Calc.Money(n * 10) end
+	local good, err = pcall(function()
+		Costs{ buy = 20 }                       -- (20 held; this one 20, others 30)
+		local r = Row()
+		T.eq(r.right, "20 / 20", "20 held: 20 / 20, never 0")
+		T.eq(r.sub, "20 Kept for Other Professions · " .. Buy(20), "why it still buys")
+		T.eq(r.rightInk, "WARN", "something is left to get")
+		mine = 25
+		Costs{ buy = 5 }                        -- (25 held; this one 20, others 10)
+		r = Row()
+		T.ok(r.right == "20 / 20" and r.sub == "5 Kept for Other Professions · " .. Buy(5), "25 held, 5 short: " .. tostring(r.sub))
+		mine = 5
+		Costs{ buy = 20 }                       -- (5 held; this one 20, others 30)
+		r = Row()
+		T.ok(r.right == "5 / 20" and r.sub == "5 Kept for Other Professions · " .. Buy(20), "5 held: " .. tostring(r.sub))
+		Costs{ buy = 15 }                       -- (5 held, all of them this one's)
+		r = Row()
+		T.ok(r.right == "5 / 20" and r.sub == Buy(15), "none kept for others: not said")
+		mine = 0
+		Costs{ buy = 20 }
+		r = Row()
+		T.ok(r.right == "0 / 20" and r.sub == Buy(20), "none held: nothing kept")
+		mine = 20
+		Costs{ gather = 20 }
+		T.eq(Row().sub, "20 Kept for Other Professions · Need 20 More", "to gather alike")
+		cost = nil
+		r = Row()
+		T.ok(r.right == "20 / 20" and r.sub == nil and r.rightInk == "GOOD", "all held, nothing left: no words")
+		mine = 5
+		Costs{ buy = 10 }                       -- (5 held, 5 bought and on their way to the bags)
+		r = Row()
+		T.ok(r.right == "10 / 20" and r.sub == Buy(10), "bought ones on their way count, as before")
+		view, need, mine = nil, 50, 20
+		Costs{ buy = 40 }                       -- (20 held, 40 of 50 to buy: 10 kept, were one profession shown)
+		r = Row()
+		T.ok(r.right == "20 / 50" and r.sub == Buy(40), "All Professions: never said: " .. tostring(r.sub))
+		view = 197
+		T.eq(Row().sub, "10 Kept for Other Professions · " .. Buy(40), "(one profession, the same numbers: said)")
+	end)
+	ns.Queue, ns.Craft, ns.Shop, ns.Tips, ns.Store.Count, Pages.Prices = nil, nil, nil, nil, count, prices
+	for k, v in pairs(was) do Calc[k] = v end
+	if not good then error(err, 0) end
+end)
+
+-- (Owner, 2026-12-23: what is on hand is the bags, the bank and the mail together, the parts say where; the place named
+-- once a row, with how many are bought there; an old price's age in days. Texts: TEXT_STANDARD.md 1 to 3.)
+T.case("the Queue tab: On Hand is bags, bank and mail; both places with an amount each; the age in days", function()
+	local HIDE = 4461
+	local was = { Unit = Calc.Unit, Stale = Calc.Stale, Steps = Calc.Steps }
+	local count, prices = ns.Store.Count, Pages.Prices
+	local kind, old, age, cost = "ah", false, nil, nil
+	Calc.Unit = function() if kind then return 200, kind end end
+	Calc.Stale = function() return old, age end
+	Calc.Steps = function() return nil end
+	local held = { bags = 24, bank = 19, mail = 3, mine = 46, alts = {}, altTotal = 0 }
+	ns.Store.Count = function() return held end
+	Pages.Prices = function() end
+	S.line, S.linked = 197, false
+	local entry = { spell = 3839, count = 4, line = 197 }
+	ns.Queue = { Count = function() return 1 end, Unlearned = function() return {} end, View = function() return nil end,
+		Of = function() return { { entry, 1 } } end, Lines = function() return { 197 }, { [197] = 1 } end,
+		NextHere = function() return nil end, LineOf = function() return 197 end,
+		Needs = function() return { [HIDE] = 148 } end }
+	ns.Craft = { Count = function() return 0 end, Making = function() return nil end }
+	ns.Shop = { QueueCosts = function() return { cost = 0, rows = { [HIDE] = cost } } end }
+	ns.Tips = { LineName = function(line) return LINES[line] end }
+	local function Row()
+		local d = NewDoc()
+		Pages.Queue(d, { redraw = function() end })
+		for _, r in ipairs(d.rows) do if r.right and r.right:find(" / ", 1, true) then return r end end
+		return {}
+	end
+	local good, err = pcall(function()
+		local name = ns.ItemNames[HIDE] or ("Item " .. HIDE)
+		cost = { need = 148, buy = 102, gather = 0, removed = 0, missing = 0, ah = 20400, vendorUnits = 0, ahUnits = 102 }
+		local r = Row()
+		T.eq(r.right, "46 / 148", "24 in the bags, 19 in the bank, 3 in the mail: 46 on hand")
+		T.eq(r.sub, "In Bank 19 · In Mail 3 · Buy On AH 102 · Total AH Estimate: " .. Calc.Money(20400), "where a part of the 46 is, then the rest to buy")
+		T.eq(r.left, name, "the place once")
+		T.eq((Pages.HaveText(HIDE)), "In Bags 24, In Bank 19, In Mail 3", "what is on hand, place by place")
+		-- An old price: whole days, one or more.
+		old, age = true, 86400 + 60
+		T.eq(Row().sub:match("Stale.*$"), "Stale (1 Day Old)", "a day and a minute: 1 Day")
+		age = 2 * 86400 + 60
+		T.eq(Row().sub:match("Stale.*$"), "Stale (2 Days Old)", "two days: 2 Days")
+		old, age = false, nil
+		-- Both places: a phrase each, with its own number.
+		cost = { need = 148, buy = 102, gather = 0, removed = 0, missing = 0, vendor = 500, ah = 19400, vendorUnits = 5, ahUnits = 97 }
+		r = Row()
+		T.eq(r.sub, "In Bank 19 · In Mail 3 · Buy From Vendor 5 · Buy On AH 97 · Total Vendor Price: " .. Calc.Money(500)
+			.. " · Total AH Estimate: " .. Calc.Money(19400), "5 at the vendor, 97 on the Auction House")
+		T.eq(r.left, name, "neither place beside the name")
+		-- No price at either place, nothing on hand.
+		kind, held = nil, { bags = 0, bank = 0, mail = 0, mine = 0, alts = {}, altTotal = 0 }
+		ns.Queue.Needs = function() return { [HIDE] = 15 } end
+		cost = { need = 15, buy = 15, gather = 0, removed = 0, missing = 15, vendorUnits = 0, ahUnits = 0 }
+		r = Row()
+		T.ok(r.left == name and r.sub == "Buy 15 · No Price Yet" and r.right == "0 / 15", "no place to name: " .. tostring(r.left) .. ", " .. tostring(r.sub))
+	end)
+	ns.Queue, ns.Craft, ns.Shop, ns.Tips, ns.Store.Count, Pages.Prices = nil, nil, nil, nil, count, prices
+	for k, v in pairs(was) do Calc[k] = v end
+	if not good then error(err, 0) end
+end)
+
+T.case("the buy phrase and the word beside the name", function()
+	T.eq(Pages.BuyWord("vendor", 46), "Buy From Vendor 46", "a vendor")
+	T.eq(Pages.BuyWord("ah", 102), "Buy On AH 102", "the Auction House")
+	T.eq(Pages.BuyWord(nil, 15), "Buy 15", "no place known")
+	T.eq(Pages.BuyWord("vendor") .. ", " .. Pages.BuyWord("ah") .. ", " .. Pages.BuyWord(nil), "Buy From Vendor, Buy On AH, Buy", "no number beside a large one")
+	T.eq(table.concat(Pages.BuyWords(5, 3, 0), " · "), "Buy From Vendor 5 · Buy On AH 3", "both places")
+	T.eq(table.concat(Pages.BuyWords(0, 4, 6, true), " · "), "Buy On AH 4", "4 listed of 10: 4 to buy")
+	T.eq(table.concat(Pages.BuyWords(0, 0, 10, true), " · "), "Buy On AH 10", "sold out: still the place")
+	T.eq(#Pages.BuyWords(0, 0, 0), 0, "nothing to buy: no phrase")
+	T.eq(#Pages.BuyWords(nil, nil, nil), 0, "nothing known: no phrase, no error")
+	for _, word in ipairs({ "Vendor", "Auction House", "No Price Yet" }) do T.eq(Pages.PlaceWord(word), nil, word .. ": the phrase says it") end
+	for _, word in ipairs({ "Gather", "In Bags", "Vendor Has 5", "Needs Herbalism 70" }) do T.eq(Pages.PlaceWord(word), word, word .. ": says more, stays") end
+end)
+
+T.case("Calc.VendorLot: how many a vendor sells at a time, from the data", function()
+	local checked = 0
+	for id, sellers in pairs(ns.VendorSellers) do
+		local lot
+		for _, s in ipairs(sellers) do
+			local stack = math.max(1, s.stack or 1)
+			if lot == nil then lot = stack elseif lot ~= stack then lot = false end
+		end
+		if lot and lot > 1 and checked < 20 and Calc.Vendor(id) then
+			checked = checked + 1
+			T.eq(Calc.VendorLot(id), lot, "item " .. id .. ": " .. lot .. " at a time")
+		end
+	end
+	T.ok(checked > 0, "items sold in stacks checked: " .. checked)
+	T.eq(Calc.VendorLot(-1), 1, "no vendor recorded: one at a time")
 end)
 
 -- (Audit COMPLY-A-2, 2026-12-17: DaylightRecipes_Data/Tools/questie.py --no-questie writes

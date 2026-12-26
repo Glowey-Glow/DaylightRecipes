@@ -95,7 +95,11 @@ T.case("a craft run of the route's step: marked at the step's end, followed whil
 	ns.API = { Button = function(parent) local b = CreateFrame("Button", nil, parent) b.text = CreateFrame("Frame") return b end }
 	local skill = 38
 	GetProfessionInfo = function() return "First Aid", nil, skill, 75, nil, nil, 129 end
-	C_TradeSkillUI = { CraftRecipe = function() end, GetRecipeInfo = function() return {} end }
+	-- (The bandage is a recipe the character knows, with materials for ten: the game's Create asks both, as Craft.Count
+	-- does since DDS-04's ruling of 2026-12-20.)
+	C_TradeSkillUI = { CraftRecipe = function() end,
+		GetRecipeInfo = function(id) return id == BANDAGE and { learned = true } or {} end,
+		GetCraftableCount = function(id) return id == BANDAGE and 10 or 0 end }
 	local makeFrame = CreateFrame
 	CreateFrame = function(...)
 		local f = makeFrame(...)

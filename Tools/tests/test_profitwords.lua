@@ -4,8 +4,8 @@
 --   * The count line under the list (rows hidden by the profit floors, 5.1.0; was the empty list's
 --     line of 4.1.1) has a singular and a plural, and Plural picks the right one in every language
 --     (Russian one / few / many).
---   * The recipe tooltip's labels are Title Case keys (4.1.1), each translated; the old
---     sentence-case keys are gone from every file.
+--   * The recipe tooltip's labels are Title Case keys (4.1.1), each translated; the old keys are
+--     gone from every language, and from every file of Recipes' and Profit's own.
 -- luacheck: globals ADDON_ROOT GetLocale DaylightUI
 -- luacheck: read globals T GloweyLocale
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
@@ -18,14 +18,18 @@ end
 local LOCALES = { "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }
 local ONE = "%d recipe under the floors."
 local MANY = "%d recipes under the floors."
-local LABELS = { "(Makes %s)", "Materials per Craft", "Sale After the %d%% Cut", "Profit per Craft",
+local LABELS = { "(Makes %s)", "Materials per Craft", "Profit per Craft",
+	-- (2026-12-21: the page's Estimate words.)
+	"Sale Estimate After the %d%% Cut", "Profit per Craft (Estimate)",
+	"Profit If All Sell (Estimate)", "Materials per Craft (Estimate)",
+	"Total Crafting Estimate", "Total Crafting Estimate %s", "Total Crafting Cost %s",
 	"Usual Price (14-Day Median)", "Listed at Last Scan", "Price Basis", "Median (14 Days)", "Lowest Posting",
 	"7-Day Average", "Median", "Deposit If Unsold (%s)", "Price Days: %d of %d", "No Price History",
 	"Nothing these recipes make can be sold on the Auction House.", "Show Recipes", "Known and Learnable", "Spend",
-	"%d%% of Gold", "Up to %s of %s.", "Profit per craft", "Market: %s", "%s return on gold.", "On cooldown: %s left.",
+	"%d%% of Gold", "Up to %s of %s.", "Market: %s", "%s return on gold.", "On cooldown: %s left.",
 	"First, %s.", "Also: %s", "%s short on %d of %d items: %s used.",
 	"Sales aren't known: a plan makes a tenth of what's listed, else 1.", "Not in the plan: %s.",
-	"sales not known", "Change Floors", "Profit If All Sell", "Estimate", "Exact Costs", "over the budget", "Click: Recipe", "Plan Queued",
+	"sales not known", "Change Floors", "Estimate", "Exact Costs", "over the budget", "Click: Recipe", "Plan Queued",
 	"Plan already queued: see the %s tab.", "Another player's recipes: Profit covers only this character's.",
 	"%d more needs a material price.", "%d more need a material price." }
 local OLD = { "%d recipes are priced: none sells for more than its materials cost right now.", "(makes %s)",
@@ -46,7 +50,9 @@ local OLD = { "%d recipes are priced: none sells for more than its materials cos
 	"Usual Price (Week's Median)", "%d of 7", "Price history: %d day of %d", "Price history: %d days of %d",
 	"Sale priced at the lower of now and usual.", "Estimate: costs at the higher of now and usual. Check Prices for exact.",
 	"Sure: exact costs, a price under a day old, 5 of 7 days.",
-	"Sales aren't known: the plan makes up to a tenth of what's listed." }
+	"Sales aren't known: the plan makes up to a tenth of what's listed.",
+	-- (Title Case now, as LABELS has them.)
+	"Profit per craft (Estimate)", "Profit if all sell (Estimate)", "Total crafting estimate %s" }
 
 -- Our words in one language, as the game loads them (Locales.lua, then that language's file).
 local function Words(loc)
@@ -94,6 +100,36 @@ T.case("the tooltip's Title Case labels are translated, the old keys gone", func
 		local ns = Words(loc)
 		for _, key in ipairs(LABELS) do T.ok(rawget(ns.L, key), loc .. ": '" .. key .. "' is translated") end
 		for _, key in ipairs(OLD) do T.eq(rawget(ns.L, key), nil, loc .. ": the old '" .. key .. "' is gone") end
+	end
+end)
+
+-- Recipes' own files and Profit's, as their .toc files list them (GloweyLib's are left out): { file, text }.
+local function Sources()
+	local out = {}
+	for _, toc in ipairs({ "DaylightRecipes.toc", "DaylightRecipesProfit/DaylightRecipesProfit.toc" }) do
+		local dir = toc:match("^(.*/)") or ""
+		for line in read(toc):gmatch("[^\r\n]+") do
+			local file = line:gsub("\\", "/"):match("^([%w_/]+%.lua)%s*$")
+			if file and not file:find("^Libs/") then out[#out + 1] = { file = dir .. file, text = read(dir .. file) } end
+		end
+	end
+	return out
+end
+
+T.case("the old keys are gone from the source too", function()
+	local sources, page = Sources(), nil
+	for _, s in ipairs(sources) do
+		if s.file == "DaylightRecipesProfit/Page.lua" then page = s.text end
+	end
+	-- (The search sees Profit's page, and today's word in it: it isn't blind.)
+	T.ok(#sources > 50 and page and page:find('"Profit per Craft (Estimate)"', 1, true),
+		"both .toc files' sources are read, Profit's page with today's words (" .. #sources .. ")")
+	for _, key in ipairs(OLD) do
+		local left = {}
+		for _, s in ipairs(sources) do
+			if s.text:find('"' .. key .. '"', 1, true) then left[#left + 1] = s.file end
+		end
+		T.eq(table.concat(left, ", "), "", "the old '" .. key .. "' is gone from the source")
 	end
 end)
 

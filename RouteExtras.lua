@@ -276,11 +276,13 @@ end
 
 -- The trip of `line`'s current step `st` in `plan`: what else the NPC's town offers.
 -- guide: the route's (kept ctx); others: { { line, plan, guide } } the character's other routes;
--- level: the character's. Returns { npc, train = { name, fee }, others = { { line, items } },
+-- level: the character's. seller: the one of the step's pattern the page names (RoutePage's SellerFor), its
+-- town then, or nil. Returns { npc, train = { name, fee }, others = { { line, items } },
 -- buy = { name, fee, unpriced } , gold, unpriced } or nil (no far NPC, nothing more there).
-function X.Trip(plan, st, guide, others, level, force)
+function X.Trip(plan, st, guide, others, level, force, seller)
 	if not (plan and st and guide) then return nil end
 	local npcs = (st.learn and st.learn.npcs) or (st.gate and st.gate.rank and st.gate.rank.npcs)
+	if seller ~= nil then npcs = { seller } end
 	-- (The NPC the page names: the nearest one, Where.Nearest, not the list's first.)
 	local W, at = ns.Where, nil
 	if W and W.Nearest and type(npcs) == "table" then
@@ -295,6 +297,13 @@ function X.Trip(plan, st, guide, others, level, force)
 	local seen = { [st.spell or 0] = true }
 	local function ready(learn, need) return (learn or 0) <= (plan.skill or 0) and not (need and level and level < need) end
 	local offer = { train = {}, others = {}, buy = {}, gold = 0 }
+	-- Whether the town sells a later step's pattern. A token pattern: only the seller its own row names counts
+	-- (RoutePage.SellerFor, the page's one pick, asked at each draw), never another of its sellers. A gold one: any.
+	local page = ns.RoutePage
+	local function sold(learn)
+		if learn.words and page and page.SellerFor then return InTown(at, { page.SellerFor(learn) }) end
+		return InTown(at, learn.npcs)
+	end
 	-- One route's trainer recipes and ranks (and, own=true, its patterns) the town has.
 	local function scan(p, g, train, buy)
 		local skill = p.skill or 0
@@ -313,7 +322,7 @@ function X.Trip(plan, st, guide, others, level, force)
 					seen[s.spell] = true
 					train[#train + 1] = { spell = s.spell, fee = learn.fee or 0 }
 				elseif buy and learn.how ~= "trainer" and learn.how ~= "quest" and (s.from or 0) <= skill + X.STOCK_AHEAD
-					and not (learn.item and Holds(learn.item) > 0) and InTown(at, learn.npcs) then
+					and not (learn.item and Holds(learn.item) > 0) and sold(learn) then
 					seen[s.spell] = true
 					buy[#buy + 1] = { spell = s.spell, fee = learn.fee, unpriced = not learn.fee }
 				end
@@ -412,7 +421,7 @@ X.GEAR_LINES = { 164, 165, 197, 202, 755 }
 -- not in an equipment set, not worth more sold), and from what the kept routes of `skills`' professions
 -- still craft, less the gear a later step of theirs takes (st.keep). Reads kept plans only.
 function X.DustSupply(skills)
-	local R, Calc, DE, Guide = ns.Route, ns.Calc, ns.Disenchant, ns.RouteGuide
+	local R, Calc, DE = ns.Route, ns.Calc, ns.Disenchant
 	local out = {}
 	local function Add(de, count, line)
 		for _, m in ipairs(type(de) == "table" and de.mats or {}) do
@@ -434,15 +443,14 @@ function X.DustSupply(skills)
 	for _, line in ipairs(X.GEAR_LINES) do
 		local k = skills and skills[line] and R and R.Kept and R.Kept(line)
 		local skill = k and max(k.plan.skill or 0, (R.SkillOf(line)) or 0) or 0
+		local current                     -- (The step Route.Step gives: what is left of it, by the same count.)
 		for _, st in ipairs(k and k.plan.steps or {}) do
-			local r = st.spell and st.to > skill and k.ctx.guide.recipes[st.spell]
+			local left = st.spell and st.to > skill
+			local first = left and not current
+			if first then current = st end
+			local r = left and k.ctx.guide.recipes[st.spell]
 			if r and r.makes then
-				local crafts = st.crafts or 0
-				-- (Part of the step done since the plan was made: what is left of it, as Route.Step counts.)
-				if skill > st.from then
-					crafts = Guide.Crafts(r, skill, st.to)
-					if crafts == math.huge then crafts = 0 end
-				end
+				local crafts = first and R.CraftsLeft(line, st, skill) or st.crafts or 0
 				local count = crafts * (r.yield or 1) - (st.keep and st.keep.count or 0)
 				if count > 0 then
 					local ok, de = pcall(Calc.Disenchant, r.makes)

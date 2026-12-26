@@ -1,7 +1,7 @@
 -- What the buy list holds for a given queue and bags; what a vendor's shelf makes of it; and
 -- that nothing of ours shows at a vendor that sells nothing needed.
--- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB
--- luacheck: read globals NS T Fire NewObj
+-- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB C_AddOns NS
+-- luacheck: read globals T Fire NewObj
 local ns = NS
 local Shop = ns.Shop
 
@@ -24,7 +24,7 @@ T.eq(rows[2320].need, 40, "the queue's need")
 T.eq(rows[2320].buy, 30, "what this character holds is taken off")
 T.eq(rows[2604], nil, "an item held in full is not on the list")
 T.eq(rows[4291].buy, 4, "an alt's stock is never taken off")
-T.eq(rows[4291].alert, "Mira has 12 (mail them)", "an alt's stock is a note")
+T.eq(rows[4291].alert, "Mira Has 12 (Mail Them)", "an alt's stock is a note")
 T.eq(rows[3371].buy, 10, "another profession's item")
 T.eq(rows[14341].buy, 2, "a small one")
 T.eq(rows[2320].lines.queue, 40, "the queue's share is kept")
@@ -102,6 +102,34 @@ T.eq(strip.doc.rows[2].left, "Not Sold Here (3)", "the folded heading counts the
 strip.doc.rows[2].onClick()
 T.eq(#strip.doc.rows, 5, "opened, the heading is followed by its three rows")
 T.eq(strip.doc.rows[3].onClick, nil, "a row not sold here does nothing when pressed")
+-- A row's tooltip: what is on hand, place by place. With Daylight UI's bags listing the bags and the bank there itself, only
+-- the mail is said, without "On Hand", which is more than the mail.
+T.case("a row's tooltip: On Hand with every place; In Mail alone where Daylight UI's bags say the rest", function()
+	local was = { HaveText = ns.Pages.HaveText, IsModuleEnabled = ns.API.IsModuleEnabled, GetAddOnMetadata = C_AddOns.GetAddOnMetadata }
+	local text, have = "In Bags 10, In Bank 4, In Mail 3", { bags = 10, bank = 4, mail = 3, altHeld = 0 }
+	ns.Pages.HaveText = function() return text, have end
+	local bags = false
+	ns.API.IsModuleEnabled = function(name) return name == "Bags" and bags end
+	C_AddOns.GetAddOnMetadata = function(name, field) if name == "DaylightUI" and field == "Version" then return "2.1.1" end end
+	local function Held()
+		local out = {}
+		strip.doc.rows[1].tip({ SetItemByID = function() end, AddDoubleLine = function() end, AddLine = function(_, line)
+			if line:find("On Hand", 1, true) or line:find("In Mail", 1, true) then out[#out + 1] = line end
+		end })
+		return table.concat(out, " | ")
+	end
+	local good, err = pcall(function()
+		T.eq(Held(), "On Hand: In Bags 10, In Bank 4, In Mail 3", "without them: the whole")
+		bags = true
+		T.eq(Held(), "In Mail 3", "with them: the mail alone")
+		text, have = "In Bags 10, In Bank 4", { bags = 10, bank = 4, mail = 0, altHeld = 0 }
+		T.eq(Held(), "", "nothing in the mail: no line")
+		text, have = "In Bags 10, In Mail 3", { bags = 10, bank = 0, mail = 3, altHeld = 0 }
+		T.eq(Held(), "On Hand: In Bags 10, In Mail 3", "none in a bank: they list nothing, so the whole")
+	end)
+	ns.Pages.HaveText, ns.API.IsModuleEnabled, C_AddOns.GetAddOnMetadata = was.HaveText, was.IsModuleEnabled, was.GetAddOnMetadata
+	if not good then error(err, 0) end
+end)
 T.eq(DaylightRecipesDB.shop.vendor, true, "the open list is remembered")
 T.eq(DaylightRecipesDB.shop.away, true, "and so is the open fold")
 Fire("MERCHANT_CLOSED")

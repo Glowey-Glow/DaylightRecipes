@@ -33,7 +33,7 @@ ns.Can = Can
 local LINE_NAME = { [182] = "Herbalism", [186] = "Mining", [393] = "Skinning", [356] = "Fishing" }
 
 local needs = {}      -- [item] = { [line] = lowest skill asked } (the gathering data's; it never changes)
-local answers = {}    -- [item] = Can.Gather's / Can.Fish's answer, while the character's list is the same
+local answers = {}    -- [line][item] = Can.Gather's / Can.Fish's answer, while the character's list is the same
 local answersFor      -- the Character.version they were made for
 
 function Can.Forget()
@@ -80,29 +80,34 @@ local function Needs(item)
 	return n
 end
 
--- Gathering or fishing `item` by skill, without the setting (kept per item while the list is the same).
+-- Gathering or fishing `item` by skill, without the setting. The player's blacklist (G.Blocked, its own cache, forgotten
+-- when the blacklist or the gathering data change) is asked every time; Can is never told of those changes. The
+-- character's own answer (`skills` nil) is kept per line and item while the list is the same (Character.version);
+-- one for an explicit `skills` table (a solve's snapshot, PlainCtx's limited one) is worked out each time, and never
+-- read from nor kept in the character's answers.
 local function BySkill(item, line, skills)
-	local key = skills and nil or item
-	if key then
-		local v = Version()
-		if answersFor ~= v then Can.Forget() answersFor = v end
-		if answers[key] then return answers[key] end
-	end
 	local need = Needs(item)
 	need = need and need[line] or nil
+	local G = ns.Gathering
+	if G and G.Blocked and G.Blocked(item) then return { ok = false, why = "blocked", line = line, need = need } end
+	local kept
+	if skills == nil then
+		local v = Version()
+		if answersFor ~= v then Can.Forget() answersFor = v end
+		kept = answers[line]
+		if not kept then kept = {} answers[line] = kept end
+		if kept[item] then return kept[item] end
+	end
 	local rank = Rank(line, skills)
 	local a
-	local G = ns.Gathering
-	if G and G.Blocked and G.Blocked(item) then
-		a = { ok = false, why = "blocked", line = line, need = need }
-	elseif not rank then
+	if not rank then
 		a = { ok = false, why = "noskill", line = line, need = need }
 	elseif need and rank < need then
 		a = { ok = false, why = "rank", line = line, need = need }
 	else
 		a = { ok = true, how = line == 356 and "fish" or "gather", line = line, need = need }
 	end
-	if key then answers[key] = a end
+	if kept then kept[item] = a end
 	return a
 end
 

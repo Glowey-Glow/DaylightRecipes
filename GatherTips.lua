@@ -78,7 +78,7 @@ function GT.Line(e)
 	end
 	if #parts == 0 then return nil end
 	local value = table.concat(parts, ", ")
-	if more > 0 then value = value .. " " .. L["+%d more"]:format(more) end
+	if more > 0 then value = value .. " " .. L["+%d More"]:format(more) end
 	return label, value, GT.Color(e.difficulty)
 end
 
@@ -93,7 +93,7 @@ function GT.Extra(e)
 	local out = {}
 	if e.bite then out[#out + 1] = { L["Catch Chance"], L["%d%%"]:format(e.bite + 0.5) } end
 	-- (Chances from the player's own skins: Gathering.RecordedSkin.)
-	if e.recorded then out[#out + 1] = { L["Recorded Chances"], ns.Plural(e.recorded, "%d skin", "%d skins"):format(e.recorded) } end
+	if e.recorded then out[#out + 1] = { L["Recorded Chances"], ns.Plural(e.recorded, "%d Skin", "%d Skins"):format(e.recorded) } end
 	local band = e.need and UNTIL[e.difficulty]
 	if band then out[#out + 1] = { band[2], tostring(e.need + band[1]) } end
 	-- (The Auction House's price at Price Basis, Calc.PriceInfo's basis: never a vendor's price,
@@ -106,10 +106,10 @@ function GT.Extra(e)
 		local copper = ok and type(info) == "table" and Calc.Usable and Calc.Usable(info.grade) and info.basis or nil
 		local name = type(copper) == "number" and copper > 0 and ItemName(main)
 		if name then
-			local value = L["%s: %s each"]:format(name, Calc.Money(copper))
+			local value = L["%s: %s Each"]:format(name, Calc.Money(copper))
 			local note = Calc.DataNote and Calc.DataNote(info.days or 0, info.need, info.window)
 			if note then value = value .. " · " .. note end
-			out[#out + 1] = { L["Auction House"], value }
+			out[#out + 1] = { L["AH Estimate"], value }
 		end
 	end
 	local R = ns.Route
@@ -308,7 +308,7 @@ function GT.FarmText(itemID)
 	if not zone then return nil end
 	if top.can or not top.need or not top.need[2] then return zone, top.can end
 	local what = ns.Tips and ns.Tips.LineName(top.need[1]) or ""
-	return L["%s, needs %s"]:format(zone, L["%s %d"]:format(what, top.need[2])), false
+	return L["%s, Needs %s"]:format(zone, L["%s %d"]:format(what, top.need[2])), false
 end
 
 function GT.FarmLine(lines, data)

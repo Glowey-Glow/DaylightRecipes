@@ -10,6 +10,7 @@
 -- The geometry is the report's: a 2160-line screen at Daylight UI's 0.64 (a UI space of 2133 x
 -- 1200), Daylight UI's Auction House window (960 x 620) above the strip, eleven items of three
 -- professions.
+-- At the end, on the same Doc.lua: a row's sub line never has an amount broken across two lines (PP1).
 -- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB NS ADDON_ROOT AuctionHouseFrame DaylightUIAuctionHouse UIParent
 -- luacheck: globals GameTooltip IsShiftKeyDown IsModifiedClick wipe C_AuctionHouse C_AddOns
 -- luacheck: read globals T Fire NewObj
@@ -71,7 +72,7 @@ src:close()
 -- (Shop.lua holds the Doc table it loaded with: the real functions go into that one. Item names
 -- and "how long ago" stay the stand-in's: they need the game.)
 for k, v in pairs(ns2.Doc) do
-	if k ~= "ItemName" and k ~= "Ago" and k ~= "Color" and k ~= "Hex" then ns.Doc[k] = v end
+	if k ~= "ItemName" and k ~= "Ago" and k ~= "AgoLabel" and k ~= "Color" and k ~= "Hex" then ns.Doc[k] = v end
 end
 
 -- ---- the screen of the report ------------------------------------------------------------------
@@ -470,5 +471,168 @@ T.case("a list without a head (the trainer's) has none", function()
 	mode, h = Shop.ListPlace(60, 400, 1000, 16, 700)
 	T.ok(mode == "below" and h == 60, "the head not said: none")
 end)
+
+-- ---- a row's sub line: an amount is never broken across two lines ---------------------------------
+-- (PP1, found by the lab's Spanish and Russian runs on the Profit page.) The game may end a line at any space, also inside
+-- an amount. Where it would, Doc.lua's Whole puts a line break in place of the space before the amount; any other text
+-- reaches the screen byte for byte. Played through D:Row, which makes every page's rows.
+-- The words are the addon's own, the amounts made up. Measured as the lab does (Development/Tests/lab: wow.lua's TextW,
+-- scenarios.lua's LinesOf): six units a letter, wrapped word by word. It is no font's measure.
+-- On the code before (r.sub:SetText(o.sub)) fifteen of these fail: the first nine of the table, the row drawn again at
+-- another width, and the five in every room. The other eight pass there too: they keep the repair off every other text.
+do
+	-- (A Korean letter counts as two, a coin's picture as none.)
+	local function Width(text)
+		text = tostring(text or ""):gsub("|T.-|t", "")
+		text = text:gsub("[\195-\244][\128-\191]*", function(c) return #c > 2 and "##" or "?" end)
+		return 6 * #text
+	end
+	-- The lines a text has in a room (0: no end to it): a new one at each line break in it, and where the next word is too wide.
+	local function Lines(text, room)
+		local out = {}
+		for part in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do
+			local line
+			for word in part:gmatch("[^ ]+") do
+				local more = line and line .. " " .. word or word
+				if line and room > 0 and Width(more) > room then
+					out[#out + 1] = line
+					line = word
+				else
+					line = more
+				end
+			end
+			out[#out + 1] = line or ""
+		end
+		return out
+	end
+	local function OnOneLine(text, room, amount)
+		for _, line in ipairs(Lines(text, room)) do
+			if line:find(amount, 1, true) then return true end
+		end
+		return false
+	end
+	-- (mocks.lua answers nothing for a text's unbounded width and 14 for any height. Only this part's texts are measured: the
+	-- strips' rows above keep mocks.lua's answers.)
+	local plainText = ns.API.Text
+	ns.API.Text = function(...)
+		local fs = plainText(...)
+		rawset(fs, "GetUnboundedStringWidth", function(self) return Width(self.textValue) end)
+		rawset(fs, "GetStringHeight", function(self) return 14 * #Lines(self.textValue, self.w) end)
+		return fs
+	end
+	-- A page of one row with an icon: draw(width, sub) answers the row. (Its sub line has the page's width less 50.)
+	local function Page()
+		local d = ns2.Doc.New(NewObj("Frame"))
+		return function(width, sub)
+			d.scroll:SetWidth(width)
+			d:Begin()
+			local r = d:Row({ icon = "icon", left = "A Row", right = "1c", sub = sub })
+			d:Finish()
+			return r
+		end
+	end
+	-- (The row's height: its name on one line, n lines under it. D:Row's 3 + 14 + 3 + 14 n + 4.)
+	local function High(n) return 24 + 14 * n end
+
+	local AMOUNT, OTHER, BIG, COIN = "12g 34s 56c", "65g 43s 21c", "1,234,567g 89s 12c", "40c"
+	-- (The same amount in coin pictures: the game's, GOLD_AMOUNT_TEXTURE and the other two; Daylight UI's, its CoinIcon.)
+	local function Coins(art, gold, silver, copper) return ("12" .. art .. " 34" .. art .. " 56" .. art):format(gold, silver, copper) end
+	local GAME_COINS = Coins("|TInterface\\MoneyFrame\\UI-%sIcon:0:0:2:0|t", "Gold", "Silver", "Copper")
+	local DUI_COINS = Coins("|TInterface\\AddOns\\DaylightUI\\Media\\coin-%s.png:0:0:0:0:64:64:-4:60:0:64|t", "gold", "silver", "copper")
+	local EN = "Profit If All Sell (Estimate) · Total Crafting Estimate"
+	local ES = "Beneficio si todo se vende (estimado) · Coste total de creación (estimado)"
+	-- (With the letters the Korean client has for the three coins.)
+	local KO, KO_AMOUNT = "모두 팔릴 때 이익 (추정) · 총 제작 비용", "12골 34실 56코"
+	local TWO = "Total Vendor Price: " .. AMOUNT .. " · Total AH Estimate:"
+	local MORE = " · First Make Part A x 12, Part B x 3, Part C x 45"
+
+	-- { what it shows, the page's width, the text, the text on the screen (false: as given), its amounts, its lines }
+	for _, c in ipairs({
+		{ "Spanish, 299 wide: the break before 12g", 299, ES .. " " .. AMOUNT, ES .. "\n" .. AMOUNT, { AMOUNT }, 3 },
+		{ "English, 420 wide: the break before 12g", 420, EN .. " " .. AMOUNT, EN .. "\n" .. AMOUNT, { AMOUNT }, 2 },
+		{ "the game's coin pictures, 420 wide: the same break", 420, EN .. " " .. GAME_COINS, EN .. "\n" .. GAME_COINS, { GAME_COINS }, 2 },
+		{ "Daylight UI's coin pictures, 420 wide: the same break", 420, EN .. " " .. DUI_COINS, EN .. "\n" .. DUI_COINS, { DUI_COINS }, 2 },
+		{ "one unit short of one line (457): the break", 457, EN .. " " .. AMOUNT, EN .. "\n" .. AMOUNT, { AMOUNT }, 2 },
+		{ "two amounts, 420 wide: one break, before the second", 420, TWO .. " " .. OTHER, TWO .. "\n" .. OTHER, { AMOUNT, OTHER }, 2 },
+		{ "words after the amount, 420 wide: the row a line taller", 420, EN .. " " .. AMOUNT .. MORE, EN .. "\n" .. AMOUNT .. MORE, { AMOUNT }, 3 },
+		{ "Korean, 380 wide: the break before the amount", 380, KO .. " (추정) " .. KO_AMOUNT, KO .. " (추정)\n" .. KO_AMOUNT, { KO_AMOUNT }, 2 },
+		{ "Korean, 299 wide: a break where the line before the amount ends", 299, KO .. " (추정) " .. KO_AMOUNT, KO .. "\n(추정) " .. KO_AMOUNT, { KO_AMOUNT }, 2 },
+		{ "English, 299 wide: the amount whole on the second line, as given", 299, EN .. " " .. AMOUNT, false, { AMOUNT }, 2 },
+		{ "English, 400 wide: the whole amount on the next line by itself, as given", 400, EN .. " " .. AMOUNT, false, { AMOUNT }, 2 },
+		{ "an exact fit on one line (458), as given", 458, EN .. " " .. AMOUNT, false, { AMOUNT }, 1 },
+		{ "a large amount, 299 wide, as given", 299, EN .. " " .. BIG, false, { BIG }, 2 },
+		{ "one coin, 299 wide, as given", 299, EN .. " " .. COIN, false, { COIN }, 2 },
+		{ "one coin, 400 wide: on the next line by itself, as given", 400, EN .. " " .. COIN, false, { COIN }, 2 },
+		{ "numbers that are no amount, 299 wide, as given", 299, "In Bank 3 · In Mail 40 · Buy From Vendor 12 · Buy On AH 25", false, {}, 2 },
+	}) do
+		local what, width, text, shown, amounts, lines = c[1], c[2], c[3], c[4] or c[3], c[5], c[6]
+		T.case("a row's sub line: " .. what, function()
+			local r = Page()(width, text)
+			T.eq(r.sub.w, width - 50, "(the room its sub line has)")
+			for _, amount in ipairs(amounts) do T.ok(OnOneLine(r.sub:GetText(), r.sub.w, amount), amount .. " is whole on one line") end
+			T.eq(r.sub:GetText(), shown, "the text on the screen")
+			T.eq(r.h, High(lines), "the row is as tall as its lines")
+		end)
+	end
+
+	T.case("a row's sub line: the same row drawn again at another width is laid out anew", function()
+		local draw = Page()
+		local r = draw(200, EN .. " " .. AMOUNT)
+		T.eq(r.sub:GetText(), EN .. "\n" .. AMOUNT, "English, 200 wide: the break before 12g")
+		T.eq(r.h, High(4), "four lines")
+		T.ok(draw(299, EN .. " " .. AMOUNT) == r, "(the same row)")
+		T.eq(r.sub:GetText(), EN .. " " .. AMOUNT, "299 wide: as given, no break left in it")
+		T.eq(r.h, High(2), "two lines")
+		T.eq(draw(200, ES .. " " .. AMOUNT).sub:GetText(), ES .. " " .. AMOUNT, "Spanish, 200 wide: as given")
+		T.eq(draw(299, ES .. " " .. AMOUNT).sub:GetText(), ES .. "\n" .. AMOUNT, "299 wide: the break before 12g")
+	end)
+
+	T.case("a row's sub line: none, an empty one, and a text whose width is not known", function()
+		local draw = Page()
+		local r = draw(299, nil)
+		T.ok(not r.sub:IsShown(), "none: no second line")
+		T.eq(r.h, 21, "and no room kept for one")
+		r = draw(299, "")
+		T.ok(r.sub:IsShown(), "an empty one is drawn")
+		T.eq(r.sub:GetText(), "", "as given")
+		rawset(r.sub, "GetUnboundedStringWidth", function() end)
+		T.eq(draw(420, EN .. " " .. AMOUNT).sub:GetText(), EN .. " " .. AMOUNT, "no answer for the width: as given, no error")
+	end)
+
+	-- Every room, by whole letters (between two of them nothing changes): from the longest amount's own length to past the whole text's.
+	for _, c in ipairs({
+		{ "English", 11, EN .. " " .. AMOUNT, { AMOUNT } },
+		{ "Spanish", 11, ES .. " " .. AMOUNT, { AMOUNT } },
+		{ "a large amount", 18, EN .. " " .. BIG, { BIG } },
+		{ "two amounts", 11, TWO .. " " .. OTHER, { AMOUNT, OTHER } },
+		{ "words after the amount", 11, EN .. " " .. AMOUNT .. MORE, { AMOUNT } },
+	}) do
+		local what, least, text, amounts = c[1], c[2], c[3], c[4]
+		T.case("a row's sub line in every room from " .. least .. " to 120 letters, " .. what .. ": no amount broken, nothing else changed", function()
+			local draw = Page()
+			local function AllWhole(said, room)
+				for _, amount in ipairs(amounts) do
+					if not OnOneLine(said, room, amount) then return false end
+				end
+				return true
+			end
+			local split, broken, changed, wrong = 0, {}, {}, {}
+			for letters = least, 120 do
+				local room = 6 * letters
+				local r = draw(room + 50, text)
+				local said, wasWhole = r.sub:GetText(), AllWhole(text, room)
+				if not wasWhole then split = split + 1 end
+				if not AllWhole(said, room) then broken[#broken + 1] = letters end
+				if said ~= text and (wasWhole or said:gsub("\n", " ") ~= text) then changed[#changed + 1] = letters end
+				if r.h ~= High(#Lines(said, room)) then wrong[#wrong + 1] = letters end
+			end
+			T.ok(split > 0, "(rooms in which the text as given has a broken amount: " .. split .. ")")
+			T.eq(table.concat(broken, " "), "", "rooms in which an amount is broken")
+			T.eq(table.concat(changed, " "), "", "rooms in which the text is changed and need not be")
+			T.eq(table.concat(wrong, " "), "", "rooms in which the row is not as tall as its lines")
+		end)
+	end
+	ns.API.Text = plainText
+end
 
 return T.done()

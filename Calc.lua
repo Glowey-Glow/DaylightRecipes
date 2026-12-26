@@ -723,14 +723,16 @@ function Calc.CostText(text, npc)
 	local copper = tonumber(text:match("^(%d+) copper$"))
 	if copper then return Calc.Money((Calc.Paid(copper, npc))) end
 	local n, what = text:match("^(%d+) (.+)$")
-	local id = what and CURRENCY_WORDS[what]
-	if id then
+	-- (Another currency the data names, ns.CostCurrencies: Darkmoon Prize Ticket 515. Never money; its name the
+	-- game's, through the same C_CurrencyInfo.GetCurrencyInfo read as the Favor's, else the data's English.)
+	local id = what and (CURRENCY_WORDS[what] or (type(ns.CostCurrencies) == "table" and ns.CostCurrencies[what]) or nil)
+	if type(id) == "number" then
 		local name
 		if C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
 			local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, id)
 			if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then name = info.name end
 		end
-		return L["%d %s"]:format(tonumber(n), name or L["Merchant's Favor"])
+		return L["%d %s"]:format(tonumber(n), name or (id == FAVOR and L["Merchant's Favor"] or what))
 	end
 	-- (A price in an item, the Desolace centaurs' Carved Centaur Totem: the game's name for it, from
 	-- the item id Glowey's Recipes: Data keeps with the English name, ns.CostItems.)
@@ -812,12 +814,15 @@ function Calc.SellerFaction(seller)
 	return data
 end
 
--- One item from the cheapest vendor you can buy from: unit price, the vendor's name.
-function Calc.Vendor(itemID)
-	local v = Kept("vendor:" .. itemID, function()
+-- One item from the cheapest vendor you can buy from: { unit, who, npc, lot }, or nil.
+-- (lot: how many of it one purchase holds, the data's cheapest seller's. A vendor you've been to and
+-- DaylightMogul keep a unit price alone, so the data's lot stands for them; 1 with none in the data.)
+local function VendorOf(itemID)
+	return Kept("vendor:" .. itemID, function()
 		local _, bartering = Calc.Talents()
 		local mine = ns.Faction()
 		local best, who, npcID
+		local lot = 1
 		for _, seller in ipairs(ns.VendorSellers and ns.VendorSellers[itemID] or {}) do
 			if seller.price and seller.price > 0 and SellerAllowed(seller, mine) then
 				local stack = max(1, seller.stack or 1)
@@ -830,6 +835,7 @@ function Calc.Vendor(itemID)
 				if not best or unit < best then
 					local npc = ns.Npcs and ns.Npcs[seller.npc]
 					best, who, npcID = unit, seller.name or (npc and npc[1]) or L["Vendor"], seller.npc
+					lot = stack
 				end
 			end
 		end
@@ -839,11 +845,20 @@ function Calc.Vendor(itemID)
 		local visited, name
 		if ns.Store then visited, name = ns.Store.SeenVendor(itemID) end
 		if visited and (not best or visited < best) then best, who, npcID = visited, name or L["Vendor"], nil end
-		if best then return { unit = best, who = who, npc = npcID } end
+		if best then return { unit = best, who = who, npc = npcID, lot = lot } end
 	end)
-	-- (npc: the data's NPC for the vendor picked, for a map marker: Where.Npc. nil for one you've
-	-- been to or DaylightMogul's price, which name no NPC.)
+end
+-- Its unit price, the vendor's name and the data's NPC for it (for a map marker: Where.Npc; nil for one
+-- you've been to or DaylightMogul's price, which name no NPC).
+function Calc.Vendor(itemID)
+	local v = VendorOf(itemID)
 	if v then return v.unit, v.who, v.npc end
+end
+-- How many of it that vendor sells at a time: only whole lots can be bought (Shop.Offer).
+function Calc.VendorLot(itemID)
+	if not (ns.VendorSellers and ns.VendorSellers[itemID]) then return 1 end
+	local v = VendorOf(itemID)
+	return v and v.lot or 1
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -1037,7 +1052,8 @@ end
 -- lowest posting or the 7-day average, no blend around it: owner decision D3, 2026-12-09).
 -- A price over three days old ("old") or none at all costs nothing here: nil, and its grade says
 -- which. A vendor wins over an Auction House price a little cheaper but nearly sold out (THIN).
--- copper|nil, exact, grade, how ("vendor" | "auction")
+-- copper|nil, exact, grade, how ("vendor" | "auction"), units (how many of the n are the Auction House's:
+-- the ones under the vendor's price, and those past a vendor's limited stock; not for steer)
 local function BuyEstimate(itemID, n, steer)
 	n = max(0, n or 0)
 	local vendor = Calc.Vendor(itemID)
@@ -1053,9 +1069,9 @@ local function BuyEstimate(itemID, n, steer)
 		end
 		local copper, exact = Calc.BuyCost(itemID, n)
 		if not copper then return nil, false, "none" end
-		local ah = Calc.Split(itemID, n)
-		local past = stock and n - (ah or 0) > stock
-		return copper, exact, exact and "exact" or "stale", ((ah or 0) > 0 or past) and "auction" or "vendor"
+		local units = Calc.Split(itemID, n) or 0
+		if stock then units = units + max(0, n - units - stock) end
+		return copper, exact, exact and "exact" or "stale", units > 0 and "auction" or "vendor", units
 	end
 	local info = Calc.PriceInfo(itemID)
 	local grade = info and info.price and info.grade or "none"
@@ -1067,7 +1083,7 @@ local function BuyEstimate(itemID, n, steer)
 		if unit and vendor and unit < vendor and info.listed and info.listed < THIN then unit = nil end
 	end
 	if unit and (not vendor or unit < vendor) then
-		return floor(unit * n + 0.5), false, grade, "auction"
+		return floor(unit * n + 0.5), false, grade, "auction", n
 	end
 	if vendor and stock and (steer or n > stock) then
 		-- (Past one visit's stock: the Auction House at the basis (the solver: the price now), else no
@@ -1075,14 +1091,15 @@ local function BuyEstimate(itemID, n, steer)
 		local past = info and info.price and (Calc.Usable(grade) or steer) and (info.basis or (steer and info.price)) or nil
 		if not past then return nil, false, grade end
 		if steer then return floor(past * n + 0.5), false, grade, "auction" end
-		return floor(stock * vendor + (n - stock) * past + 0.5), false, grade, "auction"
+		return floor(stock * vendor + (n - stock) * past + 0.5), false, grade, "auction", n - stock
 	end
-	if vendor then return floor(vendor * n + 0.5), true, "exact", "vendor" end
+	if vendor then return floor(vendor * n + 0.5), true, "exact", "vendor", 0 end
 	return nil, false, grade
 end
 
 -- What n of an item cost bought for a plan (above): copper or nil (its price over three days old,
--- or none), whether that is exact, the grade, and "vendor" | "auction".
+-- or none), whether that is exact, the grade, "vendor" | "auction" (any of them the Auction House's), and
+-- how many of the n are (a caller buying in turns tells from it whether the added ones are).
 function Calc.PlanCost(itemID, n)
 	if type(itemID) ~= "number" then return nil, false, "none" end
 	return BuyEstimate(itemID, n or 1)
@@ -1147,20 +1164,24 @@ end
 
 -- One craft's materials, each costed as Calc.MakeOrBuy has it (the one cost: Calc.Worth's too):
 -- { rows = { { itemID, count, unit, total, kind ("ah" | "vendor" | "make"), who (the vendor's
---   name), spell (what it's made with), grade, old (its price is over three days old) } },
---   total, complete, exact, grade }
+--   name), spell (what it's made with), grade, old (its price is over three days old), ah } },
+--   total, complete, exact, grade, ah }
+-- ah: an Auction House price is in the amount, of the item itself or of what it is made from: it is
+-- called an estimate then, also right after Check Prices (exact says only how it was worked out).
 -- A row with no price (or one over three days old) has no unit and no total, and the craft's
 -- total is then incomplete: never a partial sum read as the whole.
 function Calc.Cost(spell)
 	return Kept("cost:" .. spell, function()
 		local data = ns.Recipes and ns.Recipes[spell]
 		local line = data and data[1] or (ns.state and ns.state.line)
-		local out = { rows = {}, total = 0, complete = true, exact = true, grade = "exact" }
+		local out = { rows = {}, total = 0, complete = true, exact = true, grade = "exact", ah = false }
 		for _, m in ipairs(Calc.Materials(spell)) do
-			local c, exact, grade, _, how = Calc.MakeOrBuy(m[1], m[2], 2, line)
+			local c, exact, grade, _, how, ah = Calc.MakeOrBuy(m[1], m[2], 2, line)
 			local row = { itemID = m[1], count = m[2], grade = grade }
 			out.grade = Calc.Worse(out.grade, grade)
 			if c then
+				row.ah = ah == true
+				out.ah = out.ah or row.ah
 				row.total = floor(c + 0.5)
 				row.unit = m[2] > 0 and c / m[2] or c
 				if type(how) == "number" then
@@ -1231,7 +1252,7 @@ end
 local function MakeOrBuy(itemID, n, depth, line, busy)
 	local bc, bexact, bgrade, bhow = BuyEstimate(itemID, n)
 	local best
-	if bc then best = { bc, bexact, bgrade, {}, bhow or "vendor" } end
+	if bc then best = { bc, bexact, bgrade, {}, bhow or "vendor", bhow == "auction" } end
 	if depth > 0 and line and not busy[itemID] then
 		busy[itemID] = true
 		for _, spell in ipairs(Makers(line)[itemID] or {}) do
@@ -1242,24 +1263,24 @@ local function MakeOrBuy(itemID, n, depth, line, busy)
 				each = (each and each > 0) and each or 1
 				local crafts, rest = n / each, 0
 				if cooldown and crafts > 1 then crafts, rest = 1, n - each end
-				local total, exact, grade, ok = 0, true, "exact", true
+				local total, exact, grade, ok, ah = 0, true, "exact", true, false
 				for _, m in ipairs(Calc.Materials(spell)) do
 					local r = MakeOrBuy(m[1], m[2] * crafts, depth - 1, line, busy)
 					if not r[1] then
 						ok = false
 						break
 					end
-					total, exact, grade = total + r[1], exact and r[2], Calc.Worse(grade, r[3])
+					total, exact, grade, ah = total + r[1], exact and r[2], Calc.Worse(grade, r[3]), ah or r[6]
 				end
 				if ok and rest > 0 then
-					local rc, rexact, rgrade = BuyEstimate(itemID, rest)
+					local rc, rexact, rgrade, rhow = BuyEstimate(itemID, rest)
 					if rc then
-						total, exact, grade = total + rc, exact and rexact, Calc.Worse(grade, rgrade)
+						total, exact, grade, ah = total + rc, exact and rexact, Calc.Worse(grade, rgrade), ah or rhow == "auction"
 					else
 						ok = false
 					end
 				end
-				if ok and (not best or total < best[1]) then best = { total, exact, grade, {}, spell } end
+				if ok and (not best or total < best[1]) then best = { total, exact, grade, {}, spell, ah } end
 			end
 		end
 		busy[itemID] = nil
@@ -1270,16 +1291,17 @@ end
 
 -- copper|nil, exact, worst grade over the whole chain, unpriced ({ itemID, ... }: what has no
 -- price, or one over three days old: the grade says which), how ("vendor" | "auction" | the
--- spell it's made with). line: the profession whose recipes may make it (the recipe's own).
+-- spell it's made with), ah (an Auction House price is anywhere in that chain).
+-- line: the profession whose recipes may make it (the recipe's own).
 function Calc.MakeOrBuy(itemID, n, depth, line)
-	if type(itemID) ~= "number" then return nil, false, "none", {} end
+	if type(itemID) ~= "number" then return nil, false, "none", {}, nil, false end
 	n, depth = tonumber(n) or 1, tonumber(depth) or 2
 	local v = Kept(("mob:%d:%s:%d:%s"):format(itemID, tostring(n), depth, tostring(line)), function()
 		return MakeOrBuy(itemID, n, depth, line, {})
 	end)
 	local unpriced = {}
 	for i, id in ipairs(v[4] or {}) do unpriced[i] = id end
-	return v[1], v[2], v[3], unpriced, v[5]
+	return v[1], v[2], v[3], unpriced, v[5], v[6] == true
 end
 
 local function ItemInfo(itemID)
@@ -1483,7 +1505,8 @@ function Calc.CutPercent() return floor(Calc.Cut() * 100 + 0.5) end
 -- What one craft is worth each way, its materials costed by Calc.MakeOrBuy (two levels down, this
 -- profession's recipes):
 -- { itemID, count, bound, ah, vendor, de (Calc.Disenchant's), cost (one craft's materials, nil
---   while one has no price), costExact, costGrade, unpriced = { itemID, ... },
+--   while one has no price), costExact, costGrade, costAH (an Auction House price is in the cost),
+--   unpriced = { itemID, ... },
 --   routes = { { label, text, value, cost, profit, margin, exact, grade, info } } }
 -- label is the English name the code compares ("Auction House"), text the one to show. The
 -- Auction House's value: one at Price Basis (Calc.SaleUnit), times what a craft makes,
@@ -1499,10 +1522,11 @@ function Calc.Worth(spell)
 		local out = { itemID = itemID, count = count, bound = bind == 1, routes = {}, unpriced = {} }
 		local total, exact, grade, complete = 0, true, "exact", true
 		for _, m in ipairs(Calc.Materials(spell)) do
-			local c, ex, g, missing = Calc.MakeOrBuy(m[1], m[2], 2, line)
+			local c, ex, g, missing, _, ah = Calc.MakeOrBuy(m[1], m[2], 2, line)
 			grade = Calc.Worse(grade, g)
 			if c then
 				total, exact = total + c, exact and ex
+				if ah then out.costAH = true end
 			else
 				complete, exact = false, false
 				for _, id in ipairs(missing) do out.unpriced[#out.unpriced + 1] = id end
@@ -1659,7 +1683,8 @@ function Calc.WorthIt(spell, label)
 		if route.profit < floors.craft then fail("craft") end
 	end
 	return #fails == 0, fails, { profit = route.profit, margin = route.margin,
-		confidence = sure and "sure" or "likely", exact = w.costExact == true, days = days, need = floors.days }
+		confidence = sure and "sure" or "likely", exact = w.costExact == true, days = days, need = floors.days,
+		ah = label ~= "Vendor" or w.costAH == true }
 end
 
 -- The plain note a price verdict, floor or sale line carries when too few days back it (owner
@@ -1679,7 +1704,8 @@ end
 
 -- What a page says of one way a craft sells (the recipe page, the list's summary, the pane): nil
 -- when it can't be said (no such way, a material unpriced), else
--- { word, amount (copper, never negative; nil under the floors), ink, estimate, fails, note }:
+-- { word, amount (copper, never negative; nil under the floors), ink, estimate, fails, note, ah (an
+-- Auction House price is in the sale or in the costs: every way but a vendor's sale of vendor goods) }:
 --   passes the floors   "Profit per Craft"     the profit     GOOD
 --   loses               "Loss per Craft"       the loss       BAD
 --   between             "Under Profit Floors"  no amount      OFF
@@ -1691,13 +1717,13 @@ function Calc.Verdict(spell, label)
 	if not v.profit then return nil end
 	local note = Calc.DataNote(v.days, v.need)
 	if v.profit < 0 then
-		return { word = L["Loss per Craft"], amount = -v.profit, ink = "BAD", fails = fails, note = note }
+		return { word = L["Loss per Craft"], amount = -v.profit, ink = "BAD", fails = fails, note = note, ah = v.ah }
 	end
 	if ok then
 		return { word = L["Profit per Craft"], amount = v.profit, ink = "GOOD", estimate = v.confidence ~= "sure",
-			fails = fails }
+			fails = fails, ah = v.ah }
 	end
-	return { word = L["Under Profit Floors"], ink = "OFF", fails = fails, note = note }
+	return { word = L["Under Profit Floors"], ink = "OFF", fails = fails, note = note, ah = v.ah }
 end
 
 -- ---------------------------------------------------------------------------------------------

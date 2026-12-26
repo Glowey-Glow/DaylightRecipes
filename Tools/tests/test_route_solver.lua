@@ -177,4 +177,107 @@ T.case("A-B-A-B on the real data: Blacksmithing's thorium axes, one run each", f
 	T.ok(n <= 1, "at most that one return: " .. n)
 end)
 
+-- ONE ITEM, ONE STEP (owner, 2026-12-21): RoutePlan locks steps (opts.fixed) and passes their borders (opts.cuts).
+T.case("a locked part of a recipe's stretch: one step, one count", function()
+	local g = Guide1({ [1] = R{ learn = 1, yellow = 20, grey = 40, item = 101 }, [2] = R{ learn = 1, yellow = 20, grey = 40, item = 102 } })
+	-- `spell` locked from `from` to `to`; recipe 1 is a tenth of recipe 2's price.
+	local function Locked(spell, from, to)
+		local fixed = {}
+		for s = from, to - 1 do fixed[s] = spell end
+		local prices = { [101] = 10, [102] = 100 }
+		return Solver.Plan(g, 1, {}, function(item) return prices[item] end, function() return true end, {}, {},
+			{ fillGaps = true, fixed = fixed, cuts = { [from] = true, [to] = true } })
+	end
+	for _, at in ipairs({ { 1, 2 }, { 1, 25 }, { 10, 11 }, { 30, 40 }, { 1, 40 } }) do
+		local steps = Locked(1, at[1], at[2])
+		local what = "locked " .. at[1] .. "-" .. at[2]
+		T.eq(Named(steps), "1:1-40", what)
+		T.eq(steps[1].crafts, Guide.Crafts(g.recipes[1], 1, 40), what .. ": its range's count, rounded once")
+	end
+	T.eq(Named(Locked(2, 10, 15)), "1:1-10 2:10-15 1:15-40", "another recipe locked: it keeps its points")
+end)
+
+-- MadeFirst is what the new solve, the kept route and the restored one all count with under Gather It Yourself. Recipe 1
+-- takes a part recipe 2 makes; both give a point a craft here, so 10-30 takes 10 of each, or 20 by its range alone.
+T.case("parts made first: a locked step counts its parts' points", function()
+	-- (Recipe 3, learned at 30 and dear before it, ends the step there.)
+	local function Made()
+		local g = Guide1({ [1] = R{ learn = 1, yellow = 60, grey = 80, item = 201 },
+			[2] = R{ learn = 1, yellow = 60, grey = 80, item = 101, makes = 201, yield = 1 },
+			[3] = R{ learn = 30, yellow = 80, grey = 80, item = 102 } })
+		g.prep = { [201] = 2 }
+		-- (Only a maker: never a step.)
+		g.recipes[2].step = false
+		return g
+	end
+	local prices = { [101] = 10, [102] = 1, [201] = 5000 }
+	local function Count(fixed)
+		local steps = Solver.Plan(Made(), 10, {}, function(item) return prices[item] end, function(id) return id ~= 2 end, {}, {},
+			{ fixed = fixed, maker = function(id) return id == 2 end })
+		local n, to = 0, nil
+		for _, st in ipairs(steps) do if st.spell == 1 then n, to = n + st.crafts, st.to end end
+		T.eq(to, 30, "(the step ends at 30: " .. Named(steps) .. ")")
+		return n
+	end
+	-- (Every point of it: the maker takes the free ones as a step of its own. Locked in part: test_route_counts.)
+	local all = {}
+	for s = 10, 29 do all[s] = 1 end
+	T.eq(Count(all), 10, "locked whole: 10 parts and 10 crafts, 10 to 30")
+end)
+T.case("parts made first: held ones give no point; in parts, each part of the step reaches its own end", function()
+	local g = Guide1({ [1] = R{ yellow = 60, grey = 80, item = 201 }, [2] = R{ yellow = 60, grey = 80, item = 101, makes = 201, yield = 1 } })
+	g.prep = { [201] = 2 }
+	-- (from: where the step starts; ...: where each part of it ends.)
+	local function Count(from, held, bought, ...)
+		local steps, out = {}, {}
+		for _, to in ipairs({ ... }) do
+			steps[#steps + 1] = { spell = 1, from = from, to = to, crafts = to - from }
+			from = to
+		end
+		Solver.MadeFirst(g, steps, { [201] = held }, bought)
+		for i, st in ipairs(steps) do out[i] = st.crafts end
+		return table.concat(out, " ")
+	end
+	T.eq(Count(10, 0, nil, 30), "10", "none held")
+	-- (10 + (c - 4) + c = 30.)
+	T.eq(Count(10, 4, nil, 30), "12", "4 held from the start: 8 made, 12 crafts")
+	T.eq(Count(14, 4, nil, 30), "10", "4 made, 4 points on: still 10")
+	T.eq(Count(20, 10, nil, 30), "10", "all 10 made: 10, none fewer")
+	T.eq(Count(26, 4, nil, 30), "4", "6 crafted: 4 left")
+	T.eq(Count(10, 0, { [201] = true }, 30), "20", "parts bought: the range's count")
+	-- (Cut: 5 and 5 reach 20, 5 and 5 reach 30. One part's range at the front, 10 to 11: at least one craft. From 11: 10
+	-- parts to 21, 10 crafts to 31; 9 end at 29, as far from 30: the larger. The rest of the whole's 10 was 9.)
+	T.eq(Count(10, 0, nil, 20, 30), "5 5", "cut at 20")
+	T.eq(Count(10, 0, nil, 11, 30), "1 10", "cut at 11")
+	-- (29 to 30: one part ends the point, one craft goes past it: never none.)
+	T.eq(Count(10, 0, nil, 29, 30), "10 1", "cut at 29")
+	-- (12 held: 10 of them for 10 crafts to 20. 2 left: 6 crafts take 4 more, to 24, and end at 30.)
+	T.eq(Count(10, 12, nil, 20, 30), "10 6", "cut at 20, 12 held: the last part takes the 2 left")
+	T.eq(Count(10, 20, nil, 20, 30), "10 10", "cut at 20, every part held: the ranges' counts")
+end)
+
+T.case("Guide.Join: parts of one recipe are one step, but for the cap of a rank still to learn", function()
+	local g = { ranks = { { cap = 75 }, { cap = 150 } } }
+	local function Text(steps, cap)
+		local out = {}
+		for _, st in ipairs(Guide.Join(g, steps, cap)) do
+			out[#out + 1] = tostring(st.spell) .. ":" .. st.from .. "-" .. st.to .. (st.locked and "!" or "")
+		end
+		return table.concat(out, " ")
+	end
+	local function Parts()
+		return { { spell = 1, from = 60, to = 61, locked = true }, { spell = 1, from = 61, to = 75 }, { spell = 1, from = 75, to = 80 },
+			{ spell = 2, from = 80, to = 90 }, { spell = 1, from = 90, to = 95 } }
+	end
+	T.eq(Text({}), "", "none")
+	T.eq(Text(Parts()), "1:60-80! 2:80-90 1:90-95", "no cap given: all joined, a return stays")
+	T.eq(Text(Parts(), 75), "1:60-75! 1:75-80 2:80-90 1:90-95", "the rank at 75 to learn: its border stays")
+	T.eq(Text(Parts(), 150), "1:60-80! 2:80-90 1:90-95", "learned: joined")
+	T.eq(Text({ { spell = 1, from = 10, to = 12 }, { spell = 1, from = 14, to = 16 } }), "1:10-12 1:14-16", "points missing between: apart")
+	T.eq(Text({ { from = 10, to = 12 }, { from = 12, to = 16 } }), "nil:10-12 nil:12-16", "no recipe: left alone")
+	local parts = Parts()
+	Guide.Join(g, parts)
+	T.ok(#parts == 5 and parts[1].to == 61, "the steps given stay as they are")
+end)
+
 return T.done()

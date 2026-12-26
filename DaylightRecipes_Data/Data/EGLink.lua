@@ -671,28 +671,47 @@ local quests = {
 
 -- Recipe item -> { [vendor npc] = price text }, as ns.RecipeVendorCosts.
 local costs = {
+[5483]={[261313]="140 copper"},
 [5642]={[12245]="1800 copper"},
 [5643]={[12245]="2000 copper"},
 [5973]={[12245]="650 copper"},
 [6068]={[12245]="1500 copper"},
+[6330]={[260487]="1200 copper"},
+[6368]={[260487]="400 copper"},
 [7451]={[12245]="2800 copper"},
 [7613]={[12245]="2000 copper"},
-[21099]={[257006]="500 copper"},
-[21219]={[257006]="5000 copper"},
+[13517]={[256629]="10 Deadwood Tribal Beads"},
+[18650]={[260566]="5000 copper"},
+[21099]={[257006]="500 copper",[259962]="500 copper",[270780]="500 copper"},
+[21219]={[257006]="5000 copper",[259962]="5000 copper",[270780]="5000 copper"},
+[22729]={[14828]="40 Darkmoon Prize Ticket"},
 [34262]={[13435]="5000 copper"},
 [34319]={[13435]="5000 copper"},
-[249486]={[253140]="15 Carved Centaur Totem"},
-[250979]={[253140]="60 Carved Centaur Totem"},
-[250985]={[253140]="60 Carved Centaur Totem"},
-[251390]={[253140]="60 Carved Centaur Totem"},
-[251458]={[253140]="60 Carved Centaur Totem"},
-[252833]={[253140]="15 Carved Centaur Totem"},
-[253665]={[2672]="150 copper"},
-[253668]={[2672]="250 copper"},
-[253974]={[253140]="15 Carved Centaur Totem"},
-[254682]={[253140]="15 Carved Centaur Totem"},
-[269901]={[253140]="60 Carved Centaur Totem"},
-[269903]={[253140]="60 Carved Centaur Totem"},
+[249486]={[253139]="60 Carved Centaur Totem",[253140]="15 Carved Centaur Totem"},
+[249489]={[253139]="60 Carved Centaur Totem",[253140]="15 Carved Centaur Totem"},
+[250979]={[253139]="15 Carved Centaur Totem",[253140]="60 Carved Centaur Totem"},
+[250985]={[253139]="15 Carved Centaur Totem",[253140]="60 Carved Centaur Totem"},
+[251390]={[253139]="15 Carved Centaur Totem",[253140]="60 Carved Centaur Totem"},
+[251458]={[253139]="15 Carved Centaur Totem",[253140]="60 Carved Centaur Totem"},
+[251460]={[259860]="7500 copper"},
+[252783]={[4225]="500 copper",[5565]="500 copper",[7854]="500 copper"},
+[252784]={[4225]="500 copper",[5565]="500 copper",[7854]="500 copper"},
+[252811]={[4225]="2000 copper",[7854]="2000 copper"},
+[252812]={[4225]="2000 copper",[7854]="2000 copper"},
+[252833]={[253139]="60 Carved Centaur Totem",[253140]="15 Carved Centaur Totem"},
+[253665]={[2672]="150 copper",[4168]="150 copper",[6567]="150 copper",[6568]="150 copper",[6574]="150 copper",[7940]="150 copper",[258415]="150 copper",[258572]="150 copper"},
+[253668]={[2672]="250 copper",[4168]="250 copper",[6567]="250 copper",[6568]="250 copper",[6574]="250 copper",[7940]="250 copper",[258415]="250 copper",[258572]="250 copper"},
+[253974]={[253139]="60 Carved Centaur Totem",[253140]="15 Carved Centaur Totem"},
+[254134]={[256629]="10 Deadwood Tribal Beads"},
+[254682]={[253139]="60 Carved Centaur Totem",[253140]="15 Carved Centaur Totem"},
+[269901]={[253139]="15 Carved Centaur Totem",[253140]="60 Carved Centaur Totem"},
+[269903]={[253139]="15 Carved Centaur Totem",[253140]="60 Carved Centaur Totem"},
+[274415]={[256629]="5 Deadwood Tribal Beads"},
+[274424]={[256629]="10 Deadwood Tribal Beads"},
+[274491]={[253139]="60 Carved Centaur Totem",[253140]="15 Carved Centaur Totem"},
+[274977]={[259860]="2000 copper"},
+[277716]={[4225]="150 copper"},
+[289560]={[256732]="180 Merchant's Favor"},
 }
 
 -- Material or tool -> { { npc, copper a stack (the full price), stack } }: sellers players recorded that ours lack.
@@ -872,6 +891,65 @@ local campUse = {[1291341]=220}
 ns.CostItems = ns.CostItems or {}
 ns.CostItems["Carved Centaur Totem"] = 254432
 ns.CostItems["Deadwood Tribal Beads"] = 263439
+
+-- (Candidate-only rows from tasks/07/transform.py, DDS-07 batch 20261220-222224-812760: inputs
+-- zero-gold.csv f7ccf4b80213975f, 07-data.md 6f63b59a2efafe68, 07-data-addendum-01-dds01.md e2a54d08160aba4b.)
+-- A currency a price above is paid in: its English name -> currency id (Calc.CostText names it in the
+-- game's language through C_CurrencyInfo). 3402 and 515 from EG Link costItems rows (zero-gold.csv);
+-- 1792 and 3469 named by EG Link (07-data.md section 1.3), used by no recipe, material or tool row today.
+ns.CostCurrencies = ns.CostCurrencies or {}
+ns.CostCurrencies["Darkmoon Prize Ticket"] = 515
+ns.CostCurrencies["Honor Points"] = 1792
+ns.CostCurrencies["Merchant's Favor"] = 3402
+ns.CostCurrencies["Tarnished Undermine Real"] = 3469
+
+-- Vendor -> { faction, standing a recorded window was opened at (1 Hated .. 8 Exalted, as PolestarRep) }.
+-- Recorded working, not a proven minimum: whether the vendor trades at a lower standing is not recorded.
+ns.VendorFaction = ns.VendorFaction or {}
+ns.VendorFaction[256629] = {2747,3}   -- Dala Fairmaw: Barkskin Burrow, Unfriendly
+-- Its name (the client's Faction table, 1.60.1.71309) where the game gives none yet: Where.Faction. Polestar.lua lacks it.
+if ns.PolestarNames and ns.PolestarNames.faction then ns.PolestarNames.faction[2747] = "Barkskin Burrow" end
+-- Faction -> the reputation every race starts at (client Faction.ReputationBase, race mask -1).
+ns.FactionStart = ns.FactionStart or {}
+ns.FactionStart[2747] = -3400
+-- Faction -> quests that reward it: { quest, reputation once, zone (AreaTable id; the quest log's), English title }.
+-- Amounts: EG Link 71427 quests (override / 100, else the client's QuestFactionReward tier); 7 of 19 match a
+-- recorded turn-in (EG Link 71091). Once each; whether any repeats is not recorded.
+ns.RepQuests = ns.RepQuests or {}
+ns.RepQuests[2747] = {
+{91696,500,616,"Open Season"},
+{91697,150,616,"Meet the Elders"},
+{93825,325,616,"Barkbound Blessings"},
+{93826,325,616,"Deal Dread to Deadwood"},
+{93827,325,616,"Windswept Wards"},
+{93828,325,616,"Herbs of the Hollow"},
+{93830,325,616,"Water of Hyjal"},
+{93831,200,616,"Sweetpaw Jam"},
+{93832,325,616,"Shatter the Stonewatchers"},
+{93833,325,616,"Wicked Wisdom"},
+{93834,325,616,"Burrow Beetles"},
+{93925,150,361,"Beads for Brerufa"},
+{93952,400,616,"Balance Through Strength"},
+{94504,200,616,"Barkskin Beginnings"},
+{95107,325,616,"Deeproar Down"},
+{95108,325,616,"Mystic Mix"},
+{95273,350,616,"Water of Hyjal"},
+{96666,200,616,"Burrow Bonding"},
+{96830,200,616,"Farsight Guided"},
+}
+-- Price item -> creatures recorded dropping it: { npc, English name, seen = items looted, windows = loot
+-- windows recorded, map = uiMap }. Few records (1 player, EG Link 71091 loot): say the counts, never a rate.
+ns.CostItemDrops = ns.CostItemDrops or {}
+ns.CostItemDrops[263439] = {
+{252063,"Deadwood Den Guardian",seen=5,windows=12,map=2482},
+{252096,"Deadwood Fel-Tender",seen=1,windows=5,map=2482},
+{252116,"Deadwood Totemic",seen=2,windows=4,map=2482},
+}
+-- Price item -> quests that TAKE it (never a source): { quest, amount taken, rep given, faction, npc, title, map, x, y }.
+ns.CostItemSpenders = ns.CostItemSpenders or {}
+ns.CostItemSpenders[263439] = {
+{quest=93925,amount=8,rep=150,faction=2747,npc=256978,title="Beads for Brerufa",map=2482,x=20.7,y=71.8},
+}
 
 -- Material or tool -> { [vendor npc] = the most one visit holds }: seen in limited stock (the newest limit).
 ns.VendorStock = {

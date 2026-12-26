@@ -227,7 +227,10 @@ local function OpenLine()
 	local fn = C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo
 	if type(fn) == "function" then
 		local ok, info = pcall(fn)
-		if ok and type(info) == "table" and type(info.professionID) == "number" then return info.professionID end
+		-- (0 with none open, as the game's own code reads it: Camelot\Blizzard_ProfessionsFrame.lua:91-96.)
+		if ok and type(info) == "table" and type(info.professionID) == "number" and info.professionID > 0 then
+			return info.professionID
+		end
 	end
 	return ns.state and ns.state.line or nil
 end
@@ -270,13 +273,16 @@ local function Flip(cast)
 	-- (By line the game opens only a primary profession; a secondary one (Cooking, First Aid) opened
 	-- Fishing that way. Its spell is cast instead, by the secure button over this one: FlipAttrs.)
 	local W = ns.Window
+	-- (Nor a primary one with the game's window on its professions book: Take.BookOn.)
 	if W and W.OpensByLine and not W.OpensByLine(line) then return end
+	if ns.Take and ns.Take.BookOn and ns.Take.BookOn() then return end
 	pcall(C_TradeSkillUI.OpenTradeSkill, line)
 end
 
 -- The secure action a click on the swap button carries (SecureOver.lua): the spell of the
 -- profession ours shows, when the click hands it to the game's window with no trade skill open (a
--- secondary profession opens only that way: Window.OpenAttrs). Nil otherwise: Flip alone.
+-- secondary profession opens only that way, and any with the game's window on its professions book:
+-- Window.OpensByLine). Nil otherwise: Flip alone.
 function Swap.FlipAttrs()
 	if InCombatLockdown() or Target() ~= "game" then return nil end
 	if ns.Take and ns.Take.Open() then return nil end

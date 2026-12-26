@@ -2,16 +2,18 @@
 -- The 5.3.0 and 5.0.0 What's New tours' options steps (RecipesGuide.lua: Price Basis, Draw on Maps, Enchant Next) on
 -- Daylight UI's REAL options window: each step's open() reaches Recipes' page, its target() is a
 -- shown row (the Enchant Next Key button row, found by its alsoKeys),
--- its close() closes the options unless the next step is on them too. Then the engine walks the tour
--- with Daylight UI's motion on (a closing window fades; the stand-in never ends the fade, as the
--- moment right after a close() in the game): Done on the last options step, a skip on the first,
+-- its close() closes the options unless the next step is on them too. Then the engine walks Help's
+-- tour with Daylight UI's motion on (a closing window fades, and counts as closed from the fade's
+-- start: its Motion.Shown; Advance plays the fade out): Done on its options step, then a skip there,
 -- each ends with the options closed; options open before the tour come back on their page. And
 -- Daylight UI's options window sits above the Recipes window and the Docked Pane (strata).
 Login()
 Advance(3)
--- (Daylight UI's own first-run setup window is up on a fresh profile: the guide waits behind it.)
+-- (Daylight UI's own first-run guide is up on a fresh profile. Once it closes, Daylight UI's What's New follows in the
+-- same window, 0.4 s later (its Welcome.lua, atLogin): closed too, so Recipes' welcome comes up there 4 s after login.)
 if _G.DaylightUIInstaller then _G.DaylightUIInstaller:Hide() end
 Advance(0.5)
+if _G.DaylightUIInstaller then _G.DaylightUIInstaller:Hide() end
 local D = DaylightUI
 local P = D.OptionsPanel
 local ns = NSOF.DaylightRecipes
@@ -119,7 +121,8 @@ if optionsOpen() then P.Toggle() end
 -- The engine, motion on: the What's New tour through to its end, skipped, and over open options.
 D.Motion.On = function() return true end
 local function start()
-	-- (Daylight UI's setup window and a popup, up again after the window switch: out of the way.)
+	-- (Daylight UI's setup window, the first time with Recipes' welcome in it, and a popup: out of the way. A What's New
+	-- tour never starts over that window.)
 	for _, nm in ipairs({ "DaylightUIInstaller", "StaticPopup1" }) do if _G[nm] then _G[nm]:Hide() end end
 	-- (Help's What's New: the newest three releases (Guide.lua NEWS_MAX). From 5.3.0 on that is past
 	-- 5.0.0's Enchant Next step, fix round 1 R5-HELP-TOUR; since 5.6.0 also past 5.3.0's steps.
@@ -139,7 +142,9 @@ local function why()
 	t[#t + 1] = "running=" .. tostring(Guide.Running()) .. " combat=" .. tostring(InCombatLockdown())
 	return table.concat(t, " ")
 end
+check("Recipes' welcome is what is up", D.InstallerPlugins.Running() == true)
 check("the tour starts", start(), why())
+check("closed, the welcome counts as answered", not Guide.Welcoming())
 local titles = {}
 for _ = 1, 10 do
 	if not Guide.Running() then break end
@@ -149,8 +154,8 @@ for _ = 1, 10 do
 	Guide.Next()
 	Advance(1.5)
 end
--- (Since 5.7.0 the newest three are 5.7.0, 5.6.0 and 5.5.0: with the game's window, 5.7.0's Plan From
--- Bags is the only step Help reaches; its route, queue and window cards are the Recipes Window's.)
+-- (Since 5.8.0 the newest three are 5.8.0, which has no tour, 5.7.0 and 5.6.0: with the game's window, 5.7.0's
+-- Plan From Bags is the only step Help reaches; its route, queue and window cards are the Recipes Window's.)
 check("it walked 5.7.0's options step from Help", table.concat(titles, ", ") == L["Plan From Bags"], table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())
 check("skip: it starts again", start())

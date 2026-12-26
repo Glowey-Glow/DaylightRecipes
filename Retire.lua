@@ -95,7 +95,7 @@ end
 -- Opening the window where Professionally Lost's commands went
 -- ---------------------------------------------------------------------------------------------
 
--- The Recipes window up (it is the profession window in use). False with the Docked Pane in use.
+-- The Recipes window up (it is the profession window in use). False with the Docked Pane in use, and in a fight.
 local function OpenWindow()
 	local W = ns.Window
 	if not W then return false end
@@ -103,7 +103,11 @@ local function OpenWindow()
 		ns.Print(L["The Docked Pane is in use: set %s to %s in the options."]:format(ns.Gold(L["Profession Window"]), ns.Gold(L["Recipes Window"])))
 		return false
 	end
-	if not W.Shown() then W.Toggle() end
+	if not W.Shown() then
+		-- (Closed in a fight, said in chat: false, so the saved tab isn't changed behind it.)
+		if W.Blocked and W.Blocked() then return false end
+		W.Toggle()
+	end
 	return true
 end
 

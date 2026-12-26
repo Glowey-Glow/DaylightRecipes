@@ -434,9 +434,14 @@ end
 
 -- A step makes first what stock and earlier steps leave short of a prep material no earlier step
 -- makes (GuideTab.MakeShort). While that maker still gives points at the step's start, the step's
--- count is the one whose crafts, played after the maker's, end closest to the step's end. Ties keep
--- the larger count. A locked step keeps its count.
-local function madeFirst(guide, steps, held, fixed, bought)
+-- count is the one whose crafts, played after the maker's, end closest to the step's end. Two ends as
+-- far from it: the larger count. A locked step alike: a lock holds its recipe and range, never a count, so a step counts the same
+-- new, kept and restored. Parts held give no point (`held`: what is owned as the count is made). A step in parts next to
+-- each other (cut at a rank's cap): where the points of parts made for it count, each part takes what ends closest to its
+-- own end, from its own start and what the ones before it leave of the held; else as RouteGuide.Cut has it.
+-- `canMake(id, item, from)`, when given: whether maker `id` makes `item` for a step from `from` (RoutePlan: the queue's own
+-- answer). One that can't gives no point.
+local function madeFirst(guide, steps, held, bought, canMake)
 	local prep = guide.prep or {}
 	local have, makes = {}, {}
 	for item in pairs(prep) do have[item] = held and held[item] or 0 end
@@ -447,7 +452,8 @@ local function madeFirst(guide, steps, held, fixed, bought)
 		local x = st.from
 		for _, pair in ipairs(r.reagents) do
 			local item = pair[1]
-			local M = prep[item] and not makes[item] and guide.recipes[prep[item]]
+			local id = not makes[item] and prep[item]
+			local M = id and (not canMake or canMake(id, item, st.from)) and guide.recipes[id]
 			local short = M and pair[2] * crafts - have[item] or 0
 			if short > 0 and ns.RouteGuide.Chance(M, math.floor(x)) > 0 then
 				x = Solver.Play(M, x, math.ceil(short / (M.yield or 1)))
@@ -455,30 +461,62 @@ local function madeFirst(guide, steps, held, fixed, bought)
 		end
 		return Solver.Play(r, x, crafts), x
 	end
+	-- The count, `most` at most, that ends closest to the step's end. (Crafts past the recipe's gray end at the same
+	-- skill as fewer do: the fewest that get there.)
+	local function closest(r, st, most)
+		local best, x = most, (ended(r, st, most))
+		for c = most - 1, 1, -1 do
+			local y = ended(r, st, c)
+			if y < x and math.abs(y - st.to) >= math.abs(x - st.to) then break end
+			best, x = c, y
+		end
+		return best
+	end
+	local function use(r, crafts)
+		for _, pair in ipairs(r.reagents) do
+			if have[pair[1]] then have[pair[1]] = math.max(0, have[pair[1]] - pair[2] * crafts) end
+		end
+	end
 
-	for _, st in ipairs(steps) do
+	local i = 1
+	while i <= #steps do
+		local st, first = steps[i], i
 		local r = st.spell and guide.recipes[st.spell]
-		if r then
-			local x0 = select(2, ended(r, st, st.crafts))
-			if x0 > st.from and not fixed[st.from] and st.crafts < math.huge then
-				local best, bestD = st.crafts, math.abs(ended(r, st, st.crafts) - st.to)
-				for c = st.crafts - 1, 1, -1 do
-					local d = math.abs(ended(r, st, c) - st.to)
-					if d >= bestD then break end
-					best, bestD = c, d
-				end
+		local after = steps[i + 1]
+		while r and after and after.spell == st.spell and after.from == st.to and st.crafts + after.crafts < math.huge do
+			st = { spell = st.spell, from = st.from, to = after.to, crafts = st.crafts + after.crafts }
+			i = i + 1
+			after = steps[i + 1]
+		end
+		-- (Whether parts made for it give points.)
+		local points = r and st.crafts < math.huge and select(2, ended(r, st, st.crafts)) > st.from
+		if points and i > first then
+			for k = first, i do
+				local part = steps[k]
+				part.crafts = closest(r, part, math.min(st.crafts, ns.RouteGuide.Crafts(r, part.from, part.to)))
+				use(r, part.crafts)
+			end
+		else
+			if points then
+				local best = closest(r, st, st.crafts)
 				if best < st.crafts then
-					st.cost = st.cost * best / st.crafts
+					st.cost = st.cost and st.cost * best / st.crafts
 					st.crafts = best
 				end
 			end
-			for _, pair in ipairs(r.reagents) do
-				if have[pair[1]] then have[pair[1]] = math.max(0, have[pair[1]] - pair[2] * st.crafts) end
+			local left = st.crafts
+			for k = i, first + 1, -1 do
+				steps[k].crafts = math.min(steps[k].crafts, left)
+				left = left - steps[k].crafts
 			end
-			if r.makes and prep[r.makes] then makes[r.makes] = true end
+			steps[first].crafts = left
+			if r then use(r, st.crafts) end
 		end
+		if r and r.makes and prep[r.makes] then makes[r.makes] = true end
+		i = i + 1
 	end
 end
+Solver.MadeFirst = madeFirst
 
 -- THE WHOLE-ROUTE CHECK (2026-12-11, the three-team route trial). The
 -- point-by-point pass can't see that a trainer's fee or a pattern is paid once, that a made part can
@@ -498,11 +536,15 @@ end
 -- uses, and what players counted on Classic), or the older server rule of 75% yellow and 25% green.
 -- The chance itself isn't proven on Forever.
 local NONE = 1e8                  -- a made part or rare material that can't be had: never worth it
+-- Whether the route a sum prices has tool `key` already (`know`: Whole's per-sum set). Its own function so a test can
+-- turn the check off for one case (test_route_toolonce's negative control); no state.
+function Solver.ToolHad(know, key) return know[key] == true end
 local function Whole(guide, skill, cap, own)
 	local G = ns.RouteGuide
 	local recipes, learned = guide.recipes, own.learned
 	local prep, craftOnly = guide.prep or {}, guide.craftOnly or {}
 	local craftPrice = own.craftPrice or 0
+	local paid = own.partsPaid
 	local W = {}
 
 	-- What a route pays to learn `id`, once: a trainer's fee or a pattern's price. A pattern in the
@@ -530,8 +572,17 @@ local function Whole(guide, skill, cap, own)
 	-- What one made part costs away from the route's own steps: { buy, make, crafts, at (the skill it can
 	-- be made from), by (its maker), steer }. `steer`: its buy is Gather It Yourself's steer weight ("collect",
 	-- loots, no price anyone pays), so it is made whenever it can be, as Solver.CraftCost and the
-	-- point-by-point pass count it; bought only while it can't be made.
+	-- point-by-point pass count it; bought only while it can't be made. `guess`: a material with no price is
+	-- in `make` (at its stand-in).
 	local parts = {}
+	-- What one of part `sub` costs inside another: money, crafts, the skill it can be made from, whether that is
+	-- a guess. (own.partsPaid: the plan makes none for it, so its price when it has one.)
+	local function inner(sub)
+		if sub.make and (sub.steer or not sub.buy or not paid and sub.make + craftPrice * sub.crafts < sub.buy) then
+			return sub.make, sub.crafts, sub.at, sub.guess
+		end
+		return sub.buy or UNKNOWN_PRICE, 0, 0, not sub.buy
+	end
 	local function partOf(item, depth)
 		local u = parts[item]
 		if u then return u end
@@ -548,15 +599,13 @@ local function Whole(guide, skill, cap, own)
 				if own.rare(pair[1]) then
 					at = math.huge
 				elseif prep[pair[1]] then
-					local sub = partOf(pair[1], depth + 1)
-					if sub.make and (sub.steer or not sub.buy or sub.make + craftPrice * sub.crafts < sub.buy) then
-						cost, crafts = cost + sub.make * pair[2], crafts + sub.crafts * pair[2]
-						at = math.max(at, sub.at)
-					else
-						cost = cost + (sub.buy or UNKNOWN_PRICE) * pair[2]
-					end
+					local each, runs, from, guess = inner(partOf(pair[1], depth + 1))
+					cost, crafts = cost + each * pair[2], crafts + runs * pair[2]
+					at = math.max(at, from)
+					u.guess = u.guess or guess
 				else
 					billAdd(bill, own.priceOf(pair[1]) * pair[2], own.kindOf(pair[1]))
+					u.guess = u.guess or not own.known(pair[1])
 				end
 			end
 			if at < math.huge then
@@ -577,27 +626,65 @@ local function Whole(guide, skill, cap, own)
 		return make and u.buy and math.min(make, u.buy) or make or u.buy or NONE
 	end
 
-	-- What having tool `key` (a runed rod, a hammer) costs a route, once: 0 held, else the cheapest of a
-	-- vendor's and making it with its recipe, materials and own tools (RouteData.ToolNeeds gives it so).
+	-- What having tool `key` (a runed rod, a hammer) costs a route first needing it at skill `s`, once, as the page has
+	-- the player get it (RouteData.ToolNeeds): 0 held; else made by the first of its makers (lowest learn skill first)
+	-- usable at `s` (learned, or its learn skill and gate reached), its fee, materials and own tools; else a vendor's
+	-- price. Kept, per tool by skill and depth, is the tool's own part only, never a sum over its sub-tools: { c = its
+	-- fee and materials (or price, or 0), guess, by = that maker, fee, subs = the maker's own tool keys }. It hangs on
+	-- nothing but the solve (learned, held, prices and fees), never on what a route has paid: a sub-tool's usable maker
+	-- follows `s` too, so the top maker alone is no key (DDS-15 F9).
 	local tools = {}
-	local function toolCost(key, depth)
-		local c = tools[key]
-		if c then return c end
+	local function toolNode(key, depth, s)
 		local t = guide.tools and guide.tools[key]
-		c = t and t.buy and t.price or nil
+		local first = 0
+		for i, id in ipairs(depth < 4 and t and t.makers or {}) do
+			local m = recipes[id]
+			if m and (learned[id] or (m.learn or 0) <= s and (m.gate or 0) <= s) then first = i break end
+		end
+		local at = tools[key]
+		if not at then at = {} tools[key] = at end
+		local slot = s * 8 + depth
+		local node = at[slot]
+		if node then return node end
+		local c, by, fee, subs
+		local guess = false
 		for _, item in ipairs(t and t.items or {}) do
 			if own.held and (own.held[item] or 0) > 0 then c = 0 end
 		end
-		for _, id in ipairs(not c and depth < 4 and t and t.makers or {}) do
-			local m = recipes[id]
-			local each = feeOf(id)
-			for _, pair in ipairs(m.reagents) do each = each + own.priceOf(pair[1]) * pair[2] end
-			for _, k in ipairs(m.tools or {}) do each = each + toolCost(k, depth + 1) end
-			if not c or each < c then c = each end
+		if not c and first > 0 then
+			by = t.makers[first]
+			local m = recipes[by]
+			fee = feeOf(by)
+			c = fee
+			for _, pair in ipairs(m.reagents) do
+				c = c + own.priceOf(pair[1]) * pair[2]
+				guess = guess or not own.known(pair[1])
+			end
+			subs = m.tools
 		end
-		c = c or 0
-		tools[key] = c
-		return c
+		c = c or t and t.buy and t.price or 0
+		node = { c = c, guess = guess, by = by, fee = fee or 0, subs = subs }
+		at[slot] = node
+		return node
+	end
+	-- What tool `key` adds to the route W.Cost is pricing (`know`: what that route has already, its tools, the recipes it
+	-- has taught), first needed at skill `s`: 0 when the route has it; else its own part, less its maker's fee when a step
+	-- taught that maker already, and each of the maker's own tools by the same rule. So each tool and each maker's fee
+	-- once in the route, nested or direct, in either order, as the page gives each once (RouteData.ToolNeeds, `given`).
+	local function toolCost(key, depth, s, know)
+		if Solver.ToolHad(know, key) then return 0, false end
+		know[key] = true
+		local node = toolNode(key, depth, s)
+		local c, guess = node.c, node.guess
+		if node.by then
+			if know[node.by] then c = c - node.fee end
+			know[node.by] = true
+		end
+		for _, k in ipairs(node.subs or {}) do
+			local each, g = toolCost(k, depth + 1, s, know)
+			c, guess = c + each, guess or g
+		end
+		return c, guess
 	end
 	-- The tools an output counts for: item -> { key... }.
 	local counts = {}
@@ -608,8 +695,17 @@ local function Whole(guide, skill, cap, own)
 		end
 	end
 
+	-- (own.partsPaid: what a step makes that is no part, leather (RouteData leaves it out of prep): a later step
+	-- takes what earlier steps made of it before paying, as the page does (RoutePlan's Dress, `reached`).)
+	local plainMade = paid and {} or nil
+	if plainMade then
+		for _, r in pairs(recipes) do
+			if r.makes and not (prep[r.makes] or craftOnly[r.makes]) then plainMade[r.makes] = true end
+		end
+	end
+
 	-- A recipe as the sums read it: where it gives points (lo to hi), the crafts to each skill, the
-	-- plain materials of a craft (raw) and the made or rare ones (uses).
+	-- plain materials of a craft (raw) and the made or rare ones (uses). (routeMats, routeOut: plainMade's.)
 	local rows = {}
 	local function rowOf(id)
 		local x = rows[id]
@@ -629,8 +725,9 @@ local function Whole(guide, skill, cap, own)
 				if boost ~= 1 then p, q = math.min(1, p * boost), math.min(1, q * boost) end
 				if p > 0 then c, n, t = c + (p < 1 and w or 1) / (p * ups), n + 1 / (p * ups), t + 1 / (q * ups) end
 			end
-			local bill, uses, steer = newBill(), {}, 0
+			local bill, uses, steer, guess = newBill(), {}, 0, false
 			local plainMats = own.owned and {} or nil
+			local routeMats
 			for _, pair in ipairs(r.reagents) do
 				local item = pair[1]
 				if prep[item] or craftOnly[item] or own.rare(item) then
@@ -639,17 +736,23 @@ local function Whole(guide, skill, cap, own)
 				end
 				if not (prep[item] or craftOnly[item]) then
 					billAdd(bill, own.priceOf(item) * pair[2], own.kindOf(item))
+					guess = guess or not own.known(item)
 					if plainMats and own.owned[item] then plainMats[#plainMats + 1] = pair end
+					if plainMade and plainMade[item] then
+						routeMats = routeMats or {}
+						routeMats[#routeMats + 1] = pair
+					end
 				end
 			end
-			x = { id = id, lo = lo, hi = hi, C = C, L = L, T = T, raw = billSum(bill), uses = uses, r = r }
+			x = { id = id, lo = lo, hi = hi, C = C, L = L, T = T, raw = billSum(bill), uses = uses, r = r, guess = guess }
 			-- (Plan From Bags: the owned plain materials, free up to where the recipe turns green.)
 			if plainMats and plainMats[1] then x.owns, x.green = plainMats, G.GreenFrom(r) end
+			x.routeMats = routeMats
+			if plainMade and r.makes and plainMade[r.makes] then x.routeOut, x.routeYield = r.makes, r.yield or 1 end
 			x.steer = x.raw + steer
 			if r.makes and (prep[r.makes] or craftOnly[r.makes]) then x.out, x.yield = r.makes, r.yield or 1 end
-			for _, key in ipairs(r.tools or {}) do
-				if toolCost(key, 0) > 0 then x.tools = x.tools or {} x.tools[#x.tools + 1] = key end
-			end
+			-- (Every tool it asks for: what one costs hangs on the skill the route first needs it at.)
+			for _, key in ipairs(r.tools or {}) do x.tools = x.tools or {} x.tools[#x.tools + 1] = key end
 			x.gives = r.makes and counts[r.makes]
 			if own.credit then x.steer = own.credit(id, r, x.steer) end
 			x.steer = x.steer + craftPrice
@@ -677,7 +780,62 @@ local function Whole(guide, skill, cap, own)
 	local supply, know = {}, {}
 	local ownedLeft = own.owned and {} or nil   -- (Plan From Bags: what each sum has left of the owned)
 	local bought
+	-- PARTS PAID (own.partsPaid), as RoutePlan's MakeMore and Dress have it. A part is made only by the last run before
+	-- that makes it: `madeAt`, its place in the log of part uses (logItem, and logLeft: what each use left). The plan
+	-- makes or buys an item's later shortages all alike, so the first one settles it (`settled`: "make" or "buy").
+	-- `lent`: leftovers the extra crafts took, which `supply` still counts, as MakeMore does.
+	local madeAt, settled, lent = {}, {}, {}
+	local logItem, logLeft, logged = {}, {}, 0
+	local plainLeft, took = {}, {}   -- (plainMade: what the runs so far made and left; what this run took of it)
+	-- What the parts left over at log place `from` (nil: none) save recipe `id` on `count` of what it makes: money,
+	-- crafts. `take`: they are used, and the other parts inside noted as bought.
+	local function leftovers(id, count, from, take, depth)
+		local money, crafts = 0, 0
+		local m = recipes[id]
+		for _, pair in ipairs(m.reagents) do
+			local item = pair[1]
+			if prep[item] then
+				local sub = partOf(item, depth)
+				local n, free = count * pair[2] / (m.yield or 1), nil
+				for i = from and from + 1 or logged + 1, logged do
+					if logItem[i] == item and (not free or logLeft[i] < free) then free = logLeft[i] end
+				end
+				free = math.min(n, free or 0)
+				local each, runs = inner(sub)
+				money, crafts = money + each * free, crafts + runs * free
+				if take and free > 0 then
+					lent[item] = (lent[item] or 0) + free
+					for i = from + 1, logged do
+						if logItem[i] == item then logLeft[i] = logLeft[i] - free end
+					end
+				end
+				if take and bought and n - free > 1e-9 then
+					if runs == 0 then
+						bought[item] = true
+					elseif depth < PREP_DEPTH then
+						leftovers(sub.by, n - free, nil, true, depth + 1)
+					end
+				end
+			end
+		end
+		return money, crafts
+	end
+	-- A run's use of part `item` leaves `left`: logged, and what it lacks of the lent ones paid (money, crafts).
+	local function useLogged(item, left)
+		local owed, money, crafts = lent[item] or 0, 0, 0
+		if owed > left then
+			local each, runs, _, guess = inner(partOf(item, 0))
+			money, crafts = each * (owed - left), runs * (owed - left)
+			W.guess = W.guess or guess or false
+			if bought and runs == 0 and owed - left > 1e-9 then bought[item] = true end
+			lent[item], owed = left, left
+		end
+		logged = logged + 1
+		logItem[logged], logLeft[logged] = item, left - owed
+		return money, crafts
+	end
 	-- (`curve`: which crafts count: "C" as the search weighs them, "L" the chance line, "T" 75% / 25%.)
+	-- W.guess after it: a stand-in (UNKNOWN_PRICE, UNAVAILABLE, NONE) is in the sum.
 	function W.Cost(picks, curve)
 		curve = curve or "C"
 		local each = curve == "C" and craftPrice or 0   -- (what making a part's crafts count for)
@@ -685,7 +843,15 @@ local function Whole(guide, skill, cap, own)
 		local n = runsOf(picks, runId, runFrom, runTo)
 		for k in pairs(supply) do supply[k] = nil end
 		for k in pairs(know) do know[k] = nil end
+		if paid then
+			for k in pairs(madeAt) do madeAt[k] = nil end
+			for k in pairs(settled) do settled[k] = nil end
+			for k in pairs(lent) do lent[k] = nil end
+			for k in pairs(plainLeft) do plainLeft[k] = nil end
+			logged = 0
+		end
 		local total, crafts = 0, 0
+		W.guess = false
 		local spent = own.creditRun and {} or nil
 		if ownedLeft then
 			for k in pairs(ownedLeft) do ownedLeft[k] = nil end
@@ -698,54 +864,83 @@ local function Whole(guide, skill, cap, own)
 			if x and a >= x.lo and b <= x.hi then
 				local c = x[curve][b] - x[curve][a]
 				crafts = crafts + c
+				W.guess = W.guess or x.guess
 				local pays = x.raw * c
+				-- (plainMade: what earlier runs made of it, taken first and not paid.)
+				for i = 1, x.routeMats and #x.routeMats or 0 do
+					local item = x.routeMats[i][1]
+					local left = plainLeft[item] or 0
+					if left > 0 then
+						local take = math.min(left, x.routeMats[i][2] * c)
+						plainLeft[item], took[item] = left - take, take
+						pays = pays - take * own.priceOf(item)
+					end
+				end
 				-- (Plan From Bags: owned units free over the run's orange and yellow crafts, then used up
-				-- by its green ones too.)
+				-- by its green ones too; past what earlier runs made.)
 				for i = 1, x.owns and #x.owns or 0 do
 					local item, per = x.owns[i][1], x.owns[i][2]
 					local left = ownedLeft[item] or 0
 					if left > 0 then
 						local g = math.min(b, x.green)
 						local early = g > a and (x[curve][g] - x[curve][a]) or 0
-						local free = math.min(left, per * early)
+						local rest = per * c - (took[item] or 0)
+						local free = math.min(left, per * early, rest)
 						pays = math.max(0, pays - free * own.priceOf(item))
-						ownedLeft[item] = math.max(0, left - per * c)
+						ownedLeft[item] = math.max(0, left - rest)
 					end
 				end
+				for i = 1, x.routeMats and #x.routeMats or 0 do took[x.routeMats[i][1]] = nil end
 				if not know[id] then
 					know[id] = true
 					total = total + feeOf(id)
-					for i = 1, x.tools and #x.tools or 0 do
-						local key = x.tools[i]
-						if not know[key] then
-							know[key] = true
-							total = total + toolCost(key, 0)
-						end
-					end
 				end
+				-- (Its tools, each once, with their makers' own tools and fees: also when the recipe was taught before
+				-- its step, as a tool's maker. What the route has already is free: toolCost.)
+				for i = 1, x.tools and #x.tools or 0 do
+					local tc, guess = toolCost(x.tools[i], 0, a, know)
+					total = total + tc
+					W.guess = W.guess or guess or false
+				end
+				local start = logged
 				for i = 1, #x.uses do
 					local item = x.uses[i][1]
 					local need = x.uses[i][2] * c
 					local have = supply[item] or own.held and own.held[item] or 0
 					local take = have < need and have or need
 					supply[item], need = have - take, need - take
+					if paid and prep[item] then
+						local money, runs = useLogged(item, have - take)
+						pays, crafts = pays + money, crafts + runs
+					end
 					if need > 1e-9 then
 						if craftOnly[item] or own.rare(item) then
 							pays = pays + NONE * need
+							W.guess = true
 						else
 							local u = partOf(item, 0)
-							local make = u.make and u.at <= a and (u.make + each * u.crafts) * need
+							local from, kept = madeAt[item], settled[item]
+							local can = u.make and u.at <= a
+								and not (paid and u.buy and not u.steer and (not from or kept == "buy"))
+							local money, runs = 0, 0   -- (what leftovers save)
+							if can and from then money, runs = leftovers(u.by, need, from, false, 1) end
+							local make = can and (u.make + each * u.crafts) * need - money - each * runs
 								+ (know[u.by] and 0 or feeOf(u.by))
 							local buy = u.buy and u.buy * need
-							if make and (u.steer or not buy or make < buy) then
-								pays, crafts = pays + u.make * need, crafts + u.crafts * need
+							if make and (u.steer or not buy or kept == "make" or make < buy) then
+								pays, crafts = pays + u.make * need - money, crafts + u.crafts * need - runs
+								if paid then leftovers(u.by, need, from, true, 1) end
+								if from then settled[item] = "make" end
+								W.guess = W.guess or u.guess or false
 								if not know[u.by] then
 									know[u.by] = true
 									total = total + feeOf(u.by)
 								end
 							else
 								pays = pays + (buy or NONE * need)
+								W.guess = W.guess or not buy
 								if bought then bought[item] = true end
+								if from then settled[item] = "buy" end
 							end
 						end
 					end
@@ -754,8 +949,11 @@ local function Whole(guide, skill, cap, own)
 				total = total + pays
 				for i = 1, x.gives and #x.gives or 0 do know[x.gives[i]] = true end
 				if x.out then supply[x.out] = (supply[x.out] or own.held and own.held[x.out] or 0) + c * x.yield end
+				if paid and x.out and prep[x.out] then madeAt[x.out] = start end
+				if x.routeOut then plainLeft[x.routeOut] = (plainLeft[x.routeOut] or 0) + c * x.routeYield end
 			elseif id then
 				total = total + NONE * (b - a)
+				W.guess = true
 			end
 		end
 		return total, crafts
@@ -766,12 +964,16 @@ local function Whole(guide, skill, cap, own)
 	end
 	-- Without the craft price: by the chance line, and by the 75% / 25% rule.
 	function W.Both(picks) return (W.Cost(picks, "L")), (W.Cost(picks, "T")) end
-	-- The made parts the picks are short of and that cost less to buy than to make: a set of items.
+	-- The made parts the picks are short of and that cost less to buy than to make: a set of items. (own.partsPaid:
+	-- those the plan buys. Not one a later step has made: RoutePlan reads the set by item, and would buy that too.)
 	function W.Bought(picks)
 		bought = {}
 		W.Cost(picks, "L")
 		local out = bought
 		bought = nil
+		for item, how in pairs(settled) do
+			if how == "make" then out[item] = nil end
+		end
 		return out
 	end
 
@@ -1018,12 +1220,20 @@ end
 -- pattern sold only at a standing they lack): never planned, not even to fill gaps.
 -- `opts.fixed` (skill -> recipe id) holds the player's locked steps: those points take that
 -- recipe whatever it costs, no later pass moves them, and the free points plan around them.
--- `opts.cuts` (a set of skills) starts a new step at each, so a locked step keeps its own range.
+-- `opts.cuts` (a set of skills): the borders of the locked steps, where the passes that size and merge runs start a
+-- new run. The steps never do: the same recipe going on past one is one step (stepsOf).
 -- `opts.craftPrice` and `opts.unit` (the whole-route check): what one craft counts for, and the smallest
 -- difference that matters, in the prices' unit. `opts.creditRun`: `opts.credit` over a whole run.
 -- `opts.offers`: OFFERS, below.
--- The steps carry `bought` (made parts cheaper to buy than to make), `total(list)` (what a list of
--- steps costs in all, fees once, and its bought parts) and `offer` (OFFERS).
+-- `opts.partsBought`: the plan buys a part no earlier step makes, so no step counts points from making one
+-- first (madeFirst). The counts only: what the search charges for such a part stays.
+-- `opts.canMake`: madeFirst's. The counts only, too.
+-- `opts.partsPaid`: such a part costs the route its price (RoutePlan's Buy mode lists it to buy), whatever making it
+-- would; one with no price costs its materials, as without it. One an earlier step makes is made or bought, whichever
+-- costs less.
+-- The steps carry `bought` (the made parts the route buys), `total(list)` (what a list of
+-- steps costs in all, fees once, its bought parts, and whether a stand-in for a material with no price is in
+-- that cost) and `offer` (OFFERS).
 -- `opts.maker(id, recipe)`, when given, lets in a maker `allow` drops: one the player can craft
 -- though its own materials fall outside the filter (the settle pass).
 local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, credit, skip)
@@ -1095,6 +1305,8 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		end
 		return prices[item]
 	end
+	-- Whether `item` has a price: priceOf answers a stand-in without one.
+	local function known(item) return priceFn(item, guide.items and guide.items[item]) ~= nil end
 
 	-- Limited supplies on hand: crafted gear, prep and rare materials the player holds,
 	-- plus what earlier picks make, minus what later picks use.
@@ -1265,7 +1477,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 						local c = pointCost(r, p, s)
 						if c then c = affordable(tier, c + feeShare(id, r, s)) end
 						-- Ties go to the recipe already known, then to the surer skill-up.
-						local known = learned[id] == true
+						local known = learned[id] == true   -- luacheck: ignore 421/known
 						if c and (not bestCost or c < bestCost
 							or (c == bestCost and known and not learned[best])
 							or (c == bestCost and known == (learned[best] == true) and p > bestP)) then
@@ -1299,7 +1511,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		local upgrade = anchorCost and best ~= anchor and usesOnly(guide.recipes[best], guide.recipes[anchor])
 		-- A recipe the player knows takes over at once from a held one still to learn
 		-- (Brilliant Smallfish, known, over Slitherskin Mackerel's pattern) when it costs no more.
-		local known = anchorCost and best and learned[best] and not learned[anchor]
+		local known = anchorCost and best and learned[best] and not learned[anchor]   -- luacheck: ignore 421/known
 		if anchorCost and best ~= anchor and bestCost <= anchorCost and (unlocked or upgrade or known) then
 			anchorCost = nil
 		end
@@ -1612,15 +1824,18 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 	local bought, total, offer
 	do
 		local unit = opts and opts.unit or 1
-		local whole = Whole(guide, skill, cap, { learned = learned, held = held, fees = opts and opts.fees, price = priceFn,
-			priceOf = priceOf, kindOf = kindOf, rare = rare, makes = makerUsable, credit = credit,
+		local function Sums(paid) return Whole(guide, skill, cap, { learned = learned, held = held, fees = opts and opts.fees, price = priceFn,
+			priceOf = priceOf, known = known, kindOf = kindOf, rare = rare, makes = makerUsable, credit = credit,
 			creditRun = credit and opts.creditRun or nil, craftPrice = opts and opts.craftPrice or Solver.CRAFT_PRICE,
-			unsure = Solver.UNSURE, unit = unit, offers = opts and opts.offers, owned = ownedStart })
+			unsure = Solver.UNSURE, unit = unit, offers = opts and opts.offers, owned = ownedStart,
+			partsPaid = paid }) end
+		local whole = Sums()
 		local filler = {}
 		for s = skill, cap - 1 do filler[s] = not (picks[s] and allowed[picks[s]]) end
 		local function frozen(s) return fixed[s] ~= nil or filler[s] or (holdEnd > skill and s < holdEnd) end
-		local most, mostT = whole.Both(picks)
-		if Solver.WHOLE then
+		local most, mostT
+		local function Search()
+			most, mostT = whole.Both(picks)
 			local was = {}
 			for s = skill, cap - 1 do was[s] = picks[s] end
 			whole.Improve(picks, ids, frozen, most, mostT, pause)
@@ -1650,17 +1865,43 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 				if not dropTrip(bothOf) then break end
 			end
 		end
+		local first = {}
+		for s = skill, cap - 1 do first[s] = picks[s] end
+		if Solver.WHOLE then Search() end
+		-- (opts.partsPaid: the route found can have a part costed at its making that the plan buys, dearer. Only then it
+		-- is searched again by what is paid, from that route and from the first picks: the cheapest of the three is it.)
+		if opts and opts.partsPaid then
+			local said = whole.Both(picks)
+			whole = Sums(true)
+			local paid = whole.Both(picks)
+			if Solver.WHOLE and paid > said + 0.5 * unit then
+				local best = {}
+				for s = skill, cap - 1 do best[s] = picks[s] end
+				for _, from in ipairs({ best, first }) do
+					for s = skill, cap - 1 do picks[s] = from[s] end
+					Search()
+					local sum = whole.Both(picks)
+					if sum < paid - 0.5 * unit then
+						paid = sum
+						for s = skill, cap - 1 do best[s] = picks[s] end
+					end
+				end
+				for s = skill, cap - 1 do picks[s] = best[s] end
+			end
+		end
 		bought = whole.Bought(picks)
 		if pause then pause() end
 
-		-- What `list` (steps: { spell, from, to }) costs in all, fees and patterns once; its bought parts.
+		-- What `list` (steps: { spell, from, to }) costs in all, fees and patterns once; its bought
+		-- parts; whether a stand-in is in that cost.
 		function total(list)
 			local map = {}
 			for s = skill, cap - 1 do map[s] = false end
 			for _, st in ipairs(list) do
 				for s = math.max(st.from, skill), math.min(st.to, cap) - 1 do map[s] = st.spell or false end
 			end
-			return (whole.Both(map)), whole.Bought(map)
+			local sum, buys = (whole.Both(map)), whole.Bought(map)
+			return sum, buys, whole.guess
 		end
 
 		-- OFFERS (`opts.offers`, recipe id -> what its pattern costs on the Auction House): the same
@@ -1688,12 +1929,14 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 		end
 	end
 
-	-- The steps of `list` (skill -> recipe).
+	-- The steps of `list` (skill -> recipe): one for each stretch of one recipe, counted once over all of it, whether
+	-- or not a part of it is locked (`fixed`, `cuts`). (Owner, 2026-12-21: held materials locked 161-162 and the same
+	-- item stood again as 162-163.) Only a rank's cap cuts a step: RouteGuide.SplitAtCaps, after this.
 	local function stepsOf(list, buys)
 		local steps, s = {}, skill
 		while s < cap do
 			local spell, from = list[s], s
-			while s < cap and list[s] == spell and not (s > from and cuts[s]) do s = s + 1 end
+			while s < cap and list[s] == spell do s = s + 1 end
 			if spell then
 				local crafts = G.Crafts(guide.recipes[spell], from, s)
 				steps[#steps + 1] = { spell = spell, from = from, to = s, crafts = crafts, cost = (cost[spell] or 0) * crafts,
@@ -1702,7 +1945,7 @@ local function solve(guide, skill, learned, priceFn, allow, prefer, held, opts, 
 				steps[#steps + 1] = { spell = nil, from = from, to = s, crafts = 0, cost = 0 }
 			end
 		end
-		if Solver.SETTLE ~= false then madeFirst(guide, steps, held, fixed, buys) end
+		if Solver.SETTLE ~= false and not (opts and opts.partsBought) then madeFirst(guide, steps, held, buys, opts and opts.canMake) end
 		return steps
 	end
 	local steps = stepsOf(picks, bought)

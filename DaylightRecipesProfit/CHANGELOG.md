@@ -1,5 +1,12 @@
 # Glowey's Recipes: Profit
 
+## 5.8.0 (in the Glowey's Recipes 5.8.0 download)
+
+- Prices: every amount that uses an Auction House price now says Estimate, as those prices change so often: Profit per Craft (Estimate), Sale Estimate After the 5% Cut, Profit If All Sell (Estimate), and Materials per Craft (Estimate) and Total Crafting Estimate when a material is bought there. The amounts themselves are worked out as before.
+- Plan: after Check Prices it says Estimate and how long ago the prices were checked. Exact Costs is now only for a plan with no material priced at the Auction House.
+- Text: labels and status words are in Title Case, such as Learn It First and Over Usual Price.
+- Fixed: Plan: an amount in the line under a row, such as 12g 34s 56c, is no longer split across two lines. It moves to the next line whole.
+
 ## 5.1.0 (in the Glowey's Recipes 5.1.0 download; its lines are in that CHANGELOG.md too)
 - Numbers: every price, cost and profit is Glowey's Recipes' own (one price pipeline): the sale is the lower of the price now and the usual price, less the 5% cut; each material the cheaper of buying and making it, an Auction House material at the higher of now and usual until Check Prices reads its listings. Profit no longer keeps a price history of its own (Glowey's Recipes took it in once).
 - Profit floors: a recipe shows only when it makes at least 20% and 25s per craft, from a price seen on 3 of the last 7 days and at most 3 days old. The rest are one line ("12 recipes under the floors.") with a Change Floors link. A plan must make 2g, else "No plan clears the floors." and which floor the best plan missed, with no amount.

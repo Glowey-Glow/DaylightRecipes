@@ -469,39 +469,41 @@ T.case("Auction House strip: a row's cost walks the steps; short supply and none
 	T.run(1)
 	local a = ahStrip()
 	T.eq(row(a, THREAD).right, "1120c", "10 thread: 4 at 100 and 6 at 120, not 10 times the lowest")
-	T.eq(row(a, THREAD).sub, "Auction House, for all 10", "the amount alone on the right; what it covers in the line under it")
+	T.eq(row(a, THREAD).sub, "AH Estimate, for All 10", "the amount alone on the right; what it covers in the line under it")
 	T.eq(row(a, CLOTH).right, "1800c", "100 cloth with 55 for sale: what the 55 cost")
-	T.eq(row(a, CLOTH).sub, "Auction House, for 55 of the 100 · no more for sale", "and the line says it is for 55 of the 100")
+	T.eq(row(a, CLOTH).sub, "AH Estimate, for 55 of the 100 · No More for Sale", "and the line says it is for 55 of the 100")
 	T.eq(row(a, CLOTH).rightInk, "WARN", "in the warning ink")
 	T.eq(row(a, CLOTH).subInk, "WARN", "the line too")
 	T.eq(row(a, ORE).right, "Sold Out", "an item with none for sale says so, as the vendor does")
-	T.ok(row(a, ORE).sub:find("look again later", 1, true), "and its line says what to do")
-	T.eq(row(a, VIAL).right, "about 24c", "an item whose steps were not read: about, the count times the lowest price")
-	T.eq(a.cost:GetText(), "Auction House, in All: about 2944c", "the strip's cost: an estimate while any row's is, and that it covers the list")
+	T.ok(row(a, ORE).sub:find("Look Again Later", 1, true), "and its line says what to do")
+	T.eq(row(a, VIAL).right, "24c", "an item whose steps were not read: the count times the lowest price, the amount alone")
+	T.eq(row(a, VIAL).sub, "AH Estimate, for All 8 · From the Lowest Price", "and its line says so")
+	T.eq(a.cost:GetText(), "Total AH Estimate: 2944c", "the strip's cost: an estimate that covers the list")
 	T.ok(a.lead:GetText():find("4", 1, true), "four items to buy")
 	-- The tooltip: the steps the purchase takes, the average, when they were read.
 	local tip = tipOf(row(a, THREAD))
-	T.ok(has(tip, "4 at 100c each") and has(tip, "6 at 120c each"), "the tooltip lists the steps the purchase takes")
-	T.ok(has(tip, "Average: 112c each"), "and the average for one")
-	T.ok(not has(tip, "only 10 for sale"), "no warning when there are enough")
+	T.ok(has(tip, "4 at 100c Each") and has(tip, "6 at 120c Each"), "the tooltip lists the steps the purchase takes")
+	T.ok(has(tip, "Average Estimate: 112c Each"), "and the average for one")
+	T.ok(not has(tip, "Only 10 for Sale"), "no warning when there are enough")
 	tip = tipOf(row(a, CLOTH))
-	T.ok(has(tip, "only 55 for sale"), "the short one's tooltip says how many there are")
+	T.ok(has(tip, "Only 55 for Sale"), "the short one's tooltip says how many there are")
 	local stamped = false
 	for _, l in ipairs(tip) do
-		if l:find("Prices checked", 1, true) then stamped = true end
+		if l:find("Prices Checked", 1, true) then stamped = true end
 	end
 	T.ok(stamped, "and when the prices were read")
 	T.eq(#tipOf(row(a, VIAL)) < #tip, true, "a row without steps adds none of that")
-	-- Every row's steps known: the cost is exact and says so by not saying "about".
+	-- Every row's steps known: still an estimate, the listings change by the minute (owner, 2026-12-21).
 	answer(VIAL, { { 50, 3 } })
 	T.run(1)
-	T.eq(a.cost:GetText(), "Auction House, in All: 2944c", "with every row's steps read the cost is exact")
+	T.eq(a.cost:GetText(), "Total AH Estimate: 2944c", "with every row's steps read the cost is still called an estimate")
+	T.eq(row(a, VIAL).sub, "AH Estimate, for All 8", "the row no longer goes by the lowest price")
 	-- Many steps: the first four, then how many more.
 	answer(THREAD, { { 1, 100 }, { 1, 101 }, { 1, 102 }, { 1, 103 }, { 1, 104 }, { 1, 105 }, { 50, 106 } })
 	T.run(1)
 	tip = tipOf(row(a, THREAD))
-	T.ok(has(tip, "1 at 103c each") and not has(tip, "1 at 104c each"), "four steps are listed")
-	T.ok(has(tip, "and 3 more steps"), "and the rest counted")
+	T.ok(has(tip, "1 at 103c Each") and not has(tip, "1 at 104c Each"), "four steps are listed")
+	T.ok(has(tip, "And 3 More Steps"), "and the rest counted")
 end)
 
 -- What a strip button's tooltip says.
@@ -539,13 +541,13 @@ T.case("Check Prices is the strip's button, not a line of the list; its note; wh
 	T.eq(AH.sent[1].itemID, THREAD, "with the first item listed")
 	T.eq(Prices.Checking() ~= nil, true, "it runs")
 	T.eq(a.main.text:GetText(), "Stop", "the button reads Stop while it does")
-	T.eq(a.note:GetText(), "Checking prices: 1 of 3", "and the strip's note says how far it is")
+	T.eq(a.note:GetText(), "Checking Prices: 1 of 3", "and the strip's note says how far it is")
 	T.ok(a.note:IsShown(), "which shows: it is not dropped from the compact strip while a check runs")
 	T.eq(a.rows, 1, "still one row")
 	T.eq(checkRow(a), nil, "and still nothing of it in the list")
 	answer(THREAD, { { 4, 100 }, { 51, 120 } })
 	T.run(1)
-	T.eq(a.note:GetText(), "Checking prices: 2 of 3", "it moves on")
+	T.eq(a.note:GetText(), "Checking Prices: 2 of 3", "it moves on")
 	T.eq(row(a, THREAD).right, "1120c", "and the row answered already shows its real cost")
 	-- Stop, from the strip's button.
 	a.main:Click()
@@ -553,7 +555,7 @@ T.case("Check Prices is the strip's button, not a line of the list; its note; wh
 	T.eq(a.main.text:GetText(), "Check Prices", "and is back to its word")
 	local told = false
 	for _, l in ipairs(tipOfButton(a.main)) do
-		if l:find("Prices checked", 1, true) then told = true end
+		if l:find("Prices Checked", 1, true) then told = true end
 	end
 	T.ok(told, "its tooltip says when prices were last checked")
 	local sent = #AH.sent
@@ -587,7 +589,7 @@ T.case("Check Prices is the strip's button, not a line of the list; its note; wh
 	T.ok(Prices.Checking() ~= nil, "a press on it starts the check")
 	T.eq(a.second.text:GetText(), "Stop", "and it reads Stop")
 	T.eq(a.main.text:GetText(), "Auctionator List", "the main button stays Auctionator's while a check runs")
-	T.eq(a.note:GetText(), "Checking prices: 1 of 2", "the note says how far the check is")
+	T.eq(a.note:GetText(), "Checking Prices: 1 of 2", "the note says how far the check is")
 	Prices.StopCheck()
 	closeAH()
 	-- A window too narrow for the three on one row: only then is Check Prices a line of the list.
@@ -628,27 +630,48 @@ T.case("a shared item: the Auction House asks for the cheaper units, the vendor 
 	local a = ahStrip()
 	T.eq(shows(a, THREAD), 4, "Auction House: the 4 that are cheaper than the vendor")
 	T.eq(row(a, THREAD).right, "400c", "at their price")
-	T.eq(a.cost:GetText(), "Auction House, in All: 400c", "the strip's cost is theirs")
-	T.eq(a.note:GetText(), "Saves 40c", "and what they save over the vendor")
+	T.eq(a.cost:GetText(), "Total AH Estimate: 400c", "the strip's cost is theirs")
+	T.eq(a.note:GetText(), "Saves 40c (Estimate)", "and what they save over the vendor")
 	T.ok(a.lead:GetText():find("1", 1, true), "one item to buy there")
-	T.eq(line(a, "cheaper").left, "2 more are cheaper at a vendor", "the vendor's share of the thread and the vials: two items")
-	line(a, "cheaper").onClick()
+	T.eq(line(a, "Cheaper").left, "2 More Are Cheaper at a Vendor", "the vendor's share of the thread and the vials: two items")
+	line(a, "Cheaper").onClick()
 	local extra
 	for _, r in ipairs(a.doc.rows) do
 		if type(r.left) == "string" and r.left:find("Item " .. THREAD .. " x 6", 1, true) then extra = r end
 	end
 	T.ok(extra ~= nil, "shown, the vendor's 6 are a row of their own")
 	T.eq(extra.right, "660c", "with the vendor's price")
-	T.eq(extra.sub, "Vendor, for all 6", "and its line says so")
+	T.eq(extra.sub, "Vendor, for All 6", "and its line says so")
 	closeAH()
 	T.vendor(shelf())
 	T.run(1)
 	local s = strip()
 	T.eq(shows(s, THREAD), 6, "vendor: the other 6")
-	T.eq(s.cost:GetText(), "In All: 680c", "the strip's cost: 6 thread and 5 vials, said as the whole list's")
+	T.eq(s.cost:GetText(), "Total: 680c", "the strip's cost: 6 thread and 5 vials, said as the whole list's")
 	T.ok(s.lead:GetText():find("2", 1, true), "two items needed here")
-	T.eq(line(s, "cheaper").left, "1 more is cheaper on the Auction House", "the Auction House's share is one item left out")
+	T.eq(line(s, "Cheaper").left, "1 More Is Cheaper on the Auction House", "the Auction House's share is one item left out")
 	T.eq(4 + shows(s, THREAD), 10, "the two strips ask for the whole between them, and nothing twice")
+end)
+
+T.case("a shared item in the Queue tab's costs: each strip's share at its price", function()
+	shared()
+	local c = ns.Shop.QueueCosts()
+	T.ok(c.rows[THREAD].ah == 400 and c.rows[THREAD].vendor == 660, "4 on the Auction House at 100, 6 at the vendor's 110")
+	T.eq(c.cost, 1080, "with 5 vials at 4: the two strips' 400 and 680")
+	-- (Calc.PlanCost's fifth: how many of them are the Auction House's.)
+	local function AHUnits(id, n) return (select(5, Calc.PlanCost(id, n))) end
+	T.eq(AHUnits(THREAD, 3), 3, "3 thread: all the Auction House's")
+	T.eq(AHUnits(THREAD, 10), 4, "10 thread: 4 are")
+	T.eq(AHUnits(VIAL, 5), 0, "a vendor's alone: none")
+	-- More than is for sale, no vendor: the rest has no price.
+	GAME.vendorPrice = {}
+	Calc.Forget()
+	Prices.SetSteps(THREAD, { { q = 4, p = 100 } })
+	local p = ns.Shop.BuyPrice(THREAD, 10)
+	T.ok(p.ah == 400 and p.missing == 6, "4 for sale of 10: their price, and 6 with none")
+	Prices.SetSteps(THREAD, {})
+	p = ns.Shop.BuyPrice(THREAD, 10)
+	T.ok(p.ah == nil and p.missing == 10, "none for sale of 10: no price, 10 missing")
 end)
 
 T.case("a shared item: Buy All Needed buys the vendor's share, a row its share, the rest only when asked for", function()
@@ -664,14 +687,14 @@ T.case("a shared item: Buy All Needed buys the vendor's share, a row its share, 
 	T.eq((T.boughtOf(VIAL)), 5, "and the vials")
 	T.run(2)
 	T.eq(row(s, THREAD), nil, "the vendor's share bought: the thread's row is gone here")
-	T.eq(line(s, "cheaper").left, "1 more is cheaper on the Auction House", "the 4 cheaper ones are still the Auction House's")
+	T.eq(line(s, "Cheaper").left, "1 More Is Cheaper on the Auction House", "the 4 cheaper ones are still the Auction House's")
 	T.eq(Shop.List("guide")[1].buy, 4, "4 are still to buy in all")
 	s.main.scripts.OnClick(s.main)
 	T.run(5)
 	T.eq((T.boughtOf(THREAD)), 6, "another press buys none of them")
 	-- Asked for: the row of the Auction House's share buys that share, here, on the player's own press.
 	GAME.limit[THREAD] = 10
-	line(s, "cheaper").onClick()
+	line(s, "Cheaper").onClick()
 	T.eq(shows(s, THREAD), 4, "shown, the other 4 are a row")
 	row(s, THREAD).onClick()
 	T.run(5)
@@ -750,7 +773,7 @@ T.case("a vendor's own price no higher than the Auction House's keeps the item a
 	T.vendor(shelf())
 	T.run(1)
 	T.eq(row(strip(), THREAD), nil, "cheaper on the Auction House than here: left out")
-	T.eq(line(strip(), "cheaper").left, "1 more is cheaper on the Auction House", "and said so")
+	T.eq(line(strip(), "Cheaper").left, "1 More Is Cheaper on the Auction House", "and said so")
 end)
 
 return T.done()

@@ -95,10 +95,22 @@ function Doc.Ago(stamp)
 	return Plural(days, "%d day ago", "%d days ago"):format(days)
 end
 
--- A cooldown of an hour or more, in words: "Ready in 2 hours, 5 minutes".
+-- The same for a label ("Last Scan 2 Hours Ago"); Doc.Ago is for sentences.
+function Doc.AgoLabel(stamp)
+	local s = time() - (stamp or 0)
+	if s < 3600 then return L["%d Min Ago"]:format(math.max(1, math.floor(s / 60))) end
+	if s < 86400 then
+		local h = math.floor(s / 3600)
+		return Plural(h, "%d Hour Ago", "%d Hours Ago"):format(h)
+	end
+	local days = math.floor(s / 86400)
+	return Plural(days, "%d Day Ago", "%d Days Ago"):format(days)
+end
+
+-- A cooldown of an hour or more, in words: "Ready in 2 Hours, 5 Minutes".
 function ns.ReadyIn(cd)
 	local h, m = math.floor(cd / 3600), math.floor(cd % 3600 / 60)
-	return L["Ready in %s, %s"]:format(Plural(h, "%d hour", "%d hours"):format(h), Plural(m, "%d minute", "%d minutes"):format(m))
+	return L["Ready in %s, %s"]:format(Plural(h, "%d Hour", "%d Hours"):format(h), Plural(m, "%d Minute", "%d Minutes"):format(m))
 end
 
 -- What something asks to learn, said one way everywhere: "Skill 200 (Minimum Level 35)", or
@@ -254,7 +266,10 @@ local function MakeRow(child)
 		end
 		-- (A right click only acts on rows that want one: buying or learning on it would surprise.)
 		if button ~= "LeftButton" and not self.rightClick then return end
-		if self.onClick then self.onClick(button, self) end
+		if self.onClick then
+			if self.doc then self.doc.presses = (self.doc.presses or 0) + 1 end
+			self.onClick(button, self)
+		end
 	end)
 	-- (Dragged: what the row hands the cursor, a spell for the action bars. D:Row registers the drag
 	-- only on rows that have one, so a slip of the mouse on any other row is still a click.)
@@ -326,8 +341,11 @@ function Doc.New(parent, opts)
 		if d.still then return end
 		Unarm()
 		local range = self:GetVerticalScrollRange() or 0
-		local to = math.max(0, math.min(range, self:GetVerticalScroll() - delta * 48))
+		local from = self:GetVerticalScroll() or 0
+		local to = math.max(0, math.min(range, from - delta * 48))
 		self:SetVerticalScroll(to)
+		-- (A held slot (D:Pin) moves with the player's own scroll: held where the wheel left it.)
+		if d.pin then d.pin.o = d.pin.o - (to - from) end
 		FitThumb(d)
 	end)
 	scroll:SetScript("OnScrollRangeChanged", function() FitThumb(d) end)
@@ -337,6 +355,11 @@ function Doc.New(parent, opts)
 		FitThumb(d)
 	end)
 	scroll:HookScript("OnHide", Unarm)
+	-- (Hidden, its next draw is a fresh one: nothing held (D:Pin), and its page knows (d.hid).)
+	scroll:HookScript("OnHide", function()
+		d.pin, d.keep = nil, nil
+		d.hid = true
+	end)
 	-- (Wider or narrower than the page was drawn at: drawn again, so its text wraps to the new width.)
 	scroll:SetScript("OnSizeChanged", function(_, w)
 		if not w or w <= 0 then return end
@@ -382,6 +405,9 @@ function D:Begin()
 		p.used = 0
 	end
 	self.y = 8
+	if self.pin then self.pin.want, self.pin.seen = nil, nil end
+	if self.keep then self.keep.want = nil end
+	self.at, self.folds = {}, {}
 	-- (A doc of a fixed width uses it: a frame just shown may not have its size laid out yet.)
 	local w = self.fixed or self.scroll:GetWidth()
 	if w and w > 0 then self.child:SetWidth(w) end
@@ -391,8 +417,37 @@ end
 function D:Finish()
 	if not self.still then self:Gap(8) end
 	self.drawn = true
-	self.child:SetHeight(math.max(1, self.y))
 	local scroll = self.scroll
+	-- (A held slot, D:Pin, on a page that drew its place (D:Room / D:Spot): the scroll that puts it where it was on
+	-- screen, and the page at least as tall as that scroll needs (a pad after the last row). Blizzard's order:
+	-- the child's height, UpdateScrollChildRect, then the scroll (HybridScrollFrame.lua:155-156, ItemTextFrame.lua:128-131).)
+	local pin = not self.still and self.pin or nil
+	if pin and not pin.seen then
+		self.pin, pin = nil, nil
+	end
+	if pin then
+		local view = scroll:GetHeight() or 0
+		local high = math.max(1, self.y)
+		if pin.want then
+			high = math.max(high, pin.want + view)
+		else
+			-- (Its slot not drawn this time (a press's own draw): the pad kept as it was, so the scroll stays put.)
+			high = math.max(high, pin.h or 0)
+		end
+		pin.h = high
+		self.child:SetHeight(high)
+		scroll:UpdateScrollChildRect()
+		if pin.want then scroll:SetVerticalScroll(pin.want) end
+	else
+		self.child:SetHeight(math.max(1, self.y))
+	end
+	-- (A fold's press, D:Keep: this one draw puts its row back where it was, as far as the page itself reaches.)
+	local keep = self.keep
+	self.keep = nil
+	if keep and keep.want and not pin and not self.still then
+		scroll:UpdateScrollChildRect()
+		scroll:SetVerticalScroll(math.max(0, math.min(keep.want, scroll:GetVerticalScrollRange() or 0)))
+	end
 	if self.still then
 		scroll:SetVerticalScroll(0)
 		self.thumb:Hide()
@@ -400,7 +455,7 @@ function D:Finish()
 		return
 	end
 	local range = scroll:GetVerticalScrollRange() or 0
-	if scroll:GetVerticalScroll() > range then scroll:SetVerticalScroll(range) end
+	if not pin and scroll:GetVerticalScroll() > range then scroll:SetVerticalScroll(range) end
 	self.thumb:SetColorTexture(API.Accent())
 	self.thumb:SetAlpha(0.5)
 	FitThumb(self)
@@ -458,6 +513,71 @@ end
 
 function D:Gap(n) self.y = self.y + n end
 
+-- HELD SLOTS: a press in a slot that a redraw could move (RoutePage's Switch: the route above it can come back longer
+-- or shorter) keeps that slot at the same place on screen, so a second press there lands on it again and never on
+-- what moved in. While drawing, the page calls D:Room(key) where room may be added (above what may move under it) and
+-- D:Spot(key) where the slot begins; the slot's press calls D:Pin(key). Every later draw scrolls so the slot is
+-- where it was; where the scroll can't reach, room above (one more pass, D:Redo) or a pad at the end (Finish).
+-- D:Unpin at the page's next fresh draw (shown again, another line, a draw no press brought); hiding drops it too.
+-- A draw of a page that never calls D:Room or D:Spot (another tab) drops it.
+-- holds (optional): a function, true while the slot must stay held whatever row is pressed meanwhile (D:Keep: that
+-- row's press leaves the slot alone then). Without it the next such press lets go of the slot.
+function D:Pin(key, holds)
+	local y = self.at and self.at[key]
+	if not y then return end
+	self.keep = nil
+	self.pin = { key = key, o = y - (self.scroll:GetVerticalScroll() or 0), holds = holds }
+end
+function D:Unpin() self.pin = nil end
+function D:Room(key)
+	local pin = self.pin
+	if not (pin and pin.key == key) then return end
+	pin.seen = true
+	if (pin.room or 0) > 0 then self:Gap(pin.room) end
+end
+function D:Spot(key)
+	self.at = self.at or {}
+	self.at[key] = self.y
+	local pin = self.pin
+	if not (pin and pin.key == key) then return end
+	pin.seen = true
+	local want = self.y - pin.o
+	if want < 0 then
+		-- (Above the top: room for it, drawn once more from the top.)
+		pin.room = (pin.room or 0) - want
+		pin.redo = true
+		want = 0
+	end
+	pin.want = want
+end
+-- True once after a draw that added room: the page draws again (Begin, then the same draw), and the slot lands exactly.
+function D:Redo()
+	local pin = self.pin
+	if pin and pin.redo then
+		pin.redo = nil
+		return true
+	end
+	return false
+end
+-- A FOLD'S ROW (D:Fold, RoutePage's Recipe List) AND A STEP'S (RoutePage's StepList): its press keeps it where it is on
+-- screen for the one draw it brings, and lets go of any held slot, with the room and pad that slot had. (A step's row
+-- used to be a held slot itself, and asked for room above the page: the owner's empty area, 2026-12-21.) No room or pad
+-- is ever added here: where the page is too short for the row to stay, at its top or its end, the row moves. The page
+-- calls D:Keep(spot) where the row begins; the function it returns is called by the press, before the redraw.
+-- A slot whose page still needs it held (D:Pin's holds) stays held, and the row goes where the page takes it.
+function D:Keep(spot)
+	local y, keep = self.y, self.keep
+	if keep and keep.spot == spot then keep.want = y - keep.o end
+	return function()
+		local pin = self.pin
+		if pin and pin.holds and pin.holds() then return end
+		self.pin = nil
+		self.keep = { spot = spot, o = y - (self.scroll:GetVerticalScroll() or 0) }
+	end
+end
+-- How many presses this doc's buttons and rows have had (a page tells its own redraws from the others').
+function D:Presses() return self.presses or 0 end
+
 function D:Line(text, size, ink, indent)
 	size = size or "body"
 	indent = indent or 0
@@ -514,6 +634,10 @@ function D:Fold(o)
 	local redraw = o.redraw or self.redraw
 	local alt = o.alt
 	self:Gap(tonumber(o.gap) or 8)
+	-- (One section can be on a page twice, the card's and a picked step's under it: each row its own place.)
+	self.folds = self.folds or {}
+	self.folds[o.key] = (self.folds[o.key] or 0) + 1
+	local hold = self:Keep("fold:" .. tostring(o.key) .. "#" .. self.folds[o.key])
 	self:Row({ icon = o.icon, left = o.title, leftInk = o.leftInk or "LABEL", right = right, rightInk = ink, indent = o.indent,
 		sub = sub, subInk = o.subInk,
 		hover = { text = open and L["Hide"] or L["Show"], ink = "ACCENT" },
@@ -526,9 +650,39 @@ function D:Fold(o)
 		onClick = function(button)
 			if alt and button == "RightButton" then return alt() end
 			st.fold[o.key] = not open
-			if redraw then redraw() end
+			if redraw then
+				hold()
+				redraw()
+			end
 		end })
 	return open
+end
+
+-- A row's sub line, text, for a width of w. The game may end a line at any space, also inside an amount: its gold on one line, its
+-- silver on the next. Where it would, a line break takes the place of the space before the amount, so it stays whole. Any other text
+-- comes back unchanged. (Modules/Cards.lua does the same for Card Look's own pieces, Broken; it is local to that file.)
+local function Whole(fs, text, w)
+	-- (\1: a space inside an amount, between two coins, as pictures or letters, or in "1 234".)
+	local tied, n = text
+	repeat tied, n = tied:gsub("(%d[|%a\128-\255]*) (%d+[|%a\1\128-\255])", "%1\1%2") until n == 0
+	-- (Where the last amount ends. No line after it can break one.)
+	local _, last = tied:find("^.*\1[^ ]*")
+	if not last then return text end
+	local function Fits(from, to)
+		fs:SetText(text:sub(from, to))
+		return (fs:GetUnboundedStringWidth() or 0) <= w
+	end
+	if Fits(1, last) then return text end
+	-- (Chinese or Korean: every line up to there is ended here. Whether the game ends one between two of their letters is in no file.)
+	local every, from = text:find("[\227-\237]") ~= nil, 1
+	for at, word, past in tied:sub(1, last):gmatch("()([^ ]+)()") do
+		if at > from and not Fits(from, past - 1) then
+			local tie = word:find("\1", 1, true)
+			if every or tie and Fits(from, at + tie - 2) then text = text:sub(1, at - 2) .. "\n" .. text:sub(at) end
+			from = at
+		end
+	end
+	return text
 end
 
 -- o: icon (a file) or atlas (the game's art by name), left, right, sub, leftInk, rightInk, subInk,
@@ -547,6 +701,7 @@ function D:Row(o)
 	local w = self.width - self.pad * 2 + 8 - indent - (tonumber(o.trail) or 0)
 	r:SetPoint("TOPLEFT", child, "TOPLEFT", self.pad - 4 + indent, -self.y)
 	r.onClick, r.tip, r.link, r.rightClick, r.onDouble = o.onClick, o.tip, o.link, o.rightClick, o.onDouble
+	r.doc = self
 	r.shift = type(o.shift) == "table" and o.shift or nil
 	r.hover = type(o.hover) == "table" and o.hover or nil
 	r.drag = type(o.drag) == "function" and o.drag or nil
@@ -624,7 +779,7 @@ function D:Row(o)
 	if o.sub then
 		r.sub:SetPoint("TOPLEFT", r, "TOPLEFT", x, -(top + 3))
 		r.sub:SetWidth(math.max(20, inner))
-		r.sub:SetText(o.sub)
+		r.sub:SetText(Whole(r.sub, o.sub, math.max(20, inner)))
 		r.sub:SetTextColor(Color(o.subInk or "TEXT"))
 		r.sub:Show()
 		h = math.max(34, top + 3 + math.ceil(r.sub:GetStringHeight()) + 4)
@@ -645,7 +800,10 @@ end
 
 -- A line of DaylightUI buttons, left to right: { { text, onClick, off, width, active (lit), min
 -- (the least width of one sized to its words: 64), secure, after, tip (a secure action's stand-in:
--- SecureOver.Arm) }, ... }. One past the page's edge goes on a new line.
+-- SecureOver.Arm), pool (frames of its own, shared with no other button: one that comes and goes under the
+-- player's press; a name per thing it answers, so a later press on its frame can mean nothing else), keep (at
+-- least as wide as its frame was last drawn) }, ... }.
+-- One past the page's edge goes on a new line.
 -- opts (for a line of small chips: the strips' list pair and profession tags, Shop.lua):
 -- height (24), gap (6: between two buttons, and under the line), pad (a button sized to its words
 -- is that much wider than them; without it, DaylightUI's own fit: 32).
@@ -657,8 +815,12 @@ function D:Buttons(list, indent, opts)
 	local gap = opts and opts.gap or 6
 	local pad = opts and opts.pad or nil
 	local tall = high          -- the tallest button on this line
+	local doc = self
 	for _, spec in ipairs(list) do
-		local b = self:Take("button", function() return API.Button(child, "", 24) end)
+		local b = self:Take(spec.pool or "button", function() return API.Button(child, "", 24) end)
+		-- (spec.keep: at least as wide as this frame was last drawn. A button drawn on another's frame, in its place
+		-- (Cancel on Pick's), covers all of where that one was, in any language, and what follows starts past it.)
+		local was = spec.keep and b:GetWidth() or 0
 		b:SetHeight(high)
 		b.text:SetWidth(0)
 		b.text:SetWordWrap(false)
@@ -670,6 +832,7 @@ function D:Buttons(list, indent, opts)
 		else
 			b.FitWidth(spec.min or 64)
 		end
+		if was and was > (b:GetWidth() or 0) then b:SetWidth(was) end
 		-- (Words wider than the page: the button as wide as the page, its words on two lines or more.)
 		local most = self.width - self.pad - left
 		if most > 40 and b:GetWidth() > most then
@@ -686,7 +849,15 @@ function D:Buttons(list, indent, opts)
 		end
 		tall = math.max(tall, b:GetHeight())
 		b:SetPoint("TOPLEFT", child, "TOPLEFT", x, -self.y)
-		b:SetScript("OnClick", function() if spec.onClick then spec.onClick() end end)
+		-- (Not drawn this time, or its page out of sight: nothing. A controller presses the frame it has
+		-- selected while it is enabled, shown or not: SmartNavigation.lua:1639-1652, Utility.lua:215-227.)
+		b:SetScript("OnClick", function(btn)
+			if btn and btn.IsVisible and not btn:IsVisible() then return end
+			if spec.onClick then
+				doc.presses = (doc.presses or 0) + 1
+				spec.onClick()
+			end
+		end)
 		b.SetOff(spec.off == true)
 		if b.SetActive then b.SetActive(spec.active == true) end
 		-- (A secure action's stand-in, SecureOver.lua: spec.secure() gives its attributes, spec.after

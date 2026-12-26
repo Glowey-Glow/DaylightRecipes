@@ -81,10 +81,10 @@ end
 -- The list's last line when the filter left something out: its row, or nil.
 local function quiet(s)
 	for _, r in ipairs(s.doc.rows) do
-		if type(r.left) == "string" and r.left:find("cheaper", 1, true) then return r end
+		if type(r.left) == "string" and r.left:find("Cheaper", 1, true) then return r end
 	end
 end
--- A quiet line of the list by a word of it ("look for", "removed"), or nil.
+-- A quiet line of the list by a word of it ("Look For", "Removed"), or nil.
 local function line(s, word)
 	for _, r in ipairs(s.doc.rows) do
 		if type(r.left) == "string" and r.left:find(word, 1, true) then return r end
@@ -174,15 +174,15 @@ T.case("vendor: what is cheaper on the Auction House is left out, with one line 
 	T.run(1)
 	local s = strip()
 	T.ok(s.lead:GetText():find("2", 1, true), "the strip counts what is listed and sold here: vials and the gem")
-	T.eq(s.cost:GetText(), "In All: 120c", "its cost is theirs alone")
+	T.eq(s.cost:GetText(), "Total: 120c", "its cost is theirs alone")
 	T.eq(s.note:GetText(), "+1 Not Sold Here", "another vendor's item is not sold here, as before")
 	T.ok(row(s, VIAL) and row(s, GEM), "the vendor's item and the unpriced one sold here are rows")
 	T.eq(row(s, THREAD), nil, "the thread is not: it is cheaper on the Auction House")
 	T.eq(row(s, CLOTH), nil, "nor the unpriced item this vendor doesn't sell")
-	local cheaper, look = quiet(s), line(s, "look for")
-	T.eq(cheaper.left, "2 more are cheaper on the Auction House", "one line says how many are cheaper there")
+	local cheaper, look = quiet(s), line(s, "Look For")
+	T.eq(cheaper.left, "2 More Are Cheaper on the Auction House", "one line says how many are cheaper there")
 	T.eq(cheaper.right, "Show", "and offers to show them")
-	T.eq(look.left, "1 more to look for on the Auction House", "the unpriced one has a line of its own: it is not called cheaper")
+	T.eq(look.left, "1 More to Look For on the Auction House", "the unpriced one has a line of its own: it is not called cheaper")
 	T.eq(look.right, "Show", "which offers the same")
 	T.eq(s.doc.rows[#s.doc.rows], look, "the two are the list's last lines, in that order")
 	cheaper.onClick()
@@ -193,8 +193,8 @@ T.case("vendor: what is cheaper on the Auction House is left out, with one line 
 	T.eq(row(s, 9001).right, "Auction House", "and says where it comes from")
 	T.eq(quiet(s).right, "Hide", "the line then offers to hide them again")
 	T.ok(s.lead:GetText():find("2", 1, true), "the count stays what is listed")
-	T.eq(s.cost:GetText(), "In All: 120c", "and so does the cost")
-	line(s, "look for").onClick()
+	T.eq(s.cost:GetText(), "Total: 120c", "and so does the cost")
+	line(s, "Look For").onClick()
 	T.eq(row(s, CLOTH).right, "Elsewhere", "the other line shows its own, with where it comes from as far as that is known")
 	T.eq(row(s, CLOTH).onClick, nil, "it cannot be bought here")
 	quiet(s).onClick()
@@ -216,7 +216,7 @@ T.case("vendor: one left out is said in the singular", function()
 	ah(THREAD, 8)
 	T.vendor(shelf())
 	T.run(1)
-	T.eq(quiet(strip()).left, "1 more is cheaper on the Auction House", "one")
+	T.eq(quiet(strip()).left, "1 More Is Cheaper on the Auction House", "one")
 end)
 
 T.case("vendor: with everything sold here cheaper on the Auction House the strip stays and says so", function()
@@ -233,7 +233,7 @@ T.case("vendor: with everything sold here cheaper on the Auction House the strip
 	T.eq(s.cost:GetText(), "", "no cost")
 	T.eq(s.main.off, true, "Buy All Needed is off")
 	T.eq(s.doc.lines[1], "Nothing on this list to buy here.", "the list says it is empty")
-	T.eq(quiet(s).left, "1 more is cheaper on the Auction House", "and why")
+	T.eq(quiet(s).left, "1 More Is Cheaper on the Auction House", "and why")
 	s.main.scripts.OnClick(s.main)
 	T.run(2)
 	T.eq(#GAME.bought, 0, "a press on the dead button buys nothing")
@@ -353,7 +353,7 @@ T.case("an item that becomes cheaper on the Auction House under a Buy All Needed
 	T.ok(not said("Item " .. THREAD), "and the thread is not reported as out of stock")
 	T.ok(up(strip()), "the strip stays")
 	T.ok(strip().lead:GetText():find("0", 1, true), "counting none")
-	T.eq(quiet(strip()).left, "1 more is cheaper on the Auction House", "the thread is on the last line instead")
+	T.eq(quiet(strip()).left, "1 More Is Cheaper on the Auction House", "the thread is on the last line instead")
 end)
 
 -- ---- the Auction House's strip -------------------------------------------------------------------
@@ -373,16 +373,16 @@ T.case("Auction House: what is cheaper at a vendor is left out, with one line th
 	local a = ahStrip()
 	T.ok(up(a), "the strip shows")
 	T.ok(a.lead:GetText():find("3", 1, true), "it counts what is listed: thread, cloth and the unpriced gem")
-	T.eq(a.cost:GetText(), "Auction House, in All: about 450c", "the cost is the listed items': 30 thread at 8 and 7 cloth at 30 (an estimate: no price steps read)")
-	T.eq(a.note:GetText(), "Saves 60c", "and what the thread saves over its vendor")
-	T.eq(row(a, THREAD).right, "about 240c", "a row cheaper here has its price here, said as about while its steps are not read")
-	T.eq(row(a, THREAD).sub, "Auction House, for all 30", "and the line under it says what it covers, where")
+	T.eq(a.cost:GetText(), "Total AH Estimate: 450c", "the cost is the listed items': 30 thread at 8 and 7 cloth at 30, an estimate")
+	T.eq(a.note:GetText(), "Saves 60c (Estimate)", "and what the thread saves over its vendor")
+	T.eq(row(a, THREAD).right, "240c", "a row cheaper here has its price here, the amount alone")
+	T.eq(row(a, THREAD).sub, "AH Estimate, for All 30 · From the Lowest Price", "and the line under it says it is an estimate, what it covers, and that its steps are not read")
 	T.eq(row(a, GEM).right, "No Price", "an item with no price from either stays on this list")
-	T.eq(row(a, GEM).sub, "Not on the Auction House yet: |cffffd100Check Prices|r reads it", "and its line says what to do")
+	T.eq(row(a, GEM).sub, "Not on the Auction House Yet: |cffffd100Check Prices|r Reads It", "and its line says what to do")
 	T.eq(row(a, VIAL), nil, "a vendor's item is not listed")
 	T.eq(row(a, DYE), nil, "nor one a vendor wins with the auction nearly sold out")
 	local last = a.doc.rows[#a.doc.rows]
-	T.eq(last.left, "2 more are cheaper at a vendor", "the last line says how many and why")
+	T.eq(last.left, "2 More Are Cheaper at a Vendor", "the last line says how many and why")
 	T.eq(last.right, "Show", "and offers to show them")
 	a.main:Click()
 	T.eq(made and #made, 3, "Auctionator's list is made of the listed items only")
@@ -407,7 +407,7 @@ T.case("Auction House: one left out is said in the singular; with only vendor go
 	GAME.vendorPrice = { [THREAD] = 10, [VIAL] = 4 }
 	ah(THREAD, 8)
 	openAH()
-	T.eq(quiet(ahStrip()).left, "1 more is cheaper at a vendor", "one")
+	T.eq(quiet(ahStrip()).left, "1 More Is Cheaper at a Vendor", "one")
 	closeAH()
 	ah(THREAD, nil)
 	openAH()
@@ -415,7 +415,7 @@ T.case("Auction House: one left out is said in the singular; with only vendor go
 	T.ok(up(a), "everything needed is a vendor's: the strip stays, to say so")
 	T.ok(a.lead:GetText():find("0", 1, true), "it counts none to buy")
 	T.eq(a.doc.lines[1], "Nothing on this list to buy here.", "the list says it is empty")
-	T.eq(quiet(a).left, "2 more are cheaper at a vendor", "and why")
+	T.eq(quiet(a).left, "2 More Are Cheaper at a Vendor", "and why")
 	closeAH()
 	GAME.queue = {}
 	openAH()
@@ -441,17 +441,17 @@ T.case("Remove: every row offers it; it takes the item off that list only, and b
 		T.eq(r.shift.tip, "Shift-click to remove from the list.", "and its tooltip line says what it does")
 	end
 	T.eq(line(s, "Not Sold Here").shift, nil, "a line that is not an item has none")
-	T.eq(line(s, "removed"), nil, "no removed line while nothing is removed")
+	T.eq(line(s, "Removed"), nil, "no removed line while nothing is removed")
 	row(s, THREAD).shift.run()
 	T.run(2)
 	T.eq(#GAME.bought, 0, "removing buys nothing")
 	T.eq(row(s, THREAD), nil, "the row is gone")
 	T.ok(s.lead:GetText():find("1", 1, true), "the strip counts one fewer")
-	T.eq(s.cost:GetText(), "In All: 20c", "its cost is without it")
+	T.eq(s.cost:GetText(), "Total: 20c", "its cost is without it")
 	T.eq(GAME.removed.queue[THREAD], 30, "kept with the character: the item, and the list's need of it then")
 	T.eq(GAME.queue[THREAD], 30, "the queue is not changed")
 	local last = s.doc.rows[#s.doc.rows]
-	T.eq(last.left, "1 removed from this list: put it back", "the list's last line says one was removed")
+	T.eq(last.left, "1 Removed From This List: Put It Back", "the list's last line says one was removed")
 	T.eq(last.shift, nil, "that line has no Remove")
 	s.main:Click()
 	T.run(5)
@@ -461,12 +461,12 @@ T.case("Remove: every row offers it; it takes the item off that list only, and b
 	line(s, "Not Sold Here").onClick()
 	line(s, "Not Sold Here").onClick()
 	row(s, DYE).shift.run()
-	T.eq(line(s, "removed").left, "2 removed from this list: put them back", "two removed, said in the plural")
+	T.eq(line(s, "Removed").left, "2 Removed From This List: Put Them Back", "two removed, said in the plural")
 	T.eq(s.note:GetText(), "", "a removed item is not counted as not sold here either")
-	line(s, "removed").onClick()
+	line(s, "Removed").onClick()
 	T.ok(row(s, THREAD), "a press on the line puts them back")
 	T.eq(GAME.removed.queue, nil, "all of that list's")
-	T.eq(line(s, "removed"), nil, "and the line is gone")
+	T.eq(line(s, "Removed"), nil, "and the line is gone")
 end)
 
 T.case("Remove: it ends by itself when the list needs the item no more, or more than it did", function()
@@ -547,7 +547,7 @@ T.case("Remove: with everything removed the strip stays and offers to put it bac
 	T.ok(s.lead:GetText():find("0", 1, true), "counting none")
 	T.eq(s.main.off, true, "Buy All Needed is off")
 	T.eq(s.doc.lines[1], "Nothing on this list to buy here.", "the list says it is empty")
-	T.eq(line(s, "removed").left, "1 removed from this list: put it back", "and offers the removed one back")
+	T.eq(line(s, "Removed").left, "1 Removed From This List: Put It Back", "and offers the removed one back")
 	T.walk(shelf())
 	T.run(1)
 	T.ok(up(strip()), "at the next vendor that sells it too: removed is kept")
@@ -566,19 +566,19 @@ T.case("Remove: with everything removed the strip stays and offers to put it bac
 	T.eq(row(a, CLOTH).shift.text, "Remove", "an Auction House row offers Remove too")
 	T.eq(row(a, CLOTH).hover.text, "Search", "and, under the mouse, says what a click does")
 	T.ok(row(a, CLOTH).onClick ~= nil, "which it does: a press there searches")
-	T.eq(line(a, "removed").hover, nil, "a line that is not an item has no such hint")
-	T.eq(line(a, "removed").left, "1 removed from this list: put it back", "the thread removed at the vendor is removed here")
+	T.eq(line(a, "Removed").hover, nil, "a line that is not an item has no such hint")
+	T.eq(line(a, "Removed").left, "1 Removed From This List: Put It Back", "the thread removed at the vendor is removed here")
 	local searched = false
 	local was = row(a, CLOTH).onClick
 	row(a, CLOTH).shift.run()
 	T.eq(row(a, CLOTH), nil, "removed there")
 	T.ok(a.lead:GetText():find("0", 1, true), "the strip counts none")
 	T.eq(a.cost:GetText(), "", "no cost")
-	T.eq(line(a, "removed").left, "2 removed from this list: put them back", "both on the last line")
+	T.eq(line(a, "Removed").left, "2 Removed From This List: Put Them Back", "both on the last line")
 	a.main:Click()
 	T.eq(made, nil, "Auctionator's list is not made of removed items")
 	T.ok(was ~= nil and not searched, "(removing searched for nothing)")
-	line(a, "removed").onClick()
+	line(a, "Removed").onClick()
 	a.main:Click()
 	T.eq(made and #made, 1, "put back, the cloth is on Auctionator's list again (the thread is a vendor's)")
 end)
@@ -601,10 +601,10 @@ T.case("Remove with a controller: the Menu button on the left, on a row", functi
 	T.run(2)
 	T.eq(row(s, THREAD), nil, "a press removes the row's item")
 	T.eq(#GAME.bought, 0, "and buys nothing")
-	T.eq(e.when(line(s, "removed")), false, "the put-back line is not a row to remove")
-	T.ok(line(s, "removed").onClick ~= nil, "it is a stop that A presses")
+	T.eq(e.when(line(s, "Removed")), false, "the put-back line is not a row to remove")
+	T.ok(line(s, "Removed").onClick ~= nil, "it is a stop that A presses")
 	e.run(nil)
-	e.run(line(s, "removed"))
+	e.run(line(s, "Removed"))
 	T.eq(GAME.removed.queue[THREAD], 30, "Menu-left elsewhere does nothing")
 end)
 
@@ -652,7 +652,7 @@ T.case("tags: All first, one a profession; a press shows only that profession's 
 	T.eq(litTag(s), "All", "All is lit before any pick")
 	T.eq(s.lead:GetText():find("Needed Here", 1, true) ~= nil, true, "the strip reads as ever")
 	T.ok(row(s, VIAL).left:find("x 15", 1, true), "the shared item with its whole number")
-	T.eq(s.cost:GetText(), "In All: 460c", "the whole list's cost: 300 + 60 + 100")
+	T.eq(s.cost:GetText(), "Total: 460c", "the whole list's cost: 300 + 60 + 100")
 	tag(s, "Prof 197").onClick()
 	T.eq(litTag(s), "Prof 197", "the picked tag is lit, and only it")
 	T.eq(DaylightRecipesDB.shop.tag, 197, "the pick is saved")
@@ -661,7 +661,7 @@ T.case("tags: All first, one a profession; a press shows only that profession's 
 	T.ok(s.lead:GetText():find("2", 1, true) and s.lead:GetText():find("Prof 197", 1, true),
 		"the strip says whose items it counts")
 	T.eq(s.lead:GetText():find("Needed Here", 1, true), nil, "in the place of its usual words: no wider")
-	T.eq(s.cost:GetText(), "In All: 320c", "and its cost is theirs: 300 + 20")
+	T.eq(s.cost:GetText(), "Total: 320c", "and its cost is theirs: 300 + 20")
 	-- Buy All Needed under the tag buys what the strip counts, and no more.
 	s.main:Click()
 	T.run(10)
@@ -708,7 +708,7 @@ T.case("tags: a press on the lit one, or on All, shows everything; it is the Auc
 	local a = ahStrip()
 	T.eq(litTag(a), "Prof 171", "the tag picked at the vendor is picked here")
 	T.ok(a.lead:GetText():find("2", 1, true) and a.lead:GetText():find("Prof 171", 1, true), "the strip says so")
-	T.eq(a.cost:GetText(), "Auction House, in All: about 110c", "its cost is that profession's: 10 vials at 3 and 2 gems at 40")
+	T.eq(a.cost:GetText(), "Total AH Estimate: 110c", "its cost is that profession's: 10 vials at 3 and 2 gems at 40")
 	a.main:Click()
 	T.eq(made and #made, 2, "Auctionator's list is the tag's items")
 	table.sort(made)
@@ -771,22 +771,22 @@ T.case("tags: the filter's lines and the removed line follow the tag; Remove tak
 	T.vendor(shelf())
 	T.run(1)
 	local s = strip()
-	T.eq(quiet(s).left, "1 more is cheaper on the Auction House", "under All: Alchemy's auction item")
-	T.eq(line(s, "look for").left, "2 more to look for on the Auction House", "and both unpriced ones")
+	T.eq(quiet(s).left, "1 More Is Cheaper on the Auction House", "under All: Alchemy's auction item")
+	T.eq(line(s, "Look For").left, "2 More to Look For on the Auction House", "and both unpriced ones")
 	tag(s, "Prof 197").onClick()
 	T.eq(quiet(s), nil, "under Tailoring's tag: nothing of its is cheaper there")
-	T.eq(line(s, "look for").left, "1 more to look for on the Auction House", "and one of its own to look for")
+	T.eq(line(s, "Look For").left, "1 More to Look For on the Auction House", "and one of its own to look for")
 	row(s, VIAL).shift.run()
 	T.eq(GAME.removed.queue[VIAL], 15, "removed under a tag: off the list as a whole, with the list's whole need")
-	T.eq(line(s, "removed").left, "1 removed from this list: put it back", "the tag's removed line")
+	T.eq(line(s, "Removed").left, "1 Removed From This List: Put It Back", "the tag's removed line")
 	tag(s, "Prof 171").onClick()
 	T.eq(row(s, VIAL), nil, "it is gone under the other profession's tag too")
-	T.eq(line(s, "removed").left, "1 removed from this list: put it back", "which counts it as well")
+	T.eq(line(s, "Removed").left, "1 Removed From This List: Put It Back", "which counts it as well")
 	row(s, GEM).shift.run()
 	tag(s, "Prof 197").onClick()
-	T.eq(line(s, "removed").left, "1 removed from this list: put it back", "a tag's line counts only what that profession needs")
+	T.eq(line(s, "Removed").left, "1 Removed From This List: Put It Back", "a tag's line counts only what that profession needs")
 	tag(s, "All").onClick()
-	T.eq(line(s, "removed").left, "2 removed from this list: put them back", "All counts both")
+	T.eq(line(s, "Removed").left, "2 Removed From This List: Put Them Back", "All counts both")
 end)
 
 T.case("tags: another tag picked under a run does not widen it", function()
@@ -848,6 +848,151 @@ T.case("tags: a question asked under a tag goes when another is picked", functio
 	tag(s, "Prof 171").onClick()
 	T.ok(not q:IsShown(), "picking another tag puts the question away")
 	T.eq(#GAME.bought, 0, "nothing bought")
+end)
+
+-- ---- the Queue tab's costs (owner, 2026-12-21): the strips' own numbers ------------------------------
+T.case("queue costs: vendor, Auction House, no price; the sums are the strips' own", function()
+	fresh()
+	GAME.queue = { [THREAD] = 30, [VIAL] = 5, [CLOTH] = 7, [GEM] = 2 }
+	GAME.vendorPrice = { [THREAD] = 10, [VIAL] = 4 }
+	ah(THREAD, 8)
+	ah(CLOTH, 30)
+	local lists, List = 0, Shop.List
+	Shop.List = function(...) lists = lists + 1 return List(...) end
+	local c = Shop.QueueCosts()
+	Shop.List = List
+	T.eq(lists, 1, "one shopping list read for all of it")
+	T.ok(c.rows[THREAD].ah == 240 and c.rows[THREAD].vendor == nil, "thread, cheaper on the Auction House: 30 at 8")
+	T.ok(c.rows[VIAL].vendor == 20 and c.rows[VIAL].ah == nil, "vials: 5 at the vendor's 4")
+	T.eq(c.rows[CLOTH].ah, 210, "cloth: 7 at 30")
+	T.ok(c.rows[GEM].missing == 2 and c.rows[GEM].ah == nil and c.rows[GEM].vendor == nil, "the gem: no price, never 0")
+	T.eq(c.cost, 470, "the sum of the rows' prices")
+	T.ok(c.ah == true and c.missing == true and c.buying == true, "an estimate, with something unpriced")
+	openAH()
+	T.eq(ahStrip().cost:GetText(), "Total AH Estimate: " .. (c.rows[THREAD].ah + c.rows[CLOTH].ah) .. "c", "the Auction House's part: its strip's total")
+	closeAH()
+	GAME.queue[GEM] = nil
+	T.vendor(shelf())
+	T.run(1)
+	T.eq(strip().cost:GetText(), "Total: " .. c.rows[VIAL].vendor .. "c", "the vendor's part: its strip's total")
+end)
+
+T.case("queue costs: held, gathered, partly gathered, removed", function()
+	fresh()
+	GAME.queue = { [THREAD] = 30, [CLOTH] = 7 }
+	GAME.vendorPrice = { [THREAD] = 10 }
+	ah(CLOTH, 30)
+	GAME.bags = { [THREAD] = 30 }
+	local c = Shop.QueueCosts()
+	T.eq(c.rows[THREAD], nil, "all held: no row")
+	T.eq(c.cost, 210, "and no price of it in the sum")
+	GAME.bags = { [THREAD] = 20 }
+	T.eq(Shop.QueueCosts().rows[THREAD].vendor, 100, "20 held: the price of the 10 still to buy")
+	-- The route gathers some of the cloth, or all.
+	local Route, Of, Materials = ns.Route, ns.Queue.Of, ns.Calc.Materials
+	local gathers = 4
+	ns.Route = { Gathers = function() return { [CLOTH] = gathers }, { [197] = { [CLOTH] = gathers } } end }
+	ns.Queue.Of = function() return { { { spell = 1, count = 7, line = 197, route = { line = 197 } }, 1 } } end
+	ns.Calc.Materials = function() return { { CLOTH, 1 } } end
+	local good, err = pcall(function()
+		local r = Shop.QueueCosts().rows[CLOTH]
+		T.ok(r.gather == 4 and r.buy == 3 and r.ah == 90, "4 gathered, 3 bought and priced")
+		gathers = 7
+		GAME.bags = { [THREAD] = 30 }
+		c = Shop.QueueCosts()
+		T.ok(c.rows[CLOTH].gather == 7 and c.rows[CLOTH].buy == 0 and c.rows[CLOTH].ah == nil, "all gathered: no price")
+		T.ok(c.buying == false and c.cost == 0 and c.ah == false, "and nothing to buy")
+	end)
+	ns.Route, ns.Queue.Of, ns.Calc.Materials = Route, Of, Materials
+	if not good then error(err, 0) end
+	Shop.Remove("queue", CLOTH)
+	c = Shop.QueueCosts()
+	T.ok(c.rows[CLOTH].removed == 7 and c.rows[CLOTH].ah == nil and c.buying == false, "taken off the list by the player: said, in no price")
+end)
+
+-- (Owner, 2026-12-21: a price per item that can't be gathered. The rule itself, Pages.Gatherable: test_routes_queue.
+-- FAILS on the source before it: a recipe the player queued himself had its herbs priced.)
+T.case("queue costs: what the player can gather is to gather, with no price; the strips still list it", function()
+	twoProfessions()
+	DaylightRecipesDB.shop.tag = nil         -- (the strip under All)
+	GAME.queue[CLOTH], GAME.queueBy[197][CLOTH] = 7, 7
+	ah(CLOTH, 30)
+	local can = { [CLOTH] = true }
+	local was = ns.Pages.Gatherable
+	ns.Pages.Gatherable = function(id) return can[id] == true end
+	local good, err = pcall(function()
+		local c = Shop.QueueCosts()
+		local r = c.rows[CLOTH]
+		T.ok(r.gather == 7 and r.buy == 0 and r.ah == nil and r.vendor == nil and r.missing == 0, "7 to gather, no price")
+		T.ok(c.cost == 460 and c.ah == false and c.missing == false, "not in the sum: 300 + 60 + 100, no estimate")
+		local t = Shop.QueueCosts(197)
+		T.ok(t.rows[CLOTH].gather == 7 and t.cost == 320, "one profession's part alike")
+		GAME.bags = { [CLOTH] = 3 }
+		T.eq(Shop.QueueCosts().rows[CLOTH].gather, 4, "3 held: 4 to gather")
+		GAME.bags = {}
+		local listed
+		for _, e in ipairs((Shop.List())) do if e.itemID == CLOTH then listed = e.buy end end
+		T.eq(listed, 7, "the shopping list keeps it, as it was")
+		openAH()
+		T.ok(row(ahStrip(), CLOTH), "and the Auction House strip")
+		closeAH()
+		Shop.Remove("queue", CLOTH)
+		r = Shop.QueueCosts().rows[CLOTH]
+		T.ok(r.gather == 0 and r.removed == 7 and r.buy == 0 and r.ah == nil, "taken off the list: removed, not to gather")
+		can[CLOTH] = nil
+		r = Shop.QueueCosts().rows[CLOTH]
+		T.ok(r.gather == 0 and r.removed == 7, "not gatherable: the same")
+		Shop.PutBack("queue")
+		can = { [THREAD] = true, [VIAL] = true, [GEM] = true, [CLOTH] = true }
+		c = Shop.QueueCosts()
+		T.ok(c.buying == false and c.cost == 0, "all of it gatherable: nothing to buy")
+	end)
+	ns.Pages.Gatherable = was
+	if not good then error(err, 0) end
+end)
+
+-- (What test_missing's "20 Kept for Other Professions" row is drawn from.)
+T.case("queue costs: held for 50, 20 in the bags: each profession still buys what the list is short of", function()
+	fresh()
+	GAME.queue = { [THREAD] = 50 }
+	GAME.queueBy = { [197] = { [THREAD] = 20 }, [171] = { [THREAD] = 30 } }
+	GAME.vendorPrice = { [THREAD] = 10 }
+	GAME.bags = { [THREAD] = 20 }
+	local r = Shop.QueueCosts(197).rows[THREAD]
+	T.ok(r.need == 20 and r.buy == 20 and r.vendor == 200, "Tailoring's 20: 20 to buy")
+	T.eq(Shop.QueueCosts().rows[THREAD].buy, 30, "30 in the whole queue")
+end)
+
+T.case("queue costs: one profession's part, by the same list", function()
+	twoProfessions()
+	local all, t, a = Shop.QueueCosts(), Shop.QueueCosts(197), Shop.QueueCosts(171)
+	T.ok(t.rows[THREAD].vendor == 300 and t.rows[VIAL].vendor == 20 and t.rows[GEM] == nil, "Tailoring's thread and its 5 vials")
+	T.eq(t.rows[VIAL].need, 5, "its own need of the shared item")
+	T.eq(t.cost, 320, "its total")
+	T.ok(a.rows[VIAL].vendor == 40 and a.rows[GEM].vendor == 100 and a.rows[THREAD] == nil, "Alchemy's 10 vials and gems")
+	T.eq(t.cost + a.cost, all.cost, "the two add up to the whole")
+	T.ok(not all.ah and not all.missing, "vendors only, all priced: not an estimate")
+end)
+
+T.case("queue costs: a vendor's whole lots, and its limited stock", function()
+	fresh()
+	GAME.queue = { [VIAL] = 7 }
+	GAME.vendorPrice = { [VIAL] = 4 }
+	local was = { VendorLot = ns.Calc.VendorLot, VendorStock = ns.Calc.VendorStock }
+	local good, err = pcall(function()
+		T.eq(Shop.BuyPrice(VIAL, 7).vendor, 28, "sold one at a time: 7 at 4")
+		ns.Calc.VendorLot = function() return 5 end
+		T.eq(Shop.BuyPrice(VIAL, 7).vendor, 40, "sold in fives: two lots, 10 at 4")
+		ns.Calc.VendorLot = was.VendorLot
+		ns.Calc.VendorStock = function() return 5 end
+		local p = Shop.BuyPrice(VIAL, 7)
+		T.ok(p.vendor == 20 and p.missing == 2 and p.ah == nil, "5 in stock, none on the Auction House: 2 with no price")
+		ah(VIAL, 9)
+		p = Shop.BuyPrice(VIAL, 7)
+		T.ok(p.vendor == 20 and p.ah == 18 and p.missing == 0, "the other 2 at the Auction House's price")
+	end)
+	ns.Calc.VendorLot, ns.Calc.VendorStock = was.VendorLot, was.VendorStock
+	if not good then error(err, 0) end
 end)
 
 return T.done()

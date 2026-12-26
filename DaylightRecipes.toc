@@ -93,9 +93,22 @@ WindowChips.lua
 Window.lua
 WindowBlizzard.lua
 WindowLayout.lua
+WindowPreview.lua
 Cooldowns.lua
 Take.lua
 Shop.lua
+# (Card Look: the shared cards and views, the switch, then its pages.)
+Modules\Cards.lua
+Modules\LookViews.lua
+Modules\Look.lua
+Modules\LookRoute.lua
+Modules\LookRoad.lua
+Modules\LookMaterials.lua
+Modules\LookBook.lua
+Modules\LookProfit.lua
+Modules\PinnedList.lua
+UI\StyleCards.lua
+Modules\Styles.lua
 Swap.lua
 Key.lua
 API.lua

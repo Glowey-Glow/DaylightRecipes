@@ -19,7 +19,7 @@ local function World(o)
 		w.Calc.Forget()
 	end
 	local ns = w.ns
-	ns.Plural = function(n, one, many) return n == 1 and one or many end
+	ns.Plural = function(n, one, many) return math.floor(math.abs(n)) == 1 and one or many end
 	ns.SpellName = function(id) return "Spell " .. id end
 	ns.HasData = function() return true end
 	PG.Doc(ns)
@@ -51,13 +51,13 @@ local function SaysDays(d)
 end
 
 -- A sell-at amount on 1 day of prices, its material unpriced (so no verdict row is drawn): the
--- page still shows "Auction House, After the 5% Cut  <amount>". D2: the amount must say that only
+-- page still shows "AH Estimate, After the 5% Cut  <amount>". D2: the amount must say that only
 -- 1 day backs it.
 T.case("ADV-D2-SELLAT: a sell-at amount with no verdict under it still says its Price Days", function()
 	local w = World({ price = 20000, days = 1, listed = 20 })
 	local d = w.Worth()
 	local shown
-	for _, e in ipairs(d.items) do if e.kind == "row" and e.left == "Auction House, After the 5% Cut" then shown = e end end
+	for _, e in ipairs(d.items) do if e.kind == "row" and e.left == "AH Estimate, After the 5% Cut" then shown = e end end
 	T.ok(shown and shown.right, "the sell-at amount is drawn: " .. Dump(d))
 	T.ok(SaysDays(d), "and the page marks it as short on Price Days: " .. Dump(d))
 end)
@@ -114,21 +114,21 @@ end
 
 T.case("D2: the note is on the sell-at amount's own row, and not said twice under it", function()
 	local w = World({ price = 20000, days = 1, listed = 20 })
-	local row = RowOf(w.Worth(), "Auction House, After the 5% Cut")
+	local row = RowOf(w.Worth(), "AH Estimate, After the 5% Cut")
 	T.ok(row and row.sub and PG.Plain(row.sub):find("Price Days: 1 of 14", 1, true), "on the amount's row: " .. tostring(row and row.sub))
 	local w2 = World({ price = 20000, days = 1, listed = 20, cost = 100 })
 	local d2 = w2.Worth()
-	T.ok(PG.Plain(RowOf(d2, "Auction House, After the 5% Cut").sub or ""):find("Price Days: 1 of 14", 1, true), "with a verdict too: " .. Dump(d2))
+	T.ok(PG.Plain(RowOf(d2, "AH Estimate, After the 5% Cut").sub or ""):find("Price Days: 1 of 14", 1, true), "with a verdict too: " .. Dump(d2))
 	T.eq(Count(d2, "Price Days"), 1, "said once on the card: " .. Dump(d2))
 end)
 
 T.case("D2: enough Price Days, no note on the sell-at row", function()
 	local w = World({ price = 20000, days = 3, listed = 20 })
-	local row = RowOf(w.Worth(), "Auction House, After the 5% Cut")
+	local row = RowOf(w.Worth(), "AH Estimate, After the 5% Cut")
 	T.ok(row and not (row.sub and PG.Plain(row.sub):find("Price Days", 1, true)), "no note: " .. tostring(row and row.sub))
 end)
 
-T.case("D2: a Disenchants Into row's 'about' amount says its Price Days", function()
+T.case("D2: a Disenchants Into row's estimate says its Price Days", function()
 	local DUST = 10940
 	local w = World({ price = 20000, days = 3, listed = 20 })
 	w.ns.DisenchantItems = { [PRODUCT] = { 1 } }
@@ -136,9 +136,9 @@ T.case("D2: a Disenchants Into row's 'about' amount says its Price Days", functi
 	w.Own(DUST, 500, 60, 10)   -- one day of history
 	local d = w.Worth()
 	local row = RowOf(d, "Item " .. DUST)
-	T.ok(row and row.right and PG.Plain(row.right):find("about", 1, true), "the about row is drawn: " .. Dump(d))
+	T.ok(row and row.right and PG.Plain(row.sub or ""):find("Estimate per Disenchant", 1, true), "the estimate's row is drawn: " .. Dump(d))
 	T.ok(row and row.sub and PG.Plain(row.sub):find("Price Days: 1 of 14", 1, true), "it says 1 of 14: " .. Dump(d))
-	local de = RowOf(d, "Disenchant, on Average")
+	local de = RowOf(d, "Disenchant Estimate, on Average")
 	T.ok(de and de.sub and PG.Plain(de.sub):find("Price Days: 1 of 14", 1, true), "the Disenchant amount too: " .. Dump(d))
 end)
 
@@ -156,7 +156,7 @@ T.case("R3-D2-AVG: under the 7-Day Average, days older than 7 don't count", func
 	local d = w.Worth()
 	-- (Round 6, report shortfall 7: history 8-14 days old beside a valid median is not "No Price
 	-- History": the row counts the 7.)
-	T.ok(PG.Plain(RowOf(d, "Auction House, After the 5% Cut").sub or ""):find("Price Days: 0 of 7", 1, true), "the row says it: " .. Dump(d))
+	T.ok(PG.Plain(RowOf(d, "AH Estimate, After the 5% Cut").sub or ""):find("Price Days: 0 of 7", 1, true), "the row says it: " .. Dump(d))
 	-- Median: the same history is 3 of 14, enough.
 	w.settings.priceBasis = "median"
 	w.Calc.Forget()

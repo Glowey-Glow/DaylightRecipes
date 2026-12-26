@@ -139,14 +139,14 @@ T.case("Auction House Cut on Neutral: the belt sells for 15% less, and the toolt
 	local tip = { SetItemByID = function() end, AddLine = function() end,
 		AddDoubleLine = function(_, left) labels[#labels + 1] = left end }
 	pns.Page._RowTip(belt)(tip)
-	T.eq(labels[2], "Sale After the 15% Cut", "the tooltip's sale row says 15%")
+	T.eq(labels[2], "Sale Estimate After the 15% Cut", "the tooltip's sale row says 15%")
 	w.settings.ahCut = "faction"
 	w.ns.Calc.Forget()
 	belt = Row(P._Search(165, "known"), 2002)
 	T.eq(belt.sale, 13300, "back on Faction: 5%")
 	labels = {}
 	pns.Page._RowTip(belt)(tip)
-	T.eq(labels[2], "Sale After the 5% Cut", "and the tooltip says 5%")
+	T.eq(labels[2], "Sale Estimate After the 5% Cut", "and the tooltip says 5%")
 end)
 
 T.case("Best Profit on the real prices: fresh in, a material seen two days ago out, its steps read: in again", function()

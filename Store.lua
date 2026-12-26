@@ -15,7 +15,8 @@ Store.version = 0
 
 -- 2: prices and vendors kept by rules key (db.books), the old "Realm-Faction" tables (db.prices,
 -- db.vendors) left as they were. An older version of the plugin reading this file sets the number
--- back to 1 and goes on with the old tables, which are all still there for it.
+-- back to 1 and goes on with the old tables, which are all still there for it. (A number above this
+-- one is a later version's: left as it is, with no step run.)
 local DB_VERSION = 2
 -- (db.trainers, what trainers were seen asking in game, is TrainerFacts.lua's: a table of its own
 -- that an older version never reads, so it needs no step of the version.)
@@ -166,7 +167,7 @@ local adoptedIn       -- the saved table AdoptBare has gone through this session
 -- merged in, a newer price winning and a cheaper vendor staying. No answer, or two: it stays
 -- where it is and is still read by the characters it was written by (OldKey). Nothing is deleted
 -- or changed in the old tables: db.migrated[old key] = { to, at } says where a book went.
--- Run when db.version isn't this one (the first load, and again after an older version of the
+-- Run while db.version isn't up to this one (the first load, and again after an older version of the
 -- plugin, which sets it back and goes on writing the old tables: what it wrote is merged then).
 -- Merging twice changes nothing.
 local function MergePrices(into, from)
@@ -276,21 +277,46 @@ local function Migrate(db)
 	return true
 end
 
+-- t[key], an empty table put there when it's missing or something else.
+local function Part(t, key)
+	if type(t[key]) ~= "table" then t[key] = {} end
+	return t[key]
+end
+
+-- The tables all of this file reads, whatever the version says: a damaged or missing one starts
+-- empty, all the others stay as they are (nothing at all is written into a good file).
+local CHAR_PARTS = { "prof", "known", "bags", "bank", "mail" }
+local checkedIn       -- the saved table Repair has gone through this session
+local function Repair(db)
+	Part(db, "vendors")
+	Part(db, "prices")
+	Part(db, "migrated")
+	local books = Part(db, "books")
+	Part(books, "prices")
+	Part(books, "vendors")
+	local account = Part(db, "account")
+	if account.bank ~= nil then Part(account, "bank") end
+	local chars = Part(db, "chars")
+	for guid, c in pairs(chars) do
+		if type(c) == "table" then
+			for _, key in ipairs(CHAR_PARTS) do Part(c, key) end
+		else
+			chars[guid] = nil     -- (made anew when that character is next on: Store.Char)
+		end
+	end
+end
+
 local function DB()
 	local db = _G.DaylightRecipesDB
 	if type(db) ~= "table" then
 		db = {}
 		_G.DaylightRecipesDB = db
 	end
-	if db.version ~= DB_VERSION then
-		db.chars = type(db.chars) == "table" and db.chars or {}
-		db.account = type(db.account) == "table" and db.account or {}
-		db.vendors = type(db.vendors) == "table" and db.vendors or {}
-		db.prices = type(db.prices) == "table" and db.prices or {}
-		db.books = type(db.books) == "table" and db.books or {}
-		db.books.prices = type(db.books.prices) == "table" and db.books.prices or {}
-		db.books.vendors = type(db.books.vendors) == "table" and db.books.vendors or {}
-		db.migrated = type(db.migrated) == "table" and db.migrated or {}
+	if checkedIn ~= db then
+		checkedIn = db
+		Repair(db)
+	end
+	if db.version ~= DB_VERSION and not (type(db.version) == "number" and db.version > DB_VERSION) then
 		if adoptedIn ~= db then
 			adoptedIn = db
 			AdoptBare(db)

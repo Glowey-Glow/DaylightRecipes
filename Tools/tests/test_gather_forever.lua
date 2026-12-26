@@ -5,7 +5,7 @@
 --     starter nodes (Poor Copper Vein, Wilted Peacebloom, Stunted Silverleaf; skill from the client's Lock
 --     table through EG Link's object_details);
 --   * D2: Forever's bonus materials (Pyrite, Pristine Leather and the rest) get a gather source, and every
---     chance EG Link gave is named in GatherEstimate, so the pages add "Chances recorded by players";
+--     chance EG Link gave is named in GatherEstimate, so the pages add "Chances Recorded by Players";
 --   * D4: GatherLanes.lua's bands follow wow-professions.com's Forever guides where the owner chose them
 --     (Tools/lanes.py's SITE_FOREVER), and every zone a band names has something of that profession to gather.
 -- Facts (EG Link, data/wowf, all builds added up, pulled 2026-12-14; the client export 1.60.1.71309):
@@ -255,7 +255,7 @@ T.case("the page: a chance from players' loot windows carries the note", functio
 	load("Gathering.lua", world)
 	world.Get = function() return nil end
 	world.L = setmetatable({}, { __index = function(_, k) return k end })
-	world.Plural = function(n, one, many) return n == 1 and one or many end
+	world.Plural = function(n, one, many) return math.floor(math.abs(n)) == 1 and one or many end
 	world.Tips = { LineName = function(line) return ({ [186] = "Mining" })[line] end }
 	world.ItemNameOf = function(id) return "Item " .. id end
 	world.Calc = { ItemInfo = function(id) return "Item " .. id end }
@@ -286,10 +286,10 @@ T.case("the page: a chance from players' loot windows carries the note", functio
 	local from = Tip(function(tip) GP.FromLines(tip, 249391) end)
 	T.ok(from.has("Gathered From"), "Pyrite: Gathered From")
 	T.eq(from.pairs["Item 2770 Node"], "2%", "Copper Vein, 1.8%")
-	T.ok(from.has("Chances recorded by players"), "the note under it")
+	T.ok(from.has("Chances Recorded by Players"), "the note under it")
 	local ore = Tip(function(tip) GP.FromLines(tip, 2770) end)
 	T.ok(ore.has("Gathered From"), "Copper Ore: Gathered From")
-	T.ok(not ore.has("Chances recorded by players"), "a classic chance: no note")
+	T.ok(not ore.has("Chances Recorded by Players"), "a classic chance: no note")
 	local others, own, players = world.Gathering.Drops(2770, { o1731 = true })
 	T.ok(players, "G.Drops: a row with an EG Link chance says so")
 	T.eq(others[1] and others[1].item, 249391, "Pyrite among the vein's other drops")

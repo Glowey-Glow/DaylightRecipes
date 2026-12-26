@@ -4,7 +4,11 @@
 -- nothing or whose open() fails; Escape skips it (the toast names What's New), a fight ends it,
 -- newsSeen is set once, and it never starts over another plugin's guide. Loads Guide.lua itself
 -- with a spec of its own (RecipesGuide.lua's news are the release's, not these).
--- luacheck: globals GAME DaylightUI DaylightRecipesDB NS DaylightGuides
+-- Then what comes before a tour: a news entry's offer (the note's main button) and spec.first (the
+-- welcome's Start Tour, on the note and on its page in Daylight UI's setup guide). The tour isn't
+-- lost to either and never runs twice, whatever they do. And a window of ours that is up (Guide.Hold):
+-- nothing of the guide comes over it, and no other of ours in the moment before a tour.
+-- luacheck: globals GAME ERRORS DaylightUI DaylightRecipesDB NS DaylightGuides DaylightUIInstaller StaticPopup_Visible
 -- luacheck: read globals T Fire NewObj ADDON_ROOT ALL
 local ns = NS
 
@@ -276,6 +280,394 @@ T.case("a step's done() is looked at in bursts after a click or a cast, never ev
 	T.eq(card.title:GetText(), "After", "a cast: done() seen")
 	Guide.Close()
 	NEWS[1].tour = tour
+end)
+
+-- ---- a news entry's offer ---------------------------------------------------------------------------
+-- fn() with these fields of news entry i (false: without that one); they are put back after it, a failed case's too.
+local function With(i, fields, fn)
+	local entry, was = NEWS[i], {}
+	for k, v in pairs(fields) do
+		was[k] = entry[k]
+		entry[k] = v or nil
+	end
+	local ok, err = pcall(fn)
+	for k in pairs(fields) do entry[k] = was[k] end
+	if not ok then error(err, 0) end
+end
+-- The note's two buttons.
+local function Buttons() return Note().main.text:GetText() .. " / " .. Note().other.text:GetText() end
+
+T.case("an offer: the main button beside Start Tour, and the tour once what it opened is over", function()
+	Reset("1.0.0")
+	local calls, after = 0, nil
+	With(1, { offer = { label = "Try It", fn = function(fn) calls, after = calls + 1, fn end } }, function()
+		Guide.News(false)
+		T.eq(Buttons(), "Try It / Start Tour", "its buttons")
+		T.eq(DaylightRecipesDB.guide.newsSeen, "2.0.0", "read as it shows")
+		Note().main:Click()
+		T.ok(not NoteUp(), "the note goes")
+		T.eq(calls, 1, "the offer's fn once")
+		T.eq(type(after), "function", "given what to call once the tour may follow")
+		T.run(30)
+		T.ok(not Guide.Running(), "no tour before that")
+		after()
+		after()
+		T.run(2)
+		T.ok(Guide.Running() and Guide._Card().title:GetText() == "Lit", "then What's New's tour")
+		Guide.Close()
+		after()
+		T.run(5)
+		T.ok(not Guide.Running(), "once, however often it is called")
+		Guide.News(true)
+		Note().other:Click()
+		T.ok(Guide.Running(), "Start Tour: the tour at once")
+		T.eq(calls, 1, "without the offer")
+		Guide.Close()
+	end)
+end)
+
+T.case("an offer and no tour that can run: Okay beside it, nothing given to call", function()
+	Reset("1.0.0")
+	local never = { { title = "Never", text = "x", when = function() return false end } }
+	for _, tour in ipairs({ false, never }) do
+		local calls, after = 0, nil
+		With(1, { tour = tour, offer = { label = "Try It", fn = function(fn) calls, after = calls + 1, fn end } }, function()
+			Guide.News(true)
+			T.eq(Buttons(), "Try It / Okay", "its buttons")
+			Note().other:Click()
+			T.ok(not NoteUp() and calls == 0, "Okay only closes the note")
+			Guide.News(true)
+			Note().main:Click()
+			T.eq(calls, 1, "the offer's fn")
+			T.eq(after, nil, "nothing follows it")
+			T.run(5)
+			T.ok(not Guide.Running(), "no tour")
+		end)
+	end
+end)
+
+T.case("an offer whose when() says no or fails: the note as without one", function()
+	Reset("1.0.0")
+	for what, when in pairs({ no = function() return false end, fails = function() error("boom") end }) do
+		local offer = { label = "Try It", fn = function() end, when = when }
+		With(1, { offer = offer }, function()
+			Guide.News(true)
+			T.eq(Buttons(), "Start Tour / Okay", what .. ", with a tour")
+		end)
+		With(1, { offer = offer, tour = false }, function()
+			Guide.News(true)
+			T.eq(Buttons(), "Okay / Retake Tour", what .. ", without one")
+		end)
+	end
+end)
+
+T.case("several offers: the newest listed entry's that applies", function()
+	Reset("1.0.0")
+	local on = true
+	local new = { label = "New", fn = function() end, when = function() return on end }
+	With(1, { offer = new }, function()
+		With(2, { offer = { label = "Old", fn = function() end } }, function()
+			Guide.News(true)
+			T.eq(Buttons(), "New / Start Tour", "both apply")
+			on = false
+			Guide.News(true)
+			T.eq(Buttons(), "Old / Start Tour", "the newest doesn't")
+			DaylightRecipesDB.guide.newsSeen = "1.0.0"
+			Guide.News(false)
+			T.eq(Buttons(), "Start Tour / Okay", "the older one read before: not in this note, nor its offer")
+		end)
+	end)
+end)
+
+T.case("an offer that fails: said, and the tour still comes, once", function()
+	for what, fn in pairs({ before = function() error("the offer broke") end,
+		after = function(after) after() error("the offer broke") end }) do
+		Reset("1.0.0")
+		With(1, { offer = { label = "Try It", fn = fn } }, function()
+			Guide.News(false)
+			Note().main:Click()
+			T.ok(#ERRORS == 1 and ERRORS[1]:find("the offer broke", 1, true), what .. " it called: its error reported")
+			ERRORS = {}
+			T.run(2)
+			T.ok(Guide.Running(), what .. " it called: the tour")
+			Guide.Close()
+			T.run(5)
+			T.ok(not Guide.Running(), what .. " it called: once")
+		end)
+	end
+end)
+
+-- ---- a window of ours up (Guide.Hold) -----------------------------------------------------------------
+-- fn(close) with one up until close(), or until the end.
+local function WithOurs(fn)
+	local function close() Guide.Hold("ours", false) end
+	Guide.Hold("ours", true)
+	local ok, err = pcall(fn, close)
+	close()
+	if not ok then error(err, 0) end
+end
+
+T.case("What's New waits for a window of ours, and comes as it closes", function()
+	Reset("1.0.0")
+	WithOurs(function(close)
+		Fire("PLAYER_LOGIN")
+		T.run(30)
+		T.ok(not NoteUp(), "not over it")
+		T.eq(DaylightRecipesDB.guide.newsSeen, "1.0.0", "nor taken for read")
+		close()
+		T.run(0.05)
+		T.ok(NoteUp(), "a frame after it closes")
+		Note().other:Click()
+	end)
+end)
+
+T.case("the tour an offer is followed by: over no window of ours, and none of them in the moment before it", function()
+	Reset("2.0.0")
+	Fire("PLAYER_LOGIN")
+	T.run(5)
+	T.eq(Guide.Busy(), false, "(nothing up or still to come)")
+	local after
+	With(1, { offer = { label = "Try It", fn = function(fn) after = fn end } }, function()
+		Guide.News(true)
+		Note().main:Click()
+		after()
+		T.eq(Guide.Busy(), true, "the tour is due: the others wait from then on")
+		WithOurs(function(close)
+			T.run(30)
+			T.ok(not Guide.Running(), "one is up all the same: no tour over it")
+			close()
+			T.eq(Guide.Busy(), true, "it closes: still the tour's turn")
+			T.run(0.05)
+			T.ok(Guide.Running(), "a frame later: the tour")
+		end)
+		Guide.Close()
+		T.run(5)
+		T.eq(Guide.Busy(), false, "over: the others' turn")
+	end)
+end)
+
+T.case("the window an offer opened holds back the others, not its own tour", function()
+	for what, finish in pairs({ ["let go before after()"] = function(after) Guide.Hold("styles", false) after() end,
+		["let go behind it"] = function(after) after() Guide.Hold("styles", false) end }) do
+		Reset("1.0.0")
+		local after
+		With(1, { offer = { label = "Try It", fn = function(fn) after = fn Guide.Hold("styles", true) end } }, function()
+			Guide.News(false)
+			Note().main:Click()
+			T.run(1000)
+			finish(after)
+			T.run(0.6)
+			T.ok(Guide.Running(), what .. ": the tour")
+			Guide.Close()
+		end)
+	end
+end)
+
+T.case("held for one of the game's boxes: let go when the game shows none", function()
+	Reset("2.0.0")
+	local box
+	StaticPopup_Visible = function(which) return which == "DAYLIGHTRECIPES_DUI_PROFIT" and box or nil end
+	local ok, err = pcall(function()
+		Guide.Hold("profit", true)
+		T.eq(DaylightGuides.DaylightRecipes, true, "held as it is asked")
+		T.run(0.05)
+		T.eq(DaylightGuides.DaylightRecipes, nil, "none on the screen: let go a frame later")
+		box = "StaticPopup1"
+		Guide.Hold("profit", true)
+		T.run(30)
+		T.eq(DaylightGuides.DaylightRecipes, true, "on the screen: held until it closes")
+		Guide.Hold("profit", false)
+		box = nil
+		WithOurs(function()
+			T.run(30)
+			T.eq(DaylightGuides.DaylightRecipes, true, "a window of our own isn't looked for there")
+		end)
+	end)
+	StaticPopup_Visible = nil
+	Guide.Hold("profit", false)
+	if not ok then error(err, 0) end
+end)
+
+-- ---- spec.first: what the welcome's Start Tour shows before the tour ----------------------------------
+-- (Another Setup in the same file: from here on the guide has no news.)
+-- The welcome of a plugin with these fields, its main button pressed (or the other: "other").
+local function Welcomed(fields, button)
+	Reset("2.0.0")
+	local s = { name = "Test", db = function() return DaylightRecipesDB end, tour = "main" }
+	for k, v in pairs(fields) do s[k] = v end
+	Guide.Setup(s)
+	Guide.Welcome()
+	Note()[button or "main"]:Click()
+end
+-- fn() with a stand-in for Daylight UI's setup window, shown.
+local function WithSetup(fn)
+	DaylightUIInstaller = NewObj("Frame", "DaylightUIInstaller")
+	local ok, err = pcall(fn, DaylightUIInstaller)
+	DaylightUIInstaller.shown = false
+	DaylightUIInstaller = nil
+	if not ok then error(err, 0) end
+end
+-- The error of a first that failed ("boom"), said once.
+local function Failed(what)
+	T.ok(#ERRORS == 1 and ERRORS[1]:find("boom", 1, true), what .. ": its error reported")
+	ERRORS = {}
+end
+
+T.case("first takes over: the tour once it says so, once", function()
+	local asked, after = 0, nil
+	Welcomed({ first = function(fn) asked, after = asked + 1, fn return true end })
+	T.eq(asked, 1, "asked once")
+	T.run(30)
+	T.ok(not Guide.Running(), "no tour before it says so")
+	after()
+	after()
+	T.run(2)
+	T.ok(Guide.Running() and Guide._Card().title:GetText() == "M", "then the plugin's tour")
+	Guide.Close()
+	after()
+	T.run(5)
+	T.ok(not Guide.Running(), "once, however often it is called")
+end)
+
+T.case("first doesn't take over, or fails: the tour at once, and none after it", function()
+	for what, answer in pairs({ no = function() return false end, nothing = function() end, fails = function() error("boom") end }) do
+		local after
+		Welcomed({ first = function(fn) after = fn return answer() end })
+		if what == "fails" then Failed(what) end
+		T.ok(Guide.Running(), what .. ": the tour at once")
+		Guide.Close()
+		after()
+		T.run(5)
+		T.ok(not Guide.Running(), what .. ": told later, no second one")
+	end
+end)
+
+T.case("first is over before it returns: one tour, whatever it answers", function()
+	for what, answer in pairs({ yes = function() return true end, no = function() return false end, fails = function() error("boom") end }) do
+		Welcomed({ first = function(after) after() return answer() end })
+		if what == "fails" then Failed(what) end
+		T.run(2)
+		T.ok(Guide.Running(), what .. ": the tour")
+		Guide.Close()
+		T.run(5)
+		T.ok(not Guide.Running(), what .. ": once")
+	end
+end)
+
+T.case("first belongs to Start Tour alone, and a plugin without it is as before", function()
+	local asked, opened, no = 0, 0, 0
+	local first = function() asked = asked + 1 return true end
+	Welcomed({ first = first, main = { label = "Open It", fn = function() opened = opened + 1 end } })
+	T.eq(opened, 1, "a main button of the plugin's own: that")
+	Welcomed({ first = first, decline = { label = "No", fn = function() no = no + 1 end } }, "other")
+	T.eq(no, 1, "the second answer: that")
+	T.run(5)
+	T.eq(asked, 0, "first is asked by neither")
+	T.ok(not Guide.Running(), "and no tour")
+	Welcomed({})
+	T.ok(Guide.Running(), "without first: the tour at once")
+	Guide.Close()
+end)
+
+-- A guide of its own (Guide.lua once more) for a new player, whose welcome is a page of Daylight UI's setup guide. Its
+-- guide, and the page's first button.
+local function NewPlayer(fields)
+	local page
+	local own = setmetatable({ me = { AddInstaller = function(s) page = s return true end } }, { __index = ns })
+	chunk("DaylightRecipes", own)
+	local db = {}
+	local s = { name = "Own", db = function() return db end, tour = "main" }
+	for k, v in pairs(fields) do s[k] = v end
+	own.Guide.Setup(s)
+	own.Guide.AddTour("main", { steps = { { title = "Own", text = "Main." } } })
+	Fire("PLAYER_LOGIN")
+	return own.Guide, page.pages[1].buttons[1]
+end
+
+T.case("the setup guide's Start Tour says what comes next", function()
+	Reset("2.0.0")
+	local first = function() return true end
+	for _, e in ipairs({
+		{ {}, "The tour starts when this guide closes." },
+		{ { first = first }, "When this guide closes: Pick a Look, then the tour." },
+		{ { first = first, main = { label = "Open It", fn = function() end } }, "Opens when this guide closes." } }) do
+		local own, button = NewPlayer(e[1])
+		T.eq(button.onClick(), e[2], "its answer")
+		T.run(5)
+		if own.Running() then own.Close() end
+	end
+end)
+
+T.case("from the setup guide: first as its window goes, the tour as the window first opened goes", function()
+	Reset("2.0.0")
+	WithSetup(function(window)
+		local asked = 0
+		-- (As Modules/Styles.lua does with Daylight UI: shown in the same window, and said at once.)
+		local own, button = NewPlayer({ first = function(after)
+			asked = asked + 1
+			window:Show()
+			after()
+			return true
+		end })
+		button.onClick()
+		T.run(60)
+		T.eq(asked, 0, "nothing while the setup guide is up")
+		window:Hide()
+		T.run(0.05)
+		T.eq(asked, 1, "a frame after it goes: first")
+		T.run(60)
+		T.ok(not own.Running(), "no tour while its window is up")
+		window:Hide()
+		T.run(0.05)
+		T.ok(own.Running(), "a frame after that goes: the tour")
+		own.Close()
+		T.run(5)
+		T.ok(asked == 1 and not own.Running(), "each once")
+	end)
+end)
+
+T.case("from the setup guide: a first that fails is reported, and the tour comes once", function()
+	Reset("2.0.0")
+	WithSetup(function(window)
+		local own, button = NewPlayer({ first = function() error("boom") end })
+		button.onClick()
+		T.run(5)
+		T.eq(#ERRORS, 0, "not asked while the setup guide is up")
+		window:Hide()
+		T.run(0.05)
+		Failed("as its window goes")
+		T.ok(own.Running(), "the tour")
+		own.Close()
+		T.run(5)
+		T.ok(not own.Running(), "once")
+	end)
+end)
+
+T.case("no time limit for the tour after first; the setup guide's own Start Tour keeps its ten minutes", function()
+	Reset("2.0.0")
+	WithSetup(function(window)
+		local own, button = NewPlayer({ first = function(after)
+			window:Show()
+			after()
+			return true
+		end })
+		button.onClick()
+		window:Hide()
+		T.run(3600)
+		T.ok(window:IsShown() and not own.Running(), "what first opened is up for an hour: no tour yet")
+		window:Hide()
+		T.run(0.05)
+		T.ok(own.Running(), "a frame after it goes: the tour")
+		own.Close()
+	end)
+	WithSetup(function(window)
+		local own, button = NewPlayer({})
+		button.onClick()
+		T.run(700)
+		window:Hide()
+		T.run(5)
+		T.ok(not own.Running(), "the setup guide left open for over ten minutes after its Start Tour: none")
+	end)
 end)
 
 return T.done()

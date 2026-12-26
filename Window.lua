@@ -18,7 +18,8 @@
 -- Opening a profession opens it in the state it was left; everything is remembered in
 -- DaylightRecipesDB.win. It is an ordinary frame: nothing here is protected, the game's panel
 -- layout is never written to (no SetUIPanelAttribute: see Take.lua), and the secure Stop is never
--- its child or anchored to it (Craft.lua), so it moves, resizes, rolls up and closes in a fight.
+-- its child or anchored to it (Craft.lua), so it can always be hidden. It closes as a fight starts and
+-- opens again only after it (Window.FightStarts, Window.Blocked).
 -- luacheck: read globals GetCursorPosition
 local ADDON, ns = ...
 if not ns.ok then return end
@@ -63,6 +64,12 @@ function Hw.Global()
 	return ok and type(v) == "number" and v > 0 and v or 1
 end
 
+-- Card Look (Preview) on (WindowPreview.lua), rolled up or not.
+function Hw.Cards()
+	local P = ns.Preview
+	return P ~= nil and P.Cards ~= nil and P.Cards() ~= nil
+end
+
 -- The window's scale: the "Window Size" setting times Daylight UI's own scale (as its windows take
 -- it: DaylightUI/Windows/Frame.lua:467-470), made smaller when the widest state wouldn't fit on the
 -- screen at it (a large setting with a large UI scale), so no part of it is ever off screen.
@@ -70,7 +77,9 @@ local function Scale()
 	local s = (ns.Get("winScale") or 1) * Hw.Global()
 	local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
 	if sw and sw > 0 and sh and sh > 0 then
-		s = math.min(s, sw / (W.col + State.DETAIL), sh / State.MIN_H)
+		-- (Card Look has one width of its own.)
+		local wide = Hw.Cards() and State.LOOK_W or W.col + State.DETAIL
+		s = math.min(s, sw / wide, sh / State.MIN_H)
 	end
 	return s
 end
@@ -91,6 +100,7 @@ local function Other() return W.alt ~= nil or W.gather ~= nil end
 -- here: "layout". Rolled up it is the compact window's rolled-up bar.)
 local function Mode()
 	if W.Lay and W.Lay.Active() then return "layout" end
+	if W.Look and W.Look.On() then return "cards" end
 	return State.Mode(DB(), W.tab, Other(), ns.Get("detailsDefault") == true, W.Rolled())
 end
 
@@ -99,6 +109,8 @@ function Window.Width() return (win and win:GetWidth() or W.col) * Scale() end
 -- The scale set: through Host.Scaled (own * global again after a look change; the window is never
 -- docked, so always with the global factor), else straight.
 function Hw.ApplyScale()
+	-- (The look this scale is for: PreviewSwitched sizes the window again when it turns.)
+	Hw.cards = Hw.Cards()
 	local H = ns.Host
 	if not (H and H.Scaled and H.Rescale) then return win:SetScale(Scale()) end
 	if Hw.scaled then return H.Rescale(win) end
@@ -156,8 +168,28 @@ function Hw.SaveSpot(t)
 		s.Reset()
 	end
 end
+-- Whether the dock may stand the window beside the Auction House (its want(), asked at every look): not with Window
+-- Placement on Floating, and not in Card Look when its width (State.LOOK_W) fits on neither side of the Auction House's own window: no
+-- pane folds for it then, and it keeps its own spot. (Rolled up too, so rolling up and down never moves it. The Auction
+-- House's window alone is measured: what is docked to it moves with this answer.)
+function Hw.Wanted()
+	if Window.Floating() then return false end
+	local D = ns.Dock
+	if not (win and Hw.Cards() and D and D.HostOf and D.RectOf and D.SolveNeighbor) then return true end
+	local host = D.HostOf("ah")
+	local box = host and D.RectOf(host)
+	local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+	if not (box and sw and sw > 0 and sh and sh > 0) then return true end
+	local s = win:GetScale()
+	return D.SolveNeighbor(box, box.t, State.LOOK_W * s, win:GetHeight() * s, { w = sw, h = sh }) ~= nil
+end
 function Window.Shown() return win ~= nil and win:IsShown() end
-function Window.Mode() return Mode() end
+function Window.Mode()
+	-- (Card Look drawing today's Route page with the step's details beside it: the page is told so, as in the
+	-- expanded window. Look.beside, only while it draws.)
+	if W.Look and W.Look.beside then return "expanded" end
+	return Mode()
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- Small drawn pieces (ours: bars of flat color, no art of the game's or DaylightUI's)
@@ -247,14 +279,17 @@ local function Place()
 	end
 end
 
+-- (No place to read: nothing saved, and back on the saved spot or the default one, never left where it can't be seen. In a fight
+-- it is only saved: the window may be protected then (a secure stand-in on it), and its anchor is already the last one given.)
 local function SavePlace()
 	local left, top = win:GetLeft(), win:GetTop()
 	local s = win:GetScale()
-	if not (left and top) then return end
-	local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
-	local x, y = State.ClampSpot(left * s, top * s, win:GetWidth() * s, sw, sh)
-	Hw.SaveSpot({ x, y })
-	Place()
+	if type(left) == "number" and type(top) == "number" then
+		local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+		local x, y = State.ClampSpot(left * s, top * s, win:GetWidth() * s, sw, sh)
+		Hw.SaveSpot({ x, y })
+	end
+	if not InCombatLockdown() then Place() end
 end
 
 local sizedW, sizedH
@@ -450,7 +485,7 @@ local function PaintHead()
 	if open and Linked() then
 		-- (Someone else's recipes: said where the skill would be, in the warning ink.)
 		local _, who = TS("IsTradeSkillLinked")
-		skill = type(who) == "string" and L["%s's recipes"]:format(who) or L["Someone else's recipes"]
+		skill = type(who) == "string" and L["%s's Recipes"]:format(who) or L["Someone Else's Recipes"]
 		ink = "WARN"
 	elseif open and (S.max or 0) > 0 then
 		skill = ("%d / %d"):format(S.skill or 0, S.max)
@@ -497,7 +532,7 @@ local function BuildHeader()
 	end)
 	iconHit:SetScript("OnEnter", function(self)
 		if not headIcon:IsShown() or not W.Own() then return end
-		ns.Host.Tip(self, S.name or L["Profession"], nil, L["Shift-click: link to chat"], "ANCHOR_RIGHT")
+		ns.Host.Tip(self, S.name or L["Profession"], nil, L["Shift-click: Link to Chat"], "ANCHOR_RIGHT")
 	end)
 	iconHit:SetScript("OnLeave", function(self)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
@@ -564,7 +599,9 @@ end
 
 -- (missing: the Recipes tab's To Learn view since 2026-12-16, State.VIEWS: no button shows these words;
 -- they name it where a tab's words are asked for, as a saved tab's check.)
-local TAB_WORDS = { recipes = L["Recipes"], queue = L["Queue"], missing = L["To Learn"] }
+-- (materials, spec: Card Look's own tabs, State.LOOK_KEYS; with the look off no button shows these either.)
+local TAB_WORDS = { recipes = L["Recipes"], queue = L["Queue"], missing = L["To Learn"],
+	materials = L["Materials"], spec = L["Specialization"] }
 
 -- A tab's words: ours, or a plugin's own tab's (ns.ExtraTabs, API.lua's RegisterTab).
 function Window.TabWord(key)
@@ -586,10 +623,13 @@ end
 -- to 520, then its padding shrinks, then it takes a second row; a label is never cut). Sets W.col
 -- and W.tab; returns the row's height (0 with no tabs: an alt's or a gathering page).
 local function PaintTabs()
-	W.tab = State.TabFor(want)
+	-- (Asked once a draw: Card Look's own row reads W.tabKeys, Modules/Look.lua.)
+	local keys = State.Tabs()
+	W.tabKeys = keys
+	W.tab = State.TabFor(want, keys)
 	local other = Other()
 	local shown = {}
-	for _, key in ipairs(State.Tabs()) do shown[key] = true end
+	for _, key in ipairs(keys) do shown[key] = true end
 	-- (A profession the data has no recipes for, as Fishing with its camping recipes alone: no
 	-- queue or missing recipes to show, so only its Recipes tab.)
 	if S.mode == "win" and S.line == nil and not Linked() then
@@ -719,7 +759,8 @@ local function BuildPad()
 		-- (The kit steps nothing with fewer than two: DaylightUI/Pad.lua:141-146.)
 		if Menu.Shown() then return list, at end
 		-- (The Blizzard Layout's tabs are its own, under the window: WindowLayout.lua.)
-		for _, b in ipairs(W.Lay and W.Lay.Active() and W.Lay.Tabs() or tabButtons) do
+		-- (Card Look's are its own too: Modules/Look.lua.)
+		for _, b in ipairs(W.Lay and W.Lay.Active() and W.Lay.Tabs() or W.Look and W.Look.On() and W.Look.Tabs() or tabButtons) do
 			if b:IsVisible() then
 				list[#list + 1] = b
 				-- (A view is at its tab: To Learn at Recipes. State.TabOf)
@@ -792,6 +833,7 @@ local function BuildPad()
 				if Menu.Shown() or HasMore(at) then return false end
 				-- (The Blizzard Layout's details are always open.)
 				if W.Lay and W.Lay.Active() then return false end
+				if W.Look and W.Look.On() then return false end   -- (Card Look's too)
 				return W.Rolled() or State.HasDetails(W.tab, Other())
 			end,
 			run = function()
@@ -947,36 +989,65 @@ local function Draggable()
 		if type(top) ~= "number" or type(y) ~= "number" or not s or s <= 0 then return false end
 		return y / s >= top - HEADER
 	end
-	-- (W1b) While the header drag lasts, a frame of its own hears the button come up: a release the
-	-- game never passed on would leave the window following the cursor (StartMoving runs until
-	-- StopMovingOrSizing). Cleared when the drag ends: nothing runs otherwise.
-	local watch = CreateFrame("Frame", nil, win)
-	local Stop
-	local function Watch(on)
-		if on then
-			watch.at = GetTime()
-			watch:RegisterEvent("GLOBAL_MOUSE_UP")
-			watch:RegisterEvent("GLOBAL_MOUSE_DOWN")
-			watch:SetScript("OnUpdate", function()
-				local down = _G.IsMouseButtonDown
-				if type(down) == "function" and not down("LeftButton") then Stop() end
-			end)
-		else
-			watch:UnregisterEvent("GLOBAL_MOUSE_UP")
-			watch:UnregisterEvent("GLOBAL_MOUSE_DOWN")
-			watch:SetScript("OnUpdate", nil)
-		end
+	-- The game's own StartMoving isn't used: Daylight UI's author saw a frame given to it vanish at the start of the drag and stay
+	-- gone (DaylightUI/Movers.lua:960-964, 3.0.3), as the owner's window did after a change of Window Size (2026-12-22; the cause
+	-- itself is not proven). A plain SetPoint follows the cursor's travel instead.
+	-- grab: while a drag lasts: left, top (its corner as it began) and x, y (now), in the window's own units; spotX, spotY: now in
+	-- UIParent's, which hold through a change of its scale; cx, cy: the cursor as it began; k, s: the scales all of these are for.
+	local grab
+	-- (Screen pixels over the effective scale: Blizzard_SharedXML/InputUtil.lua:9-13.)
+	local function Cursor(k)
+		local x, y = GetCursorPosition()
+		if type(x) ~= "number" or type(y) ~= "number" then return nil end
+		return x / k, y / k
 	end
-	-- (Any button let go, or pressed after the drag began, ends it: as the grip's.)
+	-- (Kept on the screen here, so the game's clamp never has to move it: what GetLeft answers for a point beyond the edge is in no
+	-- file. The travel is always the whole one since the start, so it comes off an edge as soon as the cursor is back.)
+	local function Within(left, top, s)
+		local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+		return State.DragSpot(left, top, win:GetWidth(), win:GetHeight(), sw and sw > 0 and sw / s or nil, sh and sh > 0 and sh / s or nil,
+			win:GetClampRectInsets())
+	end
+	local function Put(x, y)
+		win:ClearAllPoints()
+		win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+	end
+	-- (W1b) While the header drag lasts, a frame of its own moves the window and hears the button come up: a release the
+	-- game never passed on would leave the window following the cursor. Cleared when the drag ends: nothing runs otherwise.
+	local watch = CreateFrame("Frame", nil, win)
+	local EVENTS = { "GLOBAL_MOUSE_UP", "GLOBAL_MOUSE_DOWN", "PLAYER_REGEN_DISABLED" }
+	local Stop
+	local function Follow()
+		local g, down = grab, _G.IsMouseButtonDown
+		if not g or (type(down) == "function" and not down("LeftButton")) then return Stop() end
+		-- (A fight: SetPoint may be blocked. Another scale: these numbers are for the old one.)
+		if InCombatLockdown() or win:GetEffectiveScale() ~= g.k or win:GetScale() ~= g.s then return Stop() end
+		local cx, cy = Cursor(g.k)
+		if not cx then return end
+		local x, y = Within(g.left + cx - g.cx, g.top + cy - g.cy, g.s)
+		if x == g.x and y == g.y then return end
+		g.x, g.y, g.spotX, g.spotY = x, y, x * g.s, y * g.s
+		Put(x, y)
+	end
+	local function Watch(on)
+		watch.at = on and GetTime() or nil
+		for _, event in ipairs(EVENTS) do
+			if on then watch:RegisterEvent(event) else watch:UnregisterEvent(event) end
+		end
+		watch:SetScript("OnUpdate", on and Follow or nil)
+	end
+	-- (Any button let go, or pressed after the drag began, ends it: as the grip's. So does a fight's start.)
 	watch:SetScript("OnEvent", function(_, event)
-		if event == "GLOBAL_MOUSE_UP" or (event == "GLOBAL_MOUSE_DOWN" and GetTime() ~= watch.at) then Stop() end
+		if event ~= "GLOBAL_MOUSE_DOWN" or GetTime() ~= watch.at then Stop() end
 	end)
 	Stop = function()
 		if not win.dragging then return end
-		win.dragging = nil
+		local g = grab
+		win.dragging, grab = nil, nil
 		Watch(false)
-		win:StopMovingOrSizing()
-		win:SetUserPlaced(false)   -- (the place is kept in our saved variables, not the game's layout cache)
+		-- (Where the drag had it, at the scale it has now: a Daylight UI slide or the dock may have moved it since.)
+		local s = win:GetScale()
+		if g and not InCombatLockdown() and type(s) == "number" and s > 0 then Put(g.spotX / s, g.spotY / s) end
 		SavePlace()
 		-- (Dragged beside the Auction House: it stays where the player put it: GloweyLib's Dock.)
 		if ns.Dock then ns.Dock.NeighborDragged("ah", win) end
@@ -984,12 +1055,18 @@ local function Draggable()
 		Hw.Moved()
 		Window.Relayout()
 	end
-	win:SetMovable(true)
+	-- (Before anything sets its scale: Window.Rescale, PreviewSwitched.)
+	Hw.EndDrag = function() Stop() end
 	win:RegisterForDrag("LeftButton")
 	win:SetScript("OnDragStart", function(self)
-		if not OnHeader() then return end
+		if InCombatLockdown() or not OnHeader() then return end
+		local left, top, k, s = self:GetLeft(), self:GetTop(), self:GetEffectiveScale(), self:GetScale()
+		if type(left) ~= "number" or type(s) ~= "number" or s <= 0 then return end
+		local cx, cy = Cursor(k)
+		if not cx then return end
+		left, top = Within(left, top, s)
+		grab = { left = left, top = top, x = left, y = top, spotX = left * s, spotY = top * s, cx = cx, cy = cy, k = k, s = s }
 		self.dragging = true
-		self:StartMoving()
 		Watch(true)
 	end)
 	win:SetScript("OnDragStop", Stop)
@@ -1017,7 +1094,7 @@ local function BuildBody()
 	craftBar:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 
 	-- The other tabs: one page down the column, the missing list with its search above it.
-	pageSearch = API.Input(body, { search = true, hint = L["Search missing recipes"],
+	pageSearch = API.Input(body, { search = true, hint = L["Search Missing Recipes"],
 		onChange = function(text)
 			text = ns.Fold(text)
 			if text == (pageSearch.filter or "") then return end
@@ -1034,7 +1111,7 @@ local function BuildBody()
 	W.Dress(pageDoc.thumb, "scrollbar")
 
 	altDoc = Doc.New(body, { pad = PAD, redraw = function() Window.Render() end })
-	altDoc.search = API.Input(body, { search = true, hint = L["Search their recipes"],
+	altDoc.search = API.Input(body, { search = true, hint = L["Search Their Recipes"],
 		onChange = function(text)
 			text = ns.Fold(text)
 			if text == Menu.altFilter then return end
@@ -1058,7 +1135,8 @@ local function BuildBody()
 	edge:SetPoint("TOPLEFT")
 	edge:SetPoint("BOTTOMLEFT")
 	W.Faint(edge, 0.06)
-	detail = Doc.New(side, { pad = PAD, width = State.DETAIL - 1 })
+	-- (redraw: what a fold's press here calls, D:Fold. Its width is fixed, so a change of size never does.)
+	detail = Doc.New(side, { pad = PAD, width = State.DETAIL - 1, redraw = function() Window.Render() end })
 	W.Dress(detail.thumb, "scrollbar")
 	detail.scroll:SetPoint("TOPLEFT", side, "TOPLEFT", 1, -4)
 	detail.scroll:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 1, 4)
@@ -1104,7 +1182,7 @@ local function Build()
 	-- back to its own spot when the Auction House closes or it is shut, unless the player dragged it
 	-- meanwhile (Stop, Draggable: Dock.NeighborDragged). The room is told its new home (Hw.Moved).
 	if ns.Dock then
-		ns.Dock.Neighbor("ah", {
+		Hw.neighbor = ns.Dock.Neighbor("ah", {
 			frame = win,
 			move = function(x, top)
 				local s = win:GetScale()
@@ -1120,7 +1198,8 @@ local function Build()
 			end,
 			-- (Window Placement: Floating keeps it out of the dock: Dock MINOR 3's want(), only false
 			-- counts. An older Dock reads neither field and snaps as before.)
-			want = function() return not Window.Floating() end,
+			-- (Card Look with no room for it: the same. Hw.Wanted)
+			want = function() return Hw.Wanted() end,
 			-- (Its bottom edge dragged: no look per pixel; the grip's Stop looks once. W5)
 			live = function() return win.grip ~= nil and win.grip.grab ~= nil end,
 		}, ns.me)
@@ -1246,6 +1325,45 @@ function Window.Render()
 	end
 end
 
+-- The detail column shown from its top (New Layout (Preview): a step picked on the Route tab, its ledger at the
+-- column's head: RoutePage.Pick). Nothing without the column.
+function Window.DetailTop()
+	if detail then detail:Top() end
+end
+
+-- New Layout (Preview) switched on the same page: the list's rows change height (WindowList.lua's RowH), so the
+-- picked recipe is scrolled into view again, and the controller's stick is put on the page anew (Window.Render's
+-- Pad.Stick, then Pad.Settle keeps the cursor on a row that shows).
+local function PreviewSwitched()
+	-- (The buy list reads the preview's Gather marks (Shop.List): the vendor and Auction House strips drawn
+	-- again with the layout that now applies, window shown or not. After a fight's hold, the same.)
+	if ns.Shop and ns.Shop.Refresh then ns.Shop.Refresh() end
+	-- (Card Look turned on or off, the window shown or not: its frames back first when off, then the scale for the
+	-- width it has now, and its place. The saved spot is only read, never written: off, it is where it was.)
+	local turned = win ~= nil and Hw.Cards() ~= Hw.cards
+	if turned then
+		if Hw.EndDrag then Hw.EndDrag() end
+		if slider then slider:SetScript("OnUpdate", nil) end
+		slideW = nil
+		if W.Look then W.Look.Settle(Window.Parts()) end
+		Hw.ApplyScale()
+		-- (Snapped beside the Auction House: the dock lets it go first (its restore() places it at home), so it never
+		-- counts as snapped while it stands there. The look below snaps it again where it fits.)
+		local D = ns.Dock
+		if Window.Snapped() and Hw.neighbor and D.Unsnap then pcall(D.Unsnap, Hw.neighbor) else Place() end
+	end
+	if not Window.Shown() then return end
+	if S.recipe and List.ShowInList then List.ShowInList(S.recipe) end
+	stuckTo = nil
+	Window.Render()
+	if turned then
+		-- (The room and the dock beside the Auction House learn the new width.)
+		Hw.Moved()
+		if ns.Dock and ns.Dock.Look then pcall(ns.Dock.Look, "ah") end
+	end
+end
+Window.PreviewSwitched = PreviewSwitched
+
 -- Only the sizes and places again (a drag of the edge or the window, the craft bar growing).
 function Window.Relayout()
 	if Window.Shown() then Render() end
@@ -1260,7 +1378,10 @@ Render = function()
 	local tabsH = PaintTabs()
 	-- (The Blizzard Layout lays the window out itself while it is on and the window isn't rolled
 	-- up: WindowLayout.lua. Off, or rolled up, it puts its places back and this goes on.)
+	-- (Card Look the same way, Modules/Look.lua: off, its places are back before the Blizzard Layout looks.)
+	if W.Look then W.Look.Settle(Window.Parts()) end
 	if W.Lay and W.Lay.Shape(Window.Parts()) then return end
+	if W.Look and W.Look.Shape(Window.Parts()) then return end
 	PaintHead()
 	local other = Other()
 	local mode = Mode()
@@ -1418,7 +1539,7 @@ function Window.Parts()
 	if parts or not win then return parts end
 	parts = { win = win, header = header, col = col, tabRow = tabRow, body = body, side = side, detail = detail,
 		pageDoc = pageDoc, pageSearch = pageSearch, altDoc = altDoc, pageCtx = pageCtx,
-		Draw = Draw, NoSession = NoSession, Size = Size, Height = Height, DrawRoll = DrawRoll,
+		Draw = Draw, NoSession = NoSession, Size = Size, Height = Height, DrawRoll = DrawRoll, PaintHead = PaintHead,
 		GetPick = function() return missingPick end, SetPick = function(spell) missingPick = spell end }
 	return parts
 end
@@ -1432,6 +1553,7 @@ end
 function Window.SetDetails(open)
 	if not win or not State.HasDetails(W.tab, Other()) then return end
 	if W.Lay and W.Lay.Active() then return end
+	if W.Look and W.Look.On() then return end   -- (nor in Card Look, for the same reasons)
 	local db = DB()
 	if State.DetailsOpen(db, W.tab, Other(), ns.Get("detailsDefault") == true) == (open and true or false) then return end
 	State.SetDetails(db, W.tab, open)
@@ -1511,6 +1633,7 @@ function Window.ResetPlace()
 	Window.SetHeight(State.H)
 end
 
+local previewWaits = false   -- a New Layout (Preview) switch waits for a fight's end (said once)
 ns.me.On("SettingChanged", function(scope, path)
 	-- (Daylight UI's own scale changed: DaylightUI/DB.lua:43.)
 	if scope == "general" and path == "scale" then
@@ -1518,11 +1641,50 @@ ns.me.On("SettingChanged", function(scope, path)
 		return
 	end
 	if scope ~= ADDON then return end
+	-- (Card Look's Materials View and Chance View: only Bold draws them, in the same frames and places. No wait for a
+	-- fight's end: the window is closed in one, and Render does nothing then.)
+	if path == "cardMaterials" or path == "cardChance" then
+		if ns.Preview and ns.Preview.Cards() == "bold" then Window.Render() end
+		return
+	end
+	-- (Every setting at once, another profile's: Card Look may have turned with them.)
+	if path == nil and win and Hw.Cards() ~= Hw.cards then PreviewSwitched() end
 	if path == "winHeight" or path == "detailsDefault" or path == nil then Window.Relayout() end
 	-- (The Blizzard Layout on or off: the same window laid out again, no reload. WindowLayout.lua)
 	if path == "blizzardLayout" then
 		Menu.Close()
 		Window.Relayout()
+	end
+	-- (New Layout (Preview) on or off, WindowPreview.lua: the same. In a fight the new layout waits for
+	-- the fight's end (Host.AfterFight, keyed), said once in chat. Nothing else changes: tab, pick, counts,
+	-- filters, scroll and the saved spot stay. The docked pane never draws the preview: Preview.On.)
+	-- (Card Look and its style the same way, one wait for all three. New Layout written on the way of a Card Look
+	-- switch (Preview.quiet) is laid out with that one; a style picked while the look is off changes nothing.)
+	if path == "newLayout" or path == "cardLook" or path == "cardStyle" then
+		if path ~= "cardStyle" and ns.Preview and ns.Preview.quiet then return end
+		if path == "cardStyle" and ns.Get("cardLook") ~= true then return end
+		Menu.Close()
+		local H = ns.Host
+		if H and H.Fighting and H.AfterFight and H.Fighting() then
+			if not previewWaits then
+				ns.Print(path == "newLayout" and L["New Layout (Preview) switches once the fight ends."]
+					or L["Card Look switches once the fight ends."])
+			end
+			previewWaits = true
+			-- (The layout on screen held for every paint in the fight, not only this one: WindowPreview.lua.)
+			if ns.Preview and ns.Preview.Hold then ns.Preview.Hold(path) end
+			if path == "newLayout" and ns.Preview and ns.Preview.LayoutOff then ns.Preview.LayoutOff() end
+			-- (Keyed: switched on and off again in one fight, one relayout waits.)
+			H.AfterFight(function()
+				previewWaits = false
+				if ns.Preview and ns.Preview.Release then ns.Preview.Release() end
+				PreviewSwitched()
+			end, "newLayout")
+			return
+		end
+		-- (New Layout turned off by hand: Card Look, which stands on it, goes off with it. WindowPreview.lua)
+		if path == "newLayout" and ns.Preview and ns.Preview.LayoutOff then ns.Preview.LayoutOff() end
+		PreviewSwitched()
 	end
 end)
 
@@ -1610,18 +1772,21 @@ function Window.TourParts()
 	-- (The Blizzard Layout: its own tabs under the window, its side tabs for the professions and its
 	-- portrait for the menu. WindowLayout.lua)
 	local lay = W.Lay and W.Lay.Active()
-	for _, b in ipairs(lay and W.Lay.Tabs() or tabButtons) do
+	-- (Card Look: its own tabs, and its right column for the details. Modules/Look.lua)
+	local look = not lay and W.Look and W.Look.On()
+	local byKey = lay and W.Lay.TabOf() or look and W.Look.TabOf() or tabOf
+	for _, b in ipairs(lay and W.Lay.Tabs() or look and W.Look.Tabs() or tabButtons) do
 		if b:IsVisible() then tabs[#tabs + 1] = b end
 	end
 	local bar = (not W.named and W.chipBar and W.chipBar:IsShown()) and W.chipBar or nameButton
 	if lay then bar = W.Lay.Bar() or bar end
-	return { win = win, side = bar, menu = bar, tabs = tabs, tabOf = lay and W.Lay.TabOf() or tabOf, list = W.list,
+	return { win = win, side = bar, menu = bar, tabs = tabs, tabOf = byKey, list = W.list,
 		craft = W.craftBar, body = body, swap = win and win.swapButton, tab = W.tab, learn = W.learn,
 
 		details = detailsButton, roll = rollButton, summary = W.summary,
-		detail = lay and side or nil, link = lay and W.Lay.Link() or nil,
+		detail = (lay or look) and side or nil, link = lay and W.Lay.Link() or nil,
 		-- (The Route tab and its page, for the route's tour: RecipesGuide.lua.)
-		routeTab = (lay and W.Lay.TabOf() or tabOf).route, routePage = pageDoc and pageDoc.scroll }
+		routeTab = byKey.route, routePage = pageDoc and pageDoc.scroll }
 end
 
 -- Opens the window for a tour (on the open profession, else the last one, else your professions).
@@ -1757,10 +1922,34 @@ local function Last()
 end
 Window.Last = Last
 
+-- Recipes stays closed in a fight (owner, 2026-12-21). True when the window can't open now: in a fight,
+-- and not up. Says so in chat, once a second at most (one press can ask twice), and changes nothing.
+local blockedAt
+function Window.Blocked()
+	if not InCombatLockdown() or Hw.Shown() then return false end
+	local now = GetTime()
+	if not blockedAt or now - blockedAt >= 1 then
+		blockedAt = now
+		ns.Print(L["Blocked in combat."])
+	end
+	return true
+end
+
+-- A fight starts (Take.lua, in PLAYER_REGEN_DISABLED): the window closes at once, whatever page it is on.
+-- (A plain Hide: Hw.Close fades out first, so its OnHide would come after the lockdown. Host.lua's OnHide
+-- hook handles one hidden this way.)
+function Window.FightStarts()
+	if not (win and win:IsShown()) then return end
+	-- (Already fading out from a close: gone at once too, with nothing to say.)
+	local up = Hw.Shown()
+	win:Hide()
+	if up then ns.Print(L["Closed. Combat started."]) end
+end
+
 -- A trade skill opened that belongs in our window (Take.lua). The window opens by itself, in the
 -- state it was left: compact, expanded or rolled up, on the tab last open.
--- again: the same session taken back after a fight (Take.lua): a page shown in the fight (a
--- profession's, with its Open button, an alt's) stays. (It was dropped for the recipes: W11.)
+-- again: a session the game's window showed through a fight, taken over at its end (Take.lua): a
+-- page left up here (a profession's, an alt's) stays. (It was dropped for the recipes: W11.)
 function Window.SessionStarted(again)
 	local keep = again == true and S.mode == "win" and Other()
 	local before = S.line
@@ -1862,11 +2051,19 @@ function Window.OpenAttrs(line, game)
 	return { type = "spell", spell = p.spell }
 end
 
--- Whether the game opens this one when asked by its skill line: a primary one only (and one we
--- can't place, as before).
+-- The game's window is on its professions book, up or not (Take.BookOn): nothing is asked for by its
+-- skill line then. The game would hide that page inside our call, and the page's OnHide, run as our
+-- code, taints the action bars.
+local function BookOn()
+	return ns.Take ~= nil and ns.Take.BookOn ~= nil and ns.Take.BookOn()
+end
+
+-- Whether to ask the game for this one by its skill line: a primary one only, and not with the book on
+-- (its spell is cast instead, as a secondary one's). True for one we can't place (LinkProfession reads
+-- the entry otherwise): OpenProfession and the swap button look at the book themselves for it.
 function Window.OpensByLine(line, game)
 	local p = Window.Prof(line, game)
-	return p == nil or p.primary == true
+	return p == nil or (p.primary == true and not BookOn())
 end
 
 -- The secure button that casts a profession's spell, put over the control under the mouse now (the
@@ -1890,12 +2087,13 @@ local function CastUnderMouse(from)
 end
 
 -- Opens one of your professions from a plain click: what's left when no secure button took the
--- click (in a fight, a cooldown tile, a menu's pick). line: the data's skill line; game: the
+-- click (a cooldown tile, a menu's pick). line: the data's skill line; game: the
 -- game's own for it. A primary one by its line; a secondary one never by line (it opened another
--- trade skill): its page shows, with its Open button (a secure one out of a fight), and in a fight
--- a line says it opens after it.
+-- trade skill): its page shows, with its Open button (a secure one). In a fight nothing opens
+-- (Window.Blocked).
 function Window.OpenProfession(line, game, from)
 	if not line then return end
+	if Window.Blocked() then return end
 	game = game or line
 	if S.mode == "win" and S.line == line and not Linked() then
 		if Other() then
@@ -1920,7 +2118,8 @@ function Window.OpenProfession(line, game, from)
 		return
 	end
 	W.alt, W.gather = nil, nil
-	local ok, opened = pcall(C_TradeSkillUI.OpenTradeSkill, game)
+	local ok, opened = false, nil
+	if not BookOn() then ok, opened = pcall(C_TradeSkillUI.OpenTradeSkill, game) end
 	if not ok or opened == false then
 		-- (Its page says how to open it instead, with its skill and rank.)
 		ns.Print(L["The game didn't open that profession."])
@@ -1932,6 +2131,8 @@ end
 -- open, then the recipe on the Recipes tab.
 function Window.OpenRecipe(line, spell)
 	if not (line and type(spell) == "number") then return end
+	-- (Nor waited for below: the pick would come up by itself after the fight.)
+	if Window.Blocked() then return end
 	local function Pick()
 		Window.SetTab("recipes")
 		Window.Select(spell)
@@ -1960,6 +2161,7 @@ function Window.OpenRecipe(line, spell)
 end
 
 function Window.ShowAlt(guid, line)
+	if Window.Blocked() then return end
 	W.alt, W.gather = { guid = guid, line = line }, nil
 	Ensure()
 	if altDoc then altDoc:Top() end
@@ -1972,6 +2174,7 @@ end
 -- A gathering profession of yours (by the game's skill line): its page, in place of the tabs.
 function Window.ShowGather(game)
 	if not game then return end
+	if Window.Blocked() then return end
 	W.alt, W.gather = nil, game
 	local last = Last()
 	if last then last.gather = game end
@@ -2029,6 +2232,7 @@ function Window.Toggle(noGame)
 		Hw.Close()
 		return
 	end
+	if Window.Blocked() then return end
 	if ns.Take and ns.Take.OursNow() then
 		Ensure()
 		Hw.Open()
@@ -2045,6 +2249,11 @@ function Window.Toggle(noGame)
 	-- (Fishing): the window shows instead, its title bar a press away (the Professions key casts
 	-- its spell: KeySpell).
 	if p and p.primary and not noGame then
+		-- (The game's window on its book: the profession's page instead, whose Open button casts its spell.)
+		if BookOn() then
+			Window.ShowGather(p.game)
+			return
+		end
 		local ok, opened = pcall(C_TradeSkillUI.OpenTradeSkill, p.game)
 		if ok and opened ~= false then return end
 	end
@@ -2060,6 +2269,8 @@ end
 
 function Window.Rescale()
 	if not win then return end
+	-- (A drag under way ends here, at the scale it was made in.)
+	if Hw.EndDrag then Hw.EndDrag() end
 	local old = win:GetScale()
 	local left, top = win:GetLeft(), win:GetTop()
 	Hw.ApplyScale()
@@ -2069,6 +2280,11 @@ function Window.Rescale()
 		-- home: W3), and the dock places it again at the new size.)
 		win:ClearAllPoints()
 		win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / new, top * old / new)
+		if ns.Dock and ns.Dock.Look then pcall(ns.Dock.Look, "ah") end
+	elseif Hw.Cards() then
+		-- (Card Look only reads the saved spot, a drag alone writes it: off again, the window is where it was. At the new
+		-- scale it may fit beside the Auction House, or no longer: one look.)
+		Place()
 		if ns.Dock and ns.Dock.Look then pcall(ns.Dock.Look, "ah") end
 	elseif left and top and Hw.GetSpot() then
 		-- (The same spot on the screen at the new scale.)

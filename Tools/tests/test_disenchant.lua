@@ -479,7 +479,7 @@ do
 		T.eq(e.sell, nil, "no Sell Instead")
 		local row = Row()
 		T.eq(row.right, "Disenchant", "the row's word: Disenchant")
-		T.ok(row.sub:find("Disenchant: about " .. Expected(1000) .. "c", 1, true) ~= nil, "Disenchant: about X at the latest prices: " .. row.sub)
+		T.ok(row.sub:find("Disenchant Estimate: " .. Expected(1000) .. "c", 1, true) ~= nil, "Disenchant Estimate: X at the latest prices: " .. row.sub)
 	end)
 
 	T.case("2026-12-15: no latest price: as before (Price Basis, or no price)", function()
@@ -497,7 +497,7 @@ do
 		T.eq(e.best, "Vendor", "the vendor's price the only one")
 		T.eq(e.sell, nil, "no Sell Instead on a part value")
 		local row = Row()
-		T.ok(row.sub:find("no price yet", 1, true) ~= nil, "says no price yet: " .. row.sub)
+		T.ok(row.sub:find("Disenchant: No Price Yet for Some of What It Gives", 1, true) ~= nil, "says No Price Yet: " .. row.sub)
 	end)
 
 	T.case("2026-12-15: the latest price is the most recent across sources (picked addon vs Daylight UI)", function()

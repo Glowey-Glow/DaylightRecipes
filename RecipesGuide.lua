@@ -58,6 +58,9 @@ local function Layout()
 	local W = ns.Win
 	return W ~= nil and W.Lay ~= nil and W.Lay.Active() == true
 end
+-- Card Look in use now (Modules/Look.lua): the recipe always on the right as well, no Details button and no line above
+-- the craft bar.
+local function CardLook() return ns.Look ~= nil and ns.Look.On() == true end
 local function Parts() return ns.Window and ns.Window.TourParts and ns.Window.TourParts() or {} end
 
 -- The strips at vendors, trainers and the Auction House (Shop.lua): the one on show, else nil.
@@ -246,9 +249,9 @@ local TOUR_5_1_0 = {
 		  when = HasRoute,
 		  open = function() Raise("route") end,
 		  target = RoutePart("routeStep") },
-		{ title = L["Estimate or Exact"],
-		  text = L["Costs from prices up to 3 days old are an Estimate. Older prices are listed, never added."],
-		  key = L["At the Auction House, Check Prices makes costs Exact."],
+		{ title = L["Estimates"],
+		  text = L["Any amount with an Auction House price says Estimate. Prices over 3 days old are listed, never added."],
+		  key = L["At the Auction House, Check Prices reads today's listings."],
 		  when = HasRoute,
 		  open = function() Raise("route") end,
 		  target = RoutePart("routeTotals") },
@@ -420,7 +423,7 @@ local TOUR_5_7_0 = {
 		  text = function()
 			return L["%s: later steps need more than this step's crafts make, and making them costs less than buying."]:format(Five(L["Make %d More"]))
 		  end,
-		  key = function() return L["Extra crafts give no skill points; their materials are in %s."]:format(Pop(L["Materials in All"])) end,
+		  key = function() return L["Extra crafts give no skill points; their materials are in %s."]:format(Pop(L["Total Materials"])) end,
 		  when = HasRoute,
 		  open = function() Raise("route") end,
 		  target = RowOn("route", function(body) return FindLike(body, Within(L["Make %d More"])) end) },
@@ -474,6 +477,23 @@ ns.WhatsNewTour57 = TOUR_5_7_0   -- (for the tests)
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
+	-- (The newest: its key is the release's number, CHANGELOG.md's heading, written nowhere else in this
+	-- file. No tour: Card Look is off to start, and the rest shows where it is used. Pick a Look shows it, from the
+	-- note's main button: Modules/Styles.lua, looked up at the press. The options go first: the note can be opened from
+	-- there, and Daylight UI's setup window would come up under them.)
+	{ version = "5.8.0", offer = { label = L["Pick a Look"],
+		fn = function(after) Guide.CloseOptions() ns.Styles.Open(after) end,
+		when = function() return Get("window") == "recipes" and ns.Styles ~= nil end }, lines = {
+		function() return L["%s: a sample of each look, picked with a click."]:format(Pop(L["Pick a Look"])) end,
+		function() return L["%s: the window's pages as cards, %s or %s; off until turned on in %s."]:format(Pop(L["Card Look (Preview)"]), Pop(L["Standard"]), Pop(L["Bold"]), Pop(ns.SettingsPath())) end,
+		function() return L["%s: closes when combat starts and can't be opened until it ends."]:format(Pop(L["Recipes Window"])) end,
+		function() return L["%s on the %s tab: what the queue needs in a small window, under %s, %s and %s."]:format(Pop(L["Pop Out List"]), Pop(L["Queue"]), Pop(L["Farm"]), Pop(L["Vendor"]), Pop(L["AH"])) end,
+		function() return L["%s tab: what each material still to buy costs, with the total below."]:format(Pop(L["Queue"])) end,
+		function() return L["%s and %s: where to get what is still to buy."]:format(Pop(L["Buy From Vendor"]), Pop(L["Buy On AH"])) end,
+		function() return L["%s: on every cost with an Auction House price in it, even after %s."]:format(Pop(L["Estimate"]), Pop(L["Check Prices"])) end,
+		function() return L["%s on the %s tab: %s or %s, for a pattern paid in items."]:format(Pop(L["Multiple Sellers"]), Pop(L["Route"]), Pop(L["Cheapest"]), Five(L["Nearest (%d More)"])) end,
+		function() return L["%s: clicks on a pin now reach the map under it."]:format(Pop(L["Map"])) end,
+	} },
 	-- (5.7.0: the routes redesign of 2026-12-16; its key is the release's number, CHANGELOG.md's heading.)
 	{ version = "5.7.0", tour = TOUR_5_7_0, lines = {
 		function() return L["%s: known recipes that owned materials make now, for skill points."]:format(Pop(L["Craft From Bags"])) end,
@@ -519,7 +539,7 @@ local NEWS = {
 	{ version = "5.2.0", lines = {
 		L["Cooking and First Aid open by their spell, never Fishing."],
 		function() return L["%s: known recipes still giving skill when no step is left, and a stand-in for a pattern not learned."]:format(Pop(L["Route"])) end,
-		function() return L["%s: side crafts and extra points from loot on hand, with %s."]:format(Pop(L["Route"]), Pop(L["Gather It Yourself"])) end,
+		function() return L["%s: side crafts and extra points from loot in your bags, with %s."]:format(Pop(L["Route"]), Pop(L["Gather It Yourself"])) end,
 		function() return L["%s: what a far trainer's town also has, and the gold to bring."]:format(Pop(L["While There"])) end,
 		function() return L["%s: gear that disenchants into dust Enchanting needs leads the Disenchant page."]:format(Pop(L["Plan for Enchanting"])) end,
 		function() return L["Specializations: a %s of what each unlocks."]:format(Pop(L["Recipe List"])) end,
@@ -603,6 +623,13 @@ Guide.Setup({
 		return list
 	end,
 	tour = "window",
+	-- (Pick a Look before the tour, so the tour runs in the look picked. Modules/Styles.lua; without it, the tour at once.)
+	first = function(after)
+		if not (ns.Styles and ns.Styles.Open) then return false end
+		Guide.CloseOptions()
+		ns.Styles.Open(after)
+		return true
+	end,
 	-- Tours are never started for the player: the first time a place shows, a toast names the Help
 	-- card, which starts each of them.
 	-- (A function: the way there is asked as the toast is drawn, ns.SettingsPath.)
@@ -628,8 +655,9 @@ Guide.Setup({
 			pcall(DUI.Set, DUI, ADDON, "window", "recipes")
 		end
 	end,
-	-- (Someone who already uses another window keeps exactly that one.)
-	decline = { label = L["Keep Current Window"], fn = function() if Get("window") == "recipes" then GiveBack() end end },
+	-- (Someone who already uses another window keeps exactly that one. again: the choice as it stands by then.)
+	decline = { label = L["Keep Current Window"], fn = function() if Get("window") == "recipes" then GiveBack() end end,
+		again = function() pcall(DUI.Set, DUI, ADDON, "window", Get("window")) end },
 	news = NEWS,
 	-- (2026-11-16: everyone gets the welcome and the tours once more with this release.)
 	reset = "2026-11-16",
@@ -695,7 +723,11 @@ Guide.AddTour("window", {
 			if Layout() then
 				return string.format(L["Known recipes by category. The arrow before a name shows how surely it gives a point; the number after, how many you can make. %s narrows to makeable or point-giving. Shift-click links."], Pop(L["Filter"]))
 			end
-			return L["Known recipes, sorted by skill-up color. Pick one: skill-up chance, cost per craft and sale value show above the craft bar. Shift-click links it."]
+			-- (Card Look: no line above the craft bar; the next card tells what the right column has.)
+			if CardLook() then
+				return string.format(L["%s at the top of the recipe list; categories in the game's order."], Pop(L["Favorites"])) .. "\n" .. L["Shift-click: Link to Chat"]
+			end
+			return L["Known recipes by category. Pick one: skill-up chance, cost per craft and sale value show above the craft bar. Shift-click links it."]
 		  end,
 		  key = L["Marked: the cheapest recipe to skill up with now."],
 		  enter = OnTab("recipes"),
@@ -709,11 +741,12 @@ Guide.AddTour("window", {
 		  key = L["Set how many, then press Create (X on a controller)."],
 		  enter = OnTab("recipes"),
 		  part = function() return Parts().craft end },
-		-- (The Blizzard Layout: the recipe is always on the right, and the rank bar's link button.)
+		-- (The Blizzard Layout and Card Look: the recipe is always on the right. The Blizzard Layout: the rank bar's
+		-- link button.)
 		{ title = L["The Recipe"],
 		  text = string.format(L["The picked recipe, on the right: materials with what you hold, cost per craft, %s in its own color, sale price, and which alts know it."], Pop(L["Chance of Skill Up"])),
 		  key = L["Red means a point is unlikely; green means it's sure."],
-		  enter = OnTab("recipes"), when = Layout,
+		  enter = OnTab("recipes"), when = function() return Layout() or CardLook() end,
 		  part = function() return Parts().detail end },
 		{ title = L["Link to Chat"],
 		  text = string.format(L["With the chat box open, the link goes there; else it asks where to post (Guild, Party, Raid, a channel) or %s someone."], Pop(L["Whisper..."])),
@@ -721,7 +754,7 @@ Guide.AddTour("window", {
 		  enter = OnTab("recipes"), when = function() return Layout() and Parts().link ~= nil end,
 		  part = function() return Parts().link end },
 		{ title = L["Details"],
-		  when = function() return not Layout() end,
+		  when = function() return not (Layout() or CardLook()) end,
 		  text = string.format(L["The picked recipe's chance, cost per craft and sale value sit in one line above the craft bar; %s opens its full page beside the list. Open or closed is kept per tab."], Pop(L["Details"])),
 		  key = L["Press the line above the craft bar (Y on a controller) for the full page."],
 		  enter = OnTab("recipes"),
@@ -771,11 +804,15 @@ Guide.AddTour("window", {
 		  when = function()
 			return Get("window") ~= "recipes" and ns.Pane ~= nil and ns.Pane.ProfitCould ~= nil and ns.Pane.ProfitCould() == true
 		  end },
-		-- (The option to lay the window out like the game's, told while it's off.)
+		-- (The option to lay the window out like the game's, told while it's off. Not while New Layout
+		-- (Preview) is on: Blizzard Layout yields to it (WindowLayout.lua's Lay.On), so turning it on would show
+		-- nothing of what this card says.)
 		{ title = L["Blizzard Layout"],
 		  text = string.format(L["%s in the options lays this window out like the game's: professions as tabs on the left, the recipe always on the right, its pages as tabs under it."], Pop(L["Blizzard Layout"])),
 		  key = L["Turn on Blizzard Layout in the options to try it."],
-		  when = function() return Get("window") == "recipes" and Get("blizzardLayout") ~= true end },
+		  when = function()
+			return Get("window") == "recipes" and Get("blizzardLayout") ~= true and not (ns.Preview ~= nil and ns.Preview.On() == true)
+		  end },
 		{ title = L["Settings"], text = Settings, key = L["Retake Tour on the Help card replays this tour."] },
 	},
 })
@@ -799,12 +836,12 @@ Guide.AddTour("route", {
 		  key = L["Done steps drop off as the skill rises."],
 		  enter = OnTab("route"), part = RouteTourPart("routeStep") },
 		{ title = L["The Steps"],
-		  text = L["Each step: the recipe, about how many crafts, and its cost in all."],
-		  key = L["Amounts say their scale: per craft or in all."],
+		  text = L["Each step: the recipe, about how many crafts, and its total cost."],
+		  key = L["Amounts say their scale: per craft or total."],
 		  enter = OnTab("route"), part = RouteTourPart("routeSteps") },
-		{ title = L["Estimate or Exact"],
-		  text = L["Costs from prices up to 3 days old are an Estimate. Older prices are listed, never added."],
-		  key = L["At the Auction House, Check Prices makes costs Exact."],
+		{ title = L["Estimates"],
+		  text = L["Any amount with an Auction House price says Estimate. Prices over 3 days old are listed, never added."],
+		  key = L["At the Auction House, Check Prices reads today's listings."],
 		  enter = OnTab("route"), part = RouteTourPart("routeTotals") },
 		{ title = L["Gather It Yourself"],
 		  text = function()
@@ -844,8 +881,8 @@ Guide.AddTour("shop", { steps = {
 	  key = L["Shift-click a row (Menu-left on a controller) to remove it."],
 	  part = StripAndList },
 	{ title = L["Check Prices"],
-	  text = string.format(L["At the Auction House, %s reads how many sell at each price. \"about\" marks an estimate from the lowest price; \"no more for sale\" under a row means fewer than you need."], Pop(L["Check Prices"])),
-	  key = L["Press Check Prices before buying, so each row shows its real cost."],
+	  text = string.format(L["At the Auction House, %s reads how many sell at each price. \"From the Lowest Price\" marks a row not checked yet; \"No More for Sale\" means fewer than you need."], Pop(L["Check Prices"])),
+	  key = L["Press Check Prices before buying, so each row shows today's price."],
 	  part = Strip },
 	{ title = L["Purchases"],
 	  text = L["Vendor and Auction House alike: Auction House purchases count before they reach the mailbox."],

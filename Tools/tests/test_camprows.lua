@@ -85,7 +85,7 @@ T.case("a gathering profession's Camping: one row an item, its description in it
 	T.eq(d3:Find("Item 50001"), nil, "folded: no item rows")
 	local folded
 	for _, e in ipairs(d3.items) do if e.kind == "fold" then folded = e end end
-	T.eq(folded and folded.right, "3 items", "its count instead")
+	T.eq(folded and folded.right, "3 Items", "its count instead")
 end)
 
 T.case("the Camping page: the same single rows", function()

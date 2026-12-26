@@ -6,17 +6,19 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.7.0
-- **Craft From Bags:** a list on the Route tab of known recipes that owned materials make now, for skill points.
-- **Plan From Bags (BETA, off by default):** owned materials steer the route.
-- **Routes Follow the Character:** professions and skills read live; without Fishing no fish are planned, and gathering only counts what the skill can gather (Can't Be Gathered: Buy Instead or Keep).
-- **Fishing Route:** the Cooking route asks fishers once whether to plan the fish they catch.
-- **Vendor Stock:** a vendor selling a few at a time counts for one visit's stock; the rest comes from the Auction House.
-- **Make n More:** a step makes the extra bolts, tubes or powders later steps need when making costs less than buying, and the queue makes them too.
-- **To Learn:** a switch beside the search box replaces the Missing tab.
-- **Gathering:** one page, a section per gathering profession with its leveling, guide, camping items and zones.
-- **Map:** herb and ore pins only where the skill can gather them.
-- **Queue:** entries of an unlearned profession wait in Unlearned Professions instead of being deleted.
+## New in 5.8.0
+- **Pick a Look:** a sample of each look for the window and the popped-out list, picked with a click. In What's New and the options; nothing changes until Finish, which saves the picks for all characters.
+- **Card Look (Preview):** the window's pages as cards, with a Materials tab and the chance of a skill point as a graph to drag along. Two styles: Standard (lists and details) or Bold (more color, pictures and bars, the route as a road). Off until turned on in the options or with Pick a Look.
+- **New Layout (Preview):** a picked route step shows its crafts, chance, materials, costs and where to get its pattern, and the recipe list says more about each recipe. Off until turned on.
+- **Pop Out List:** the queue's materials in a small window, under Farm, Vendor and AH, in three looks. It stays up in a fight and with Recipes closed.
+- **Queue Costs:** each material still to buy shows its price, with a total under the list.
+- **Still to Make and Where to Farm:** with Gather It Yourself on, the route makes its own parts and names the best zone for each material it gathers.
+- **Multiple Sellers:** a pattern paid in items offers its cheapest or its nearest seller.
+- **Use Disenchants (off by default):** Enchanting's route counts what planned crafts and gear in the bags should disenchant into.
+- **Estimate:** every cost with an Auction House price in it now says Estimate, just-read prices included.
+- **Closes in Combat:** the Recipes Window closes when a fight starts and doesn't open until it ends.
+- **More Switches:** Show Profession Icons, Show Missing Tab, Show Skill-Up Chance and Show Vendor Strip.
+- **Settings Pages:** all listed again on Daylight UI 3.0.1 or later with another of Glowey's addons on.
 
 ## The window
 Open any profession and Glowey's Recipes' window takes the place of the game's (and Daylight UI's or Mogul's): one compact column at the left of the screen, out of the way of your character. It opens the way you left it.
@@ -24,18 +26,21 @@ Open any profession and Glowey's Recipes' window takes the place of the game's (
 - **Roll Up** folds the window to its header and one bar while you craft. The bar says what it acts on: what is being made (with Stop), else the next craft in your queue (with **Craft Next**), else the picked recipe.
 - **Professions across the title bar:** each profession's icon (its name in the tooltip), the open one lit with its skill; press another to open it. Herbalism, Skinning and Fishing open their section of the **Gathering** page (skill, rank, where to train next, leveling guide, camping items and zones), and a **Camping** chip lists every profession's camping items. A right-click on a chip has **Link to Chat** and **Unlearn** (Unlearn asks first). The professions icon at the end opens the **Professions** page: a card per profession with its skill and its spells (tracking on or off), **Unlearn**, a **Character** picker with each alt's professions (and what each alt knows), and **Cooldowns** and **Disenchant**.
 - **Blizzard Layout** (an option): the window laid out like the game's own profession window instead, a **Professions** tab on top and your professions as tabs down its left side, the recipe always on the right.
+- **New Layout (Preview)** (an option): a picked route step shows its crafts, chance of a skill point, materials, costs and where to get its pattern; each recipe in the list also shows the skill it needs, where it comes from and how many your bags make.
+- **Card Look (Preview)** (an option): the same pages as cards, in the **Card Style** Standard or Bold. A **Materials** tab lists what the queue or the whole route needs and where to get it, and the chance of a skill point is a graph you drag along.
+- **Pick a Look** (in the options and What's New): a sample of each look for the window and the popped-out list, picked with a click. A click on a **Materials View** or **Chance View** picks Bold too. One Finish saves the picks for all characters.
 - **Swap button** beside the X: switch to the game's profession window and back any time.
-- **Recipes:** search, "Can Make" and "Skill-ups" filters, folding categories and how many you can make. The picked recipe shows its skill-up chance, what its materials cost and what you hold of them (bags, bank, mail, alts), what it's worth, and Create, Max and Queue (Max fills in all you can make).
-- **Route:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks on the way. **Mark the Route Step** marks the recipe to craft now in the list. Costs say **Estimate** (prices up to 3 days old) or **Exact** (after **Check Prices**); older prices are never added. **Gather It Yourself** (off by default) shows counts to gather instead of their gold. Every tool a step needs, Enchanting's rods included, comes before that step, bought or made.
-- **Queue:** queue recipes from anywhere, then "Craft Next". A **Profession** menu shows one profession's entries or all of them. Its page also has the Auction House prices line and Glowey's Recipes' own scan.
+- **Recipes:** search, "Can Make" and "Skill-Ups" filters, folding categories and how many you can make. The picked recipe shows its skill-up chance, what its materials cost and what you hold of them (bags, bank, mail, alts), what it's worth, and Create, Max and Queue (Max fills in all you can make).
+- **Route:** the cheapest way to the next skill cap, one step per recipe, with trainers and ranks on the way. **Mark the Route Step** marks the recipe to craft now in the list. Costs with an Auction House price in them say **Estimate**, even right after **Check Prices** reads the listings; **Exact** stands only where there is none. Prices over 3 days old are never added. **Gather It Yourself** (off by default) shows counts to gather instead of their gold, the parts your profession makes for the route (**Still to Make**) and the best zone for each material (**Where to Farm**). Every tool a step needs, Enchanting's rods included, comes before that step, bought or made. A pattern paid in items offers its cheapest or its nearest seller.
+- **Queue:** queue recipes from anywhere, then "Craft Next". A **Profession** menu shows one profession's entries or all of them. Each material still to buy shows its price, with a total under the list. **Pop Out List** puts the materials in a small window (**Farm**, **Vendor** and **AH**) that stays up in a fight, as a Full List, a Slim Tracker or an Icon Grid. The page also has the Auction House prices line and Glowey's Recipes' own scan.
 - **To Learn:** a switch beside the search box lists every recipe you don't know yet, where to get it (checked against QuestieDB), nearest first, with waypoints, including reputation recipes ("Nightclaw Druids: Friendly (Current Rep: Neutral)", in the game's reputation colors).
 - **Blacklist:** **Ignore Camping Crafts** leaves camping items and camp station recipes out of suggestions; **Farming Blacklist** keeps chosen zones and materials out of farming suggestions, per character.
-- `/recipes` opens it on your last profession, even away from a crafting station.
+- `/recipes` opens it on your last profession, even away from a crafting station; `/recipes list` opens the popped-out list. The window closes when a fight starts and doesn't open until it ends.
 
 ## Where you shop and train
 A thin strip docks flush to the window you are at, and only where there is something for you: at a vendor that sells nothing you need, nothing shows.
 - **Vendor:** how many of the materials your crafting queue needs this vendor sells and what they cost. **List** opens the list: press a line to buy that item at once, exactly the number you need. **Buy All Needed** asks first, with the total, and buys what your gold, the vendor's stock and your bags allow.
-- **Auction House:** a compact strip at the window's bottom right corner with what is still to buy there. **Check Prices** reads how many are for sale at each price, so a line shows what the number you need really costs. Press a line to search for it. One click makes an Auctionator shopping list when Auctionator is installed.
+- **Auction House:** a compact strip at the window's bottom right corner with what is still to buy there. **Check Prices** reads how many are for sale at each price, so a line shows what the number you need would cost at the listings just read, as an estimate. Press a line to search for it. One click makes an Auctionator shopping list when Auctionator is installed.
 - **Trainer:** your profession's next rank once you're at your cap, its cost, and **Learn All Recommended**.
 - **Each place lists what is cheapest there:** the vendor's strip leaves out what the Auction House sells for less, and the other way round, with a line saying how many and why. Profession tags narrow the list to one profession, and Shift-click removes a line.
 - The lists count what this character has in bags, bank and mail, and what you just bought at the Auction House; an alt's stock is a note.
@@ -54,7 +59,7 @@ Drag a cheap item into the slot and level on it: enchant after enchant, with the
 Professionally Lost by PinnoWasHere is part of Glowey's Recipes now, with its author's permission. Its settings, specialization picks and disenchant ignore list come over once; each character is asked to **Turn Off and Reload** Professionally Lost. `/proflost` opens the Route tab.
 
 ## Profit
-**Glowey's Recipes: Profit** comes in the same download, as its own addon. Its **Profit** tab lists the open profession's recipes that sell on the Auction House for more than their materials, above the **Profit Floors** (20% and 25s per craft, from prices seen on 3 of the last 14 days). **Best Profit** shows the top three from prices at most a day old. It plans crafts for a share of the gold carried and queues the plan in one click. Costs say **Estimate** until **Check Prices** reads the listings. Turn it off in the AddOns list to hide the tab.
+**Glowey's Recipes: Profit** comes in the same download, as its own addon. Its **Profit** tab lists the open profession's recipes that sell on the Auction House for more than their materials, above the **Profit Floors** (20% and 25s per craft, from prices seen on 3 of the last 14 days). **Best Profit** shows the top three from prices at most a day old. It plans crafts for a share of the gold carried and queues the plan in one click. Costs with an Auction House price in them say **Estimate**; **Check Prices** reads the listings and works the plan out again. Turn it off in the AddOns list to hide the tab.
 
 ---
 
@@ -64,7 +69,7 @@ Glowey's Recipes speaks German, French, Spanish, Russian, Korean and Simplified 
 ---
 
 ## Settings
-With Daylight UI: its options > **Plugins > Glowey's Recipes > Recipes** (**Plugins > Glowey's > Recipes** on a Daylight UI before 3.0.1 with another of Glowey's addons). Without it: the Glowey's Addons window (**/glowey**). Help there has the tours, What's New (with **Start Tour** for the latest changes), Credits and Licenses, and **Revert to** the profession window you had. With Daylight UI, window opacity follows Daylight UI's, or set its own there.
+With Daylight UI: its options > **Plugins > Glowey's Recipes > Recipes** (**Plugins > Glowey's > Recipes** on a Daylight UI before 3.0.1 with another of Glowey's addons). Without it: the Glowey's Addons window (**/glowey**). Help there has the tours, What's New (with **Pick a Look** and **Start Tour**), Credits and Licenses, and **Revert to** the profession window you had. With Daylight UI, window opacity follows Daylight UI's, or set its own there.
 
 ---
 

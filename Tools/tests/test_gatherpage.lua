@@ -329,21 +329,21 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	GP.Sections(d, p)
 	T.ok(has(d.lines, "Leveling"), "a Leveling section")
 	-- (No level: Herbalism's ranks ask none, EG Link's recorded windows; before 2026-12-14 it said 10.)
-	T.ok(has(d.lines, "Journeyman · Skill 75 · trainer"), "its next train stop, in one line")
+	T.ok(has(d.lines, "Journeyman · Skill 75 · Trainer"), "its next train stop, in one line")
 	T.ok(not has(d.lines, "Where to gather now, at skill 30:"), "no label line over the zones (the card says the skill)")
 	local lw = row(d, "Littlewood")
 	T.ok(lw ~= nil, "Littlewood, the guide's pick on your path")
 	T.eq(lw.sub, "Item 1", "what gives the points there, only (no skill, no leveling path: said on hover)")
 	local lwTip = {}
 	lw.tip({ SetText = function() end, AddLine = function(_, t) lwTip[#lwTip + 1] = t end })
-	T.eq(lwTip[1], "Item 1 · Herbalism 1 · on your leveling path", "the skill it asks and why, in its tooltip")
+	T.eq(lwTip[1], "Item 1 · Herbalism 1 · On the Leveling Path", "the skill it asks and why, in its tooltip")
 	lw.onClick()
 	T.ok(C_Map.pin and C_Map.pin.m == 100 and math.abs(C_Map.pin.x - 0.205) < 0.02, "a waypoint on Item 1's busiest spot there")
 	T.ok(has(d.lines, "In This Zone"), "In This Zone")
 	T.ok(has(d.lines, "Littlewood"), "naming the zone you're in")
 	local herb = row(d, "Item 1")
 	T.ok(herb ~= nil, "the herb here")
-	T.eq(herb.sub, "Herbalism 1 · 30 spawns", "its skill and spawns")
+	T.eq(herb.sub, "Herbalism 1 · 30 Spawns", "its skill and spawns")
 	T.ok(herb.color ~= nil, "in the game's gathering color")
 	-- 5.2.0 Farm Loop: the zone's herb, a press picks it (the map loop walks only its nodes).
 	T.ok(has(d.lines, "Farm Loop"), "a Farm Loop list")
@@ -366,14 +366,14 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	-- Materials for the Queue: the herb (6 queued, 2 held), the leather; nothing for item 9.
 	T.ok(has(d.lines, "Materials for the Queue"), "Materials for the Queue")
 	local guided = {}
-	for _, r in ipairs(d.rows) do if type(r.right) == "string" and r.right:find("^need %d+ more$") then guided[#guided + 1] = r end end
+	for _, r in ipairs(d.rows) do if type(r.right) == "string" and r.right:find("^Need %d+ More$") then guided[#guided + 1] = r end end
 	T.eq(#guided, 2, "two of what your queue needs are here")
 	T.eq(GP.Needs()[1], 4, "6 queued less the 2 you hold")
 	T.eq(GP.Needs()[9], 2, "the rest is still needed")
 	-- The Leveling Guide: the guides' bands (here one, 1-70: you're in it), its zones, the train stop in it.
 	T.ok(has(d.lines, "Leveling Guide"), "a Leveling Guide")
 	local first
-	for _, l in ipairs(d.lines) do if l:find("^Skill 30 to %d+ · you're here · About %d+ finds$") then first = l end end
+	for _, l in ipairs(d.lines) do if l:find("^Skill 30 to %d+ · Now · About %d+ Finds$") then first = l end end
 	T.ok(first ~= nil, "the stretch you're in, marked, with its count of finds")
 	T.ok(has(d.lines, "Skill 50: train Journeyman."), "the train stop that falls in it")
 	local stops = GP.Stops(356)
@@ -398,7 +398,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.eq(d2.pickers[1].current, "300", "shown as the choice")
 	local high = row(d2, "Item 2")
 	T.ok(high ~= nil, "Highrock's herb")
-	T.eq(high.sub, "needs Herbalism 100 · 40 spawns", "red: it asks more than your skill")
+	T.eq(high.sub, "Needs Herbalism 100 · 40 Spawns", "red: it asks more than your skill")
 	-- A zone with nothing for you.
 	pick.onPick("500")
 	local d3 = NewDoc(AllOpen())
@@ -518,7 +518,7 @@ T.case("the page: Leveling, In This Zone with Materials for the Queue, Plan Anot
 	T.eq(#item1, 1, "item 1: one row with a count on the Gathering page (its Farm Loop pick is no count)")
 	T.eq(item1[1], "6 / 40", "the Route Needs row")
 	local leather
-	for _, r in ipairs(dpp.rows) do if r.left == "Item 3" and r.right == "need 4 more" then leather = r end end
+	for _, r in ipairs(dpp.rows) do if r.left == "Item 3" and r.right == "Need 4 More" then leather = r end end
 	T.ok(leather ~= nil, "item 3, which no route still needs: under Materials for the Queue")
 	ns.Win = winWas
 	ns.Route = { Needs = function() return {} end }
@@ -607,7 +607,7 @@ T.case("the profession page is compact: zone rows don't repeat the profession's 
 		if r.right and tostring(r.right):find("^Levels ") then
 			zones = zones + 1
 			T.ok(not tostring(r.sub or ""):find("Herbalism", 1, true), "a zone row's line names no profession skill: " .. tostring(r.sub))
-			T.ok(not tostring(r.sub or ""):find("leveling path", 1, true), "nor the leveling path: " .. tostring(r.sub))
+			T.ok(not tostring(r.sub or ""):lower():find("leveling path", 1, true), "nor the leveling path: " .. tostring(r.sub))
 		end
 	end
 	T.ok(zones >= 1, "zone rows drawn")
@@ -622,17 +622,17 @@ T.case("the profession page's lower sections fold: In This Zone open, the rest f
 	T.ok(here and here.open == true, "In This Zone: open")
 	T.ok(plan and plan.open == false, "Plan Another Zone: folded")
 	T.ok(guide and guide.open == false, "Leveling Guide: folded")
-	local count = guide and tonumber(tostring(guide.count):match("^(%d+) bands?$"))
+	local count = guide and tonumber(tostring(guide.count):match("^(%d+) Bands?$"))
 	T.ok(count ~= nil and count >= 1, "its folded heading counts its bands: " .. tostring(guide and guide.count))
 	T.eq(#d.pickers, 0, "folded: no zone picker drawn")
-	for _, l in ipairs(d.lines) do T.ok(not l:find("you're here", 1, true), "folded: no band of the guide drawn") end
+	for _, l in ipairs(d.lines) do T.ok(not l:find("^Skill %d+ to %d+") and not l:find(" · Now", 1, true), "folded: no band of the guide drawn: " .. l) end
 	-- A press on the Leveling Guide's heading: drawn again, open.
 	guide.press()
 	local d2 = Draw()
 	T.eq(Fold(d2, "Leveling Guide").open, true, "pressed: open")
 	local band, bands = nil, 0
 	for _, l in ipairs(d2.lines) do
-		if l:find("you're here", 1, true) then band = l end
+		if l:find("^Skill %d+ to %d+ · Now") then band = l end
 		if l:find("^Skill %d+ to %d+") then bands = bands + 1 end
 	end
 	T.ok(band ~= nil, "its bands drawn")

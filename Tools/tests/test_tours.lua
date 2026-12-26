@@ -108,10 +108,12 @@ local function read(file)
 	return src
 end
 
--- The plugin's own files (the .toc's), without the one the tours are written in.
+-- The plugin's own files (the .toc's, those in Modules\ too), without the one the tours are written in and without
+-- the languages (Locales\): each of those has every key, on screen or not.
 local sources = {}
 for line in read("DaylightRecipes.toc"):gmatch("[^\r\n]+") do
-	local file = line:match("^([%w_]+%.lua)$")
+	local path = line:gsub("\\", "/")
+	local file = path:match("^([%w_]+%.lua)$") or path:match("^(Modules/[%w_]+%.lua)$")
 	-- (Guide.lua has the Help card's own buttons, which the tours name: Retake Tour.)
 	if file and file ~= "RecipesGuide.lua" then sources[#sources + 1] = read(file) end
 end
@@ -297,8 +299,13 @@ T.ok(words(shopTitles["The List"]):find("right end", 1, true) and words(shopTitl
 T.eq(shopTitles["Two Lists"], nil, "one list: no step about two")
 T.ok(words(shopTitles["Profession Tags"]):find("All", 1, true), "the tags' step names All")
 T.ok(words(shopTitles["Buying and Learning"]):find("next rank", 1, true), "a trainer's strip: the next rank")
-T.ok(words(shopTitles["Check Prices"]):find("about", 1, true) and words(shopTitles["Check Prices"]):find("for sale", 1, true),
-	"Check Prices says what \"about\" and \"no more for sale\" mean")
+do
+	local said = words(shopTitles["Check Prices"])
+	T.ok(said:find("\"From the Lowest Price\" marks a row not checked yet", 1, true)
+		and said:find("\"No More for Sale\" means fewer than you need", 1, true),
+		"Check Prices says what \"From the Lowest Price\" and \"No More for Sale\" mean")
+	T.ok(not said:find("\"about\"", 1, true), "and not \"about\", which no row says any more")
+end
 -- At a vendor with something needed: every step points at the real strip, and the list's steps at
 -- the strip and its list once the list is open.
 GAME.npc = NewObj("Frame", "FakeNpcWindow")

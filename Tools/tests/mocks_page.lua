@@ -4,7 +4,7 @@
 -- shape, and a stand-in ns.Route that hands them out and notes every call.
 --   local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
 --   PG.Doc(ns)                        ns.Doc's helpers (ItemName, RecipeName, tips, colors)
---   local d = PG.NewDoc()             a page; d.items: { kind, text, left, right, sub, ink... }
+--   local d = PG.NewDoc()             a page; d.items: { kind, text, left, right, sub, ink... }, pickers too
 --   d:Texts() / d:Find(left) / d:Button(text) / d:Has(text)
 --   PG.Load(ns, "RoutePage.lua")      one of the plugin's files into ns
 --   PG.Plan{ ... }, PG.Route(ns, plans)
@@ -37,7 +37,8 @@ function PG.Doc(ns)
 	D.Pct = function(v) return math.floor((v or 0) * 100 + 0.5) .. "%" end
 	D.ItemTip = function(id) return function(tip) if tip.SetItemByID then tip:SetItemByID(id) end end end
 	D.SpellTip = function() return function() end end
-	D.Ago = function() return "2 days ago" end
+	D.Ago = function() return "2 days ago" end        -- (in a sentence)
+	D.AgoLabel = function() return "2 Days Ago" end    -- (its Title Case twin, on a label)
 	D.GlowStyle = function() return false end
 	D.ItemName = function(itemID, d)
 		local get = rawget(_G, "GetItemInfo")
@@ -101,7 +102,14 @@ function Rec:Buttons(list)
 	end
 end
 function Rec.Bar() end
-function Rec.Pickers() end
+-- Each picker as Doc.lua's D:Pickers shows it: its label, text (the button's words, values[current]) and what its menu
+-- offers (keys, values, onPick(key)).
+function Rec:Pickers(list, indent)
+	for _, spec in ipairs(list) do
+		self.items[#self.items + 1] = { kind = "picker", label = PG.Plain(spec.label), text = PG.Plain(spec.values[spec.current]),
+			keys = spec.keys, values = spec.values, current = spec.current, onPick = spec.onPick, indent = indent }
+	end
+end
 -- Every text on the page, in order.
 function Rec:Texts()
 	local out = {}
@@ -217,6 +225,10 @@ function PG.Route(ns, plans)
 	function R.SetSpec(line, group, spell) note("SetSpec", line, group, spell) end
 	R.specs = {}
 	function R.Specs(line) return R.specs[line] or {} end
+	-- (The sellers' choice, pattern item -> "cheapest" | "nearest": RoutePlan.lua's own is tested over the real planner.)
+	R.picks = {}
+	function R.SellerPick(item) return R.picks[item] end
+	function R.SetSellerPick(item, pick) note("SetSellerPick", item, pick) R.picks[item] = pick end
 	ns.Route = R
 	return R
 end

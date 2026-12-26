@@ -250,9 +250,9 @@ T.case("Still to Make: Tailoring 120 alone, the page draws the section and the b
 	T.ok(e and e.sub and e.sub:find("Make with " .. ns.SpellName(3839), 1, true), "its maker under it: " .. tostring(e and e.sub))
 	local mat = false
 	for _, x in ipairs(d.items) do
-		if x.kind == "row" and x.left == boltName and x.sub and x.sub:find("To make", 1, true) then mat = true end
+		if x.kind == "row" and x.left == boltName and x.sub and x.sub:find("To Make", 1, true) then mat = true end
 	end
-	T.ok(mat, "the step's material row says To make")
+	T.ok(mat, "the step's material row says To Make")
 end)
 
 -- (Without Skinning Heavy Hide can't be gathered, so the route steers around Cured Heavy Hide: none of
@@ -372,7 +372,7 @@ T.case("Make or Buy: Cured Heavy Hide costs less bought, the note and Buy Instea
 	T.eq(row and row.buy, row and row.count * 5000, "bought: 5,000 a hide, all of them")
 	T.ok(row and row.make and row.make > row.buy, "made it still buys more: " .. tostring(row and row.make))
 	T.ok(row and row.dearer, "dearer")
-	local text = w.ns.L["Buying Costs Less: %s vs %s"]:format(w.ns.Calc.Money(row.buy), w.ns.Calc.Money(row.make))
+	local text = w.ns.L["Buying Costs Less (Estimate): %s vs %s"]:format(w.ns.Calc.Money(row.buy), w.ns.Calc.Money(row.make))
 	local at, note, buy, make
 	local hideName = w.ns.Doc.ItemName(CURED_HEAVY)
 	for i, e in ipairs(d.items) do
@@ -557,11 +557,11 @@ T.case("Where to Farm: a step's material row says Farm in its best zone", functi
 	local G = ns.Gathering
 	local hit, said = 0, nil
 	for _, e in ipairs(d.items) do
-		if e.kind == "row" and e.sub and e.sub:find("To gather", 1, true) and e.sub:find("per craft", 1, true) then
+		if e.kind == "row" and e.sub and e.sub:find("To Gather", 1, true) and e.sub:find("per Craft", 1, true) then
 			for item in pairs(w.price) do
 				if ns.Doc.ItemName(item) == e.left and G.Farm(item) then
 					local best = G.ZoneName(G.Farm(item)[1].zone)
-					T.ok(e.sub:find("To gather · Farm in " .. best, 1, true), e.left .. ": " .. e.sub)
+					T.ok(e.sub:find("To Gather · Farm in " .. best, 1, true), e.left .. ": " .. e.sub)
 					hit, said = hit + 1, e.sub
 				end
 			end
@@ -581,6 +581,7 @@ local function SavedRoute(steps, o)
 	local w = RW.World{ line = 202, skill = skill, max = max, gatherData = true,
 		professions = { { 202, skill, max }, { 186, 100, 150 } }, known = o.known or { BOLTS, TUBE, BOOMSTICK } }
 	for item, n in pairs(o.held or { [COPPER_BAR] = 52, [COPPER_BOLTS] = 20 }) do w.held[item] = n end
+	for spell, thresholds in pairs(o.thresholds or {}) do w.ns.Recipes[spell][2] = thresholds end
 	w.PriceAll(5000)
 	w.settings.routeGather = true
 	if o.buy then w.ns.Can.SetPartBuy(o.buy, true) end
@@ -589,11 +590,16 @@ local function SavedRoute(steps, o)
 	local plan = w.Route.Solve(202)
 	return w, plan, w.Route.Kept(202)
 end
+-- 22 Boomsticks, a craft a point: their parts' makers are gray at 53 here, so making the parts gives no point (where it
+-- does: test_route_counts), and a Boomstick is orange up to 75 and gray from it, so the step ends there. The other
+-- recipes and every material are the data's.
 local function Boomsticks(o)
+	o = o or {}
+	o.thresholds = { [TUBE] = { 50, 51, 52, 53 }, [BOLTS] = { 30, 45, 49, 53 }, [BOOMSTICK] = { 50, 75, 75, 75 } }
 	local w, plan, k = SavedRoute({ { 53, 75, BOOMSTICK } }, o)
 	local st = plan.steps[1]
 	T.ok(st and st.spell == BOOMSTICK and st.from == 53 and st.to == 75, "(the saved step is kept, 53-75)")
-	T.eq(st.crafts, 22, "(22 crafts: orange to 80)")
+	T.eq(st.crafts, 22, "(22 crafts: orange to 75, no point from its parts)")
 	return w, plan, k
 end
 local function Queued(w, spell)
@@ -882,11 +888,21 @@ T.case("PartsFor: a maker not learned has no row", function()
 	T.eq(#out[2], 0, "the second: none")
 end)
 
-T.case("R1: a maker not learned is not queued as if it could be made", function()
-	local w = Boomsticks({ known = { BOLTS, BOOMSTICK } })
+-- (The data's own colors: 11 tubes to 64, 11 Boomsticks to 75.)
+T.case("a maker the route's visit teaches is queued for a learned step, as the page has it", function()
+	local w, plan, k = SavedRoute({ { 53, 75, BOOMSTICK } }, { known = { BOLTS, BOOMSTICK } })
+	T.eq(plan.steps[1].spell .. " x" .. plan.steps[1].crafts, BOOMSTICK .. " x11", "page: 11 Boomsticks")
+	T.ok(Taught(k, TUBE), "page: a visit teaches Copper Tube")
+	T.eq(ToMakeRow(plan, COPPER_TUBE) and ToMakeRow(plan, COPPER_TUBE).count, 11, "page: 11 tubes to make")
 	w.Route.QueueStep(202)
-	T.eq(Queued(w, TUBE), 0, "Copper Tube isn't known: not queued")
-	T.eq(w.Queue.Needs()[COPPER_TUBE], 22, "the 22 tubes are still said as needed")
+	T.eq(Queued(w, BOOMSTICK) .. " " .. Queued(w, TUBE), "11 11", "queue: the same")
+	T.ok(Before(w, TUBE, BOOMSTICK), "tubes first")
+	T.eq(w.Queue.Needs()[COPPER_TUBE], nil, "no tube to buy")
+	T.eq(w.Queue.Needs()[COPPER_BAR], 22, "11 x 2 bars")
+	-- (Gray makers give no point, and still make the parts.)
+	w = Boomsticks({ known = { BOLTS, BOOMSTICK } })
+	w.Route.QueueStep(202)
+	Full(w, "gray makers")
 end)
 
 T.case("R1: Buy Instead for Copper Tube: bought, never queued", function()
@@ -963,14 +979,17 @@ T.case("R2: Copper Modulator counts the bolts' bars and its own, either reagent 
 	end
 end)
 
--- (Made-up: the maker makes 2 a craft from 3 RAW, gray; the step takes 1 PART and 1 RAW. RAW is gathered.)
+-- (Made-up: the maker makes 2 a craft from 3 RAW, gray; the step takes 1 PART and 1 RAW. RAW is gathered. S is orange
+-- to 70 and gray from it, so its step ends there: one item is one step, and S would go on past the saved 60-70. NEXT,
+-- with the same materials, is orange from there to 90: a second step for Route.Needs.)
 T.case("R2: a gathered material shared with a part made two at a time; Route.Needs", function()
-	local S, M, PART, RAW = 9000021, 9000022, 9201, 9101
+	local S, M, NEXT, PART, RAW = 9000021, 9000022, 9000023, 9201, 9101
 	local function Shared(partFirst, held)
 		local w = RW.World{ line = 129, skill = 60, max = 300 }
 		local function Rec(yellow, green, grey, reagents) return { learn = 1, yellow = yellow, green = green, grey = grey, ups = 1,
 			src = "trainer", step = true, reagents = reagents, npcs = {}, fee = 0 } end
-		local g = { recipes = { [S] = Rec(70, 80, 90, partFirst and { { PART, 1 }, { RAW, 1 } } or { { RAW, 1 }, { PART, 1 } }),
+		local function Mats() return partFirst and { { PART, 1 }, { RAW, 1 } } or { { RAW, 1 }, { PART, 1 } } end
+		local g = { recipes = { [S] = Rec(70, 70, 70, Mats()), [NEXT] = Rec(90, 90, 90, Mats()),
 			[M] = Rec(1, 2, 3, { { RAW, 3 } }) }, items = {}, prep = { [PART] = M }, craftOnly = {}, ranks = {}, npcs = {}, side = "A" }
 		g.recipes[M].makes, g.recipes[M].yield = PART, 2
 		w.RD.Build = function() return g end
@@ -979,6 +998,7 @@ T.case("R2: a gathered material shared with a part made two at a time; Route.Nee
 		for item, n in pairs(held or {}) do w.held[item] = n end
 		w.settings.routeGather = true
 		w.Know(S)
+		w.Know(NEXT)
 		w.Know(M)
 		w.char.route = { [129] = { committed = { g = { steps = { { 60, 70, S } }, skill = 60 } } } }
 		w.Route.Forget("test")
@@ -995,8 +1015,9 @@ T.case("R2: a gathered material shared with a part made two at a time; Route.Nee
 		T.eq(st.all.cost, 250, what .. ": 25 at 10 copper, charged once")
 		local want = 0
 		for _, s in ipairs(plan.steps) do
-			if s.spell == S then want = want + 3 * math.ceil(s.crafts / 2) + s.crafts end
+			if s.spell then want = want + 3 * math.ceil(s.crafts / 2) + s.crafts end
 		end
+		T.eq(want, 75, what .. ": (25, and 10 runs of 3 and 20 for the second step's 20 crafts)")
 		local e = w.Route.Needs(true)[RAW]
 		T.eq(e and e.need, want, what .. ": Route.Needs, every step")
 		st = select(2, Shared(partFirst, { [PART] = 3, [RAW] = 4 })).steps[1]
@@ -1009,23 +1030,24 @@ T.case("R2: a gathered material shared with a part made two at a time; Route.Nee
 	end
 end)
 
--- R3. Tubes a later step makes can't serve an earlier one.
+-- R3. Tubes a later step makes can't serve an earlier one. (4 Boomsticks: 4 tubes from 53 to 57, 4 Boomsticks to 61;
+-- 3 of each to 59, as far from 60: the larger.)
 local function EarlyTubes(k, what)
 	local all = k.plan.steps[1].all
 	T.eq(BuysOf(k, COPPER_TUBE), 0, what .. ": no tube bought")
-	T.eq(all.make and all.make[COPPER_TUBE], 7, what .. ": the first step's 7 tubes made")
-	T.eq(all.need[COPPER_BAR], 14, what .. ": their 14 bars")
-	T.eq(all.need[FLUX], 7, what .. ": their 7 flux")
+	T.eq(all.make and all.make[COPPER_TUBE], 4, what .. ": the first step's 4 tubes made")
+	T.eq(all.need[COPPER_BAR], 8, what .. ": their 8 bars")
+	T.eq(all.need[FLUX], 4, what .. ": their 4 flux")
 end
 
-T.case("R3: a saved tube step after the Boomsticks: the first 7 tubes are made, not bought", function()
+T.case("R3: a saved tube step after the Boomsticks: the first 4 tubes are made, not bought", function()
 	local w, plan, k = SavedRoute({ { 53, 60, BOOMSTICK }, { 60, 75, TUBE } })
 	local a, b = plan.steps[1], plan.steps[2]
-	T.ok(a.spell == BOOMSTICK and a.to == 60 and a.crafts == 7, "(Boomsticks 53-60)")
+	T.ok(a.spell == BOOMSTICK and a.to == 60 and a.crafts == 4, "(Boomsticks 53-60)")
 	T.ok(b and b.spell == TUBE and b.from == 60, "(the tube step comes later)")
 	EarlyTubes(k, "two saved steps")
 	w.Route.Queue(202, 75)
-	T.eq(Queued(w, TUBE), 7 + b.crafts + (b.makeMore and b.makeMore.crafts or 0), "queued: the 7 and the later step's own, its Make n More too")
+	T.eq(Queued(w, TUBE), 4 + b.crafts + (b.makeMore and b.makeMore.crafts or 0), "queued: the 4 and the later step's own, its Make n More too")
 	local first, boom
 	for i, e in ipairs(w.Queue.List()) do
 		if e.spell == TUBE and not first then first = i end

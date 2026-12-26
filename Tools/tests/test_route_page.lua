@@ -2,11 +2,12 @@
 -- totals, the price state, the specialization pick and every profession's next step, drawn from
 -- fixture plans in RoutePlan.lua's shape (mocks_page.lua) and, last, from the real route engine on
 -- the real First Aid data (mocks_route.lua). The text rules (PLAN-FINAL section 5, C#10/C#12/C#18):
---   every money amount says its scale (per Craft, in All, per Skill Point, to N) in its label or
+--   every money amount says its scale (per Craft, Total, per Skill Point, to N) in its label or
 --   the column heading over it; amounts alone on the right, 12 characters at most, never negative;
 --   "About 12" unless every point is orange; an unpriced or old material is named, never priced;
---   "Estimate" with Check Prices (Auction House open) or the prices' age (shut); "Exact" only when
---   exact; Cheaper Route Saves with Switch; the spec pick in two presses; no "you"/"your".
+--   "Estimate" with Check Prices (Auction House open) or the prices' age (shut), and in the name of
+--   every amount with an Auction House price in it (owner, 2026-12-21), checked or not; "Exact" only
+--   when exact and without one; Cheaper Route Saves with Switch; the spec pick in two presses; no "you"/"your".
 -- luacheck: read globals T ADDON_ROOT LoadGloweyLib
 -- luacheck: globals C_QuestLog C_TradeSkillUI
 local PG = dofile(ADDON_ROOT .. "/Tools/tests/mocks_page.lua")
@@ -31,7 +32,7 @@ local function World(plans, o)
 		Vendor = function() return nil end,
 		PriceInfo = function(id) return { price = 100, age = w.ages[id] or o.age or 3600, grade = "fresh" } end,
 		PlanCost = function(id, n)
-			if o.priced and o.priced[id] then return o.priced[id] * n, false, "fresh" end
+			if o.priced and o.priced[id] then return o.priced[id] * n, false, "fresh", o.how or "auction" end
 			return nil, false, "none"
 		end,
 	}
@@ -64,11 +65,11 @@ local function World(plans, o)
 	return w
 end
 
--- The scale rule over a whole page: every row with money on its right says per Craft / in All /
--- per Skill Point / "to N" in its left label, or stands under a column heading that does ("Cost in
--- All"); a one-off fee (Learn at Trainer, Train Expert, Capped at 150) is the price of that one
+-- The scale rule over a whole page: every row with money on its right says per Craft / Total /
+-- per Skill Point / "to N" in its left label, or stands under a column heading that does ("Total
+-- Cost"); a one-off fee (Learn at Trainer, Train Expert, Capped at 150) is the price of that one
 -- visit. No right side over 12 characters, none negative.
-local SCALE = { "per Craft", "in All", "per Skill Point", " to %d+", "^Total ", "^Known Purchase Cost", "^Still to Buy",
+local SCALE = { "per Craft", "per Skill Point", " to %d+", "^Total ", "^Known Total ", "^Known Purchase Cost", "^Known Purchase Estimate", "^Still to Buy",
 	"^Gathered %(Saves%)", "^Bought Earlier", "^Owned, Origin Unknown", "^From Disenchanting %(Estimate%)" }
 -- (Owned materials taken off Total Purchase Cost, by origin: the only amounts said with a minus, 2026-12-15.)
 local TAKEN = { "^Gathered %(Saves%)", "^Bought Earlier", "^Owned, Origin Unknown" }
@@ -83,7 +84,7 @@ local function Rules(d, what)
 	for _, e in ipairs(d.items) do
 		if e.kind == "heading" then column = false end
 		if e.kind == "row" then
-			if e.right == "Cost in All" then column = true end
+			if e.right == "Total Cost" then column = true end
 			if e.right then
 				local taken = Taken(e.left)
 				T.ok(#e.right <= (taken and 13 or 12), what .. ": right side '" .. e.right .. "' is 12 characters at most (a minus besides)")
@@ -121,16 +122,16 @@ T.case("the step card: recipe, step, crafts, learn, gate, materials and money wi
 	T.ok(gate and gate.leftInk == "WARN" and gate.sub:find("Train Expert", 1, true), "the rank cap, in the warning ink, with the rank to train")
 	T.ok(gate and gate.sub:find("Skill 125 (Minimum Level 20)", 1, true),
 		"the cap card says what the rank asks: Skill 125 (Minimum Level 20) (" .. tostring(gate and gate.sub) .. ")")
-	T.ok(d:Has("Materials in All"), "the materials heading says in All")
+	T.ok(d:Has("Total Materials"), "the materials heading says Total")
 	local mat = d:Find("Item 4306")
 	T.eq(mat.right, "8/36", "a material: held / needed on the right")
-	T.eq(mat.sub, "3 per craft", "what one craft takes, under it")
+	T.eq(mat.sub, "3 per Craft", "what one craft takes, under it")
 	T.eq(d:Find("Cost per Craft").right, w.Money(4500), "Cost per Craft")
 	-- (2026-12-15, owner: Total Purchase Cost is every material the step uses, bought; Still to Buy
 	-- under it while owned materials take some off. Materials and training apart, 2026-12-14.)
 	T.eq(d:Find("Total Purchase Cost").right, w.Money(54000), "Total Purchase Cost: every material, bought")
 	T.eq(d:Find("Still to Buy").right, w.Money(40000), "Still to Buy (it differs)")
-	T.ok(not d:Find("Cost in All") and not d:Find("Left to Buy in All") and not d:Find("Total Material Cost")
+	T.ok(not d:Has("in All") and not d:Find("Total Cost") and not d:Find("Total Material Cost")
 		and not d:Find("With Owned Materials"), "the old names are gone")
 	-- (Training: the recipe's trainer fee 5500 and the Expert rank's 10000, after a gap.)
 	T.eq(d:Find("Total Training Cost").right, w.Money(15500), "Total Training Cost: the recipe and the rank")
@@ -190,10 +191,114 @@ T.case("Exact only when every cost is", function()
 	T.ok(not d:Has("Estimate"), "and no Estimate")
 end)
 
+-- ---- every amount with an Auction House price in it says Estimate (owner, 2026-12-21) ---------------------
+-- The fixture plan with RoutePlan's flags on: all of the first step's and the route's materials from the Auction House.
+local function AHPlan(o)
+	local plan = PG.Plan(o)
+	for i = 1, 2 do
+		local st = plan.steps[i]
+		st.perCraft.ah, st.all.ah, st.all.toBuyAH = true, true, true
+	end
+	plan.total.ah, plan.total.toBuyAH = true, true
+	return plan
+end
+-- Every amount of a page, in order, whatever its label.
+local function Amounts(d)
+	local out = {}
+	for _, e in ipairs(d.items) do if e.kind == "row" and IsMoney(e.right) then out[#out + 1] = e.right end end
+	return table.concat(out, " ")
+end
+
+T.case("Auction House prices in the amounts: every label says Estimate, no amount moves", function()
+	local w = World({ [197] = AHPlan() })
+	local d = w.Draw()
+	for left, copper in pairs({ ["Cost per Craft (Estimate)"] = 4500, ["Total Purchase Estimate"] = 54000,
+		["Still to Buy (Estimate)"] = 40000, ["Cost per Skill Point (Estimate)"] = 3600,
+		["Still to Buy to 190 (Estimate)"] = 124000, ["Total Purchase Estimate to 190"] = 138000 + 15500 }) do
+		T.eq(d:Find(left) and d:Find(left).right, w.Money(copper), left)
+	end
+	T.eq(d:Find("Total Training Cost to 190").right, w.Money(15500), "trainers' fees alone: a cost")
+	for _, left in ipairs({ "Cost per Craft", "Total Purchase Cost", "Still to Buy", "Cost per Skill Point", "Still to Buy to 190", "Total Purchase Cost to 190" }) do
+		T.ok(not d:Find(left), "never the plain word: " .. left)
+	end
+	for _, range in ipairs({ "150-165  Spell 3839", "165-190  Spell 8762" }) do
+		local row = d:Find(range)
+		T.ok(row and row.sub and row.sub:find("Cost Estimate", 1, true), "the step list says it on the row: " .. tostring(row and row.sub))
+	end
+	T.eq(select(2, table.concat(d:Texts(), "\n"):gsub("Estimate · Prices Under a Day Old", "")), 2, "the card and the totals each say how old")
+	T.eq(Amounts(d), Amounts(World({ [197] = PG.Plan() }).Draw()), "every amount as without the flags, in the same order")
+	Rules(d, "estimate labels")
+	-- Some of it with no price: Known, and an estimate.
+	d = World({ [197] = AHPlan({ unpriced = 999 }) }).Draw()
+	for _, left in ipairs({ "Known Cost per Craft (Estimate)", "Known Purchase Estimate", "Still to Buy (Known, Estimate)",
+		"Still to Buy to 190 (Known, Estimate)", "Known Purchase Estimate to 190" }) do T.ok(d:Find(left), left) end
+	Rules(d, "known estimate labels")
+end)
+
+T.case("vendors alone: no amount says Estimate", function()
+	local w = World({ [197] = PG.Plan({ exact = true }) })
+	local d = w.Draw()
+	T.ok(d:Find("Total Purchase Cost") and d:Find("Total Purchase Cost to 190") and not d:Has("Estimate"), "costs, plain")
+end)
+
+T.case("everything from the Auction House held already: Still to Buy plain, the whole an estimate", function()
+	local plan = AHPlan()
+	plan.steps[1].all.toBuy, plan.steps[1].all.toBuyAH = 900, nil
+	plan.total.toBuy, plan.total.toBuyAH = 900, nil
+	plan.total.owned = { gathered = 8200, bought = 2476, unknown = 3324, paid = 0, unpaid = 0, gatheredAH = true, boughtAH = true, unknownAH = true }
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	T.eq(d:Find("Still to Buy").right, w.Money(900), "what is left is a vendor's: Still to Buy")
+	T.eq(d:Find("Still to Buy to 190").right, w.Money(900), "the route's too")
+	T.ok(d:Find("Total Purchase Estimate") and d:Find("Total Purchase Estimate to 190"), "the whole has Auction House prices: an estimate")
+	T.eq(d:Find("Gathered (Saves)").sub, "Estimate", "what gathering saves goes by them")
+	T.eq(d:Find("Bought Earlier").sub, "Worth Now (Estimate)", "what the bought ones are worth")
+	T.eq(d:Find("Owned, Origin Unknown").sub, "Worth Now (Estimate)", "and the unknown ones")
+end)
+
+T.case("Gather It Yourself: Estimate goes by what is still bought", function()
+	local plan = AHPlan({ gather = true })
+	local w = World({ [197] = plan })
+	T.ok(w.Draw():Find("Still to Buy (Estimate)"), "bought on the Auction House: an estimate")
+	plan.steps[1].all.toBuyAH, plan.steps[2].all.toBuyAH, plan.total.toBuyAH = nil, nil, nil
+	local d = w.Draw()
+	T.ok(d:Find("Still to Buy") and d:Find("Total Purchase Cost to 190") and not d:Has("Cost Estimate"),
+		"the Auction House ones all gathered: a cost")
+end)
+
+T.case("right after Check Prices: an estimate, with when; Exact only without an Auction House price", function()
+	local w = World({ [197] = AHPlan({ exact = true }) }, { ahOpen = true })
+	w.ns.Calc.PriceInfo = function() return { price = 100, age = 190, grade = "exact" } end
+	local d = w.Draw()
+	local n = select(2, table.concat(d:Texts(), "\n"):gsub("Estimate · Prices Checked 3 Min Ago", ""))
+	T.eq(n, 2, "Estimate · Prices Checked 3 Min Ago, under the card and under the totals")
+	T.ok(not d:Line1("Exact"), "never Exact")
+	T.ok(not d:Find("Estimate"), "no Check Prices row: they were just checked")
+	T.ok(d:Find("Total Purchase Estimate"), "Total Purchase Estimate")
+end)
+
+T.case("quest items and savings at Auction House prices: estimates", function()
+	local plan = PG.Plan({ exact = true, better = 1200 })
+	plan.total.trainingAH, plan.better.ah = true, true
+	plan.steps[1].perPoint, plan.steps[1].all.ah = 2500, true
+	plan.steps[1].other = { spell = 3915, each = 4200, ah = true }
+	plan.bring = { [plan.ranks[1]] = { { item = 8932, need = 20, have = 0, cost = 2000, ah = true }, { item = 159, need = 5, have = 0, cost = 25 } } }
+	local w = World({ [197] = plan })
+	local d = w.Draw()
+	T.eq(d:Find("Total Training Estimate to 190").right, w.Money(15500), "the training holds quest items bought there")
+	T.ok(d:Find("Total Purchase Estimate to 190"), "and the bottom line holds the training")
+	T.eq(d:Find("Cheaper Route Saves (Estimate)").right, w.Money(1200), "the cheaper route's saving")
+	T.ok(d:Find("Some Crafts Give No Point").sub:find(w.Money(4200) .. " per Point (Estimate)", 1, true), "the sure recipe's cost")
+	local cheese, water = d:Find("Item 8932"), d:Find("Item 159")
+	T.ok(cheese == nil or cheese.sub == "Estimate: " .. w.Money(2000), "a quest item from the Auction House: " .. tostring(cheese and cheese.sub))
+	T.ok(water == nil or water.sub == w.Money(25), "one from a vendor: its price alone")
+	T.ok(cheese and water, "both rows drawn")
+end)
+
 T.case("an unpriced material is named, never priced; the totals say Known", function()
 	local w = World({ [197] = PG.Plan({ unpriced = 999 }) })
 	local d = w.Draw()
-	T.ok(d:Line1("No price: Item 999"), "No price: Item 999")
+	T.ok(d:Line1("No Price: Item 999"), "No Price: Item 999")
 	T.eq(d:Find("Known Cost per Craft").right, w.Money(4500), "Known Cost per Craft: the known part only")
 	T.eq(d:Find("Known Purchase Cost").right, w.Money(54000), "Known Purchase Cost: the known part, all bought")
 	T.eq(d:Find("Still to Buy (Known Prices)").right, w.Money(40000), "Still to Buy (Known Prices): the known part still bought")
@@ -223,7 +328,7 @@ T.case("a recipe used in two steps says Learn at Trainer on the first only", fun
 	T.eq(n, 1, "one Learn at Trainer on the page for the recipe's two steps (the card's: the first is the current step)")
 end)
 
-T.case("a step with no usable price says No price yet, never a cost of 0", function()
+T.case("a step with no usable price says No Price Yet, never a cost of 0", function()
 	local plan = PG.Plan({ old = 998 })
 	local st = plan.steps[1]
 	st.perCraft.cost, st.all.cost, st.all.toBuy = 0, 0, 0
@@ -231,11 +336,11 @@ T.case("a step with no usable price says No price yet, never a cost of 0", funct
 	local w = World({ [197] = plan })
 	local d = w.Draw()
 	local per, all = d:Find("Cost per Craft"), d:Find("Total Purchase Cost")
-	T.ok(per and per.right == "No price yet" and per.rightInk == "WARN", "Cost per Craft: No price yet, in the warning ink")
-	T.ok(all and all.right == "No price yet", "Total Purchase Cost: No price yet")
+	T.ok(per and per.right == "No Price Yet" and per.rightInk == "WARN", "Cost per Craft: No Price Yet, in the warning ink")
+	T.ok(all and all.right == "No Price Yet", "Total Purchase Cost: No Price Yet")
 	T.ok(not d:Find("Known Cost per Craft") and not d:Find("Known Purchase Cost"), "no Known Cost row reading 0")
 	local tot = d:Find("Total Purchase Cost to 190")
-	T.ok(tot and tot.right == "No price yet", "the route total: No price yet")
+	T.ok(tot and tot.right == "No Price Yet", "the route total: No Price Yet")
 end)
 
 T.case("a price over three days old is named, never in an amount", function()
@@ -298,16 +403,16 @@ T.case("5.2.0 route extras on the card: side craft, supplements, while there, du
 	local side = d:Find("Or Craft Instead")
 	T.ok(side and side.leftInk == "LABEL", "the side craft's label")
 	local s = d:Find("Spell 3915")
-	T.ok(s and s.right == "3 Crafts" and s.sub == "Uses Item 13468 on Hand · Until Skill 160", "the side craft: crafts, the stock it uses")
+	T.ok(s and s.right == "3 Crafts" and s.sub == "Uses Item 13468 in Bags · Until Skill 160", "the side craft: crafts, the stock it uses")
 	T.ok(s and s.onClick, "a click shows the recipe (a controller stop)")
-	T.ok(d:Find("Extra Points from Loot on Hand"), "the supplements' label")
+	T.ok(d:Find("Extra Points From Loot in Bags"), "the supplements' label")
 	local a, b = d:Find("Spell 2394"), d:Find("Spell 2395")
 	T.ok(a and a.right == "8 Crafts" and a.sub == "Skill 150-158", "a supplement: crafts and the points it gives")
 	T.ok(b and b.sub == "Skill 150-165 · Covers the Step · Learn at Trainer", "covering the step, from a trainer")
 	T.ok(d:Find("While There"), "a far trainer: while there")
 	local train = d:Find("Train")
 	T.ok(train and train.sub == "Spell 8762", "the other recipe the trainer has")
-	local cost = d:Find("Trip Cost in All")
+	local cost = d:Find("Total Trip Cost")
 	T.ok(cost and cost.right == w.Money(2000), "the gold to bring, in all")
 	local dust = d:Find("Disenchant for Enchanting")
 	T.ok(dust and dust.sub == "Item 10940 x27", "the dust Enchanting still needs from this gear")
@@ -315,6 +420,58 @@ T.case("5.2.0 route extras on the card: side craft, supplements, while there, du
 	T.ok(later and later.sub and later.sub:find("Or Craft: Spell 3916", 1, true), "a later step's side craft in the list")
 	Rules(d, "route extras")
 	rawset(_G, "C_Map", nil)
+end)
+
+T.case("a supplement worth under one point: its skill alone, not a range with equal ends", function()
+	local plan = PG.Plan()
+	plan.steps[1].supplements = { { spell = 2394, crafts = 1, points = 0.7, covers = false, learned = true },
+		{ spell = 2395, crafts = 1, points = 1, covers = false, learned = true } }
+	local d = World({ [197] = plan }).Draw()
+	local a, b = d:Find("Spell 2394"), d:Find("Spell 2395")
+	T.eq(a and a.sub, "Skill 150", "0.7 points: Skill 150")
+	T.eq(b and b.sub, "Skill 150-151", "one point: Skill 150-151")
+end)
+
+-- Chance by Skill Point (New Layout's ledger), its fold open: yellow at 160, gray at 180, so 161 is 95% and each
+-- point after it 5% less. The last 8 chancy points have a row each; what stands between them and "Every Craft":
+-- one point is written as they are (owner's test, 2026-12-21: "Skill 161-161 · 95.0% to 95.0%"), more as a range.
+T.case("Chance by Skill Point: one, two or no points between Every Craft and the listed rows", function()
+	local function Rows(to)
+		local plan = PG.Plan({ cap = 225 })
+		plan.skill = 155
+		plan.steps[1].from, plan.steps[1].to, plan.steps[2].from = 155, to, to
+		local w = World({ [197] = plan })
+		w.ns.Preview = { On = function() return true end }
+		w.R.Kept = function() return nil end
+		w.ns.Calc.RouteThresholds = function() return 140, 160, 170, 180, 1 end
+		w.ns.Calc.ChanceAt = function(_, s)
+			local p = s < 160 and 1 or (180 - s) / 20
+			return p, p
+		end
+		local d = PG.NewDoc()
+		d.state.fold = { ["ledger-chance"] = true }
+		w.RP.Draw(d, { redraw = function() end }, 197)
+		local out, byLeft = {}, {}
+		for _, e in ipairs(d.items) do
+			if e.kind == "row" and e.left:find("^Skill %d") and e.left:find(" · ", 1, true) then
+				out[#out + 1] = e.left
+				byLeft[e.left] = e
+			end
+		end
+		return table.concat(out, "\n"), byLeft
+	end
+	local function Want(range, from, last)
+		local out = { "Skill 155-160 · Every Craft" }
+		if range then out[2] = range end
+		for s = from, last do out[#out + 1] = ("Skill %d · %d%% · Crafts"):format(s, (180 - s) * 5) end
+		return table.concat(out, "\n")
+	end
+	local got, row = Rows(170)
+	T.eq(got, Want(nil, 161, 169), "one point: a row like the eight below it")
+	local one = row["Skill 161 · 95% · Crafts"]
+	T.eq(one and one.right, "1.1", "with its crafts, as theirs")
+	T.eq((Rows(171)), Want("Skill 161-162 · 95% to 90%", 163, 170), "two points: a range")
+	T.eq((Rows(169)), Want(nil, 161, 168), "none: the eight right after Every Craft")
 end)
 
 T.case("5.2.0 Cooking's fish: where it bites, or bought; the no-fish and with-fish rows", function()
@@ -346,7 +503,7 @@ T.case("5.2.0 changed because: the professions behind a step, and what each give
 	local d = World({ [197] = plan }).Draw()
 	local row = d:Find("Changed by Blacksmithing, Tailoring")
 	T.ok(row, "the card names them")
-	T.eq(row and row.sub, "Blacksmithing makes Item 2840 · Its gear disenchants for Enchanting", "what each gives the step")
+	T.eq(row and row.sub, "Blacksmithing Makes Item 2840 · Its Gear Disenchants for Enchanting", "what each gives the step")
 	local later = d:Find("165-190  Spell 8762")
 	T.ok(later.sub and later.sub:find("Changed by Blacksmithing", 1, true), "a later step says it in the list")
 	Rules(d, "changed because")
@@ -378,7 +535,7 @@ T.case("5.2.0 a pattern in the bank or the mailbox: Take Pattern; a material sho
 	T.ok(take and not take.off, "the bank open: on")
 	take.onClick()
 	T.eq(fetched, 7114, "takes the pattern")
-	T.ok(d:Find("Item 4306").sub:find("30 in Bank", 1, true), "a material short in the bags: what the bank holds")
+	T.ok(d:Find("Item 4306").sub:find("In Bank 30", 1, true), "a material short in the bags: what the bank holds")
 	held[7114] = { mail = 1 }
 	d = w.Draw()
 	T.eq(d:Find("Learn Pattern").sub, "In Mail", "in the mailbox")
@@ -505,7 +662,7 @@ T.case("5.2.0 keep for later and skill-ups: on the card and in the list", functi
 	local d = w.Draw()
 	local keep = d:Find("Keep 12 for Later")
 	T.ok(keep and type(keep.sub) == "string" and keep.sub ~= "", "Keep 12 for Later, naming the recipe")
-	T.eq(d:Find("Crafts").sub, "5 for skill-ups", "how many crafts give points")
+	T.eq(d:Find("Crafts").sub, "5 for Skill-Ups", "how many crafts give points")
 	Rules(d, "keep")
 end)
 
@@ -609,7 +766,7 @@ T.case("the step list, ranks, gap row and totals", function()
 	local w = World({ [197] = PG.Plan() })
 	local d = w.Draw()
 	local head = d:Find("Steps")
-	T.eq(head.right, "Cost in All", "the step list's column heading says in All")
+	T.eq(head.right, "Total Cost", "the step list's column heading says Total")
 	local first = d:Find("150-165  Spell 3839")
 	T.ok(first and first.right == w.Money(54000) and first.marked, "the current step: its cost in all, marked")
 	T.eq(first.sub, nil, "how it's learned is the card's (Learn at Trainer above), not said again")
@@ -721,13 +878,13 @@ T.case("why some crafts give no point, and what Auction House patterns would sav
 	local w = World({ [197] = plan })
 	local d = w.Draw()
 	local row = d:Find("Some Crafts Give No Point")
-	T.ok(row and row.sub:find("Sure recipe: ", 1, true) and row.sub:find(w.Money(4200) .. " per point", 1, true), "the sure recipe, its cost a point")
-	row = d:Find("Auction House Patterns Save")
-	T.ok(row and row.right == w.Money(270000) and row.sub:find("Patterns for " .. w.Money(12000) .. ": ", 1, true), "the saving, the patterns and their price")
+	T.ok(row and row.sub:find("Sure Recipe: ", 1, true) and row.sub:find(w.Money(4200) .. " per Point", 1, true), "the sure recipe, its cost a point")
+	row = d:Find("AH Patterns Save (Estimate)")
+	T.ok(row and row.right == w.Money(270000) and row.sub:find("Pattern Estimate " .. w.Money(12000) .. ": ", 1, true), "the saving, the patterns and their price: estimates")
 	plan.steps[1].other, plan.offer = { none = true }, nil
 	d = w.Draw()
 	T.eq(d:Find("Some Crafts Give No Point").sub, "No sure recipe at this skill.", "none")
-	T.ok(not d:Find("Auction House Patterns Save"), "nothing offered, nothing said")
+	T.ok(not d:Find("AH Patterns Save (Estimate)"), "nothing offered, nothing said")
 end)
 
 T.case("Queue This Step and Queue to Skill", function()
@@ -795,14 +952,91 @@ T.case("limited stock and its or rows", function()
 	local plan = PG.Plan({ limited = true })
 	plan.steps[1].learn = { how = "vendor", fee = 5500, npcs = { 3004 }, item = 7114 }
 	local w2 = World({ [197] = plan }, { priced = { [7114] = 12000 } })
-	w2.ns.VendorRestock = { [7114] = { 1200, 7200 }, [14630] = { 9000, 9000 } }
+	w2.ns.VendorRestock = { [7114] = { 1200, 7200 }, [14630] = { 9000, 9000 }, [14631] = { 3600, 3600 },
+		[14632] = { 172800, 172800 } }
 	d = w2.Draw()
-	T.eq(d:Find("Limited Stock").sub, "Restocks Every ~20 min-2 h", "the restock, across its vendors")
-	local ah = d:Find("Buy Pattern on Auction House")
-	T.ok(ah and ah.right == w2.Money(12000), "the pattern's Auction House price")
-	T.eq(w2.RP.RestockText(14630), "Restocks Every ~2.5 h", "one vendor: ~2.5 h")
+	T.eq(d:Find("Limited Stock").sub, "Restocks Every ~20 Min-2 Hours", "the restock, across its vendors")
+	local ah = d:Find("Buy Pattern on Auction House (Estimate)")
+	T.ok(ah and ah.right == w2.Money(12000), "the pattern's Auction House price, an estimate")
+	-- (The price pipeline answers the cheaper place: a vendor's price is never called the Auction House's.)
+	local w3 = World({ [197] = plan }, { priced = { [7114] = 5500 }, how = "vendor" })
+	T.ok(not w3.Draw():Find("Buy Pattern on Auction House", true), "a vendor's price: no Auction House row")
+	T.eq(w2.RP.RestockText(14630), "Restocks Every ~2.5 Hours", "one vendor: 2.5 hours")
+	T.eq(w2.RP.RestockText(14631), "Restocks Every ~1 Hour", "one hour: singular")
+	T.eq(w2.RP.RestockText(14632), "Restocks Every ~2 Days", "two days")
 	T.eq(w2.RP.RestockText(1), "Restocks Over Time", "no interval known")
 	Rules(d, "limited stock")
+end)
+
+-- (Review, 2026-12-23: "1.5 Hour". GloweyLib's own Locale.lua is loaded here (World); its Plural goes by the whole part.)
+T.case("a restock in hours: 1 Hour, and Hours for 1.5 and 2", function()
+	local w = World({ [197] = PG.Plan() })
+	T.eq(w.ns.Plural(1.5, "%s Hour", "%s Hours"), "%s Hour", "(the real Plural: 1.5 by its whole part)")
+	w.ns.VendorRestock = { [1] = { 3600, 3600 }, [2] = { 5400, 5400 }, [3] = { 7200, 7200 }, [4] = { 3600, 5400 } }
+	for item, want in ipairs({ "1 Hour", "1.5 Hours", "2 Hours", "1 Hour-1.5 Hours" }) do
+		T.eq(w.RP.RestockText(item), "Restocks Every ~" .. want, want)
+	end
+end)
+
+-- (Review, 2026-12-23: 23 of 28 on the Auction House read "Buy From Vendor" on the step's part. The units are the plan's
+-- own, all.buyAHUnits; the number is large above the word. FAILS before: at both places, and where the plan and today's
+-- cheaper place differ.)
+T.case("a step's part names a place only when all of its units are bought there", function()
+	local plan = PG.Plan()
+	local w = World({ [197] = plan })
+	local ns, kinds = w.ns, { [4306] = "vendor", [2321] = "ah" }
+	ns.Calc.Unit = function(id) if kinds[id] then return 1000, kinds[id] end end
+	ns.Calc.Stale = function() return false end
+	PG.Load(ns, "Pages.lua")
+	PG.Load(ns, "Modules/LookViews.lua")
+	local st = plan.steps[1]
+	local function Word(item, units)
+		st.all.buyAHUnits = { [item] = units }
+		for _, r in ipairs(ns.LookViews.Parts(plan, st)) do if r.itemID == item then return r.word, r.buy end end
+	end
+	local word, buy = Word(4306, 23)
+	T.eq(buy, 28, "(36 needed, 8 held)")
+	T.eq(word, "Buy", "5 at a vendor, 23 on the Auction House: no place")
+	T.eq(Word(4306, 1), "Buy", "one of them there: the same")
+	T.eq(Word(4306, 0), "Buy From Vendor", "none there: the vendor")
+	T.eq(Word(4306, 28), "Buy On AH", "all there, whatever is cheaper today")
+	T.eq(Word(2321, 12), "Buy On AH", "all 12 of the other")
+	T.eq(Word(2321, 0), "Buy From Vendor", "all 12 a vendor's")
+	-- (FAILS before: today's place.)
+	T.eq(Word(4306, nil), "Buy", "the plan has counts, none for this one: no place, a vendor's today")
+	T.eq(Word(2321, nil), "Buy", "nor the Auction House's")
+	local function Bare(item)               -- (a plan with no counts at all)
+		st.all.buyAHUnits = nil
+		for _, r in ipairs(ns.LookViews.Parts(plan, st)) do if r.itemID == item then return r.word end end
+	end
+	T.eq(Bare(4306), "Buy From Vendor", "no counts at all: today's place, a vendor")
+	T.eq(Bare(2321), "Buy On AH", "and the Auction House")
+	-- What isn't bought never says Buy, its count missing too.
+	st.all.gather = { [4306] = 28 }
+	T.eq(Word(4306, nil), "Gather", "the rest gathered")
+	st.all.gather, st.all.make = {}, { [4306] = 28 }
+	T.eq(Word(4306, nil), "To Make", "the rest made")
+	st.all.make = nil
+	local held = st.all.have[4306]
+	st.all.have[4306] = 36
+	local count = ns.Store.Count
+	ns.Store.Count = function() return { bags = 36 } end
+	word, buy = Word(4306, nil)
+	T.eq(word, "In Bags", "all on hand, the bags hold all 36")
+	T.eq(buy, 0, "nothing to buy")
+	ns.Store.Count = function() return { bags = 35, bank = 1 } end
+	word, buy = Word(4306, nil)
+	T.eq(word, nil, "all on hand, one of them in the bank: no source word")
+	T.eq(buy, 0, "(its row is there, nothing to buy)")
+	ns.Store.Count = count
+	st.all.have[4306] = held
+	ns.Can = { Stock = function() return 5 end }
+	-- (FAILS before: Vendor Has 5, though none of the 28 is bought there.)
+	T.eq(Word(4306, 28), "Buy On AH", "a vendor holding 5, all 28 bought on the Auction House: the plan's place")
+	T.eq(Word(4306, 23), "Buy", "a vendor holding 5 and the Auction House: no place")
+	T.eq(Word(4306, 0), "Vendor Has 5", "all at a vendor with a stock: what says more stays")
+	kinds[4306] = nil
+	T.eq(Word(4306, nil), "No Price Yet", "no price: said")
 end)
 
 T.case("tools (owner rule 2026-12-09): made first, bought where, taken from the bank; none in the bags", function()
@@ -957,8 +1191,8 @@ end)
 T.case("Gather It Yourself: counts, and gold only for what is bought", function()
 	local w = World({ [197] = PG.Plan({ gather = true }) })
 	local d = w.Draw()
-	T.ok(d:Find("Item 4306").sub:find("To gather", 1, true), "a gathered material says To gather")
-	T.ok(not d:Find("Cost per Craft") and not d:Find("Cost in All"), "no cost of what is gathered")
+	T.ok(d:Find("Item 4306").sub:find("To Gather", 1, true), "a gathered material says To Gather")
+	T.ok(not d:Find("Cost per Craft") and not d:Find("Total Cost"), "no cost of what is gathered")
 	T.eq(d:Find("Still to Buy").right, w.Money(40000), "Still to Buy: what is bought")
 	T.ok(not d:Has("effort") and not d:Has("Effort"), "never effort")
 	Rules(d, "gather")
@@ -988,9 +1222,13 @@ T.case("a specialization: picked in two presses, an unpriced turn-in named", fun
 	T.ok(w.Draw(164):Line1("Opens at Skill 200 (Minimum Level 40)."), "at skill 239: still opens at 200")
 	T.ok(not w.Draw(164):Line1("Opens at Skill 239 (Minimum Level 40)."), "never the character's skill")
 	w.R.specs[164][1].at, w.R.specs[164][1].opens = 200, nil
-	local turn = d:Find("Known Turn-In Cost in All")
-	T.ok(turn and turn.right == w.Money(500), "the turn-in cost: the priced part, labeled Known, in All")
-	T.ok(d:Line1("No price: Item 777"), "the unpriced turn-in named, no stand-in")
+	local turn = d:Find("Known Total Turn-In Estimate")
+	T.ok(turn and turn.right == w.Money(500), "the turn-in cost: the priced part, labeled Known, Total; at Auction House prices an estimate")
+	local bought = World({ [164] = PG.Plan() }, { priced = { [776] = 50 }, how = "vendor" })
+	bought.ns.state.line = 164
+	bought.R.specs[164] = w.R.specs[164]
+	T.ok(bought.Draw(164):Find("Known Total Turn-In Cost"), "at a vendor's price: a cost")
+	T.ok(d:Line1("No Price: Item 777"), "the unpriced turn-in named, no stand-in")
 	T.ok(not d:Button("Confirm Pick"), "nothing to confirm yet")
 	d:Click("Pick")
 	T.ok(d:Button("Confirm Pick") and d:Button("Cancel"), "Pick: Confirm Pick and Cancel on the page")
@@ -1005,16 +1243,16 @@ T.case("a specialization: picked in two presses, an unpriced turn-in named", fun
 	Rules(d, "specs")
 end)
 
--- 5.2.0: nothing priced showed "Known Turn-In Cost in All 0c" over the "No price" line.
+-- 5.2.0: nothing priced showed the turn-in cost as 0c over the "No price" line.
 T.case("a specialization's turn-ins, none priced: no amount, only the No price line", function()
 	local w = World({ [164] = PG.Plan() })
 	w.ns.state.line = 164
 	w.R.specs[164] = { { group = "main", state = "available", at = 200, level = 40, list = {
 		{ spell = 9788, unlocks = 2, turnIns = { { 776, 10 }, { 777, 4 } } } } } }
 	local d = w.Draw(164)
-	T.ok(not d:Find("Known Turn-In Cost in All") and not d:Find("Turn-In Cost in All"), "no cost row with nothing priced")
+	T.ok(not d:Has("Turn-In Cost") and not d:Has("Turn-In Estimate"), "no cost row with nothing priced")
 	for _, e in ipairs(d.items) do T.ok(e.right ~= w.Money(0), "never an amount of 0c: " .. tostring(e.left)) end
-	T.ok(d:Line1("No price: Item 776, Item 777") or d:Line1("No price: Item 776"), "the unpriced turn-ins named")
+	T.ok(d:Line1("No Price: Item 776, Item 777") or d:Line1("No Price: Item 776"), "the unpriced turn-ins named")
 end)
 
 -- 5.2.0: the recipes a specialization unlocks (Specs.Recipes) were counted but never named. A
@@ -1049,7 +1287,7 @@ T.case("all professions: each one's next step, its cost in all", function()
 	local w = World({ [197] = PG.Plan(), [164] = PG.Plan() })
 	local d = w.Draw()
 	local head = d:Find("All Professions")
-	T.eq(head.right, "Cost in All", "the column heading says in All")
+	T.eq(head.right, "Total Cost", "the column heading says Total")
 	local row = d:Find("Blacksmithing  150")
 	T.ok(row and row.right == w.Money(54000) and row.sub == "Spell 3839", "Blacksmithing at 150: its next step and cost")
 	T.ok(d:Find("Tailoring  150"), "and this one")
@@ -1110,7 +1348,7 @@ local function Counts(d)
 	return n
 end
 
-T.case("the card and the totals: one price line each, said once on the page", function()
+T.case("the card and the totals: an old price named once on the page, each its own estimate line", function()
 	-- (The card's step and the route share the same old material and the same age.)
 	local plan = PG.Plan({ old = 998 })
 	plan.steps[2].perCraft.mats = { { 4306, 2 } }
@@ -1118,7 +1356,8 @@ T.case("the card and the totals: one price line each, said once on the page", fu
 	local d = w.Draw()
 	local n = Counts(d)
 	T.eq(n["Prices Over 3 Days Old"], 1, "the old material named once (the card), not again under the totals")
-	T.eq(n["Estimate · Prices Under a Day Old"], 1, "the estimate's age said once")
+	-- (2026-12-21: a screen apart, so each says its amounts are an estimate; before, the totals were silent.)
+	T.eq(n["Estimate · Prices Under a Day Old"], 2, "the estimate's age under the card's amounts and under the totals")
 	-- (The age is that of the prices in the amounts: the old one, named above, isn't one of them.)
 	T.ok(not d:Has("Estimate · Prices 5 Days Old"), "no age line restating the old price")
 end)
@@ -1180,8 +1419,10 @@ T.case("every profession's real route: nothing said twice", function()
 				local inList, last, gate, cardLearn = false, nil, nil, false
 				for _, e in ipairs(d.items) do
 					if e.kind == "line" then
-						T.ok(not lines[e.text], what .. ": '" .. e.text .. "' once")
-						lines[e.text] = true
+						-- (The estimate line: the card's and the totals', one each.)
+						local most = e.text:find("^Estimate · ") and 2 or 1
+						lines[e.text] = (lines[e.text] or 0) + 1
+						T.ok(lines[e.text] <= most, what .. ": '" .. e.text .. "' " .. most .. " at most")
 					end
 					if e.kind == "row" then
 						if e.right == "Check Prices" then checks = checks + 1 end

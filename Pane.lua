@@ -225,7 +225,7 @@ PaintEnchant = function()
 			f.make.text:SetText(L["Next (%d Left)"]:format(run.count - run.done))
 			f.make.SetOff(false)
 			f.make:Show()
-			f.status:SetText(L["%d of %d done"]:format(run.done, run.count))
+			f.status:SetText(L["%d of %d Done"]:format(run.done, run.count))
 			f.status:SetTextColor(Color("LABEL"))
 			if ns.Guide then ns.Guide.Offer("enchant") end
 		else
@@ -560,9 +560,11 @@ local function Busy()
 	if ns.Guide and ns.Guide.Welcoming and ns.Guide.Welcoming() then return true end
 	if ns.Retire and ns.Retire.Due and ns.Retire.Due() then return true end
 	if ns.Sources and ns.Sources.Due and ns.Sources.Due() then return true end
+	-- (Up is shown, whatever its alpha: Guide.lua, Up. The last two close through Daylight UI's
+	-- Windows/Feel.lua, Close, which hides them.)
 	for _, name in ipairs(DAYLIGHT_DIALOGS) do
 		local f = _G[name]
-		if type(f) == "table" and f.IsShown and f:IsShown() and (not f.GetAlpha or (f:GetAlpha() or 0) > 0.05) then return true end
+		if type(f) == "table" and f.IsShown and f:IsShown() then return true end
 	end
 	local guides = _G.DaylightGuides
 	if type(guides) == "table" then
@@ -733,7 +735,7 @@ local function BuildTab()
 	foldTab:SetScript("OnEnter", function(self)
 		PaintGrip(true)
 		-- (Folded for lack of room, Pane.Room: a press can't open it yet, so the tip says when it will.)
-		ns.Host.Tip(self, Folded() and L["Open Glowey's Recipes"] or L["Fold Glowey's Recipes away"],
+		ns.Host.Tip(self, Folded() and L["Open Glowey's Recipes"] or L["Fold Glowey's Recipes Away"],
 			blocked and L["Opens when there is room beside the window."] or nil, nil, "ANCHOR_RIGHT")
 	end)
 	foldTab:SetScript("OnLeave", function()

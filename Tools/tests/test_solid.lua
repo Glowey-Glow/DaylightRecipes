@@ -86,15 +86,33 @@ T.case("every frame the plugin dresses is a window (follows the opacity) or a so
 		["Window.lua"] = { 'ns.SkinWindow(win)', 'ns.SkinWindow(win)' },
 		["Pane.lua"] = { 'ns.SkinWindow(mogulPane)', 'ns.SkinWindow(mogulPane)' },
 		["EnchantRow.lua"] = { 'ns.Host.Skin(slot, { noBevel = true })' },
+		-- (Card Look's cards, lanes and tiles: parts of the window as that slot is, all through Cards.Box.)
+		["Modules/Cards.lua"] = { 'ns.Host.Skin(f, { noBevel = true })' },
+		-- (The list popped out of the Queue tab: a window of its own, not a popup.)
+		["Modules/PinnedList.lua"] = { 'ns.SkinWindow(v.frame)' },
 		-- (The tours' cards and notes: Guide.lua is shared with the other plugins, as it is.)
 		["Guide.lua"] = { 'API.Skin(card, { window = true })', 'API.Skin(toast, { window = true })', 'API.Skin(toast, { window = true })',
 			'API.Skin(card, { window = true })', 'API.Skin(note, { window = true })', 'API.Skin(note, { window = true })' },
+		-- (Pick a Look's own window: dressed as it is made, and again at each page's height. Its sample cards are parts of
+		-- the page they are on, all through its Host("Skin", ...), which isn't one of the calls looked for here.)
+		["UI/StyleCards.lua"] = { 'API.Skin(win, { window = true })', 'API.Skin(win, { window = true })' },
 		["Core.lua"] = { 'API.Skin(frame, opts)' },
 	}
 	T.ok(read("WindowMenu.lua"):find("local LOOK = { bgAlpha = 1, noBevel = true }", 1, true), "the menu's look is a background of 1")
 	local toc = read("DaylightRecipes.toc")
-	local files = 0
-	for file in toc:gmatch("\n([%w_]+%.lua)") do
+	-- (The plugin's own files, those in a folder of its own too (Modules\Look.lua). Not the library's (Libs) nor the
+	-- languages' (Locales), which dress nothing of the plugin's.)
+	local files, inFolders = 0, 0
+	local ours = {}
+	for entry in toc:gmatch("\n([%w_\\]+%.lua)") do
+		local file = entry:gsub("\\", "/")
+		local folder = file:match("^(.-)/")
+		if folder ~= "Libs" and folder ~= "Locales" then
+			ours[#ours + 1] = file
+			if folder then inFolders = inFolders + 1 end
+		end
+	end
+	for _, file in ipairs(ours) do
 		files = files + 1
 		local want = {}
 		for _, call in ipairs(SOLID[file] or {}) do want[#want + 1] = call end
@@ -115,6 +133,7 @@ T.case("every frame the plugin dresses is a window (follows the opacity) or a so
 		T.eq(table.concat(got, " | "), table.concat(want, " | "), file .. ": its dressing calls are the ones listed")
 	end
 	T.ok(files >= 25, "the plugin's files were read: " .. files)
+	T.ok(inFolders >= 8, "and those in its folders (Modules): " .. inFolders)
 end)
 
 return T.done()

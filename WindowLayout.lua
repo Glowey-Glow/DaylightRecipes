@@ -279,9 +279,10 @@ local function AtlasSize(atlas)
 	return nil
 end
 
--- On: the setting, with the window built.
+-- On: the setting, with the window built. New Layout (Preview) on (WindowPreview.lua) takes
+-- precedence: the Blizzard Layout is not drawn, its own setting left as it is.
 function Lay.On()
-	return W.win ~= nil and ns.Get("blizzardLayout") == true
+	return W.win ~= nil and ns.Get("blizzardLayout") == true and not (ns.Preview and ns.Preview.On())
 end
 
 -- On and not rolled up (rolled up it is the compact window's bar).
@@ -339,7 +340,7 @@ local function Shown()
 	end
 	if W.Linked() then
 		local _, who = TS("IsTradeSkillLinked")
-		return icon, S.name, nil, nil, S.line, type(who) == "string" and L["%s's recipes"]:format(who) or L["Someone else's recipes"]
+		return icon, S.name, nil, nil, S.line, type(who) == "string" and L["%s's Recipes"]:format(who) or L["Someone Else's Recipes"]
 	end
 	-- (The game's own line for one the data has none for, as Fishing: its rank bar's art kit.)
 	return icon, S.name, S.skill or 0, S.max or 0, S.line or S.game
@@ -398,7 +399,7 @@ local function BuildPortrait(win)
 	end)
 	p:SetScript("OnEnter", function(self)
 		ns.Host.Tip(self, Lay.TitleText(), L["Click: Professions"],
-			W.Own() and L["Shift-click: link to chat"] or nil, "ANCHOR_RIGHT")
+			W.Own() and L["Shift-click: Link to Chat"] or nil, "ANCHOR_RIGHT")
 	end)
 	p:SetScript("OnLeave", function(self)
 		if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
@@ -477,7 +478,7 @@ local function AskWhisper()
 	if type(dialogs) ~= "table" or type(show) ~= "function" then return end
 	if not dialogs[WHISPER] then
 		dialogs[WHISPER] = {
-			text = L["Whisper the profession link to:"],
+			text = L["Whisper the Profession Link To:"],
 			button1 = L["Whisper"], button2 = _G.CANCEL or L["Cancel"],
 			hasEditBox = true, maxLetters = 48, timeout = 0, whileDead = true, hideOnEscape = true,
 			OnShow = function(self)
@@ -561,7 +562,7 @@ local function BuildLink(win)
 	b.Face = Face
 	b:SetScript("OnEnter", function(self)
 		Face(self)
-		ns.Host.Tip(self, L["Link to Chat"], L["Click: post to a channel or the open chat box"], nil, "ANCHOR_TOPLEFT")
+		ns.Host.Tip(self, L["Link to Chat"], L["Click: Post to a Channel or the Open Chat Box"], nil, "ANCHOR_TOPLEFT")
 	end)
 	b:SetScript("OnLeave", function(self)
 		Face(self)
@@ -581,7 +582,7 @@ local CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Up:16:16:0:0|t "
 local function FilterOn() return W.DB().canMake == true or W.DB().skillUps == true end
 local function OpenFilters(owner)
 	local db = W.DB()
-	local words = { canMake = L["Can Make"], skillUps = L["Skill-ups"] }
+	local words = { canMake = L["Can Make"], skillUps = L["Skill-Ups"] }
 	local keys = {}
 	for _, key in ipairs(FILTERS) do
 		keys[#keys + 1] = key
@@ -761,7 +762,7 @@ local function SideTip(t)
 		local ready = t.ready:IsShown()
 		ns.Host.TipLines(t, function(tip)
 			tip.Line(L["Professions"], "TITLE")
-			if ready then tip.Line(L["Ready to craft"], "GOOD") end
+			if ready then tip.Line(L["Ready to Craft"], "GOOD") end
 		end, "ANCHOR_LEFT")
 	elseif e then
 		local lines = W.Chips.TipLines(e)
@@ -1527,7 +1528,7 @@ local function Schematic(d, shown)
 	local cd = ns.Cooldowns and ns.Cooldowns.Sane and ns.Cooldowns.Sane(TS("GetRecipeCooldown", spell))
 	if cd then
 		local words = cd >= 3600 and ns.ReadyIn(cd)
-			or L["Ready in %d min"]:format(max(1, floor(cd / 60)))
+			or L["Ready in %d Min"]:format(max(1, floor(cd / 60)))
 		d:Line(words, "small", "WARN")
 	end
 	if type(info) == "table" and info.disabled and info.disabledReason then
@@ -1654,6 +1655,8 @@ local function Restore(P)
 		win:SetClampRectInsets(-l, r, t, -b)
 	end
 end
+
+Lay.PutBack = Restore   -- (Card Look puts the same frames back the same way: Modules/Look.lua.)
 
 local function HideAll()
 	if not built then return end

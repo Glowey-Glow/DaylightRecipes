@@ -70,11 +70,11 @@ local function Update(row, spell, width)
 	local t = spell and Craft.EnchantTarget(spell) or nil
 	row.icon:SetTexture(t and t.icon or EMPTY_SLOT)
 	row.icon:SetDesaturated(t == nil)
-	row.name:SetText(t and (t.equipped and L["%s (Equipped)"]:format(t.name) or t.name) or L["Drag an item here"])
+	row.name:SetText(t and (t.equipped and L["%s (Equipped)"]:format(t.name) or t.name) or L["Drag an Item Here"])
 	row.name:SetTextColor(Color(t and "VALUE" or "LABEL"))
 	-- (Gear you wear: its own enchant is asked about by the game before the first one replaces it.)
-	local hint = t and (t.equipped and L["Worn: the game asks before the first enchant replaces yours"] or L["Every enchant here goes on it"])
-		or L["or click to pick one from bags or worn gear"]
+	local hint = t and (t.equipped and L["Worn: the game asks before the first enchant replaces yours"] or L["Every Enchant Here Goes on It"])
+		or L["Or Click to Pick One From Bags or Worn Gear"]
 	row.hint:SetText(hint)
 	row.hint:SetTextColor(Color("OFF"))
 	row.auto.SetOn(Craft.AutoReplace())
@@ -135,7 +135,7 @@ function EnchantRow.New(parent, opts)
 			GameTooltip:SetHyperlink(t.link)
 			GameTooltip:AddLine(" ")
 		else
-			GameTooltip:SetText(L["The item to enchant"])
+			GameTooltip:SetText(L["The Item to Enchant"])
 		end
 		GameTooltip:AddLine(L["Drag an item here, or click to pick one. Right-click empties it."], Color("LABEL"))
 		GameTooltip:Show()

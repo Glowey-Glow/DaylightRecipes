@@ -90,6 +90,7 @@ local function world()
 	ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() return "" end,
 		ItemName = function(id) return "Item" .. id, "icon" end, ItemTip = function() return function() end end,
 		SpellTip = function() return function() end end, Pct = function(v) return tostring(v) end,
+		Ago = function() return "2 days ago" end, AgoLabel = function() return "2 Days Ago" end,
 		RecipeName = function(id) return "Recipe" .. id end }, { __index = function() return Any end })
 	ns.Calc = setmetatable({ Money = function(c) return math.floor(c + 0.5) .. "c" end, HasAH = function() return true end,
 		SkillUps = function() return 1 end, Verdict = function() return nil end, DataNote = function() return nil end,
@@ -265,10 +266,14 @@ T.case("it waits its turn: a fight, the welcome and What's New, tours, Daylight 
 		T.eq(asked(), 1, "asked once that is over (" .. c[1] .. ")")
 	end
 	world()
-	DaylightUIAsk = { IsShown = function() return true end, GetAlpha = function() return 0 end }
+	local up = true
+	DaylightUIAsk = { IsShown = function() return up end, GetAlpha = function() return 0 end }
 	Pane.AskProfit()
-	run()
-	T.eq(asked(), 1, "a faded-out Daylight UI window doesn't hold it up")
+	run(20)
+	T.ok(asked() == 0 and DaylightRecipesDB.duiProfitAsked == nil, "a Daylight UI window shown at alpha 0 (fading in) holds it up")
+	up = false
+	run(4)
+	T.eq(asked(), 1, "hidden, it lets the question go")
 	-- Drawn again and again while it waits: one wait, one question.
 	world()
 	W.combat = true
@@ -342,14 +347,14 @@ T.case("the Recipe tab with and without the hand-off", function()
 	Pages.Worth(both, 1)
 	Pages.Cost(handed, 1, 0.5, { handed = true })
 	Pages.Worth(handed, 1, true)
-	T.ok(Has(both, "R:Cost per Craft=25c") and Has(both, "R:Auction House, After the 5% Cut=95c"), "both: the Cost per Craft row and the Auction House row")
+	T.ok(Has(both, "R:Cost per Craft=25c") and Has(both, "R:AH Estimate, After the 5% Cut=95c"), "both: the Cost per Craft row and the Auction House row")
 	T.ok(not Has(handed, "R:Cost per Craft"), "handed: no Cost per Craft row")
 	-- (Each with its source word since 2026-12-16, DESIGN 2.1: "Item2 · Vendor".)
 	T.ok(Has(handed, "R:Item1  x2 · Auction House") and Has(handed, "=20c") and Has(handed, "R:Item2 · Vendor=5c"), "handed: each material still there with its source and price")
 
 	T.ok(Has(handed, "R:Cost per Skill Point=50c"), "handed: the cost per skill point stays")
-	T.ok(not Has(handed, "R:Auction House"), "handed: no Auction House row")
-	T.ok(Has(handed, "R:Vendor=12c") and Has(handed, "R:Disenchant, on Average=30c"), "handed: the vendor's and disenchanting's value stay")
+	T.ok(not Has(handed, "R:AH Estimate"), "handed: no Auction House row")
+	T.ok(Has(handed, "R:Vendor=12c") and Has(handed, "R:Disenchant Estimate, on Average=30c"), "handed: the vendor's and disenchanting's value stay")
 	T.ok(Has(handed, "R:Item3"), "handed: what it disenchants into stays")
 	T.ok(Has(handed, "H:Materials") and Has(handed, "H:Value"), "handed: both headings have rows under them")
 	-- Only the Auction House had a value: no empty Value heading.
@@ -379,7 +384,7 @@ T.case("the Recipe tab with and without the hand-off", function()
 	Pages.Cost(both, 1, 0.5)
 	Pages.Cost(handed, 1, 0.5, { handed = true })
 	T.ok(Has(both, "Item1 has no price. Scan the Auction House to price it.") and not Has(handed, "no price. Scan"), "no price for a material: the note, naming it, goes with the total")
-	T.ok(Has(both, "R:Cost per Craft=No price yet") and not Has(both, "=0c"), "and the cost says No price yet, never a partial sum")
+	T.ok(Has(both, "R:Cost per Craft=No Price Yet") and not Has(both, "=0c"), "and the cost says No Price Yet, never a partial sum")
 	T.ok(Has(handed, "R:Item1"), "its row stays under the Materials heading")
 	T.eq(Headings(handed), 1, "one heading, with its row: none orphaned")
 	ns.Calc.Cost = function() return { rows = {}, total = 0, complete = true } end
@@ -393,11 +398,11 @@ T.case("the Recipe tab with and without the hand-off", function()
 	local a, b = NewDoc(), NewDoc()
 	Pages.Recipe(a, false)
 	Pages.Recipe(b, true)
-	T.ok(Has(a, "R:Cost per Craft=20c") and Has(a, "R:Auction House"), "Pages.Recipe without: the cost per craft and the Auction House row")
-	T.ok(not Has(b, "R:Cost per Craft") and not Has(b, "R:Auction House") and Has(b, "R:Cost per Skill Point"), "Pages.Recipe with: neither; the cost per point stays")
+	T.ok(Has(a, "R:Cost per Craft=20c") and Has(a, "R:AH Estimate"), "Pages.Recipe without: the cost per craft and the Auction House row")
+	T.ok(not Has(b, "R:Cost per Craft") and not Has(b, "R:AH Estimate") and Has(b, "R:Cost per Skill Point"), "Pages.Recipe with: neither; the cost per point stays")
 	local c = NewDoc()
 	Pages.Recipe(c)
-	T.ok(Has(c, "R:Cost per Craft=20c") and Has(c, "R:Auction House"), "called as the window calls it (no word about the hand-off): everything shows")
+	T.ok(Has(c, "R:Cost per Craft=20c") and Has(c, "R:AH Estimate"), "called as the window calls it (no word about the hand-off): everything shows")
 end)
 
 return T.done()

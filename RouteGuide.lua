@@ -18,6 +18,13 @@ local HUGE = math.huge
 -- Skill-up chance multiplier: 1 + Overtime's bonus (Calc.Talents), set by RoutePlan before a solve.
 Guide.boost = 1
 
+-- PM (director decision 3, DDS-04's contract, 2026-12-20): a limited pattern's "Or Craft" recipes (st.ors) are a stand-by
+-- the player learns only if the pattern can't be had; the plan never schedules them and the ranking never charges them.
+-- true: TrainStops still teaches them at their visit, but their fee is optional (stop.optional, stop.optionalFee), never
+-- in stop.fee nor VisitFees' per-trainer fees, so never in Total Training Cost or a saving. false: r-1's rule (their fee
+-- in the visit's). The one switch for PM, read in VisitFees and TrainStops' second pass.
+Guide.ORS_OPTIONAL = true
+
 -- How deep a made material's own made materials count (Unstable Trigger's Solid Blasting Powder).
 Guide.PREP_DEPTH = 3
 
@@ -134,7 +141,10 @@ local function VisitFees(guide, stop)
 		local who = guide.npcs and guide.npcs[npc]
 		if not who or who.side == "N" or who.side == guide.side then
 			local fee = 0
-			for _, r in ipairs(stop.recipes) do fee = fee + Guide.Fee(r, npc) end
+			for i, r in ipairs(stop.recipes) do
+				-- (PM: an "or" recipe's fee is optional, never in what the visit charges.)
+				if not (Guide.ORS_OPTIONAL and stop.optional and stop.optional[stop.spells[i]]) then fee = fee + Guide.Fee(r, npc) end
+			end
 			out[#out + 1] = { npc = npc, fee = fee }
 		end
 	end
@@ -239,6 +249,8 @@ function Guide.TrainStops(guide, steps, learned, skill, held)
 	table.sort(order, function(a, b) return a.skill < b.skill or a.skill == b.skill and (a.nth or 1) < (b.nth or 1) end)
 	-- A step's "or" rows join the last visit from their learn skill up to the step's start whose
 	-- trainer teaches them too; with none, a visit of their own at that skill.
+	-- (PM, Guide.ORS_OPTIONAL: their fee optional, stop.optional[spell] = fee and stop.optionalFee, never in stop.fee. A
+	-- recipe the plan needs anyway was taught above (`trained`): mandatory wins. The visit and its spells as before.)
 	for _, st in ipairs(steps) do
 		for _, spell in ipairs(st.ors or {}) do
 			local r = guide.recipes[spell]
@@ -264,7 +276,13 @@ function Guide.TrainStops(guide, steps, learned, skill, held)
 					trained[spell] = true
 					shared.recipes[#shared.recipes + 1] = r
 					shared.spells[#shared.spells + 1] = spell
-					shared.fee = shared.fee + (r.fee or 0)
+					if Guide.ORS_OPTIONAL then
+						shared.optional = shared.optional or {}
+						shared.optional[spell] = r.fee or 0
+						shared.optionalFee = (shared.optionalFee or 0) + (r.fee or 0)
+					else
+						shared.fee = shared.fee + (r.fee or 0)
+					end
 				end
 			end
 		end
@@ -372,6 +390,44 @@ function Guide.Cut(guide, st, at)
 		head.crafts = st.crafts - tail.crafts
 	end
 	return head, tail
+end
+
+-- ONE ITEM, ONE STEP (owner, 2026-12-21): `steps` ({ spell, from, to, locked }) with the same recipe going on in
+-- the next one as one step, locked when a part of it is. With `maxSkill` the border at the cap of a rank still to learn
+-- stays: SplitAtCaps cuts a step there and nowhere else. New tables, without crafts: count the joined range.
+function Guide.Join(guide, steps, maxSkill)
+	local caps, out = {}, {}
+	for _, rank in ipairs(maxSkill and guide.ranks or {}) do
+		if maxSkill <= rank.cap then caps[rank.cap] = true end
+	end
+	for _, st in ipairs(steps) do
+		local last = out[#out]
+		if last and st.spell and last.spell == st.spell and last.to == st.from and not caps[st.from] then
+			last.to, last.locked = st.to, last.locked or st.locked
+		else
+			out[#out + 1] = { spell = st.spell, from = st.from, to = st.to, locked = st.locked }
+		end
+	end
+	return out
+end
+
+-- `steps` with one count for a step that stands in parts next to each other (cut at a rank's cap): what Guide.Cut
+-- gives the whole step, never each part rounded up by itself. Changes the steps. (For what is left of a kept plan, whose
+-- steps are cut already: RoutePlan's CountLeft. A solve counts joined steps, Guide.Join, before SplitAtCaps cuts them.)
+function Guide.CountOnce(guide, steps)
+	local i = 1
+	while i <= #steps do
+		local last, r = i, steps[i].spell and guide.recipes[steps[i].spell]
+		while r and steps[last + 1] and steps[last + 1].spell == steps[i].spell and steps[last + 1].from == steps[last].to do last = last + 1 end
+		local rest = 0
+		for j = last, last > i and i or last + 1, -1 do
+			local crafts = Guide.Crafts(r, steps[j].from, steps[last].to)
+			if crafts == HUGE then break end
+			steps[j].crafts, rest = crafts - rest, crafts
+		end
+		i = last + 1
+	end
+	return steps
 end
 
 -- The pending trainer ranks that ride a trainer visit before their cap: a set of ranks.

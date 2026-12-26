@@ -309,15 +309,16 @@ local function NewPin(parent)
 			pin.mask = mask
 		end
 	end
-	-- (Hover only: the map keeps every click.)
+	pin:SetScript("OnEnter", PinEnter)
+	pin:SetScript("OnLeave", PinLeave)
+	-- (Hover only: the map keeps every click. After the scripts, as setting OnEnter or OnLeave turns a
+	-- frame's clicks on again: the game's own pins get both flags last too, Blizzard_MapCanvas.lua:292-317.)
 	if pin.SetMouseClickEnabled and pin.SetMouseMotionEnabled then
 		pin:SetMouseClickEnabled(false)
 		pin:SetMouseMotionEnabled(true)
 	elseif pin.EnableMouse then
 		pin:EnableMouse(true)
 	end
-	pin:SetScript("OnEnter", PinEnter)
-	pin:SetScript("OnLeave", PinLeave)
 	return pin
 end
 Map.NewPin = NewPin
@@ -367,7 +368,7 @@ function Map.GrindSpecs(zone, needed)
 	if type(zone) ~= "number" or not (Loop and Loop.GrindSpots) then return out end
 	local L = ns.L
 	for _, s in ipairs(Loop.GrindSpots(zone, needed)) do
-		local said = { ns.Plural(s.spawns, "%d beast", "%d beasts"):format(s.spawns) .. " · " .. L["Skinning %d"]:format(s.need or 1) }
+		local said = { ns.Plural(s.spawns, "%d Beast", "%d Beasts"):format(s.spawns) .. " · " .. L["Skinning %d"]:format(s.need or 1) }
 		out[#out + 1] = { x = s.x, y = s.y, icon = Map.GRIND_ICON, name = L["Grind Spot"], color = { 0.8, 0.55, 0.3 },
 			lines = said, foot = L["Skinning"], top = true }
 	end
@@ -987,14 +988,28 @@ end
 -- "zoneVendors" off turns "mapVendors" off. The mark ("mapSwitches", Core.lua's DEFAULTS) is kept with
 -- the switches, in the Daylight UI profile (or the stand-in's settings), so an alt on the same
 -- profile never runs it again over a switch turned back on. Run at Login, when the settings are there.
-function Map.Migrate()
+-- Both old switches on: nothing to carry over, so nothing is written, the mark neither. Any write makes
+-- a new player's start profile in Daylight UI a saved one, and its setup guide then never shows
+-- (DaylightUI/DB.lua Keep, Installer.lua "ProfileKept"). The mark comes with the player's first change
+-- of either switch instead (`own`: the one changed, its value now is their choice and stays its own).
+local ran = false   -- (settings Host.lua brings in at Login come before it: no change of the player's)
+function Map.Migrate(own)
+	ran = true
 	if not ns.Set or ns.Get("mapSwitches") == 1 then return false end
+	local loopOff = own ~= "mapLoop" and ns.Get("mapLoop") == false
+	local alertsOff = own ~= "zoneVendors" and ns.Get("zoneVendors") == false
+	if not (own or loopOff or alertsOff) then return false end
 	if not ns.Set("mapSwitches", 1) then return false end
-	if ns.Get("mapLoop") == false then ns.Set("mapGrind", false) end
-	if ns.Get("zoneVendors") == false then ns.Set("mapVendors", false) end
+	if loopOff then ns.Set("mapGrind", false) end
+	if alertsOff then ns.Set("mapVendors", false) end
 	return true
 end
-if ns.me and ns.me.On then ns.me.On("Login", function() Map.Migrate() end) end
+if ns.me and ns.me.On then
+	ns.me.On("Login", function() Map.Migrate() end)
+	ns.me.On("SettingChanged", function(scope, path)
+		if ran and scope == "DaylightRecipes" and (path == "mapLoop" or path == "zoneVendors") then Map.Migrate(path) end
+	end)
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- The map's data provider

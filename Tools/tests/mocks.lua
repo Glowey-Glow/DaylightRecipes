@@ -35,6 +35,9 @@ print = function(...)
 	for i = 1, select("#", ...) do t[#t + 1] = tostring((select(i, ...))) end
 	PRINTS[#PRINTS + 1] = table.concat(t, " ")
 end
+-- (A test's own lines for a log. The team's runner puts its logger here before the test; run.py prints only PASS and
+-- FAIL, so there they go nowhere.)
+SAY = rawget(_G, "SAY") or function() end
 
 -- ---- the game's state ------------------------------------------------------------------------
 GAME = {
@@ -313,11 +316,24 @@ function IMPL.IsMouseEnabled(self) return rawget(self, "mouseOn") == true end
 -- (Clicks off with motion kept: SetMouseClickEnabled, the secure stand-ins' covered buttons. W11)
 function IMPL.SetMouseClickEnabled(self, on) rawset(self, "clickOff", on == false or nil) end
 function IMPL.IsMouseClickEnabled(self) return not rawget(self, "clickOff") end
+-- (Movement, for a hover: turned on by itself, or by a hover script, SetScript below.)
+function IMPL.SetMouseMotionEnabled(self, on) rawset(self, "hoverOn", on and true or false) end
+function IMPL.IsMouseMotionEnabled(self) return rawget(self, "hoverOn") == true end
 function IMPL.GetVerticalScrollRange() return 0 end
 function IMPL.GetVerticalScroll() return 0 end
 function IMPL.GetChildren(self) return unpack(rawget(self, "kids") or {}) end
 function IMPL.GetRegions(self) return unpack(rawget(self, "regs") or {}) end
-function IMPL.SetScript(self, name, fn) self.scripts[name] = fn end
+-- (Giving a frame OnEnter or OnLeave turns its clicks and its movement on, also clicks turned off before it: Daylight UI's
+-- #437, seen in game by its author; the game's own pins keep both flags aside and write them back after their scripts,
+-- Blizzard_MapCanvas.lua:292-317. No source says it of HookScript, of a script taken off (nil) or of what IsMouseEnabled
+-- answers then: those stay as they were here.)
+function IMPL.SetScript(self, name, fn)
+	self.scripts[name] = fn
+	if fn and (name == "OnEnter" or name == "OnLeave") then
+		rawset(self, "clickOff", nil)
+		rawset(self, "hoverOn", true)
+	end
+end
 function IMPL.GetScript(self, name) return self.scripts[name] end
 function IMPL.HookScript(self, name, fn)
 	local old = self.scripts[name]
@@ -462,6 +478,7 @@ function Bootstrap(ns)
 		Text = function(parent) return NewObj("FontString", nil, parent) end,
 		ItemName = function(itemID) return "Item " .. itemID, "icon" end,
 		Ago = function(stamp) return ("%d s ago"):format(GAME.clock - stamp) end,
+		AgoLabel = function(stamp) return ("%d Sec Ago"):format(GAME.clock - stamp) end,
 		New = function(parent, opts)
 			local d = NewDoc(parent)
 			d.still = opts and opts.still == true or nil
@@ -508,10 +525,26 @@ function Bootstrap(ns)
 	ns.Pages = {
 		AltAlert = function(have)
 			if (have.altTotal or 0) <= 0 then return nil end
-			return ("%s has %d (mail them)"):format(have.alts[1].name, have.alts[1].count)
+			return ("%s Has %d (Mail Them)"):format(have.alts[1].name, have.alts[1].count)
 		end,
 		HaveText = function() return nil end,
+		-- (The buy phrase says the place once, TEXT_STANDARD.md 2. Pages.lua's own: test_missing.)
+		BuyWord = function(kind, units)
+			local word = kind == "vendor" and "Buy From Vendor" or kind == "ah" and "Buy On AH" or "Buy"
+			return units and ("%s %d"):format(word, units) or word
+		end,
+		PlaceWord = function(word)
+			if word == "Vendor" or word == "Auction House" or word == "No Price Yet" then return nil end
+			return word
+		end,
 	}
+	ns.Pages.BuyWords = function(vendorUnits, ahUnits, missing, sold)
+		local out = {}
+		if (vendorUnits or 0) > 0 then out[#out + 1] = ns.Pages.BuyWord("vendor", vendorUnits) end
+		if (ahUnits or 0) > 0 then out[#out + 1] = ns.Pages.BuyWord("ah", ahUnits) end
+		if #out == 0 and (missing or 0) > 0 then out[1] = ns.Pages.BuyWord(sold and "ah" or nil, missing) end
+		return out
+	end
 	ns.Pad = {
 		On = function() return GAME.pad end,
 		Follow = function() end, Back = function() end,

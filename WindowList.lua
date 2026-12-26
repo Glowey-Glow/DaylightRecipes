@@ -30,6 +30,10 @@ local List = {}
 ns.WinList = List
 
 local ROW = State.ROW
+-- New Layout (Preview) (WindowPreview.lua): the list's rows two lines tall, a sub line under the name.
+local PREVIEW_ROW = 34
+local function Preview() return ns.Preview ~= nil and ns.Preview.On() == true end
+local function RowH() return Preview() and PREVIEW_ROW or ROW end
 local PAD = State.PAD
 local IND = 10           -- a header's or recipe's step in under a group (Shelves.lua's depth)
 
@@ -261,7 +265,7 @@ end
 
 local function VisibleRows()
 	local h = listFrame and listFrame:GetHeight() or 0
-	return math.max(1, math.floor(h / ROW))
+	return math.max(1, math.floor(h / RowH()))
 end
 
 local function ClampOffset()
@@ -349,16 +353,16 @@ local PaintList
 -- The list as the game's scroll bar sees it (WindowBlizzard.lua's Blz.Thumb): in rows' heights,
 -- its offset a row at a time.
 local scrollCtl = {
-	range = function() return math.max(0, #entries - VisibleRows()) * ROW end,
-	at = function() return offset * ROW end,
+	range = function() return math.max(0, #entries - VisibleRows()) * RowH() end,
+	at = function() return offset * RowH() end,
 	set = function(v)
-		local to = math.floor(v / ROW + 0.5)
+		local to = math.floor(v / RowH() + 0.5)
 		if to == offset then return end
 		hold = nil
 		offset = to
 		PaintList()
 	end,
-	view = function() return VisibleRows() * ROW end,
+	view = function() return VisibleRows() * RowH() end,
 	step = ROW,
 }
 
@@ -585,7 +589,8 @@ PaintList = function()
 			r:Hide()
 		else
 			r:ClearAllPoints()
-			r:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 0, -(i - 1) * ROW)
+			r:SetHeight(RowH())
+			r:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 0, -(i - 1) * RowH())
 			r:SetPoint("RIGHT", listFrame, "RIGHT", -6, 0)
 			r.name:ClearAllPoints()
 			r.nameSmall:Hide()
@@ -676,7 +681,9 @@ PaintList = function()
 				r.star:ClearAllPoints()
 				r.star:SetPoint("LEFT", r, "LEFT", 8 + indent, 0)
 				List.PaintStar(r)
+				List.PreviewRow(r, e, indent, up)
 			end
+			if e.cat and r.sub then r.sub:Hide() end
 			r:Show()
 		end
 		-- (Blizzard Style without Daylight UI: the list's header and row art, WindowBlizzard.lua.)
@@ -717,6 +724,55 @@ PaintList = function()
 	end
 end
 List.Paint = function() PaintList() end
+
+-- The words under a recipe's name in the preview's list (DDS-09 2a): "Skill 125 · Trainer · Can Make 3":
+-- the skill it is learned at (Where.Required), how it is had (Where.Summary of Where.Sources) and how many
+-- the bags make (the list's own count, Craft.Count). Parts the data doesn't hold are left out. noSource:
+-- without the source words; onlyCount: the count alone (a row too narrow for more).
+function List.SubText(spell, count, noSource, onlyCount)
+	local parts = {}
+	local Wh = ns.Where
+	if not onlyCount then
+		local need = Wh and Wh.Required and Wh.Required(spell)
+		if need then parts[#parts + 1] = L["Skill %d"]:format(need) end
+		local src = not noSource and Wh and Wh.Sources and Wh.Summary and Wh.Summary(Wh.Sources(spell)) or nil
+		if src then parts[#parts + 1] = src end
+	end
+	parts[#parts + 1] = L["Can Make %d"]:format(count or 0)
+	return table.concat(parts, " · ")
+end
+
+-- A recipe row as the preview draws it: the name on the first line (its difficulty color), the sub line
+-- under it (List.SubText, shortened until it fits: the source words go first, then the skill), no count on
+-- the right (the sub line says it). Off: the row as it was, the sub line hidden.
+function List.PreviewRow(r, e, indent, up)
+	if not Preview() then
+		if r.sub then r.sub:Hide() end
+		return
+	end
+	if not r.sub then
+		r.sub = Text(r, "small")
+		r.sub:SetJustifyH("LEFT")
+		r.sub:SetWordWrap(false)
+	end
+	r.right:Hide()
+	local name = r.nameSmall:IsShown() and r.nameSmall or r.name
+	if up then
+		r.up:ClearAllPoints()
+		r.up:SetPoint("TOPRIGHT", r, "TOPRIGHT", -10, -4)
+	end
+	name:ClearAllPoints()
+	name:SetPoint("TOPLEFT", r, "TOPLEFT", 22 + indent, -3)
+	if up then name:SetPoint("RIGHT", r.up, "LEFT", -4, 0) else name:SetPoint("RIGHT", r, "RIGHT", -10, 0) end
+	r.sub:ClearAllPoints()
+	r.sub:SetPoint("TOPLEFT", r, "TOPLEFT", 22 + indent, -19)
+	r.sub:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+	r.sub:SetText(List.SubText(e.spell, e.count))
+	if r.sub:IsTruncated() then r.sub:SetText(List.SubText(e.spell, e.count, true)) end
+	if r.sub:IsTruncated() then r.sub:SetText(List.SubText(e.spell, e.count, true, true)) end
+	r.sub:SetTextColor(Color((e.count or 0) > 0 and "TEXT" or "OFF"))
+	r.sub:Show()
+end
 
 -- Keeps recipe `spell` on row `r` through the next lists (Anchor): a favorite about to be set or
 -- taken off from it. want: what it is about to be set to (the menu's choice, read when the menu
@@ -814,10 +870,10 @@ end
 function List.PadScroller()
 	if listPad then return listPad end
 	listPad = Pad.Scroller({
-		range = function() return math.max(0, #entries - VisibleRows()) * ROW end,
-		at = function() return offset * ROW end,
+		range = function() return math.max(0, #entries - VisibleRows()) * RowH() end,
+		at = function() return offset * RowH() end,
 		set = function(v)
-			local n = math.floor(v / ROW + 0.5)
+			local n = math.floor(v / RowH() + 0.5)
 			if n == offset then return end
 			hold = nil
 			offset = n
@@ -841,7 +897,7 @@ end
 -- and filters are placed here; the list's top too, its bottom by Window.lua (it ends at the summary
 -- line or the craft bar).
 function List.Build(body)
-	local search = API.Input(body, { search = true, hint = L["Search recipes"],
+	local search = API.Input(body, { search = true, hint = L["Search Recipes"],
 		onChange = function(text)
 			text = ns.Fold(text)
 			if text == filterText then return end
@@ -856,7 +912,7 @@ function List.Build(body)
 	search:SetPoint("RIGHT", body, "RIGHT", -(PAD - 2), 0)
 	W.search = search
 	Dress(search, "input")
-	W.filters = { Toggle(body, L["Can Make"], "canMake"), Toggle(body, L["Skill-ups"], "skillUps") }
+	W.filters = { Toggle(body, L["Can Make"], "canMake"), Toggle(body, L["Skill-Ups"], "skillUps") }
 	W.filters[1]:SetPoint("TOPLEFT", search, "BOTTOMLEFT", -6, -4)
 	W.filters[2]:SetPoint("LEFT", W.filters[1], "RIGHT", 4, 0)
 	-- The To Learn switch (routes redesign 9a, 2026-12-16: the Missing tab became the Recipes tab's
@@ -933,7 +989,7 @@ local function Cooldown(spell)
 	local cd = ns.Cooldowns and ns.Cooldowns.Sane and ns.Cooldowns.Sane(TS("GetRecipeCooldown", spell))
 	if not cd then return nil end
 	if cd >= 3600 then return ns.ReadyIn(cd) end
-	return L["Ready in %d min"]:format(math.max(1, math.floor(cd / 60)))
+	return L["Ready in %d Min"]:format(math.max(1, math.floor(cd / 60)))
 end
 
 function List.DetailPage(d)
@@ -979,7 +1035,8 @@ function List.DetailPage(d)
 		d:Line(info.disabledReason, "small", "BAD")
 	end
 	local chance = Pages.Skill(d, spell)
-	Pages.Cost(d, spell, chance, { have = true })
+	-- (New Layout (Preview): each material's bags/need for the count in the box, Missing n or Enough. DDS-09 2c)
+	Pages.Cost(d, spell, chance, Preview() and { have = true, want = math.max(1, List.CountWanted()) } or { have = true })
 	Pages.Worth(d, spell)
 	local who = ns.Store and ns.Store.WhoKnows(spell, false, true)
 	if type(who) == "table" and #who > 0 then
@@ -1026,6 +1083,45 @@ function List.BuildSummary(body)
 	return b
 end
 
+-- What the bags cover of `want` crafts of `spell` (New Layout (Preview)'s summary, DDS-09 2b): { covered,
+-- want, shorts = { { item, n } } } from one craft's materials (Calc.Cost's rows) and this character's bags
+-- (Store.Count's bags). nil without materials.
+function List.Shortfall(spell, want)
+	want = math.max(1, tonumber(want) or 1)
+	local cost = spell and Calc.Cost(spell)
+	if type(cost) ~= "table" or type(cost.rows) ~= "table" or #cost.rows == 0 then return nil end
+	local covered, shorts = want, {}
+	for _, m in ipairs(cost.rows) do
+		local per = m.count or 0
+		if per > 0 then
+			local c = ns.Store and ns.Store.Count and ns.Store.Count(m.itemID)
+			local bags = type(c) == "table" and (c.bags or 0) or 0
+			covered = math.min(covered, math.floor(bags / per))
+			local short = per * want - bags
+			if short > 0 then shorts[#shorts + 1] = { m.itemID, short } end
+		end
+	end
+	return { covered = math.max(0, covered), want = want, shorts = shorts }
+end
+
+-- The preview's line under the name, one key each: "3 of 5 Crafts Covered · Short: 6 Light Leather" ("… and 1 More"
+-- with more short), or "5 of 5 Crafts Covered" with nothing short, for the count in the
+-- box. Nothing for a recipe not learned or someone's linked ones.
+function List.CoverLines(spell)
+	if not Preview() or Linked() then return nil end
+	local info = TS("GetRecipeInfo", spell)
+	if not (type(info) == "table" and info.learned) then return nil end
+	local f = List.Shortfall(spell, List.CountWanted())
+	if not f then return nil end
+	if #f.shorts == 0 then return { text = L["%d of %d Crafts Covered"]:format(f.covered, f.want), ink = "GOOD" } end
+	local first = f.shorts[1]
+	local name = Doc.ItemName(first[1]) or "?"
+	if #f.shorts > 1 then
+		return { text = L["%d of %d Crafts Covered · Short: %d %s and %d More"]:format(f.covered, f.want, first[2], name, #f.shorts - 1), ink = "WARN" }
+	end
+	return { text = L["%d of %d Crafts Covered · Short: %d %s"]:format(f.covered, f.want, first[2], name), ink = "WARN" }
+end
+
 -- Filled for the picked recipe; returns its height (0 while hidden).
 function List.PaintSummary(show)
 	local b = summary
@@ -1040,7 +1136,7 @@ function List.PaintSummary(show)
 	-- (Show Skill-Up Chance off: the line's right side left empty, the name taking its room.)
 	if state ~= "unknown" and not Linked() and ns.Get("skillChance") ~= false then
 		local step = Calc.Step(spell) or 4
-		b.right:SetText(L["%s chance"]:format(Doc.Pct(chance)))
+		b.right:SetText(L["%s Chance"]:format(Doc.Pct(chance)))
 		b.right:SetTextColor(DiffColor(math.min(4, math.max(1, step))))
 	else
 		b.right:SetText("")
@@ -1054,9 +1150,9 @@ function List.PaintSummary(show)
 	if type(cost) == "table" and #cost.rows > 0 then
 		-- (One craft's materials; with a material unpriced, no partial sum: it would read too low.)
 		if cost.complete == false then
-			parts[#parts + 1] = L["Materials per craft: no price yet"]
+			parts[#parts + 1] = L["Materials per Craft: No Price Yet"]
 		else
-			parts[#parts + 1] = L["Materials per craft: %s"]:format(Calc.Money(cost.total))
+			parts[#parts + 1] = (cost.ah and L["Materials per Craft (Estimate): %s"] or L["Materials per Craft: %s"]):format(Calc.Money(cost.total))
 		end
 	end
 	-- (What it sells for, only by a way that clears the profit floors: Calc.Verdict's "Profit per
@@ -1065,7 +1161,9 @@ function List.PaintSummary(show)
 	for _, route in ipairs(type(worth) == "table" and worth.routes or {}) do
 		local v = Calc.Verdict and Calc.Verdict(spell, route.label)
 		if v and v.amount and v.ink == "GOOD" then
-			parts[#parts + 1] = L["Sells for %s per Craft"]:format(Calc.Money(route.value))
+			-- (Its value there is an Auction House price, its own or what it disenchants into: an estimate. A
+			-- vendor's is the price itself.)
+			parts[#parts + 1] = (route.label == "Vendor" and L["Sells for %s per Craft"] or L["Sells for %s per Craft (Estimate)"]):format(Calc.Money(route.value))
 			break
 		end
 	end
@@ -1076,6 +1174,24 @@ function List.PaintSummary(show)
 	b.sub:SetText(table.concat(parts, " · "))
 	b.sub:SetTextColor(Color("TEXT"))
 	local subH = #parts > 0 and math.ceil(b.sub:GetStringHeight()) or 0
+	-- (New Layout (Preview): what the bags cover of the count, and what is short, without hovering.)
+	local cover = List.CoverLines(spell)
+	if cover then
+		if not b.cover then
+			b.cover = Text(b, "small")
+			b.cover:SetJustifyH("LEFT")
+			b.cover:SetWordWrap(true)
+		end
+		b.cover:ClearAllPoints()
+		b.cover:SetPoint("TOPLEFT", b, "TOPLEFT", PAD, -(5 + nameH + 2 + subH + (subH > 0 and 2 or 0)))
+		b.cover:SetWidth(math.max(40, width - 2 * PAD))
+		b.cover:SetText(cover.text)
+		b.cover:SetTextColor(Color(cover.ink))
+		b.cover:Show()
+		subH = subH + (subH > 0 and 2 or 0) + math.ceil(b.cover:GetStringHeight())
+	elseif b.cover then
+		b.cover:Hide()
+	end
 	local h = math.max(State.SUMMARY, 5 + nameH + 2 + subH + 6)
 	b:SetHeight(h)
 	b:Show()
@@ -1331,7 +1447,7 @@ PaintCraftBar = function()
 		countBox:Hide()
 		cb.minus:Hide()
 		cb.plus:Hide()
-		cb.status:SetText(L["%d of %d done"]:format(making.done, making.count))
+		cb.status:SetText(L["%d of %d Done"]:format(making.done, making.count))
 		cb.status:ClearAllPoints()
 		cb.status:SetPoint("RIGHT", cb.max, "LEFT", -12, 0)
 		cb.status:SetTextColor(Color("LABEL"))
@@ -1391,8 +1507,9 @@ PaintCraftBar = function()
 		cb.make:Show()
 		local words = L["Queue: %s x %d"]:format(Doc.RecipeName(nextUp.spell), nextUp.count)
 		local more = #ns.Queue.Of(S.line) - 1      -- (behind it, in this profession)
-		if more > 0 then words = words .. " · " .. L["and %d more"]:format(more) end
-		if model.short then words = words .. "\n" .. L["Short of Materials"] end
+		if more > 0 then words = words .. " · " .. L["+%d More"]:format(more) end
+		-- (Off as it is still to learn, or short of materials: the Queue tab's reason, Pages.LearnWord.)
+		if model.short then words = words .. "\n" .. (Pages.LearnWord and Pages.LearnWord(spell) or L["Short of Materials"]) end
 		local room = W.col - PAD - cb.make:GetWidth() - 12 - PAD
 		local h = base + PaintWhat(cb, words, model.short and "WARN" or "VALUE", false, room, 0, "queue")
 		cb:SetHeight(h)

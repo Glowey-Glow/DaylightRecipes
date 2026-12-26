@@ -46,8 +46,10 @@
 --   Version()                 a number that changes whenever prices or a setting changed (what's
 --                             worked out from them is out of date)
 --   Queue(spell, count)       adds crafts to the crafting queue
---   RegisterTab(key, label, draw)   a tab of the plugin's own after ours (false: the key is taken);
---                             draw(d, ctx) draws its page
+--   RegisterTab(key, label, draw, view)   a tab of the plugin's own after ours (false: the key is taken, as ours
+--                             are, "materials" and "spec" too: Card Look's own tabs);
+--                             view (optional): view(d) hands out what that page shows, read only, for a page
+--                             of ours drawn another way (a Recipes without it ignores it); draw(d, ctx) draws its page
 --                             on our doc (Doc.lua's d:Line, d:Heading, d:Row, d:Buttons,
 --                             d:Pickers, d:Gap, d.state); ctx.pick(spell) shows a recipe,
 --                             ctx.pickMissing(spell) one you don't know (on the Recipes tab's
@@ -78,8 +80,10 @@
 --   MakeOrBuy(itemID, n, depth, line)  the cheaper of buying and making (this profession's
 --                             recipes you know, `depth` levels down, 2 when not said): copper or
 --                             nil, exact, worst grade, unpriced { itemID, ... }, how ("vendor" |
---                             "auction" | the spell made with)
---   Worth(spell)              what one craft is worth each way (Calc.Worth: a copy of its numbers,
+--                             "auction" | the spell made with), ah (true: an Auction House price is
+--                             anywhere in it, so it is called an estimate; added 2026-12-21)
+--   Worth(spell)              what one craft is worth each way (Calc.Worth: a copy of its numbers, costAH
+--                             true when an Auction House price is in its cost,
 --                             routes = { { label, text, value, cost, profit, margin, exact, grade } })
 --   WorthIt(spell, label)     ok, fails { "price" | "age" | "days" | "listed" | "margin" | "craft" },
 --                             { profit, margin, confidence = "sure" | "likely", exact, days, need }
@@ -213,13 +217,15 @@ function API.HouseKey() return ns.Store.RealmKey() end
 function API.Queue(spell, count) if ns.Queue then ns.Queue.Add(spell, count) end end
 
 -- A plugin's tab: kept in ns.ExtraTabs, its key after ours (WindowState.lua's AddTab).
-function API.RegisterTab(key, label, draw)
+-- (view: ns.ExtraTabs[key].view, nil when the plugin gives none: its own page is drawn then.)
+function API.RegisterTab(key, label, draw, view)
 	if type(key) ~= "string" or type(draw) ~= "function" then return false end
 	ns.ExtraTabs = ns.ExtraTabs or {}
 	-- (A key taken, ours or another plugin's, is refused: one page a tab.)
 	if ns.ExtraTabs[key] or (ns.Window and ns.Window.TabWord and ns.Window.TabWord(key))
 		or (ns.WinState and ns.WinState.ALIASES and ns.WinState.ALIASES[key]) then return false end
-	ns.ExtraTabs[key] = { label = tostring(label or key), draw = draw }
+	ns.ExtraTabs[key] = { label = tostring(label or key), draw = draw,
+		view = type(view) == "function" and view or nil }
 	if ns.WinState then ns.WinState.AddTab(key) end
 	if ns.Window and ns.Window.Shown() then ns.Changed() end
 	return true

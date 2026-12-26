@@ -74,7 +74,7 @@ local function World(skills)
 	load("Gathering.lua", ns)
 	ns.Get = function() return nil end
 	ns.L = setmetatable({}, { __index = function(_, k) return k end })
-	ns.Plural = function(n, one, many) return n == 1 and one or many end
+	ns.Plural = function(n, one, many) return math.floor(math.abs(n)) == 1 and one or many end
 	ns.Tips = { LineName = function(line)
 		return ({ [182] = "Herbalism", [186] = "Mining", [393] = "Skinning", [356] = "Fishing", [197] = "Tailoring" })[line]
 	end }
@@ -207,7 +207,7 @@ T.case("Route Needs: a folding heading a category, open for the player's profess
 	T.ok(fish and fish.title == "Fish" and fish.open, "Fish: open (Fishing is the player's)")
 	T.ok(cloth and cloth.title == "Cloth" and cloth.open, "Cloth: open")
 	T.ok(ore and ore.title == "Ore & Stone" and ore.open == false, "Ore & Stone: folded (no Mining)")
-	T.eq(ore.count, "1 item", "folded: its count")
+	T.eq(ore.count, "1 Item", "folded: its count")
 	T.eq(ore.indent, 8, "inside Route Needs: indented")
 	local order = {}
 	for _, f in ipairs(d.folds) do order[#order + 1] = f.key end
@@ -258,7 +258,7 @@ T.case("an herb row's tooltip: the node's other drops with their chance, and Als
 	T.ok(kelp.has("Also From"), "Stranglekelp: Also From")
 	T.eq(kelp.pairs["Oily Herb Pool"], "5%", "the pool that gives it, named by what it gives most of: 5%")
 	T.ok(not kelp.has("Other Drops"), "its own node gives nothing else: no Other Drops")
-	T.ok(not kelp.has("Chances recorded by players"), "classic tables: no note")
+	T.ok(not kelp.has("Chances Recorded by Players"), "classic tables: no note")
 	local m = NewDoc()
 	local _, _, GPm = World({ [186] = 100 })
 	GPm.Here(m)
@@ -277,7 +277,7 @@ T.case("an open-water row: its catch chance in the zone, every catch in its tool
 	GP.Here(d)
 	local r = RowOf(d, "Item 6291")
 	T.ok(r ~= nil, "the zone's open-water fish")
-	T.eq(r.sub, "Fishing · open water 59%", "its chance in the zone's open-water table, on the row")
+	T.eq(r.sub, "Fishing · Open Water 59%", "its chance in the zone's open-water table, on the row")
 	local t = Tip(r)
 	T.ok(t.has("Open Water Catches"), "Open Water Catches")
 	T.eq(t.order[1], "Item 6291", "the row's fish first")
@@ -298,10 +298,10 @@ T.case("ItemTree's open-water table (t<zone>): shown like the classic ones, with
 	GP.Planner(d)
 	local r = RowOf(d, "Item 6289")
 	T.ok(r ~= nil, "Wetlands' open-water fish")
-	T.eq(r.sub, "Fishing · open water 63%", "its recorded chance")
+	T.eq(r.sub, "Fishing · Open Water 63%", "its recorded chance")
 	local t = Tip(r)
 	T.eq(t.pairs["Item 6291"], "37%", "the other catch")
-	T.ok(t.has("Chances recorded by players"), "the note")
+	T.ok(t.has("Chances Recorded by Players"), "the note")
 	GP.Plan(nil)
 	Restore()
 end)
@@ -320,11 +320,11 @@ T.case("a skinning row's tooltip: its creatures' skins with their chance; ItemTr
 	T.eq(t.order[1], "Item 2934", "the row's own skin first")
 	T.eq(t.pairs["Item 2934"], "60%", "its chance, from the creature's recorded skins")
 	T.eq(t.pairs["Item 2318"], "40%", "the other skin")
-	T.ok(t.has("Chances recorded by players"), "ItemTree's numbers: the note")
+	T.ok(t.has("Chances Recorded by Players"), "ItemTree's numbers: the note")
 	local leather = Tip(RowOf(d, "Item 2318"))
 	T.ok(leather.has("Skinning Drops"), "a classic creature's skinning row too")
 	T.eq(leather.pairs["Item 2318"], "100%", "its chance")
-	T.ok(not leather.has("Chances recorded by players"), "classic table: no note")
+	T.ok(not leather.has("Chances Recorded by Players"), "classic table: no note")
 	Restore()
 end)
 

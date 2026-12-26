@@ -2,7 +2,8 @@
 -- built from Recipes' own tables only (ns.Recipes, ns.Trainers through Where.TrainerRows (with
 -- TrainerFacts.lua's in-game facts over them; ns.Trainers is already set right by Data/Fixes.lua),
 -- ns.Sellers, ns.Drops, ns.QuestRewards, ns.AutomaticRecipes, ns.VendorSellers, ns.PolestarRep,
--- ns.PolestarSources, ns.VendorLimited, ns.Ranks through Ranks.ForRoute, and the gathering tables
+-- ns.PolestarSources, ns.CorrectionSources and ns.RecipeVendorCosts (a token pattern's other sellers:
+-- PatternSource), ns.VendorLimited, ns.Ranks through Ranks.ForRoute, and the gathering tables
 -- through Gathering.lua). No row of Professionally Lost's Data/Guides is read or copied (ItemTree's
 -- data is in them, with no license): the curated "steps" those had are replaced by the allowed-recipe
 -- rule (RouteData.Allowed).
@@ -131,6 +132,22 @@ local function PatternSource(pattern, side)
 			how = how or "pattern"
 		end
 	end
+	-- (Corrections.lua's sellers too, last, only beside a seller already found and only where the data has that vendor's
+	-- own token price: EGLink.lua's ns.Sellers rows leave out a seller the corrections list. DDS-15 P2-1.)
+	local fix = ns.CorrectionSources and ns.CorrectionSources[pattern]
+	local costs = ns.RecipeVendorCosts and ns.RecipeVendorCosts[pattern]
+	if #sellers > 0 and type(costs) == "table" and fix and fix.add then
+		local have = {}
+		for _, id in ipairs(sellers) do have[id] = true end
+		for _, s in ipairs(fix.add) do
+			local id = s[2]
+			local text = s[1] == "v" and costs[id]
+			if type(text) == "string" and not text:match("^%d+ copper$") and not have[id] and Mine(id, side) then
+				have[id] = true
+				sellers[#sellers + 1] = id
+			end
+		end
+	end
 	local rep = ns.PolestarRep and ns.PolestarRep[pattern]
 	if #sellers > 0 then return rep and "reputation" or "vendor", sellers, rep end
 	if rep then return "reputation", sellers, rep end
@@ -143,7 +160,9 @@ end
 
 -- What a pattern costs at the cheapest of `sellers` (this character's price: Calc.Paid, its discount
 -- with the vendor's faction taken off): copper, the vendor; or, where the data prices it in a
--- currency (a Merchant's Favor vendor's), nil, nil and the words for it (Calc.CostText).
+-- currency (a Merchant's Favor vendor's), nil, nil and the words for it (Calc.CostText): the lowest
+-- amount the sellers ask in the first currency met (Gorhak's 60 or Molkar's 15 Totems: 15). The page
+-- names the seller (RoutePage's OtherCost); no vendor is returned here, so LearnOf's order stays.
 local function PatternPrice(pattern, sellers)
 	local Calc = ns.Calc
 	local costs = ns.RecipeVendorCosts and ns.RecipeVendorCosts[pattern]
@@ -152,14 +171,24 @@ local function PatternPrice(pattern, sellers)
 		if s[1] == "v" and type(s[3]) == "number" and s[3] > 0 then polestar[s[2]] = s[3] end
 	end
 	local best, who, words
+	local low, lowKey   -- (the words: the lowest amount among the sellers in the first currency met. DDS-15 P3-2)
 	for _, npc in ipairs(sellers or {}) do
 		local text = costs and costs[npc]
-		local copper = type(text) == "string" and tonumber(text:match("^(%d+) copper$")) or polestar[npc]
+		-- (The data's own price text at this vendor wins over Polestar's copper there: "10 Deadwood Tribal Beads" is
+		-- never 40000 copper. Polestar's copper only where the vendor has no text. Director decision 2, 2026-12-20.)
+		local copper
+		if type(text) == "string" then copper = tonumber(text:match("^(%d+) copper$")) else copper = polestar[npc] end
 		if copper and Calc and Calc.Paid then
 			local paid = Calc.Paid(copper, npc)
 			if not best or paid < best then best, who = paid, npc end
-		elseif type(text) == "string" and not words and Calc and Calc.CostText then
-			words = Calc.CostText(text, npc)
+		elseif type(text) == "string" and Calc and Calc.CostText then
+			local n, what = text:match("^(%d+) (.+)$")
+			n = tonumber(n)
+			if not words then
+				words, low, lowKey = Calc.CostText(text, npc), n, what
+			elseif n and low and what == lowKey and n < low then
+				words, low = Calc.CostText(text, npc), n
+			end
 		end
 	end
 	if best then return best, who end
@@ -225,6 +254,8 @@ local function Makers()
 			list[#list + 1] = spell
 		end
 	end
+	-- (Lowest spell first: pairs has no order of its own, and the first of equals is named or used.)
+	for _, list in pairs(makers) do table.sort(list) end
 	return makers
 end
 RD.Makers = function(item) return Makers()[item] end

@@ -176,6 +176,19 @@ local function TubeWorld()
 	w.SetSkill(st.from, 300)
 	local asked = {}
 	C_TradeSkillUI.GetCraftableCount = function() return 999 end
+	-- (The game's Create makes only a learned recipe: Craft.Count asks GetRecipeInfo's learned, DDS-04 ruling
+	-- 2026-12-20. The recipes this test crafts, w.learned, are learned in the game's answer, as the world answers
+	-- for a known one; nothing else changes.)
+	w.learned = {}
+	local info = C_TradeSkillUI.GetRecipeInfo
+	C_TradeSkillUI.GetRecipeInfo = function(id)
+		if not w.learned[id] or w.known[id] then return info(id) end
+		w.known[id] = true
+		local r = info(id)
+		w.known[id] = nil
+		return r
+	end
+	w.learned[BRONZE_TUBE_SPELL] = true
 	C_TradeSkillUI.CraftRecipe = function(spell, count) asked[#asked + 1] = { spell = spell, count = count } end
 	GetTime = GetTime or function() return 0 end
 	w.ns.Changed = function() end

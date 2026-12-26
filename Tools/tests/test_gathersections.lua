@@ -262,8 +262,8 @@ T.case("open to start: the first still gaining points; the rest folded with a co
 	T.eq(Fold(d, "gather/other").open, false, "Other Materials: folded")
 	T.eq(#Section(d, "gather/356").rows, 0, "folded: nothing drawn under it")
 	local fish = Fold(d, "gather/356")
-	T.eq(fish.count, "2 items", "folded: its count")
-	T.ok(fish.sub:find(" · 2 items", 1, true) ~= nil, "the count after its sub: " .. tostring(fish.sub))
+	T.eq(fish.count, "2 Items", "folded: its count")
+	T.ok(fish.sub:find(" · 2 Items", 1, true) ~= nil, "the count after its sub: " .. tostring(fish.sub))
 	T.eq(fish.right, "50 / 75", "the skill stays on the right")
 	fish.press()
 	local d2 = NewDoc(state)
@@ -286,12 +286,12 @@ T.case("Route Needs' items stay out of Materials for the Queue, folded or not", 
 	GP.PartPage(d)
 	T.eq(Fold(d, "gather/182/routes").open, false, "Herbalism's Route Needs: folded")
 	for _, e in ipairs(d.items) do
-		T.ok(not (e.kind == "row" and e.left == "Item 2447" and e.right == "need 4 more"),
+		T.ok(not (e.kind == "row" and e.left == "Item 2447" and e.right == "Need 4 More"),
 			"Peacebloom, a route's need: not again under Materials for the Queue")
 	end
 	local cloth
 	for _, e in ipairs(Section(d, "gather/other").rows) do if e.left == "Item 4306" then cloth = e end end
-	T.ok(cloth and cloth.right == "need 5 more", "Silk Cloth, no route's: under Materials for the Queue")
+	T.ok(cloth and cloth.right == "Need 5 More", "Silk Cloth, no route's: under Materials for the Queue")
 	local d2 = NewDoc(AllOpen())
 	GP.PartPage(d2)
 	local route

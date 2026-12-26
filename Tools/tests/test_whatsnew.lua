@@ -2,11 +2,14 @@
 -- open, target and close run on stand-ins for the window, the strips and Daylight UI's options
 -- (and Glowey's settings window without it); each step's when() leaves it out where it doesn't
 -- apply; a step whose target isn't up is left out of a run by the engine; every L key of the
--- entry has a line in all six language files. Loads Guide.lua and RecipesGuide.lua itself, as
--- test_tours.lua does.
+-- entry has a line in all six language files, with the same blanks. Then
+-- 5.8.0's Pick a Look (Modules/Styles.lua, a stand-in here): the note's main button and a new
+-- player's Start Tour open it, the tour follows; and the window tour's cards about the list and the
+-- recipe, in each layout. Loads Guide.lua and RecipesGuide.lua itself, as test_tours.lua does.
 -- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB NS GloweyOptions
 -- luacheck: read globals T Fire NewObj ADDON_ROOT ALL
 local ns = NS
+local LATEST = "5.8.0"   -- the newest entry (RecipesGuide.lua's first)
 
 ns.API.Fade = function(region, alpha) region.fadedTo = alpha end
 ns.API.MainButton = function() return true end
@@ -91,7 +94,7 @@ local function value(v) if type(v) == "function" then return v() end return v en
 
 -- ---- the note ---------------------------------------------------------------------------------------
 local tour
-T.case("after the update: 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
+T.case("after the update: " .. LATEST .. "'s, 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
 	Guide.News(false)
 	local n = Note()
 	T.ok(n and n:IsShown(), "the What's New note shows")
@@ -99,7 +102,32 @@ T.case("after the update: 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 
 	T.ok(text:find("5.3.0", 1, true) and text:find("5.2.0", 1, true) and text:find("5.1.0", 1, true) and text:find("5.0.0", 1, true),
 		"it names 5.3.0, 5.2.0, 5.1.0 and 5.0.0")
 	T.ok(text:find("5.4.0", 1, true) < text:find("5.3.0", 1, true) and text:find("5.3.0", 1, true) < text:find("5.2.0", 1, true), "5.4.0 first, then 5.3.0")
-	T.ok(text:find("5.7.0", 1, true) < text:find("5.6.0", 1, true), "5.7.0 first")
+	-- The newest entry: a line a part, each begun by its name in the accent, the names as the screen has them.
+	local at, after = text:find(LATEST, 1, true), text:find("5.7.0", 1, true)
+	T.ok(at and after and at < after, LATEST .. " first")
+	local newest = text:sub(at or 1, (after or 1) - 1)
+	local named, inked = 0, 0
+	for line in newest:gmatch("•[^\n]*") do
+		named = named + 1
+		-- (After the dot's own "|r".)
+		if line:find("^•|r  |c%x%x%x%x%x%x%x%x") then inked = inked + 1 end
+	end
+	T.eq(named, 9, LATEST .. ": its nine lines")
+	T.eq(inked, named, LATEST .. ": each begins with a name in the accent")
+	local words = newest:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	for _, line in ipairs({
+		"Pick a Look: a sample of each look, picked with a click.",
+		"Card Look (Preview): the window's pages as cards, Standard or Bold; off until turned on in " .. ns.SettingsPath() .. ".",
+		"Recipes Window: closes when combat starts and can't be opened until it ends.",
+		"Pop Out List on the Queue tab: what the queue needs in a small window, under Farm, Vendor and AH.",
+		"Queue tab: what each material still to buy costs, with the total below.",
+		"Buy From Vendor and Buy On AH: where to get what is still to buy.",
+		"Estimate: on every cost with an Auction House price in it, even after Check Prices.",
+		"Multiple Sellers on the Route tab: Cheapest or Nearest (5 More), for a pattern paid in items.",
+		"Map: clicks on a pin now reach the map under it." }) do
+		T.ok(words:find("•  " .. line .. "\n", 1, true), LATEST .. ": " .. line)
+	end
+	T.ok(text:find("5.7.0", 1, true) < text:find("5.6.0", 1, true), "5.7.0 next")
 	T.ok(text:find("Craft From Bags|r: known recipes that owned materials make now, for skill points.", 1, true), "5.7.0: Craft From Bags")
 	T.ok(text:find("Fishing Route|r: with Fishing known, the Cooking route asks |c%x+Gather all with Fishing%?|r."), "5.7.0: the owner's question, accented")
 	T.ok(text:find("Vendor Has 5|r: a limited vendor counts for one visit's stock; the rest at the Auction House.", 1, true), "5.7.0: Vendor Has 5")
@@ -124,10 +152,11 @@ T.case("after the update: 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 
 	local plainLines, n53 = {}, 0
 	for line in part53:gmatch("•[^\n]*") do
 		n53 = n53 + 1
-		if not line:find("|r", 1, true) then plainLines[#plainLines + 1] = line end
+		-- (After the dot's own "|r": every line has that one, so looking for any "|r" could never fail.)
+		if not line:find("^•|r  |c%x%x%x%x%x%x%x%x") then plainLines[#plainLines + 1] = line end
 	end
 	T.eq(n53, 9, "5.3.0: its nine lines looked at")
-	T.eq(table.concat(plainLines, " / "), "", "5.3.0: every line has a keyword in the accent")
+	T.eq(table.concat(plainLines, " / "), "", "5.3.0: every line begins with its keyword in the accent")
 	T.ok(text:find("Route|r: every tool and rod a step needs, bought or made before it.", 1, true), "5.3.0: the Route's tools")
 	T.ok(text:find("Map|r: one switch for everything on maps; loops follow the ground.", 1, true), "5.3.0: the Map group")
 	T.ok(text:find("Cooking and First Aid open by their spell", 1, true), "5.2.0: Cooking and First Aid by their spell")
@@ -139,12 +168,12 @@ T.case("after the update: 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 11 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "eleven lines, five, four, two, nine, eight, six and eight")
+	T.eq(bullets, 9 + 11 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "nine lines, eleven, five, four, two, nine, eight, six and eight")
 	T.ok(text:find("farm loop, minimap pin", 1, true), "5.2.0: the gathering extras, one line")
 	T.ok(text:find("patterns from bank or mail", 1, true), "5.2.0: the route extras, one line")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
 	T.eq(n.main.text:GetText(), "Start Tour", "Start Tour: a step can run")
-	T.eq(DaylightRecipesDB.guide.newsSeen, "5.7.0", "read")
+	T.eq(DaylightRecipesDB.guide.newsSeen, LATEST, "read")
 	n:Hide()
 	tour = Guide.Tour(Guide.NEWS_TOUR)
 	T.ok(tour and tour.news and #tour.steps == 21, "the tour of 5.7.0, 5.4.0, 5.3.0, 5.1.0 and 5.0.0: ten steps, one, three, two and five (" .. tostring(tour and #tour.steps) .. ")")
@@ -167,7 +196,7 @@ T.case("every step: a title, short words, a key point said once", function()
 		T.ok(step.target ~= nil, what .. ": points at something")
 		T.ok(not text:lower():find("leveling guide", 1, true), what .. ": no tour step about the Leveling Guide")
 	end
-	for _, title in ipairs({ "Window Placement", "Price Basis", "Draw on Maps", "Route", "Estimate or Exact", "Profession Icons", "Auction House Prices", "Alt Pages", "The Strip's List", "Enchant Next" }) do
+	for _, title in ipairs({ "Window Placement", "Price Basis", "Draw on Maps", "Route", "Estimates", "Profession Icons", "Auction House Prices", "Alt Pages", "The Strip's List", "Enchant Next" }) do
 		T.ok(byTitle[title] ~= nil, "a step: " .. title)
 	end
 end)
@@ -185,8 +214,8 @@ T.case("each step opens what it shows, lights the real part, and closes it", fun
 	local _, got = walk("Route")
 	T.eq(tabbed[#tabbed], "route", "Route: the Route tab opened")
 	T.ok(got and got[1] == tabOf.route and got[2] == routeStep, "its tab and the step card")
-	_, got = walk("Estimate or Exact")
-	T.ok(got and got[1] == tabOf.route and got[2] == routeTotals, "Estimate or Exact: the tab and the totals")
+	_, got = walk("Estimates")
+	T.ok(got and got[1] == tabOf.route and got[2] == routeTotals, "Estimates: the tab and the totals")
 
 	_, got = walk("Profession Icons")
 	T.eq(got, chipBar, "Profession Icons: the title bar's chips")
@@ -273,7 +302,7 @@ T.case("when(): left out where it doesn't apply", function()
 	T.ok(not on("Alt Pages"), "Show Alts' Professions off: none")
 	GAME.settings.altProfs = nil
 	ns.ExtraTabs = nil
-	T.ok(not on("Route") and not on("Estimate or Exact"), "no Route tab: no step about it")
+	T.ok(not on("Route") and not on("Estimates"), "no Route tab: no step about it")
 	ns.ExtraTabs = { route = {} }
 	T.ok(on("The Strip's List") and on("Enchant Next"), "the strip's and Enchant Next's: always asked")
 	-- 5.3.0's: Window Placement only with the Recipes Window (grayed otherwise), Price Basis only with
@@ -306,14 +335,14 @@ local function Run()
 end
 T.case("a run shows what applies, in order, and puts everything back", function()
 	local seen = Run()
-	T.eq(table.concat(seen, ","), "Window Placement,Price Basis,Draw on Maps,Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,The Strip's List,Enchant Next",
+	T.eq(table.concat(seen, ","), "Window Placement,Price Basis,Draw on Maps,Route,Estimates,Profession Icons,Auction House Prices,Alt Pages,The Strip's List,Enchant Next",
 		"everything up: all ten, the newest first")
 	T.eq(ns.Window.tourRaised, nil, "the window lowered at the end")
 	T.ok(not OPT.open, "the options closed at the end")
 	T.eq(W.alt, nil, "not left on an alt's page")
 	STRIP = nil
 	seen = Run()
-	T.eq(table.concat(seen, ","), "Window Placement,Price Basis,Draw on Maps,Route,Estimate or Exact,Profession Icons,Auction House Prices,Alt Pages,Enchant Next",
+	T.eq(table.concat(seen, ","), "Window Placement,Price Basis,Draw on Maps,Route,Estimates,Profession Icons,Auction House Prices,Alt Pages,Enchant Next",
 		"away from a vendor: the strip's step left out silently")
 	GAME.settings.window = "pane"
 	seen = Run()
@@ -384,6 +413,140 @@ T.case("every L key of the entry has a line in all six languages", function()
 			end
 		end
 	end
+end)
+
+-- ---- Pick a Look, before the tour -----------------------------------------------------------------------
+-- fn(opened) with a stand-in for Modules/Styles.lua: opened = what each Open was given ({ after, options = whether the
+-- options were still open }). All of it put back after it.
+local function WithPicker(fn)
+	local opened = {}
+	ns.Styles = { Open = function(after) opened[#opened + 1] = { after = after, options = OPT.open } end }
+	local ok, err = pcall(fn, opened)
+	ns.Styles, OPT.open, GAME.settings.window = nil, false, "recipes"
+	if Guide.Running() then Guide.Close() end
+	if Note():IsShown() then Note():Hide() end
+	T.run(2)
+	if not ok then error(err, 0) end
+end
+-- The note for a player who read up to this version, and its two buttons.
+local function Buttons(seen)
+	DaylightRecipesDB.guide.newsSeen = seen
+	Guide.News(false)
+	return Note().main.text:GetText() .. " / " .. Note().other.text:GetText()
+end
+
+T.case("What's New: Pick a Look is the main button, a tour in the note follows it", function()
+	WithPicker(function(opened)
+		T.eq(Buttons("3.2.0"), "Pick a Look / Start Tour", "with releases that have a tour")
+		OPT.open = true
+		Note().main:Click()
+		T.eq(#opened, 1, "pressed: opened, once")
+		T.eq(opened[1].options, false, "the options closed first")
+		T.run(5)
+		T.ok(not Guide.Running(), "no tour while it is up")
+		opened[1].after()
+		T.run(1)
+		T.ok(Guide.Running(), "What's New's tour after it")
+		Guide.Close()
+		T.eq(Buttons("5.7.0"), "Pick a Look / Okay", "from 5.7.0: no tour in the note")
+		Note().main:Click()
+		T.eq(#opened, 2, "pressed: opened")
+		T.eq(opened[2].after, nil, "nothing to follow")
+	end)
+end)
+
+T.case("What's New without it: another window in use, or no Modules/Styles.lua", function()
+	T.eq(Buttons("5.7.0"), "Okay / Retake Tour", "not loaded")
+	T.eq(Buttons("3.2.0"), "Start Tour / Okay", "not loaded, with a tour")
+	WithPicker(function(opened)
+		for _, window in ipairs({ "game", "pane" }) do
+			GAME.settings.window = window
+			T.eq(Buttons("5.7.0"), "Okay / Retake Tour", window)
+			T.eq(Buttons("3.2.0"), "Start Tour / Okay", window .. ", with a tour")
+		end
+		T.eq(#opened, 0, "never opened")
+	end)
+end)
+
+T.case("a new player's Start Tour: Pick a Look, then the window's tour", function()
+	WithPicker(function(opened)
+		Guide.Welcome()
+		T.eq(Note().main.text:GetText(), "Start Tour", "the welcome's main button")
+		OPT.open = true
+		Note().main:Click()
+		T.eq(#opened, 1, "pressed: opened, once")
+		T.eq(opened[1].options, false, "the options closed first")
+		T.run(5)
+		T.ok(not Guide.Running(), "no tour while it is up")
+		opened[1].after()
+		T.run(2)
+		T.ok(Guide.Running() and Guide._Card().title:GetText() == Guide.Tour("window").steps[1].title, "the window's tour after it")
+		Guide.Close()
+		-- (Modules/Styles.lua not loaded: the tour at once.)
+		ns.Styles = nil
+		Guide.Welcome()
+		Note().main:Click()
+		T.ok(Guide.Running(), "without it: the tour at once")
+		T.eq(#opened, 1, "and nothing else")
+	end)
+end)
+
+-- (Card Look keeps the recipe on the right as the Blizzard Layout does, with no Details button and no line above the
+-- craft bar: Modules/Look.lua, Look.Shape.)
+T.case("the window's tour: The Recipe in the Blizzard Layout and in Card Look, else Details", function()
+	local cards = false
+	local function Card()
+		local out = {}
+		for _, step in ipairs(Guide.Tour("window").steps) do
+			if (step.title == "The Recipe" or step.title == "Details") and step.when() then out[#out + 1] = step.title end
+		end
+		return table.concat(out, ", ")
+	end
+	T.eq(Card(), "Details", "Modules/Look.lua not loaded")
+	ns.Look = { On = function() return cards end }
+	local ok, err = pcall(function()
+		T.eq(Card(), "Details", "the compact window")
+		cards = true
+		T.eq(Card(), "The Recipe", "Card Look")
+		cards, LAYOUT = false, true
+		T.eq(Card(), "The Recipe", "the Blizzard Layout")
+	end)
+	ns.Look, LAYOUT = nil, false
+	if not ok then error(err, 0) end
+end)
+
+-- FAULT: the Recipes card without its Card Look words: it says the chance, cost and sale value show above the craft bar.
+T.case("the window's tour: the Recipes card in each layout, and no card about the line Card Look hides", function()
+	local cards = false
+	local function Plain(v) return (tostring(value(v)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+	-- The Recipes card's words, and the titles of the cards on show that speak of that line.
+	local function Read()
+		local recipes, line = nil, {}
+		for _, step in ipairs(Guide.Tour("window").steps) do
+			if step.when == nil or step.when() then
+				local text = Plain(step.text)
+				if step.title == "Recipes" then recipes = text end
+				if (text .. Plain(step.key)):find("above the craft bar", 1, true) then line[#line + 1] = step.title end
+			end
+		end
+		return recipes, table.concat(line, ", ")
+	end
+	ns.Look = { On = function() return cards end }
+	local ok, err = pcall(function()
+		local text, line = Read()
+		T.ok(text:find("^Known recipes by category%. Pick one:"), "the compact window: by category, as Shelves.lua lists them")
+		T.eq(line, "Recipes, Details", "the compact window has the line")
+		cards = true
+		text, line = Read()
+		T.eq(text, "Favorites at the top of the recipe list; categories in the game's order.\nShift-click: Link to Chat", "Card Look")
+		T.eq(line, "", "Card Look: no card speaks of it")
+		cards, LAYOUT = false, true
+		text, line = Read()
+		T.ok(text:find("^Known recipes by category%."), "the Blizzard Layout: as it was")
+		T.eq(line, "", "nor in the Blizzard Layout")
+	end)
+	ns.Look, LAYOUT = nil, false
+	if not ok then error(err, 0) end
 end)
 
 return T.done()

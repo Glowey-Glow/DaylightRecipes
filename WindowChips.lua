@@ -66,7 +66,7 @@ end
 -- A chip's tooltip lines: the name, the skill, then two hints at most, each thing said once and
 -- Unlearn never named.
 --   * what a click does, on a chip where it does something (not on the one on show);
---   * one line for the extras. A primary profession's More holds Unlearn: "Right-click: more" is
+--   * one line for the extras. A primary profession's More holds Unlearn: "Right-click: More" is
 --     the whole hint (Link to Chat is in that menu too). Another profession with recipes has only
 --     Link to Chat there, which a Shift-click does: that is said, and no right-click line.
 function Chips.TipLines(e)
@@ -74,12 +74,12 @@ function Chips.TipLines(e)
 	if (e.sub or "") ~= "" then out[#out + 1] = e.sub end
 	local p = e.prof
 	if not e.picked then
-		out[#out + 1] = (p and p.crafts) and L["Click: open"] or L["Click: show its page"]
+		out[#out + 1] = (p and p.crafts) and L["Click: Open"] or L["Click: Show Its Page"]
 	end
 	if p and p.primary then
-		out[#out + 1] = L["Right-click: more"]
+		out[#out + 1] = L["Right-click: More"]
 	elseif p and p.crafts then
-		out[#out + 1] = L["Shift-click: link to chat"]
+		out[#out + 1] = L["Shift-click: Link to Chat"]
 	end
 	return out
 end
@@ -259,7 +259,7 @@ function Chips.Build(header)
 		local ready = self.ready:IsShown()
 		ns.Host.TipLines(self, function(t)
 			t.Line(L["Professions"], "TITLE")
-			if ready then t.Line(L["Ready to craft"], "GOOD") end
+			if ready then t.Line(L["Ready to Craft"], "GOOD") end
 		end, "ANCHOR_BOTTOMRIGHT")
 	end)
 	more:SetScript("OnLeave", function(self)

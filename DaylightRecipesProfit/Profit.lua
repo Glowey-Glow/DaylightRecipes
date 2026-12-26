@@ -25,8 +25,9 @@
 --              isn't planned; one with a cooldown that's ready is planned one craft at a time.
 --              Queued (Profit.QueuePlan), the materials made on the way come first. What one pick
 --              makes to sell and another would buy is counted once (Settle).
---   Exact      a plan's costs are Exact only when every material's cost is (fresh price steps
---              from Check Prices, or vendors); otherwise Estimate. After Check Prices the plan is
+--   Exact      a plan's costs are Exact only when all of them are vendors' (exact, and `ah` not set).
+--              Any Auction House price in an amount makes it an Estimate, also one Check Prices just
+--              read (`ah` on rows, picks and the plan: words only). After Check Prices the plan is
 --              worked out again from the new prices, so a pick that no longer clears the floors
 --              leaves it.
 -- Left out entirely: what's bound when made (Profit.Bound). Listed but not planned: a price over
@@ -203,7 +204,7 @@ end
 -- row: { spell, itemID, each, cost, sale (all a craft makes, after the cut), profit, margin,
 -- confidence ("sure" | "likely"), exact (costs), known, learn, learnHow, learnAt, payback (crafts
 -- that pay the learning back), suspect, cooldown, signal, takes (crafts), matTrend, fails, thin
--- (only Price Days short: 1 craft at most) }.
+-- (only Price Days short: 1 craft at most), ah (an Auction House price is in the cost) }.
 local function Search(line, scope)
 	local known = R.Known()
 	local mine = R.Faction()
@@ -246,7 +247,7 @@ local function Search(line, scope)
 						local each = (w.count and w.count > 0) and w.count or 1
 						local r = { spell = spell, itemID = itemID, each = each, cost = way.cost, sale = way.value,
 							profit = way.profit, margin = way.margin or 0, confidence = v and v.confidence or "likely",
-							exact = v and v.exact or false, known = isKnown, learn = learn, learnHow = learnHow,
+							exact = v and v.exact or false, ah = w.costAH == true, known = isKnown, learn = learn, learnHow = learnHow,
 							learnAt = R.LearnAt(spell), suspect = way.cost > 0 and way.value > way.cost * WILD,
 							cooldown = R.Cooldown(spell), signal = ns.Market.Signal(itemID), fails = fails }
 						-- (Only Price Days short: thin, 1 craft at most.)
@@ -311,23 +312,32 @@ local function Takes(line, spell, n, buy, make, depth)
 	end
 end
 
+-- R.PlanCost's cost and exact, and how many of the n are the Auction House's (not said: all of them when
+-- it prices any).
+local function Units(itemID, n)
+	local cost, exact, _, how, units = R.PlanCost(itemID, n)
+	if type(units) ~= "number" then units = how == "auction" and n or 0 end
+	return cost, exact, units
+end
+
 -- What buying these costs after `bought` (itemID -> already in the plan: the cheapest of each are
--- taken), and whether every one of them is exact. nil when something has no price (or one over
--- three days old).
+-- taken), whether every one of them is exact, and whether any of these (not of the ones before them) is
+-- an Auction House one. nil when something has no price (or one over three days old).
 local function BuyCost(buy, bought)
-	local total, exact = 0, true
+	local total, exact, ah = 0, true, false
 	for itemID, count in pairs(buy) do
 		local before = bought[itemID] or 0
-		local all, ex = R.PlanCost(itemID, before + count)
+		local all, ex, units = Units(itemID, before + count)
 		if not all then return nil, false end
-		local was = 0
+		local was, had, _ = 0, 0, nil
 		if before > 0 then
-			was = R.PlanCost(itemID, before)
+			was, _, had = Units(itemID, before)
 			if not was then return nil, false end
 		end
+		if units > had then ah = true end
 		total, exact = total + (all - was), exact and ex == true
 	end
-	return total, exact
+	return total, exact, ah
 end
 Profit._BuyCost = BuyCost
 
@@ -347,7 +357,7 @@ local function Settle(out, bought, floors)
 	while true do
 		local sells = {}          -- itemID -> { pick, ... }: the picks that make it to sell
 		for _, p in ipairs(out.picks) do
-			p.cost, p.profit = p.cost0, p.profit0
+			p.cost, p.profit, p.ah = p.cost0, p.profit0, p.ah0
 			local id = p.row.itemID
 			sells[id] = sells[id] or {}
 			table.insert(sells[id], p)
@@ -359,10 +369,16 @@ local function Settle(out, bought, floors)
 				local made = 0
 				for _, p in ipairs(list) do made = made + p.n * p.row.each end
 				local used = min(made, total)
-				local full = R.PlanCost(itemID, total)
-				local rest = total - used > 0 and R.PlanCost(itemID, total - used) or 0
-				if used > 0 and full and rest then
+				local full, _, fullAH = Units(itemID, total)
+				local rest, restAH = 0, 0
+				if total - used > 0 then
+					rest, _, restAH = Units(itemID, total - used)
+					if not rest then rest, restAH = 0, 0 end
+				end
+				if used > 0 and full then
 					local spared = max(0, full - rest)
+					-- (Auction House ones spared: every cost the cut goes into holds such a price.)
+					local cutAH = spared > 0 and fullAH > restAH
 					for _, p in ipairs(list) do
 						-- (The sale lost: this pick's share of what's used, at its sale price for one.)
 						local share = p.n * p.row.each / made
@@ -373,6 +389,7 @@ local function Settle(out, bought, floors)
 						if n and n > 0 then
 							local cut = spared * n / total
 							p.cost, p.profit = p.cost - cut, p.profit + cut
+							if cutAH then p.ah = true end
 						end
 					end
 				end
@@ -394,8 +411,9 @@ local function Settle(out, bought, floors)
 			bought[itemID] = max(0, (bought[itemID] or 0) - count)
 		end
 	end
-	out.cost, out.profit, out.exact = 0, 0, #out.picks > 0
+	out.cost, out.profit, out.exact, out.ah = 0, 0, #out.picks > 0, false
 	for _, p in ipairs(out.picks) do
+		out.ah = out.ah or p.ah
 		out.cost, out.profit = out.cost + p.cost, out.profit + p.profit
 		out.exact = out.exact and p.exact
 	end
@@ -410,7 +428,8 @@ local function CoolingNow(r)
 end
 
 -- The plan for this budget (gold; nil: no limit, 0: nothing to spend) from a search:
--- { picks = { { row, n, cost, profit, exact, make, buy } }, cost, profit, exact, left (gold not
+-- { picks = { { row, n, cost, profit, exact, ah, make, buy } }, cost, profit, exact, ah (an Auction
+-- House price is in what is bought: the pick's cost, the plan's), left (gold not
 -- spent, nil without a budget), buy (itemID -> count: what the plan buys, for Check Prices),
 -- short (the profit of the best plan found when it's under Least per Plan; then no picks), why =
 -- { [row] = "cooldown" | "sales" | "budget" | "floors" | "price" | "plan" } (why a listed recipe
@@ -448,7 +467,7 @@ function Profit.Plan(found, budget)
 		while n >= 1 do
 			local buy, make = {}, {}
 			Takes(found.line, r.spell, n, buy, make)
-			local cost, exact = BuyCost(buy, bought)
+			local cost, exact, ah = BuyCost(buy, bought)
 			if not cost then
 				why[r] = "price"
 				break
@@ -457,8 +476,8 @@ function Profit.Plan(found, budget)
 			local fits = not left or cost <= left
 			if fits and Clears(profit, cost, n, floors) then
 				for itemID, count in pairs(buy) do bought[itemID] = (bought[itemID] or 0) + count end
-				out.picks[#out.picks + 1] = { row = r, n = n, cost = cost, profit = profit, exact = exact, make = make,
-					buy = buy, cost0 = cost, profit0 = profit }
+				out.picks[#out.picks + 1] = { row = r, n = n, cost = cost, profit = profit, exact = exact, ah = ah, make = make,
+					buy = buy, cost0 = cost, profit0 = profit, ah0 = ah }
 				out.cost, out.profit = out.cost + cost, out.profit + profit
 				if left then left = left - cost end
 				break
@@ -483,7 +502,7 @@ function Profit.Plan(found, budget)
 	if #out.picks > 0 and out.profit < floors.plan then
 		out.short = out.profit
 		for _, p in ipairs(out.picks) do why[p.row] = "plan" end
-		out.picks, out.cost, out.profit, out.exact = {}, 0, 0, false
+		out.picks, out.cost, out.profit, out.exact, out.ah = {}, 0, 0, false, false
 		if budget then out.left = max(0, floor(budget * 10000)) end
 	end
 	for _, p in ipairs(out.picks) do

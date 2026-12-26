@@ -43,7 +43,12 @@ C_Item = {
 }
 C_TradeSkillUI = {
 	GetEnchantItems = function() return G.bagItems end,
-	GetRecipeInfo = function(id) return { isEnchantingRecipe = id == BRACER or id == WEAPON or id == TWO_HAND or id == OFF_HAND or id == INQUISITOR } end,
+	-- (The five enchants are recipes the character knows: learned, as the game's Create asks and Craft.Count does since
+	-- DDS-04's ruling of 2026-12-20.)
+	GetRecipeInfo = function(id)
+		local known = id == BRACER or id == WEAPON or id == TWO_HAND or id == OFF_HAND or id == INQUISITOR
+		return { isEnchantingRecipe = known, learned = known }
+	end,
 	GetCraftableCount = function() return G.can end,
 	CraftEnchant = function(spell, n, _, loc) G.casts[#G.casts + 1] = { spell = spell, n = n, loc = loc } end,
 	CraftRecipe = function() end,

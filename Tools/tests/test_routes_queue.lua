@@ -129,7 +129,9 @@ T.case("unlearning in Recipes' own box keeps the queue entries", function()
 		"it no longer calls Queue.ForgetLine")
 end)
 
-T.case("material rows: name and one source word on the left, the amount alone on the right", function()
+-- (Owner, 2026-12-23: the place is named once a row. What is still to buy says it in its buy phrase, under the name;
+-- a row with nothing to buy keeps its one word beside the name.)
+T.case("material rows: the place named once, the amount alone on the right", function()
 	local w = World()
 	w.ns.Calc.Unit = function(item)
 		if item == BOAR then return 50, "ah" end
@@ -138,14 +140,76 @@ T.case("material rows: name and one source word on the left, the amount alone on
 	w.held[ORE] = 10
 	w.Queue.SetView("all")   -- (every profession's materials)
 	local d = QueuePage(w)
-	local boar = d:Find("Item769 · Auction House")
-	T.ok(boar ~= nil, "Boar Meat · Auction House")
+	local function Under(r, words) return r ~= nil and r.sub ~= nil and r.sub:find(words, 1, true) == 1 end
+	local boar = d:Find("Item769")
+	T.ok(boar ~= nil, "Boar Meat to buy: its name alone")
+	T.ok(Under(boar, "Buy On AH 4 · Total AH Estimate: "), "and under it the place, once, with how many: " .. tostring(boar and boar.sub))
+	T.ok(not d:Has("Auction House"), "the place is not said a second time")
 	T.eq(boar and boar.right, "0 / 4", "the amount alone on the right")
 	T.ok(d:Find("Item2770 · In Bags") ~= nil, "Copper Ore held in the bags: In Bags")
 	w.held[ORE] = 0
-	T.ok(QueuePage(w):Find("Item2770 · Vendor") ~= nil, "none held: Vendor")
+	local ore = QueuePage(w):Find("Item2770")
+	T.ok(Under(ore, "Buy From Vendor 10 · Total Vendor Price: "), "none held: the vendor, once: " .. tostring(ore and ore.sub))
 	w.ns.Calc.Unit = function() return nil end
-	T.ok(QueuePage(w):Find("Item769 · No Price Yet") ~= nil, "no price: No Price Yet")
+	boar = QueuePage(w):Find("Item769")
+	T.eq(boar and boar.sub, "Buy 4 · No Price Yet", "no price: No Price Yet, once, and no place")
+end)
+
+-- (Review, 2026-12-23: a plain row, Camping's or the queue's before the holdings are known, put every unit at the one place
+-- Calc.Unit names: "Buy On AH 20" for 3 there. The real Shop.BuyPrice and Calc.Split; 20 of an item, none held. By hand:
+-- TEXT_STANDARD.md 2. FAILS before, from the first split on.)
+T.case("a plain material row: units that split are said at each place, the same as the Queue tab's", function()
+	local w = RW.World{ line = COOKING, skill = 40, max = 75, professions = { { COOKING, 40, 75 } } }
+	w.Fire("PLAYER_LOGIN")
+	w.Queue.Add(ROAST, 20)
+	w.Queue.SetView("all")
+	local P, C = Pages(w), w.ns.Calc
+	local vendor, ah, steps, stock, old, age
+	C.Vendor, C.AH = function() return vendor end, function() return ah end
+	C.Steps, C.VendorStock = function() return steps end, function() return stock end
+	C.VendorLot, C.Stale = function() return 1 end, function() return old, age end
+	local function Plain(word)
+		local d = PG.NewDoc()
+		P.MaterialRow(d, BOAR, 20, 12, word)
+		return d.items[1]
+	end
+	local function Phrases(line)
+		local out = {}
+		for part in (tostring(line) .. " · "):gmatch("(.-) · ") do if part:find("^Buy ") then out[#out + 1] = part end end
+		return table.concat(out, " · ")
+	end
+	local function Says(what, line, phrases)
+		local r = Plain()
+		T.eq(r.left, "Item769", what .. ": the name alone")
+		T.eq(r.right, "0 / 20", what .. ": the count")
+		T.eq(r.sub, line, what)
+		local tab = QueuePage(w):Find("Item769", true)
+		T.eq(Phrases(tab and tab.sub), phrases, what .. ": the Queue tab's buy phrases")
+		T.eq(Phrases(r.sub), phrases, what .. ": and the plain row's")
+	end
+	vendor = 10
+	Says("a vendor alone", "Buy From Vendor 20", "Buy From Vendor 20")
+	vendor, ah = nil, 12
+	Says("the Auction House alone", "Buy On AH 20", "Buy On AH 20")
+	vendor, ah, steps = 10, 5, { at = 1, list = { { q = 3, p = 5 }, { q = 50, p = 30 } }, full = true }
+	Says("3 of 20 cheaper on the Auction House", "Buy From Vendor 17 · Buy On AH 3", "Buy From Vendor 17 · Buy On AH 3")
+	vendor, ah, steps, stock = 10, 12, nil, 5
+	Says("a vendor holding 5", "Buy From Vendor 5 · Buy On AH 15", "Buy From Vendor 5 · Buy On AH 15")
+	T.eq(Plain(true).left, "Item769 · Vendor Has 5", "its stock may stand beside the phrase")
+	old, age = true, 2 * 86400
+	Says("the same, the Auction House's price old", "Buy From Vendor 5 · Buy On AH 15 · Stale (2 Days Old)", "Buy From Vendor 5 · Buy On AH 15")
+	old, age, ah = false, nil, nil
+	Says("a vendor holding 5, no other price", "Buy From Vendor 5 · 15 with No Price Yet", "Buy From Vendor 5")
+	vendor, ah, stock, steps = nil, 5, nil, { at = 1, list = { { q = 3, p = 5 } }, full = true }
+	Says("3 for sale and no vendor", "Buy On AH 3 · 17 Short, No More for Sale", "Buy On AH 3")
+	steps = { at = 1, list = {}, full = true }
+	Says("none for sale", "Buy On AH 20 · Sold Out", "Buy On AH 20")
+	-- (No last price either. FAILS before: "Need 20 More" here, the Queue tab "Buy On AH 20 · Sold Out".)
+	ah = nil
+	Says("none for sale, never a price", "Buy On AH 20 · Sold Out", "Buy On AH 20")
+	T.eq(Plain(true).left, "Item769", "its place once, no No Price Yet beside the name")
+	steps = nil
+	T.eq(Plain().sub, "Need 20 More", "never read, never priced: needed, no place")
 end)
 
 T.case("the Recipe detail's materials: the same words", function()
@@ -163,7 +227,7 @@ T.case("the Recipe detail's materials: the same words", function()
 	P.Cost(d, ROAST)
 	local ah = d:Find("Item769  x2 · Auction House")
 	T.ok(ah ~= nil and ah.right == "20c", "Auction House, its cost on the right")
-	T.eq(ah and ah.sub, "10c each", "the line under it: the price each, not Auction House again")
+	T.eq(ah and ah.sub, "Estimate: 10c Each", "the line under it: the price each, an estimate, not Auction House again")
 	T.ok(d:Find("Item2770 · Vendor") ~= nil, "Vendor")
 	T.ok(d:Find("Item2840 · Made by Mining") ~= nil, "Made by Mining")
 	T.ok(d:Find("Item2589 · No Price Yet") ~= nil, "No Price Yet")
@@ -179,6 +243,99 @@ T.case("Gather It Yourself: a herb the character can't gather says what it needs
 	T.eq(P.SourceWord(2450, "ah"), "Gather", "with Herbalism 80: Gather")
 	w.settings.routeGather = false
 	T.eq(P.SourceWord(2450, "ah"), "Auction House", "Gather It Yourself off: bought")
+end)
+
+-- (Owner, 2026-12-21: the Queue tab's cost is per item that can't be gathered while Gather It Yourself is on. The real
+-- Can, Queue, Shop and Pages; a recipe the player queued himself. FAILS before: "buy 3 · Total AH Estimate: 30c".)
+T.case("the Queue tab, Gather It Yourself on: a herb the character can gather is to gather, unpriced", function()
+	local HERB, POTION = 2450, 2335           -- (Briarthorn, Herbalism 70; Swiftness Potion: 1 of it, 1 Swiftthistle, 1 vial)
+	local w = RW.World{ line = ALCHEMY, skill = 60, max = 75, gatherData = true,
+		professions = { { ALCHEMY, 60, 75 }, { 182, 69, 150 } } }
+	w.settings.routeGather = true
+	w.Fire("PLAYER_LOGIN")
+	w.held[2452], w.held[3371] = 50, 50
+	w.Queue.Add(POTION, 3)
+	local P = Pages(w)
+	w.ns.Calc.Unit = function(item) if item == HERB then return 10, "ah" end end
+	w.ns.Calc.Money = function(c) return c .. "c" end
+	local function Row(word)               -- (word: beside the name; nil: the name alone, the buy phrase says the place)
+		local d = QueuePage(w)
+		return d:Find("Item" .. HERB .. (word and " · " .. word or "")), d
+	end
+	local function Bought(what)
+		local r, d = Row(nil)
+		T.eq(r and r.sub, "Buy On AH 3 · Total AH Estimate: 30c", what .. ": bought on the Auction House, its price")
+		T.ok(d:Find("Total Purchase Estimate") and d:Find("Total Purchase Estimate").right == "30c", what .. ": and the total")
+		T.eq((P.Gatherable(HERB)), false, what .. ": not gatherable")
+	end
+	for _, view in ipairs({ "all", ALCHEMY }) do
+		w.Queue.SetView(view)
+		w.settings.routeGather = true
+		w.Learn(182, 69, 150)
+		w.Fire("SKILL_LINES_CHANGED")
+		Bought("Herbalism 69, one short")
+		w.Learn(182, 70, 150)
+		w.Fire("SKILL_LINES_CHANGED")
+		local r, d = Row("Gather")
+		T.eq(r and r.sub, "Need 3 More", "Herbalism 70: to gather, no price")
+		T.eq(r and r.right, "0 / 3", "the count")
+		T.ok(not d:Has("Purchase"), "nothing to buy: no total")
+		T.ok(not d:Has("30c"), "its price nowhere")
+		T.eq((P.Gatherable(HERB)), true, "the rule of the word Gather")
+		T.eq(Buys(w, HERB), 3, "the shopping list keeps it")
+		w.settings.routeGather = false
+		Bought("Gather It Yourself off")
+	end
+end)
+
+-- (DDS-01's rulings, 2026-12-21: the player's own Buy Instead is bought and priced; one he took off the list says so.
+-- FAILS before: "need 3 more" for both, and "need 5 more" for the two shares.)
+T.case("the Queue tab, Gather It Yourself on: Buy Instead is priced, a removed herb says removed", function()
+	local HERB, POTION = 2450, 2335
+	local w = RW.World{ line = ALCHEMY, skill = 60, max = 75, gatherData = true,
+		professions = { { ALCHEMY, 60, 75 }, { 182, 70, 150 } } }
+	w.settings.routeGather = true
+	w.Fire("PLAYER_LOGIN")
+	w.held[2452], w.held[3371] = 50, 50
+	w.Queue.Add(POTION, 3)
+	local P, S, Can = Pages(w), Shop(w), w.ns.Can
+	w.ns.Calc.Unit = function(item) if item == HERB then return 10, "ah" end end
+	w.ns.Calc.Money = function(c) return c .. "c" end
+	w.Queue.SetView(ALCHEMY)
+	-- (word: beside the name; nil: the name alone, the buy phrase says the place.)
+	local function Says(what, word, sub, right, total)
+		local d = QueuePage(w)
+		local r = d:Find("Item" .. HERB .. (word and " · " .. word or ""))
+		T.eq(r and r.sub, sub, what)
+		T.eq(r and r.right, right, what .. ": the count")
+		local t = d:Find("Total Purchase Estimate")
+		T.eq(t and t.right, total, what .. ": the total")
+	end
+	local BUY = "Buy On AH 3 · Total AH Estimate: 30c"
+	Says("not answered", "Gather", "Need 3 More", "0 / 3", nil)
+	Can.SetBuyInstead(HERB, false)
+	Says("Keep", "Gather", "Need 3 More", "0 / 3", nil)
+	Can.SetBuyInstead(2452, true)
+	Says("another herb's Buy Instead", "Gather", "Need 3 More", "0 / 3", nil)
+	Can.SetBuyInstead(HERB, true)
+	Says("Buy Instead", nil, BUY, "0 / 3", "30c")
+	T.eq((P.Gatherable(HERB)), false, "Buy Instead: the rule says bought")
+	Can.ResetBuyInstead()
+	Says("the answers reset", "Gather", "Need 3 More", "0 / 3", nil)
+	Can.SetPartBuy(HERB, true)
+	Says("Still to Make's Buy Instead", nil, BUY, "0 / 3", "30c")
+	Can.ResetPartBuy()
+	-- Taken off the list, whatever the answer: its words as before, no price.
+	T.eq(S.Remove("queue", HERB), true, "taken off the list")
+	Says("removed", "Gather", "3 Removed From the List", "0 / 3", nil)
+	Can.SetBuyInstead(HERB, true)
+	Says("removed, Buy Instead", "Auction House", "3 Removed From the List", "0 / 3", nil)
+	S.PutBack("queue")
+	-- Two recipes' shares: a route's entry whose two the kept route gathers, the player's own three bought.
+	w.Route.Step = function() return nil end
+	w.Route.Gathers = function() return { [HERB] = 2 }, { [ALCHEMY] = { [HERB] = 2 } } end
+	w.Queue.Add(POTION, 2, { route = { line = ALCHEMY, from = 60, to = 75 } })
+	Says("two shares", nil, "Need 2 More · " .. BUY, "0 / 5", "30c")
 end)
 
 T.case("route switches: Reset Buy Instead Answers forgets the answers", function()

@@ -9,7 +9,7 @@
 -- Research tests moved in: test_r2_mapkinds R2a-d, test_state_r2 (3), test_rc_r2_pins (2).
 -- luacheck: globals ADDON_ROOT C_Map C_Spell C_Item GetProfessions GetProfessionInfo WorldMapFrame
 -- luacheck: globals MapCanvasDataProviderMixin CreateFromMixins InCombatLockdown GameTooltip IsInInstance
--- luacheck: globals issecretvalue EVENTS OpenMapAPI
+-- luacheck: globals issecretvalue EVENTS OpenMapAPI wipe
 -- luacheck: read globals T Fire UIParent
 -- luacheck: globals NewObj
 local ROOT = rawget(_G, "ADDON_ROOT") or "."
@@ -306,6 +306,163 @@ T.case("matrix: no pin of a skill line the set lacks, none the skill can't reach
 		end
 		Done()
 	end
+end)
+
+-- ---- vendors only Polestar's data has (lab, 2026-12-21): Where.NpcIn and Where.PlaceOn lost every one -----
+-- The real data files, Where.lua, RouteExtras.lua and GatherMap.lua; the kept route is a stand-in.
+
+local GORHAK, MOLKAR, ALVAREAUX = 253139, 253140, 32287
+local DESOLACE, ALTERAC = 1443, 1416
+-- (Recipe, its pattern: Recipes.lua, Client.lua. Both sellers have each: Polestar.lua, Corrections.lua, EGLink.lua.)
+local TOTEM = { { 1248460, 249486 }, { 1248498, 249489 }, { 1251732, 250979 }, { 1294289, 274491 } }
+
+-- The player on `map`, of `side`, with one kept route whose steps are learned from `patterns` at `npcs`.
+local function Sellers(map, side, patterns, npcs, how)
+	wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end return t end
+	local ns = Fresh({})
+	local toc = assert(io.open(ROOT .. "/DaylightRecipes_Data/DaylightRecipes_Data.toc", "r"))
+	for line in toc:lines() do
+		local name = line:gsub("\r", ""):match("^Data[\\/](.+%.lua)$")
+		if name then load("DaylightRecipes_Data/Data/" .. name, ns) end
+	end
+	toc:close()
+	-- (Every map a zone of its own: Enum.UIMapType.Zone is 3.)
+	C_Map = { GetBestMapForUnit = function() return map end,
+		GetMapInfo = function(id) return { mapID = id, name = "Zone " .. id, mapType = 3, parentMapID = 1 } end }
+	ns.said = {}
+	ns.Print = function(text) ns.said[#ns.said + 1] = text end
+	ns.Faction = function() return side end
+	ns.Plural = function(n, one, many) return n == 1 and one or many end
+	ns.SpellName = function(id) return ns.RecipeNames[id] end
+	ns.ItemNameOf = function() return nil end
+	ns.Calc = { Money = tostring, Paid = function(copper) return copper end, CostText = function(text) return text end }
+	ns.Store.Count = function() return { bags = 0, bank = 0, mail = 0 } end
+	local steps = {}
+	for i, p in ipairs(patterns) do steps[i] = { spell = p[1], learn = { how = how or "vendor", item = p[2], npcs = npcs } } end
+	ns.Route = { KeptLines = function() return { 1 } end, Kept = function() return { plan = { steps = steps } } end }
+	load("Where.lua", ns)
+	load("RouteExtras.lua", ns)
+	return ns
+end
+
+T.case("Desolace: Gorhak and Molkar, both only in Polestar's data, with their patterns, pins and message", function()
+	local ns = Sellers(DESOLACE, "H", TOTEM, { GORHAK, MOLKAR })
+	local W, X = ns.Where, ns.RouteExtras
+	for _, id in ipairs({ GORHAK, MOLKAR }) do
+		T.ok(ns.PolestarNpcs[id] and not ns.Npcs[id] and not ns.CorrectionNpcs[id], "(only Polestar has " .. id .. ")")
+		T.eq(W.NpcIn(id, DESOLACE), true, id .. " is in Desolace")
+	end
+	local list = X.PatternsIn(DESOLACE)
+	T.eq(#list, 2, "Route Patterns Here: two sellers")
+	T.eq(list[1].name .. "," .. list[2].name, "Gorhak,Molkar", "by name")
+	for _, e in ipairs(list) do
+		T.eq(#e.spells, #TOTEM, e.name .. ": every pattern")
+		for i, p in ipairs(TOTEM) do T.eq(e.spells[i], p[1], e.name .. ": pattern " .. p[2]) end
+	end
+	T.eq(#X.PatternsIn(WESTFALL), 0, "neither in Westfall")
+	-- (Sold in This Zone: the real sources of each recipe.)
+	for _, p in ipairs(TOTEM) do
+		T.eq(W.SoldHere({ spell = p[1], groups = W.Sources(p[1]) }), true, "Sold in This Zone: pattern " .. p[2])
+	end
+	T.eq(X.OnZone(), #TOTEM, "the zone message counts each recipe once, not once a seller")
+	T.eq(#ns.said, 1, "one line")
+	T.ok(ns.said[1]:find("4 route patterns", 1, true), "and says so: " .. tostring(ns.said[1]))
+	local pins = ns.GatherMap.VendorSpecs(DESOLACE)
+	T.eq(#pins, 2, "a pin each, none doubled")
+	T.ok(pins[1].name == "Gorhak" and pins[1].x == 66.2 / 100 and pins[1].y == 79.3 / 100, "Gorhak at 66.2, 79.3")
+	T.ok(pins[2].name == "Molkar" and pins[2].x == 35.6 / 100 and pins[2].y == 92.2 / 100, "Molkar at 35.6, 92.2")
+end)
+
+T.case("every NPC only Polestar has: in each zone it has a spot in, and placed on that map", function()
+	local ns = Sellers(DESOLACE, "H", {}, {})
+	local W, placed, bad = ns.Where, 0, {}
+	for id, rec in pairs(ns.PolestarNpcs) do
+		if not ns.Npcs[id] and not ns.CorrectionNpcs[id] then
+			local first = {}   -- map -> its first spot there
+			for i = 3, #rec do
+				local l = rec[i]
+				if l[2] and not first[l[2]] then first[l[2]] = l end
+			end
+			if next(first) then placed = placed + 1 elseif W.NpcIn(id, DESOLACE) ~= false then bad[#bad + 1] = id .. " has no spot" end
+			for map, l in pairs(first) do
+				local p = W.PlaceOn(id, map)
+				if W.NpcIn(id, map) ~= true or not p or p.mapID ~= map or p.x ~= l[3] or p.y ~= l[4] then
+					bad[#bad + 1] = id .. " on " .. map
+				end
+			end
+		end
+	end
+	T.ok(placed > 100, "NPCs with a spot checked: " .. placed)
+	T.eq(#bad, 0, "lost: " .. table.concat(bad, ", ", 1, math.min(#bad, 5)))
+end)
+
+T.case("NPCs ForeverRecipes' data has, and corrected ones: every map answers as before", function()
+	local ns = Sellers(DESOLACE, "H", {}, {})
+	local W, maps, ids, bad = ns.Where, {}, {}, {}
+	for _, t in ipairs({ ns.Npcs, ns.CorrectionNpcs, ns.PolestarNpcs }) do
+		for id, rec in pairs(t) do
+			if ns.Npcs[id] or ns.CorrectionNpcs[id] then ids[id] = true end
+			for i = 3, #rec do if rec[i][2] then maps[rec[i][2]] = true end end
+		end
+	end
+	local n = 0
+	for id in pairs(ids) do
+		n = n + 1
+		-- (The first spot on each map: the corrected record's alone, else ForeverRecipes' and then Polestar's.)
+		local first = {}
+		local function Read(rec)
+			for i = 3, #(rec or {}) do
+				local l = rec[i]
+				if l[2] and not first[l[2]] then first[l[2]] = l end
+			end
+		end
+		if ns.CorrectionNpcs[id] then Read(ns.CorrectionNpcs[id]) else Read(ns.Npcs[id]) Read(ns.PolestarNpcs[id]) end
+		for map in pairs(maps) do
+			local p, l = W.PlaceOn(id, map), first[map]
+			if W.NpcIn(id, map) ~= (l ~= nil) or (p ~= nil) ~= (l ~= nil) or (l and (p.x ~= l[3] or p.y ~= l[4])) then
+				bad[#bad + 1] = id .. " on " .. map
+			end
+		end
+	end
+	T.ok(n > 1000, "NPCs checked: " .. n)
+	T.eq(#bad, 0, "changed: " .. table.concat(bad, ", ", 1, math.min(#bad, 5)))
+end)
+
+T.case("an NPC in no table, or a table missing: not here, no place, no error", function()
+	local ns = Sellers(DESOLACE, "H", {}, {})
+	local W = ns.Where
+	T.eq(W.NpcIn(-1, DESOLACE), false, "in no table: false")
+	T.eq(W.PlaceOn(-1, DESOLACE), nil, "and no place")
+	T.eq(W.PlaceOn(GORHAK, nil), nil, "no map: no place")
+	ns.PolestarNpcs = nil
+	T.eq(W.NpcIn(GORHAK, DESOLACE), false, "no Polestar table: false")
+	T.eq(W.PlaceOn(GORHAK, DESOLACE), nil, "and no place")
+	ns.Npcs, ns.CorrectionNpcs = nil, nil
+	T.eq(W.NpcIn(GORHAK, DESOLACE), false, "no table at all: false")
+end)
+
+T.case("a corrected record is read alone, in place of both others (Where.Npc's rule)", function()
+	-- (Made-up records: no NPC of the data has a correction and a Polestar record.)
+	local ns = Sellers(DESOLACE, "H", {}, {})
+	local W = ns.Where
+	ns.Npcs[-2] = { "Moved", false, { "Westfall", WESTFALL, 1, 2 } }
+	ns.PolestarNpcs[-2] = { "Moved", false, { "Desolace", DESOLACE, 3, 4 } }
+	T.ok(W.NpcIn(-2, WESTFALL) and W.NpcIn(-2, DESOLACE), "no correction: both records")
+	ns.CorrectionNpcs[-2] = { "Moved", false, { "Alterac Mountains", ALTERAC, 5, 6 } }
+	T.eq(W.NpcIn(-2, ALTERAC), true, "corrected: where the correction says")
+	T.ok(not W.NpcIn(-2, WESTFALL) and not W.NpcIn(-2, DESOLACE), "and nowhere else")
+	T.eq(W.PlaceOn(-2, DESOLACE), nil, "no pin at the old place")
+end)
+
+T.case("the other faction's vendor stays out: Archmage Alvareaux (Alliance, only Polestar has him)", function()
+	local helm = { { 1301534, 276984 } }
+	local ns = Sellers(ALTERAC, "H", helm, { ALVAREAUX }, "rep")
+	T.eq(ns.Where.NpcIn(ALVAREAUX, ALTERAC), true, "he stands in the Alterac Mountains")
+	T.eq(#ns.RouteExtras.PatternsIn(ALTERAC), 0, "Horde: not listed")
+	T.eq(#ns.GatherMap.VendorSpecs(ALTERAC), 0, "Horde: no pin")
+	ns = Sellers(ALTERAC, "A", helm, { ALVAREAUX }, "rep")
+	T.eq(#ns.RouteExtras.PatternsIn(ALTERAC), 1, "Alliance: listed")
+	T.eq(#ns.GatherMap.VendorSpecs(ALTERAC), 1, "Alliance: one pin")
 end)
 
 C_Map, C_Spell, C_Item, GetProfessions, GetProfessionInfo, InCombatLockdown, GameTooltip = nil, nil, nil, nil, nil, nil, nil

@@ -18,7 +18,8 @@
 -- TRADE_SKILL_SHOW brings our window up on it. Asked by skill line (OpenTradeSkill), the game opens
 -- only the primary professions: with First Aid or Cooking last, the key opened Fishing instead
 -- (2026-12-08). With no spell to cast (the window up: it closes; a gathering page; in a fight, when
--- attributes can't change) its PostClick runs Window.Toggle, as /recipes does. PostClick clears the
+-- attributes can't change) its PostClick runs Window.Toggle, as /recipes does; in a fight that opens
+-- nothing and says so in chat (Window.Blocked). PostClick clears the
 -- spell again, so the button rests with none and a press in a fight never casts. On key down only
 -- (AnyDown + useOnKeyDown, as Daylight UI's own key: an up would cast again and close it).
 -- Bindings are changed out of a fight only; one changed in a fight waits for its end. Keys are

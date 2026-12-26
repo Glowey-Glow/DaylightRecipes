@@ -42,6 +42,11 @@ ns.DATA_TABLES = {
 	"QuestSides", "QuestGivers",
 	-- An item a vendor price is paid in: English name -> item id (Data/EGLink.lua; Calc.CostText)
 	"CostItems",
+	-- A currency a vendor price is paid in: English name -> currency id (Calc.CostText); a vendor's faction and the
+	-- standing a window of hers was recorded at, a faction's starting reputation, the quests that give it, who drops a
+	-- price item and which quests take it (Data/EGLink.lua, candidate rows of DDS batch 20261220-222224-812760;
+	-- RoutePage.lua's ledger, New Layout (Preview))
+	"CostCurrencies", "VendorFaction", "FactionStart", "RepQuests", "CostItemDrops", "CostItemSpenders",
 	"DisenchantProfiles", "DisenchantExcluded", "DisenchantItems", "DisenchantRules",
 	-- From the game client (Data/Client.lua)
 	"ClientRanges", "RecipeTools", "ToolItems", "RecipeFocus", "FocusNames",

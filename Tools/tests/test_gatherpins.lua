@@ -517,14 +517,14 @@ end)
 -- load order has it (Recipes before OpenMap). The stitched art's top: its start + 80 (Stitch.lua
 -- BuildNow, S.artTop = artLevel + range). Before: our frame kept the dig-site level it read at
 -- install, 2014, inside the art (2003-2083): drawn under it.
--- (The client's export: DAYLIGHT_GAMEDATA, else beside the repo, else the owner's E:/daylight/gamedata. Without
--- it the case is skipped with its reason, never failed: a worktree elsewhere has no ../gamedata.)
+-- (The client's export: DAYLIGHT_GAMEDATA, else beside the repo, else the owner's E:/daylight/gamedata. Without it the
+-- case is skipped with its reason, never failed: a worktree elsewhere has none; a folder the test tool refuses to open raises.)
 local GAME_BUILD = "1.60.1.71346"
 local GAMEDATA
 for _, base in ipairs({ os.getenv and os.getenv("DAYLIGHT_GAMEDATA") or false, ROOT .. "/../gamedata", "E:/daylight/gamedata" }) do
 	if base and not GAMEDATA then
-		local probe = io.open(base .. "/" .. GAME_BUILD .. "/interface/addons/blizzard_worldmap/blizzard_worldmap.lua", "rb")
-		if probe then
+		local opened, probe = pcall(io.open, base .. "/" .. GAME_BUILD .. "/interface/addons/blizzard_worldmap/blizzard_worldmap.lua", "rb")
+		if opened and probe then
 			probe:close()
 			GAMEDATA = base .. "/" .. GAME_BUILD .. "/interface/addons/"
 		end
@@ -639,6 +639,43 @@ T.case("OpenMap: its pans regroup nothing, its zooms regroup on its ViewChanged 
 	map.providers[1]:OnCanvasScaleChanged()
 	T.eq(select(3, ns.GatherMap.Drawn()), 1, "Blizzard's map: regrouped at once")
 	OpenMapAPI = nil
+	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
+end)
+
+-- 2026-12-23 (from Daylight UI's #437; the client's Blizzard_MapCanvas.lua:292-317): giving a frame OnEnter or OnLeave turns its
+-- clicks on again (mocks.lua's SetScript does the same). A pin turned its clicks off before its scripts, so they were back on
+-- and it took the clicks meant for the map under it.
+-- FAULT: NewPin's two flags written before its scripts; or a script given again to a pin that is used again.
+T.case("a pin takes no click, the map under it does; its tooltip still shows", function()
+	herb = 75
+	local ns = Fresh()
+	Layers(ns)
+	local map = FakeMap(WESTFALL)
+	Fire("PLAYER_LOGIN")
+	map.providers[1]:RefreshAllData(true)
+	local function HoverOnly(pin, what)
+		T.eq(pin:IsMouseClickEnabled(), false, what .. ": no click taken")
+		T.eq(pin:IsMouseMotionEnabled(), true, what .. ": the mouse's movement heard")
+		pin.scripts.OnEnter(pin)
+		T.eq(GameTooltip.owner, pin, what .. ": its tooltip")
+		T.eq(tipLines[1] and tipLines[1][1], pin.name, what .. ": its name on it")
+		pin.scripts.OnLeave(pin)
+		T.eq(GameTooltip.owner, nil, what .. ": gone with the mouse")
+	end
+	local first = Pins(ns)
+	T.eq(#first, 4, "two spots, a grind spot and a vendor")
+	for _, pin in ipairs(first) do HoverOnly(pin, "new, " .. pin.name) end
+	ns.GatherMap.Refresh()
+	local again = Pins(ns)
+	T.eq(#again, 4, "drawn again: all four")
+	for i, pin in ipairs(again) do
+		T.eq(pin, first[i], "(the same frame)")
+		HoverOnly(pin, "used again, " .. pin.name)
+	end
+	-- (As GatherLayer.lua makes its own, for UnrealWorld's map.)
+	local own = ns.GatherMap.NewPin(UIParent)
+	ns.GatherMap.Dress(own, { name = "Own", color = { 1, 1, 1 }, icon = 1 })
+	HoverOnly(own, "one of GatherLayer.lua's")
 	WorldMapFrame, MapCanvasDataProviderMixin, CreateFromMixins = nil, nil, nil
 end)
 

@@ -226,6 +226,36 @@ do
 	T.eq(ns.Swap.FlipAttrs(), nil, "a primary one: no secure cast")
 	ns.Swap.Flip()
 	T.eq(asked[1], 197, "it opens by line, as before")
+
+	-- 2026-12-21: the game's window on its professions book (Take.BookOn): the game would hide that page
+	-- inside our OpenTradeSkill, as our code, so any profession goes by its spell. And with none open the
+	-- game's answer is 0, not a line. (OpensByLine: Window.lua's rule; its own test is test_window_smoke.)
+	local function Page(line, book)
+		world(true, "recipes", {})
+		asked = {}
+		C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 0 } end
+		ns.state = { line = line }
+		ns.Take = { Open = function() return false end, ToScreen = function() end, BookOn = function() return book end }
+		ns.Window = { Prof = function(l) return profs[l] end,
+			OpensByLine = function(l) return not profs[l] or (profs[l].primary and not book) end,
+			OpenAttrs = function(l) return profs[l] and { type = "spell", spell = profs[l].spell } end }
+	end
+	Page(197, true)
+	a = ns.Swap.FlipAttrs()
+	T.ok(a and a.type == "spell" and a.spell == 3908, "the book on: the swap carries Tailoring's spell")
+	ns.Swap.Flip(true)
+	T.eq(#asked, 0, "cast: nothing asked by line")
+	Page(197, true)
+	ns.Swap.Flip()
+	T.eq(#asked, 0, "a plain click with the book on: nothing asked by line either")
+	Page(999, true)
+	T.eq(ns.Swap.FlipAttrs(), nil, "one that isn't yours: no spell")
+	ns.Swap.Flip()
+	T.eq(#asked, 0, "nor asked by line with the book on")
+	Page(197, false)
+	T.eq(ns.Swap.FlipAttrs(), nil, "the book not on: no secure cast")
+	ns.Swap.Flip()
+	T.eq(asked[1], 197, "the page's own line asked for, never 0")
 	C_TradeSkillUI, InCombatLockdown = wasTS, wasFight
 end
 return T.done() .. " (" .. sets .. ")"

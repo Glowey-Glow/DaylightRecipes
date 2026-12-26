@@ -11,6 +11,8 @@ C_TradeSkillUI.GetBaseProfessionInfo = function()
 	return { professionID = 164, professionName = "Blacksmithing", skillLevel = 120, maxSkillLevel = 150 }
 end
 C_TradeSkillUI.GetCraftableCount = function(spell) return spell == 2660 and 5 or 1 end
+-- (The game's Create makes only a learned recipe: Craft.Count asks GetRecipeInfo's learned.)
+C_TradeSkillUI.GetRecipeInfo = function(spell) return { recipeID = spell, learned = true } end
 C_TradeSkillUI.CraftRecipe = function(spell, n) crafted[#crafted + 1] = { spell, n } return true end
 C_TradeSkillUI.IsTradeSkillLinked = function() return false end
 C_TradeSkillUI.IsTradeSkillGuild = function() return false end

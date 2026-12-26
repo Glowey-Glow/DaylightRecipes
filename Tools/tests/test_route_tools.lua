@@ -57,7 +57,7 @@ local function Check(plan, guide, learned)
 				for _, pair in ipairs(m and m.reagents or {}) do
 					local n = (st.all and st.all.need and st.all.need[pair[1]]) or 0
 					if n < pair[2] then
-						bad[#bad + 1] = ("%d@%d: maker %d's %d x%d not in Materials in All"):format(st.spell, st.from, need.spell, pair[1], pair[2])
+						bad[#bad + 1] = ("%d@%d: maker %d's %d x%d not in Total Materials"):format(st.spell, st.from, need.spell, pair[1], pair[2])
 					end
 				end
 				given[need.key] = true

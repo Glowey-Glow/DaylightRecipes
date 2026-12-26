@@ -167,12 +167,14 @@ T.case("the guard: claimed only when the name is free and Professionally Lost is
 	T.eq(ns.Retire.Holding(), false, "not held: it runs this session")
 end)
 
--- Professionally Lost's real guard (its Core/Guard.lua, read from its folder when installed).
-local guardFile = io.open(PL_FOLDER .. "/Core/Guard.lua", "rb")
-if guardFile then
+-- Professionally Lost's real guard (its Core/Guard.lua, read from its folder when installed; a folder the test tool
+-- refuses to open raises: not installed there).
+local GUARD_CASE = "Professionally Lost's own guard stops it under the claim, naming Glowey's Recipes"
+local opened, guardFile = pcall(io.open, PL_FOLDER .. "/Core/Guard.lua", "rb")
+if opened and guardFile then
 	local src = guardFile:read("*a")
 	guardFile:close()
-	T.case("Professionally Lost's own guard stops it under the claim, naming Glowey's Recipes", function()
+	T.case(GUARD_CASE, function()
 		Fresh()
 		InstallRetiredPL()
 		Load()
@@ -189,6 +191,8 @@ if guardFile then
 		T.ok(Said("Professionally Lost is part of Glowey's Recipes now. Turn it off in the AddOns list."),
 			"and Glowey's Recipes' line says which one to turn off")
 	end)
+else
+	T.skip(GUARD_CASE .. ": its Core/Guard.lua can't be read here")
 end
 
 -- Review: a Professionally Lost turned off never loads; the claim stays ours, and no chat line asks
@@ -434,6 +438,28 @@ T.case("/proflost: the Route tab, the gathering page, the options", function()
 	Load()
 	Login()
 	T.eq(SlashCmdList.PROFLOST, its, "its own command stays its own")
+end)
+
+-- (2026-12-21: Recipes stays closed in a fight. The tab asked for would be saved behind the shut window.)
+T.case("/proflost in a fight: the window isn't opened, and its saved tab stays", function()
+	Fresh()
+	InstallRetiredPL()
+	GAME.settings.window = "recipes"
+	Load()
+	Login()
+	local asked = 0
+	ns.Window.Blocked = function() asked = asked + 1 return fighting end
+	fighting = true
+	SlashCmdList.PROFLOST("")
+	T.eq(table.concat(did, ","), "", "no toggle, no tab")
+	T.eq(asked, 1, "the window says so itself, once")
+	SlashCmdList.PROFLOST("gather")
+	T.eq(table.concat(did, ","), "", "gather: no page either")
+	ProfLost_Open()
+	T.eq(table.concat(did, ","), "", "nor from the addon menu")
+	fighting = false
+	SlashCmdList.PROFLOST("")
+	T.eq(table.concat(did, ","), "toggle,tab route", "after the fight: as ever")
 end)
 
 -- ---- 5. the options -------------------------------------------------------------------------------

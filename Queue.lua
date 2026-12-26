@@ -20,6 +20,10 @@
 -- NeedsByLine leave them out (so no buy list, strip or bag mark asks for their materials), Queue.Unlearned
 -- lists them for the Queue tab's Unlearned Professions section and its Clear. Relearning the profession
 -- brings them back as they were. Nothing deletes them without a press.
+-- Gather for one recipe (New Layout (Preview), director decision 4 of 2026-12-20): `entry.gather[itemID] = true`
+-- on an entry takes that entry's shortfall of the item off the buy list (Queue.GatherShort, read by Shop.List
+-- while the preview is on); Buy Instead clears it. Entries saved without it read as none. Nothing is bought or
+-- crafted by it; the route's own gathering (Route.Gathers) is apart and unchanged.
 local _, ns = ...
 if not ns.ok then return end
 
@@ -291,18 +295,77 @@ end
 -- the game's list updates on every bag change too).
 function Queue.SkillMoved() dirty = true end
 
--- The parts queued for a route step's entry `e` (Queue.SetParts) leave with it. Only its own: not another
+-- Whether entry `p` is a part queued for the route step's entry `e` (Queue.SetParts). Only its own: not another
 -- step's of the same recipe, nor its Make n More crafts' (theirs have a till), nor the player's entries.
+local function PartOf(p, e)
+	local r, step = type(p.route) == "table" and p.route or nil, type(e.route) == "table" and e.route or nil
+	if not (r and step) or step.part then return false end
+	return r.part == e.spell and (r.line or p.line) == (step.line or e.line) and r.to == step.to
+		and (r.till ~= nil) == (step.more and true or false)
+end
+
+-- A route step's parts leave with its entry `e`.
 local function DropParts(q, e)
-	local step = type(e.route) == "table" and e.route or nil
-	if not step or step.part then return end
 	for i = #q, 1, -1 do
-		local r = type(q[i].route) == "table" and q[i].route or nil
-		if r and r.part == e.spell and (r.line or q[i].line) == (step.line or e.line) and r.to == step.to
-			and (r.till ~= nil) == (step.more and true or false) then
-			table.remove(q, i)
+		if PartOf(q[i], e) then table.remove(q, i) end
+	end
+end
+
+-- The entries of `list` (one recipe's, in the queue's order) made one, which it answers: the one being crafted, so its
+-- casts go on counting on it (Queue.Made), else the first; at the first's place, with the Gather marks of all.
+local function Fold(q, list)
+	local Craft = rawget(ns, "Craft")
+	local run = Craft and Craft.Making and Craft.Making() or nil
+	local keep, at = list[1], 1
+	for _, e in ipairs(list) do if run and run.entry == e then keep = e end end
+	for i = #q, 1, -1 do
+		for _, e in ipairs(list) do
+			if q[i] == e then
+				table.remove(q, i)
+				at = i
+				break
+			end
 		end
 	end
+	table.insert(q, at, keep)
+	for _, e in ipairs(list) do
+		for item, on in pairs(e ~= keep and type(e.gather) == "table" and e.gather or {}) do
+			if on == true then
+				if type(keep.gather) ~= "table" then keep.gather = {} end
+				keep.gather[item] = true
+			end
+		end
+	end
+	return keep
+end
+
+-- Entries of one route step (`list`: two or more, in the queue's order) made one of `count` crafts over `route`
+-- (RoutePlan's QueueCrafts). Their parts become that one's, one entry a recipe; Queue.SetParts counts them after.
+function Queue.Merge(list, count, route)
+	local q = List()
+	if not q or not list[2] then return end
+	local parts, order = {}, {}
+	for _, p in ipairs(q) do
+		for _, e in ipairs(list) do
+			if PartOf(p, e) then
+				if not parts[p.spell] then
+					parts[p.spell] = {}
+					order[#order + 1] = p.spell
+				end
+				table.insert(parts[p.spell], p)
+				break
+			end
+		end
+	end
+	for _, spell in ipairs(order) do
+		local r = Fold(q, parts[spell]).route
+		r.from, r.to = route.from, route.to
+		if r.till then r.till = route.till or route.to end
+	end
+	local keep = Fold(q, list)
+	keep.count, keep.route.from, keep.route.to = count, route.from, route.to
+	if route.more then keep.route.till = route.till end
+	Changed()
 end
 
 -- Removes an entry, and a route step's parts with it. (entry: the entry's own table, or its place.)
@@ -313,6 +376,93 @@ function Queue.Remove(entry)
 		DropParts(q, table.remove(q, i))
 		Changed()
 	end
+end
+
+-- Sets how many crafts one of the player's own entries has: true when it changed. False for an entry no longer
+-- queued, a route's (the route owns its count), and anything under 1 (Queue.Remove takes an entry out).
+function Queue.SetCount(entry, n)
+	if type(entry) ~= "table" or type(entry.route) == "table" or not Queue.Place(entry) then return false end
+	n = tonumber(n)
+	if not n or not (n >= 1) or n == math.huge then return false end   -- luacheck: ignore 581 (refuses NaN too)
+	n = math.floor(n)
+	if entry.count == n then return false end
+	entry.count = n
+	Changed()
+	return true
+end
+
+-- Whether the player marked Gather for this entry's item (false for an entry saved without the field).
+function Queue.Gathers(entry, itemID)
+	return type(entry) == "table" and type(entry.gather) == "table" and entry.gather[itemID] == true or false
+end
+
+-- Gather (on) or Buy Instead (off) for one queued entry's item: true when it changed. The same answer
+-- again changes nothing (a second press, or a stale button). An entry no longer queued is left alone.
+function Queue.SetGather(entry, itemID, on)
+	if type(entry) ~= "table" or type(itemID) ~= "number" or not Queue.Place(entry) then return false end
+	on = on and true or false
+	if Queue.Gathers(entry, itemID) == on then return false end
+	if on then
+		if type(entry.gather) ~= "table" then entry.gather = {} end
+		entry.gather[itemID] = true
+	else
+		entry.gather[itemID] = nil
+		if next(entry.gather) == nil then entry.gather = nil end
+	end
+	Changed()
+	return true
+end
+
+-- Of `buy` (what is still to buy of an item for the whole queue: its need less the bags, what was just
+-- bought and what the queue makes), the share of the entries marked Gather (line: only that profession's).
+-- What is held goes to the entries in the queue's order (the order they are made), so each entry's shortfall
+-- is its own need less what is left for it; the shortfalls add up to `buy`. Never below 0, never more than
+-- the marked entries need. covered: line -> what the route gathers of the item for that profession's route entries
+-- (Shop.List's Gathered): it takes their shortfalls first, in the queue's order, so a marked route entry's share
+-- the route already gathers is not taken off twice (another entry's purchase stays).
+function Queue.GatherShort(itemID, buy, line, covered)
+	local out = 0
+	for _, t in ipairs(Queue.Shares(itemID, buy, covered)) do
+		local e = t[1]
+		if Queue.Gathers(e, itemID) and (line == nil or LineOf(e) == line) then out = out + t[2] end
+	end
+	return out
+end
+
+-- Each kept entry's own shortfall of an item, by the allocation GatherShort adds up: { {entry, short}, ... } in the
+-- queue's order, marked or not (Pages.Cost's Gather button and its "To Gather n": the queued entry's own share, not
+-- the count box's. DDS-09/10 D7). buy and covered: as GatherShort's.
+function Queue.Shares(itemID, buy, covered)
+	local raw, takes = 0, {}
+	for _, e in ipairs(Queue.List()) do
+		if Kept(e) then
+			for _, m in ipairs(ns.Calc.Materials(e.spell)) do
+				if m[1] == itemID then
+					local n = m[2] * e.count
+					raw = raw + n
+					takes[#takes + 1] = { e, n }
+				end
+			end
+		end
+	end
+	local held = math.max(0, raw - math.max(0, tonumber(buy) or 0))
+	local left = {}
+	for k, v in pairs(type(covered) == "table" and covered or {}) do left[k] = v end
+	local out = {}
+	for _, t in ipairs(takes) do
+		local e, n = t[1], t[2]
+		local from = math.min(held, n)
+		held = held - from
+		local short = n - from
+		local rl = type(e.route) == "table" and (e.route.line or e.line) or nil
+		if rl and (left[rl] or 0) > 0 then
+			local c = math.min(left[rl], short)
+			left[rl] = left[rl] - c
+			short = short - c
+		end
+		out[#out + 1] = { e, short }
+	end
+	return out
 end
 
 -- Moves an entry (its table, or its place) up (-1) or down (1). line: past the next entry of that
@@ -372,19 +522,40 @@ function Queue.NextHere()
 	end
 end
 
--- What the queue's own crafts make (itemID -> count, at the least a craft makes): a bolt queued
--- before the shirt that uses it covers the shirt's bolts, so they aren't to buy as well (Profit's
--- plan queues what it makes on the way first).
+-- What the queue's own crafts make and the queue takes (itemID -> count, at the least a craft makes): a bolt
+-- queued before the shirt that uses it covers the shirt's bolts, so they aren't to buy as well (Profit's
+-- plan queues what it makes on the way first). A route's entries are crafted in their order, so what one makes
+-- covers only the route entries after it, never one before. An entry with no route, the player's or Profit's,
+-- gives to every entry and takes from every one, wherever it stands.
 local function Made()
-	local made = {}
+	local left, byHand, covered, short, hand = {}, {}, {}, {}, {}
+	local function Plus(t, item, n) t[item] = (t[item] or 0) + n end
 	for _, e in ipairs(Queue.List()) do
-		local itemID, each
-		if Kept(e) and ns.Calc.Output then itemID, each = ns.Calc.Output(e.spell) end
-		if itemID then
-			local lo = math.floor(each or 1)
-			made[itemID] = (made[itemID] or 0) + math.max(1, lo) * e.count
+		if Kept(e) then
+			local route = type(e.route) == "table"
+			for _, m in ipairs(ns.Calc.Materials(e.spell)) do
+				local n = m[2] * e.count
+				if route then
+					local take = math.min(left[m[1]] or 0, n)
+					Plus(left, m[1], -take)
+					Plus(covered, m[1], take)
+					Plus(short, m[1], n - take)
+				else
+					Plus(hand, m[1], n)
+				end
+			end
+			local itemID, each
+			if ns.Calc.Output then itemID, each = ns.Calc.Output(e.spell) end
+			if itemID then Plus(route and left or byHand, itemID, math.max(1, math.floor(each or 1)) * e.count) end
 		end
 	end
+	local made = {}
+	for item, n in pairs(left) do
+		local take = math.min(n, hand[item] or 0)
+		made[item] = (covered[item] or 0) + take
+		Plus(hand, item, -take)
+	end
+	for item, n in pairs(byHand) do Plus(made, item, math.min(n, (hand[item] or 0) + (short[item] or 0))) end
 	return made
 end
 
