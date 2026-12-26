@@ -1115,13 +1115,13 @@ end, function(f, o, w, d)
 		b.segment:ClearAllPoints()
 		b.segment:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -down)
 		b.segment:SetPoint("TOPRIGHT", b, "TOPRIGHT", -1, -down)
-		Paint(b.segment, s.picked and "ACCENT" or (s.gap and "OFF") or "LABEL", s.picked and 0.85 or 0.2 * fade)
+		Paint(b.segment, s.picked and "ACCENT" or (s.gap and "OFF") or "LABEL", s.picked and 0.4 or 0.2 * fade)
 		local number = s.gap and "-" or s.label
 		if s.now and not s.gap and wide[i] > NOW_ROOM then
 			local now = s.label .. " · " .. L["Now"]
 			if Wide(b.number, now) + 2 <= wide[i] then number = now end
 		end
-		Write(b.number, number, s.done and "OFF" or "VALUE", 0, down + 3, wide[i], "CENTER")
+		Write(b.number, number, s.done and not s.picked and "OFF" or "VALUE", 0, down + 3, wide[i], "CENTER")
 		Write(b.tick, ticks[i], "LABEL", 0, down + SEGMENT + 2, 40)
 	end
 	Rest(f, "stops", n)

@@ -11,8 +11,13 @@
 --   local win = ns.StyleCards.Window({ back, next, close })       hidden; nil without ns.API. close: the X and Escape too
 --   win.page, win.SetPage({ title, desc, height, back, last, aim })       page: where a grid goes. back = false: no Back
 --                                               button. last: Finish for Next. aim: the button a controller starts on
--- It reads ns.L, ns.API, ns.Host, ns.Pad and ns.standalone, nothing else of ours. Nothing on it is secure, so a fight blocks
--- none of it. A sample is a picture made of constants on one frame: no mouse, no script, no timer.
+-- It reads ns.L, ns.API, ns.Host, ns.Pad, ns.Items and ns.standalone, nothing else of ours. Nothing on it is secure, so a fight
+-- blocks none of it. A sample is a picture made of constants on one frame: no mouse, no script, no timer.
+-- Only its item names are the client's. One the client doesn't have yet is drawn in English and, with the grid in sight, asked
+-- for once (ns.Items.Want, the grid its owner); with the last answer in, the grid is drawn again, once: same picks, same page.
+-- Going out of sight drops the waits (ns.Items.Drop). At the next showing the grid is drawn again if names came meanwhile, and
+-- what had no answer is asked for again. A failed load is asked for again only when the picker is opened anew: a Fill on
+-- another parent, or on a grid out of sight. With every name there, ns.Items isn't touched.
 -- luacheck: read globals C_Item CreateFrame UIParent
 local _, ns = ...
 
@@ -246,11 +251,19 @@ local ITEMS = { [4455] = "Raptor Hide Harness", [4265] = "Heavy Armor Kit", [371
 	[2319] = "Medium Leather", [5966] = "Guardian Gloves", [8173] = "Thick Armor Kit", [4461] = "Raptor Hide", [11137] = "Vision Dust",
 	[3827] = "Mana Potion", [3182] = "Spider's Silk", [5637] = "Large Fang", [1206] = "Moss Agate", [5500] = "Iridescent Pearl",
 	[4236] = "Cured Heavy Hide", [4304] = "Thick Leather", [4234] = "Heavy Leather", [4291] = "Silken Thread", [2321] = "Fine Thread" }
--- An item's name in the player's language; in English as long as the game doesn't have it. (Asked at each drawing, not waited for.)
-local function NameOf(item)
+local missing     -- { [item] = true }: drawn in English; each grid.Fill puts its own table here
+-- An item's name in the player's language, nil as long as the game doesn't have it.
+local function GameName(item)
 	local ok, name
 	if C_Item and C_Item.GetItemNameByID then ok, name = pcall(C_Item.GetItemNameByID, item) end
-	return ok and type(name) == "string" and name ~= "" and name or ITEMS[item]
+	return ok and type(name) == "string" and name ~= "" and name or nil
+end
+-- That name, else the English one, and the item is noted.
+local function NameOf(item)
+	local name = GameName(item)
+	if name then return name end
+	if missing then missing[item] = true end
+	return ITEMS[item]
 end
 
 -- An amount in the game's coins, as Core.lua's Coins.
@@ -794,14 +807,59 @@ function Cards.Grid(onPick)
 	local last                                 -- what Fill was given, nil while nothing is drawn
 	local picked, current, state               -- what Set was given
 	local stale = false                        -- the look changed while the cards were out of sight
+	local filling = false                      -- in Fill: its own root:Show() draws nothing again
+	local nameless, asked = {}, {}             -- items drawn in English; items asked for since the picker was opened
+	local Again
+
+	-- Whether the game has one of those names by now.
+	local function Named()
+		for item in pairs(nameless) do
+			if GameName(item) then return true end
+		end
+		return false
+	end
+	-- Asks for each name that is missing and wasn't asked for. Whether an answer is still to come.
+	local function Ask(arrived)
+		local Items, waits = ns.Items, false
+		if not Items then return false end
+		for item in pairs(nameless) do
+			if not asked[item] and not GameName(item) then
+				asked[item] = true
+				Items.Want(item, grid, arrived)
+			end
+			-- (Want's own answer doesn't tell a wait from an item the game says doesn't exist.)
+			if Items.Waiting(item, grid) then waits = true end
+		end
+		return waits
+	end
+	-- An answer, good or not: after the last of them the cards are drawn again, if it brought a name.
+	local function Arrived()
+		if filling or not last or not root:IsVisible() then return end
+		if not Ask(Arrived) and Named() then Again() end
+	end
+	-- Out of sight: no waits. What had no answer yet counts as not asked for.
+	local function Rest()
+		if next(asked) == nil then return end
+		local waits = false
+		for item in pairs(asked) do
+			if ns.Items.Waiting(item, grid) then asked[item], waits = nil, true end
+		end
+		if waits then ns.Items.Drop(grid) end
+	end
 
 	function grid.Fill(parent, list, width, columns)
-		stale, last, shown = false, nil, 0
+		-- (Opened anew, not only drawn again: what failed may be asked for once more.)
+		if root:GetParent() ~= parent or not root:IsVisible() then
+			Rest()
+			asked = {}
+		end
+		stale, last, shown, nameless = false, nil, 0, {}
 		if not (parent and ns.API) then
 			root:Hide()
 			return 0
 		end
 		last = { parent, list, width, columns }
+		filling, missing = true, nameless
 		if root:GetParent() ~= parent then root:SetParent(parent) end
 		root:ClearAllPoints()
 		root:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
@@ -858,6 +916,12 @@ function Cards.Grid(onPick)
 			-- (What Set says next is this page's first state: it comes at once.)
 			cards[i].mode = nil
 		end
+		filling = false
+		if not root:IsVisible() then
+			Rest()
+		elseif next(nameless) ~= nil then
+			Ask(Arrived)
+		end
 		return y
 	end
 
@@ -876,13 +940,21 @@ function Cards.Grid(onPick)
 		return nil
 	end
 
-	-- Another look, or another font: drawn once more, now or as it comes back into sight.
-	local function Again()
+	-- Another look, another font or the names that came: drawn once more, now or as it comes back into sight.
+	function Again()
 		local parent, high = last[1], grid.Fill(unpack(last, 1, 4))
 		grid.Set(picked, current, state)
 		if grown[parent] then grown[parent](high) end
 	end
-	root:SetScript("OnShow", function() if stale and last then Again() end end)
+	root:SetScript("OnShow", function()
+		if filling or not last then return end
+		if stale or Named() then
+			Again()
+		elseif next(nameless) ~= nil then
+			Ask(Arrived)
+		end
+	end)
+	root:SetScript("OnHide", Rest)
 	looks[#looks + 1] = function()
 		stale = true
 		if last and root:IsVisible() then Again() end

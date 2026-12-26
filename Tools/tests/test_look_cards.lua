@@ -1373,6 +1373,34 @@ T.case("K11.5 LookViews.Road over a plan with a rank after its last step, drawn"
 	T.ok(Holds(f, "Artisan"), "the later rank by its name")
 end)
 
+-- (WCAG's contrast. The segment lies half through on the card, whose own ground is dark: on black and on a lighter one.)
+-- FAULT: the picked stop's segment at 0.85, white on gold; or its number gray once it is done.
+T.case("K11.8 the picked stop's number can be read on its segment, done or not", function()
+	local function Light(c)
+		local out = {}
+		for i = 1, 3 do out[i] = c[i] <= 0.03928 and c[i] / 12.92 or ((c[i] + 0.055) / 1.055) ^ 2.4 end
+		return 0.2126 * out[1] + 0.7152 * out[2] + 0.0722 * out[3]
+	end
+	local p = World().Page()
+	for what, today in pairs({ picked = 150, ["picked and done"] = 160 }) do
+		local road = Road({ 100, 100, 100 }, { today = today })
+		T.ok(road.stops[1].picked and road.stops[1].done == (today == 160), "(the first stop is " .. what .. ")")
+		local stop = Stops(p.Draw("Road", { road = road }))[1]
+		local segments = Seen(stop, "Texture", function(t) return t.h == 20 and t.w ~= 16 and rawget(t, "color") ~= nil end)
+		T.eq(#segments, 1, what .. ": its segment")
+		local fill, number = segments[1].color, Says(stop, "1")
+		T.eq(Name(fill), "ACCENT", what .. ": in the accent")
+		T.ok(number ~= nil, what .. ": its number")
+		for _, ground in ipairs({ { 0, 0, 0 }, { 0.15, 0.15, 0.16 } }) do
+			local under, a = {}, fill[4] or 1
+			for i = 1, 3 do under[i] = fill[i] * a + ground[i] * (1 - a) end
+			local x, y = Light(number.ink), Light(under)
+			local contrast = (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05)
+			T.ok(contrast >= 4.5, ("%s, on a ground of %.2f: contrast %.2f, at least 4.5"):format(what, ground[1], contrast))
+		end
+	end
+end)
+
 -- ---- K12: the bar's secure button --------------------------------------------------------------------------------------
 -- FAULT: Disarm left out, or after the views are asked; a grayed button armed; the pooled button of the draw before kept.
 T.case("K12 the secure action: on the bar's button that has it now, dropped before the next draw", function()

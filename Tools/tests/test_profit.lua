@@ -34,7 +34,7 @@ local popups = {}
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 GameTooltip = Any
 StaticPopupDialogs = {}
-function StaticPopup_Show(name) popups[#popups + 1] = name end
+function StaticPopup_Show(name) popups[#popups + 1] = name return {} end   -- (its box, as the game answers when it shows)
 function InCombatLockdown() return W.combat end
 C_AddOns.GetAddOnMetadata = function(addon, field)
 	if W.versionRaises then error("boom") end

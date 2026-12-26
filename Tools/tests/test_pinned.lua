@@ -763,6 +763,60 @@ Skins(function(look, blizzard, what)
 	end)
 end)
 
+-- (The game ends a line at any space, also inside an amount. Measured as everywhere here, 6 a letter, a coin's picture none.)
+-- FAULT: `fs:SetText(text)` in Write: at some widths the gold is on one line and the silver on the next.
+for _, blizzard in ipairs({ false, true }) do
+	T.case("P2.8 the Full List, 240 to 480 wide, " .. (blizzard and "without" or "with") .. " Daylight UI: no amount broken over two lines", function()
+		local function Broken(text, room, amount)
+			-- (No width of its own: one line, however long.)
+			if room <= 0 then return false end
+			for part in (PG.Plain(text) .. "\n"):gmatch("(.-)\n") do
+				local line
+				for word in part:gmatch("[^ ]+") do
+					local more = line and line .. " " .. word or word
+					if line and 6 * #more > room then
+						if line:find(amount, 1, true) then return false end
+						line = word
+					else
+						line = more
+					end
+				end
+				if line and line:find(amount, 1, true) then return false end
+			end
+			return true
+		end
+		local COIN = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
+		for how, amount in pairs({ letters = "1234g 56s 78c", coins = ("1234%s 56%s 78%s"):format(COIN, COIN, COIN) }) do
+			local w = World({ look = "full", blizzard = blizzard, account = { x = 100, y = -100, w = 240, h = 400 }, setup = function(w)
+				w.ns.Calc.Money = function() return amount end
+			end })
+			w.Open()
+			local plain, split, broken, rows = PG.Plain(amount), 0, {}, 0
+			for _, key in ipairs({ "vendor", "ah" }) do
+				Tab(w, key)
+				for wide = 240, 480, 5 do
+					w.db.pinned.w = wide
+					w.PL.SetLook()
+					T.run(1)
+					T.eq(Holder(w).w, wide, "(as wide as asked)")
+					for _, fs in ipairs(Seen(Holder(w), function(o) return o.kind == "FontString" end)) do
+						local text = tostring(rawget(fs, "textValue") or "")
+						local given = PG.Plain(text):gsub("\n", " ")
+						if given:find(plain, 1, true) then
+							rows = rows + 1
+							if Broken(given, fs.w, plain) then split = split + 1 end
+							if Broken(text, fs.w, plain) then broken[#broken + 1] = ("%s at %d: %s"):format(key, wide, PG.Plain(text)) end
+						end
+					end
+				end
+			end
+			T.ok(rows > 0 and split > 0, ("(%s: %d texts with an amount, %d that would break it as given)"):format(how, rows, split))
+			T.eq(broken[1], nil, ("%s: an amount broken, %d times"):format(how, #broken))
+			T.noErrors(how)
+		end
+	end)
+end
+
 -- FAULT: the look read once at load; a frame of its own place for each look; the look before left on show.
 for _, blizzard in ipairs({ false, true }) do
 	T.case("P2.2 another look at once, in the same place, " .. (blizzard and "without" or "with") .. " Daylight UI", function()

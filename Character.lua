@@ -129,6 +129,8 @@ function C.Prune(line)
 	if type(c.prof) == "table" then c.prof[line] = nil end
 	if type(c.known) == "table" then c.known[line] = nil end
 	if type(c.route) == "table" then c.route[line] = nil end
+	-- (Its only one: the game's list is empty then, and Store.SaveGathering drops nothing for an empty list.)
+	if type(c.gather) == "table" then c.gather[line] = nil end
 	local St = ns.Store
 	if St and type(St.version) == "number" then St.version = St.version + 1 end
 end

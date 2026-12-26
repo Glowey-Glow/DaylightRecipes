@@ -7,6 +7,7 @@
 --   C10-C14  filled again, long texts, rows and headings, the real pages' heights, nothing to fill
 --   C15-C19  our own window: how it is made, its pages, its presses, a controller, a library without a part
 --   C20-C21  an item's name on two lines, whole or not at all; page 1 filled again with its other first card
+--   C22-C26  names the client doesn't have yet: asked for through ns.Items, once each, and one redraw; a hidden page; a failed load
 -- Real: UI/StyleCards.lua alone. The test's own: the client, ns.L, ns.API, ns.Host and ns.Pad; any other key of ns raises. What the picker
 -- tells the cards: test_styles.lua.
 -- Not here: how it looks, the fonts' real widths (a letter is half as wide here as its font is high), Daylight UI's own code, frame levels,
@@ -800,7 +801,7 @@ C_Item = {
 	DoesItemExistByID = function() return true end,
 	IsItemDataCachedByID = function() return ITEMS ~= nil end,
 	GetItemInfo = function() Bad("C_Item.GetItemInfo") end,
-	RequestLoadItemDataByID = function() Bad("an item's data asked for") end,
+	RequestLoadItemDataByID = function() Bad("an item's data asked for past ns.Items") end,
 }
 C_Timer = { After = function() Bad("a timer") end, NewTimer = function() Bad("a timer") end, NewTicker = function() Bad("a timer") end }
 C_Texture = { GetAtlasInfo = function() return { width = 16, height = 16 } end }
@@ -859,7 +860,7 @@ local function Listed(file, pattern)
 end
 local HOST = Listed("Libs/GloweyLib/Host.lua", "function H%.(%w+)")
 local PAD = Listed("Guide.lua", "function Pad%.(%w+)")
-local KEYS = Names("L API Host Pad standalone ok StyleCards")
+local KEYS = Names("L API Host Pad Items standalone ok StyleCards")
 local SIZES = { tiny = 10, small = 12, body = 13, head = 15, title = 18 }
 local WORDS = setmetatable({}, { __index = function(_, key)
 	if type(key) ~= "string" then error("ns.L takes a text, not " .. tostring(key), 2) end
@@ -1061,7 +1062,47 @@ local function World(o)
 	function pad.Follow(frame, close) w.followed[frame] = close end
 	function pad.Settle(aim) w.settled[#w.settled + 1] = { aim } end
 
-	local have = { L = WORDS, API = api, Host = host, Pad = pad, standalone = o.alone and true or nil, ok = true }
+	-- GloweyLib's Items (Items.lua: Want, Wait, Drop, Waiting, OnEvent): true and no wait for a name that is there, else one wait an owner
+	-- and item, which either answer ends. w.wants: each item asked for, in order; w.Answer: the client's; w.Waits(): how many are open.
+	local waits = {}
+	w.wants = {}
+	local function Wait(id, owner, fn)
+		waits[id] = waits[id] or {}
+		waits[id][owner] = fn
+		return true
+	end
+	local items = setmetatable({ Wait = Wait }, { __index = function(_, name) error("this test has no ns.Items." .. tostring(name), 2) end })
+	function items.Want(id, owner, fn)
+		Number(id)
+		if owner == nil then return Bad("ns.Items.Want without an owner") end
+		if ITEMS and ITEMS(id) then return true end
+		w.wants[#w.wants + 1] = id
+		if fn then Wait(id, owner, fn) end
+		return false
+	end
+	function items.Drop(owner, id)
+		for item, by in pairs(waits) do
+			if id == nil or id == item then by[owner] = nil end
+			if next(by) == nil then waits[item] = nil end
+		end
+	end
+	function items.Waiting(id, owner)
+		local by = waits[id]
+		if owner ~= nil then return by ~= nil and by[owner] ~= nil end
+		return by ~= nil
+	end
+	function w.Waits()
+		local n = 0
+		for _ in pairs(waits) do n = n + 1 end
+		return n
+	end
+	function w.Answer(id, success)
+		local by = waits[id] or {}
+		waits[id] = nil
+		for _, fn in pairs(by) do fn(id, success) end
+	end
+
+	local have = { L = WORDS, API = api, Host = host, Pad = pad, Items = items, standalone = o.alone and true or nil, ok = true }
 	for name in (o.without or ""):gmatch("%S+") do
 		local where, what = name:match("^(%w+)%.(%w+)$")
 		if where then have[where][what] = nil else have[name] = nil end
@@ -1498,7 +1539,7 @@ local function Named(c, card)
 end
 
 -- FAULT: English item names in every language; asked once as the file loads or a sample is first drawn, before the client has them; an item's
--- data asked for and waited on; a longer name of another language running over the figures beside it or off its card.
+-- data asked for past ns.Items (C22: through it); a longer name of another language running over the figures beside it or off its card.
 T.case("C5 an item's name is the client's own, the English one while it has none, asked for as a page is filled", function()
 	local w = World({})
 	T.eq(ASKED, 0, "nothing asked for while the file loads")
@@ -2091,7 +2132,7 @@ end)
 
 -- FAULT: one of the library's parts called without asking for it (an older GloweyLib or Guide.lua hasn't all of them): no window at all.
 T.case("C19 without one of the library's parts: the window all the same, and no error", function()
-	for _, without in ipairs({ "Host.Window", "Host.Scaled", "Host.Chrome", "Pad", "Pad.Follow", "Pad.Settle" }) do
+	for _, without in ipairs({ "Host.Window", "Host.Scaled", "Host.Chrome", "Pad", "Pad.Follow", "Pad.Settle", "Items" }) do
 		for _, o in ipairs({ { without = without }, { without = without, alone = true } }) do
 			local at = without .. (o.alone and " missing, without Daylight UI" or " missing")
 			local w = World(o)
@@ -2170,6 +2211,163 @@ T.case("C21 page 1 filled again on its own frame with the other first card: as h
 			if i > 1 then T.eq(#MADE - before, 0, at .. ": new widgets, both drawn before") end
 		end
 	end)
+end)
+
+-- ---- names the client doesn't have yet ---------------------------------------------------------------------------------------
+-- (Page 1's pictures have items by name. A card's line is written once each time the card is drawn.)
+local function Ware(id) return "Ware" .. id end
+local function Drawing(fs)
+	local n, was = 0, DO.SetText
+	DO.SetText = function(o, ...)
+		if o == fs then n = n + 1 end
+		return was(o, ...)
+	end
+	return function()
+		local got = n
+		n = 0
+		return got
+	end, function() DO.SetText = was end
+end
+-- Page 1 filled with no name known: play(w, grid, page, Draws) with how often it was drawn since last asked.
+local function Unnamed(o, play)
+	local w = World(o)
+	local grid, page = w.Fill(PAGES[1][3], 2)
+	local Draws, Stop = Drawing(Find(grid.Button("old"), PAGES[1][3][1].line))
+	local ok, err = pcall(play, w, grid, page, Draws)
+	Stop()
+	if not ok then error(err, 0) end
+end
+-- The items named on page 1 in English and in the client's own: { [item] = true } each, and how many.
+local function OnPage(grid)
+	local english, own, n, m = {}, {}, 0, 0
+	Cards(grid, PAGES[1][3], function(c, card)
+		local e, k = Named(c, card)
+		for id in pairs(e) do if not english[id] then english[id], n = true, n + 1 end end
+		for id in pairs(k) do if not own[id] then own[id], m = true, m + 1 end end
+	end)
+	return n, m, english
+end
+
+-- FAULT: RequestLoadItemDataByID by hand; a request for each card that names the item; every item of the samples asked for, named or not;
+-- asked for again at each Set or each Fill of the page.
+T.case("C22 a name the client hasn't is asked for once, through ns.Items; none when it has them all", function()
+	Each(function(o, where)
+		Unnamed(o, function(w, grid, page)
+			local n, _, english = OnPage(grid)
+			local asked = {}
+			T.ok(n > 0, where .. ": (English names on the page)")
+			for _, id in ipairs(w.wants) do
+				T.ok(not asked[id], where .. ": item " .. id .. " asked for once")
+				asked[id] = true
+			end
+			for id in pairs(english) do T.ok(asked[id], where .. ": item " .. id .. ", drawn in English, is asked for") end
+			local before = #w.wants
+			grid.Set({ old = true }, nil, "picked")
+			grid.Fill(page, PAGES[1][3], 558, 2)
+			T.eq(#w.wants, before, where .. ": drawn again while it waits: nothing asked for anew")
+			w.Clean(where)
+		end)
+		local w = World(o)
+		ITEMS = Ware
+		for _, p in ipairs(PAGES) do w.Fill(p[3], p[2]) end
+		w.Restyle()
+		T.eq(#w.wants, 0, where .. ": every name there: nothing asked for")
+		T.eq(w.Waits(), 0, where .. ": nor waited for")
+	end)
+end)
+
+-- FAULT: a redraw at each answer; none at the last; the picks forgotten by it; the answers after it drawing the page once more.
+T.case("C23 one redraw, as the last name comes, with what was picked", function()
+	Each(function(o, where)
+		Unnamed(o, function(w, grid, _, Draws)
+			grid.Set(nil, nil, "off")
+			local list = { unpack(w.wants) }
+			T.ok(#list > 1, where .. ": (several names missing)")
+			Draws()
+			ITEMS = Ware
+			for i = 1, #list - 1 do w.Answer(list[i], true) end
+			T.eq(Draws(), 0, where .. ": not before the last")
+			w.Answer(list[#list], true)
+			T.eq(Draws(), 1, where .. ": once with the last")
+			local english, own = OnPage(grid)
+			T.ok(english == 0 and own > 0, where .. ": the client's names on the cards")
+			T.eq(S[grid.Button("old")].enabled, false, where .. ": still off")
+			T.eq(#w.wants, #list, where .. ": nothing asked for after that")
+			T.eq(w.Waits(), 0, where .. ": nothing waits")
+			w.Clean(where)
+		end)
+	end)
+end)
+
+-- FAULT: no Drop on hide (a page closed is drawn at each answer); asked for never again after it.
+T.case("C24 hidden: its waits let go; shown again, what is still missing is asked for, what came is drawn", function()
+	Each(function(o, where)
+		Unnamed(o, function(w, grid, page, Draws)
+			local n = #w.wants
+			T.ok(w.Waits() > 0, where .. ": (it waits)")
+			Draws()
+			page:Hide()
+			T.eq(w.Waits(), 0, where .. ": hidden: no wait")
+			T.eq(Draws(), 0, where .. ": nor drawn")
+			page:Show()
+			T.eq(w.Waits(), n, where .. ": shown, no name yet: they are waited for again")
+			page:Hide()
+			ITEMS = Ware
+			local before = #w.wants
+			Draws()
+			page:Show()
+			T.eq(Draws(), 1, where .. ": shown, the names there meanwhile: drawn once")
+			local english, own = OnPage(grid)
+			T.ok(english == 0 and own > 0, where .. ": with them")
+			T.eq(#w.wants, before, where .. ": and nothing asked for")
+		end)
+	end)
+end)
+
+-- FAULT: `if not success then return end` (the last answer a failed one, and the names that came are never drawn); a failed one asked for
+-- at once again, without end.
+T.case("C25 a failed load ends its wait: its English name stays, the others are drawn, and it isn't asked for again", function()
+	Each(function(o, where)
+		Unnamed(o, function(w, grid, _, Draws)
+			local list = { unpack(w.wants) }
+			Draws()
+			for _, id in ipairs(list) do w.Answer(id, false) end
+			T.eq(#w.wants, #list, where .. ": all failed: none asked for again")
+			T.eq(w.Waits(), 0, where .. ": nothing waits")
+			T.ok(Draws() <= 1, where .. ": at most one redraw")
+			local english, own = OnPage(grid)
+			T.ok(english > 0 and own == 0, where .. ": the English names stay")
+		end)
+		Unnamed(o, function(w, grid, _, Draws)
+			local list = { unpack(w.wants) }
+			local failed = list[#list]
+			ITEMS = function(id) return id ~= failed and Ware(id) or nil end
+			Draws()
+			for _, id in ipairs(list) do w.Answer(id, id ~= failed) end
+			T.eq(Draws(), 1, where .. ": the last one failed: drawn once")
+			local _, own = OnPage(grid)
+			T.ok(own > 0, where .. ": with the names that came")
+			T.eq(#w.wants, #list, where .. ": the failed one isn't asked for again")
+			T.eq(w.Waits(), 0, where .. ": nor waited for")
+		end)
+	end)
+end)
+
+-- FAULT: `stale = false` after root:Show(): its OnShow draws the page a second time inside the first.
+T.case("C26 another look while there is no page: the next page is drawn once", function()
+	local w = World({})
+	ITEMS = Ware
+	local grid, page = w.Fill(PAGES[1][3], 2)
+	local Draws, Stop = Drawing(Find(grid.Button("old"), PAGES[1][3][1].line))
+	local ok, err = pcall(function()
+		grid.Fill(nil, PAGES[1][3], 558, 2)
+		w.Restyle()
+		Draws()
+		grid.Fill(page, PAGES[1][3], 558, 2)
+		T.eq(Draws(), 1, "filled: drawn once")
+	end)
+	Stop()
+	if not ok then error(err, 0) end
 end)
 
 return T.done()

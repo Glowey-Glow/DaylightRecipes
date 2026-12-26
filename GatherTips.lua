@@ -170,11 +170,11 @@ function GT.ForUnit(unit)
 	return G.UnitLoot(npc, nil, type(level) == "number" and level > 0 and level or nil)
 end
 
--- What a node gives, by its entry (from the game's GUID) or else by the name its tooltip shows. A
--- fishing pool's line carries its catch chance (bite) in the zone you're in.
+-- What a node gives, by its entry (from the game's GUID) or else, without one the data has, by the
+-- name its tooltip shows (G.NodeByName: none when that name isn't one node's alone). A fishing pool's line carries its catch chance (bite) in the zone you're in.
 function GT.ForNode(entry, name)
 	if not (ns.Get("gatherTips") and Gatherer() and G.Has()) then return nil end
-	entry = entry or G.NodeByName(name)
+	if not (entry and ns.GatherNodes and ns.GatherNodes[entry]) then entry = G.NodeByName(name) end
 	local list = entry and G.NodeLoot(entry) or nil
 	for _, e in ipairs(list or {}) do
 		if e.line == 356 and not e.need then

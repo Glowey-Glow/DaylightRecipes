@@ -596,7 +596,6 @@ local function AskProfit()
 			return
 		end
 		asking = false
-		db.duiProfitAsked = true
 		StaticPopupDialogs.DAYLIGHTRECIPES_DUI_PROFIT = {
 			text = L["Daylight UI's profession window now shows materials cost and profit. Leave those to it in the Docked Pane?\n\nThe pane keeps the rest: each material's price, cost per skill point, vendor and disenchant value. Change it later in Glowey's Recipes' options."],
 			button1 = L["Use Daylight UI's"],
@@ -610,7 +609,12 @@ local function AskProfit()
 			timeout = 0, whileDead = true, hideOnEscape = false, preferredIndex = 3,
 		}
 		if ns.Guide and ns.Guide.Hold then ns.Guide.Hold("profit", true) end
-		StaticPopup_Show("DAYLIGHTRECIPES_DUI_PROFIT")
+		-- (Marked asked once its box shows; the game may show none: asked again another time.)
+		if StaticPopup_Show("DAYLIGHTRECIPES_DUI_PROFIT") then
+			db.duiProfitAsked = true
+		elseif ns.Guide and ns.Guide.Hold then
+			ns.Guide.Hold("profit", false)
+		end
 	end
 	C_Timer.After(1, try)
 end

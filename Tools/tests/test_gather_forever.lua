@@ -129,10 +129,10 @@ T.case("D2: Forever's bonus materials have a gather source, marked as players' r
 	local pct = rowOf(key, 249391)
 	T.ok(type(pct) == "number" and math.abs(pct - 100 * 5 / 277) < 0.01, "Pyrite: 5 of 277 windows: " .. tostring(pct))
 	T.ok(G.Estimate(key, 249391), "Pyrite's chance is marked")
-	-- The shared classic row other veins use is left as it was.
-	local shared = 0
+	-- The shared classic row other veins use is left as it was. (Copper Vein's further entries have its row.)
+	local shared, further = 0, { [2055] = true, [3763] = true, [103713] = true }
 	for entry, node in pairs(ns.GatherNodes) do
-		if node[2] == key and entry ~= 1731 then shared = shared + 1 end
+		if node[2] == key and entry ~= 1731 and not (further[entry] and node[4] == "Copper Vein") then shared = shared + 1 end
 	end
 	T.eq(shared, 0, "the row with Pyrite is Copper Vein's own")
 	T.ok(rowOf(skinKey(565), 249427) ~= nil, "Pristine Leather from the Rabid Dire Wolf")
@@ -200,7 +200,7 @@ T.case("D4: the Forever guides' bands", function()
 end)
 
 -- A band pointing at a zone with nothing of that profession to gather is a bug (the brief's rule): each zone of
--- each band has a node of the profession (its skill) or a skinnable creature (G.SkinNeed of its middle level)
+-- each band has a node of the profession (its skill) or a skinnable creature (G.SkinNeed of its highest level)
 -- that gives skill points somewhere in the band (G.Band > 0: under 100 past it).
 T.case("every band's zones have something of that profession to gather in the band", function()
 	local function gives(line, zone, from, to)
@@ -211,7 +211,7 @@ T.case("every band's zones have something of that profession to gather in the ba
 				local mob = ns.GatherMobs[entry]
 				for i = 3, #mob, 2 do
 					if mob[i] == 393 then
-						local req = G.SkinNeed(math.floor((mob[1] + mob[2]) / 2))
+						local req = G.SkinNeed(mob[2])
 						if req <= to and req + 100 > from then return true end
 					end
 				end

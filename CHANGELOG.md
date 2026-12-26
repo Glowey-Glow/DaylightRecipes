@@ -1,5 +1,22 @@
 # Glowey's Recipes
 
+## 5.8.1
+
+- Fixed: What's New: Start Tour did nothing while Daylight UI's setup or another guide was open. Now a chat line says the tour starts when that closes, and it does.
+- Fixed: Tours: Start Tour or Retake Tour pressed in a fight now starts the tour after the fight, as the chat line says. Before, the tour never came.
+- Fixed: What's New: it no longer opens over a running tour of Recipes, but after it.
+- Fixed: What's New: notes and first-time tours wait while Daylight UI's question box is up.
+- Fixed: Card Look (Preview): in Bold, the number of the picked step on the route's road is easier to read.
+- Fixed: Text: an amount such as 12g 34s 56c stays together in more places: the window's text lines, both sides of its rows, the Blizzard Layout's material slots and the Pinned List. It moves to the next line whole.
+- Fixed: Pick a Look: item names in the samples no longer stay in English in other languages.
+- Fixed: Daylight UI: after a session without Daylight UI, notes Recipes keeps for itself no longer keep Daylight UI's setup guide from opening when no setting was changed.
+- Fixed: Gathering: saved gathering skills are kept when the game briefly lists no professions.
+- Fixed: Alts' view: a character's only profession, unlearned with Recipes' own Unlearn, no longer shows for the account's other characters.
+- Fixed: Profit: the question about Daylight UI counts as asked only once its box has shown.
+- Gathering: corrected levels for Felwood (47-54), Darkshore (11-19), Mount Hyjal (55-60), Deadwind Pass (50-57), Zephras Isle (1-12) and Moonglade (50-60). Before, the guide could send a low-level character with a high gathering skill to Felwood, and Where to Farm could name Mount Hyjal at any level.
+- Fixed: Gathering: herbs and ore veins that showed no gathering lines in their tooltip, such as some Mithril Deposits and Peacebloom, now show them.
+- Fixed: Skinning: the guide goes by a creature's highest level for the skill needed, as the rest of Recipes does.
+
 ## 5.8.0
 
 - Pick a Look: a sample of each look, picked with a click: the Recipes Window, the Materials View and Chance View of Card Look: Bold, and the Pinned List. It opens from What's New, from Options > Profession Window and, for new players, after Start Tour in the welcome, before the tour. A Materials View or Chance View can be picked whatever the look; a click on one picks Bold too. Nothing changes until Finish, which saves the picks for all characters: the others have them from their next login.

@@ -297,6 +297,18 @@ local function GameName(item)
 	end
 	return nil
 end
+-- (A node can have several entries: its name gives the lowest, the one the zones' spawns have, so a spot
+-- saved by name keeps its key. Entries of one name that ask or give different things: no answer, false.)
+local function Named(name, entry)
+	local was = byName[name]
+	if was == false or was == entry then return end
+	local a, b = was and ns.GatherNodes[was], ns.GatherNodes[entry]
+	if a and (a[1] ~= b[1] or a[2] ~= b[2] or a[3] ~= b[3]) then
+		byName[name] = false
+	elseif not a or entry < was then
+		byName[name] = entry
+	end
+end
 local function Names()
 	if byName and not stale then return byName end
 	stale = false
@@ -304,12 +316,12 @@ local function Names()
 	for entry, node in pairs(ns.GatherNodes or {}) do
 		local english = node[4]
 		if type(english) == "string" then
-			byName[english] = byName[english] or entry
+			Named(english, entry)
 			local loot = ns.GatherLoot and ns.GatherLoot[node[2]]
 			local item = loot and loot[1]
 			if node[3] == HERB and item and ns.ItemNames and ns.ItemNames[item] == english then
 				local name = GameName(item)
-				if name and name ~= english then byName[name] = byName[name] or entry end
+				if name and name ~= english then Named(name, entry) end
 			end
 		end
 	end
@@ -325,7 +337,7 @@ end
 function G.NodeByName(name)
 	name = plain(name)
 	if type(name) ~= "string" or name == "" or not G.Has() then return nil end
-	return Names()[name]
+	return Names()[name] or nil
 end
 
 -- Whether this character can gather node `entry` (or the node a spot saved by `name` only is) now:
@@ -810,8 +822,8 @@ local P = {
 G.GUIDE = P
 local GROUND = { own = 1, contested = 0.6, theirs = 0.25 }
 -- Level ranges that replace the data's: Zephras Isle is a starting isle; Mount Hyjal's creatures
--- come from vanilla spill-over (its nodes are level 55-60 ground); Moonglade's critters drag its
--- range down to 1 (its guards and furbolgs make it 50+).
+-- come from vanilla spill-over (its nodes are level 55-60 ground); Moonglade's guards and furbolgs
+-- make it 50+. (Gather.lua has the same three now; keep both alike.)
 G.ZONE_LEVELS = { [2521] = { 1, 12 }, [2482] = { 55, 60 }, [1450] = { 50, 60 } }
 -- Zones offered as a stretch's "or" zone whenever they cover its targets: Mount Hyjal's data holds
 -- only the three nodes GatherLite names, so its score understates it.
@@ -893,7 +905,8 @@ local function Weight(skill, req)
 	return c == 0.25 and P.GREEN or Boost(c)
 end
 
--- Everything a profession gathers: { { kind, entry, req, loot, level (a creature's middle level) } }.
+-- Everything a profession gathers: { { kind, entry, req (a creature's by its highest level, as G.Need),
+-- loot, level (a creature's middle level) } }.
 local sourcesOf, placed = {}, {}
 -- (The data came: what was placed without it goes. DataLink.lua's ns.OnGather, above.)
 function G.ForgetPlaced()
@@ -908,7 +921,7 @@ local function LineSources(line)
 			for j = 3, #mob, 2 do
 				if mob[j] == SKIN then
 					local level = math.floor((mob[1] + mob[2]) / 2)
-					out[entry] = { kind = "mob", entry = entry, req = G.SkinNeed(level), level = level, lo = mob[1], loot = mob[j + 1] }
+					out[entry] = { kind = "mob", entry = entry, req = G.SkinNeed(mob[2]), level = level, lo = mob[1], loot = mob[j + 1] }
 				end
 			end
 		end

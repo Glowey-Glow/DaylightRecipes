@@ -29,6 +29,9 @@
 -- (This file is the test world: it defines the game's globals and replaces print and time.)
 -- luacheck: ignore 111 112 113 121 122 131
 ERRORS, PRINTS = {}, {}
+-- (The game's chat window: its lines, apart from PRINTS. A test may put its own in its place.)
+CHAT = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) CHAT[#CHAT + 1] = tostring(text) end }
 geterrorhandler = function() return function(e) ERRORS[#ERRORS + 1] = tostring(e) end end
 print = function(...)
 	local t = {}

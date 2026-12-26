@@ -999,7 +999,10 @@ pcall(function()
 			color = { 0.95, 0.75, 0.35 },
 			blurb = L["A profession window with costs, skill-up chances, a crafting queue and missing recipes."],
 		},
-		module = { plugin = ADDON, label = L["Recipes"], defaults = DEFAULTS, options = { pages = pages } },
+		-- (marks: settings that are only our own notes of something done, never a player's choice. GloweyLib's
+		-- Host.lua doesn't make Daylight UI's start profile a saved one for these alone.)
+		module = { plugin = ADDON, label = L["Recipes"], defaults = DEFAULTS,
+			marks = { lookTaken = true, mapSwitches = true }, options = { pages = pages } },
 		words = { open = L["Open"], pages = L["Its settings, a page each."] },
 		hubIcon = "Interface\\AddOns\\" .. ADDON .. "\\Media\\glowey-hub.png",
 		hubBlurb = L["Glowey's plugins, in one place."],

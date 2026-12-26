@@ -31,7 +31,7 @@ end
 
 -- ---- a small world -----------------------------------------------------------------------------------
 -- Zones of 2 km² each. Herb node 10 (skill 1, item 1), node 11 (skill 100, item 2), a fishing pool 12
--- (item 5); creature 20 (levels 11-12: Skinning 10, item 3). Zone 100 (the Alliance's ground): 30 of
+-- (item 5); creature 20 (levels 11-12: Skinning 20, item 3). Zone 100 (the Alliance's ground): 30 of
 -- node 10 and 24 of creature 20, a guide's pick for Herbalism 1-70 and on the Alliance path at 1-13.
 -- Zone 200 (the Horde's ground): 36 of node 10. Zone 300 (contested): 40 of node 11, levels 40-50.
 -- Zone 600 (contested): 12 of node 10, too few to be worth the trip. Zone 400: open water, fishing
@@ -88,12 +88,12 @@ T.case("where to raise a skill: never the other side's ground, a guide's pick, y
 	T.eq(G.GathersTo(101, 105, { { req = 1 } }), nil, "gray: no count")
 end)
 
-T.case("creatures: Skinning by their middle level", function()
+T.case("creatures: Skinning by their highest level", function()
 	local _, G = Fresh(WORLD)
 	local list = G.LevelZones(393, 20, you(10))
 	T.eq(#list, 1, "Skinning 20: zone 100's level 11-12 creatures")
 	T.eq(list[1].best.item, 3, "their leather, the most they give")
-	T.eq(list[1].best.need, 10, "Skinning 10 (level 11)")
+	T.eq(list[1].best.need, 20, "Skinning 20 (level 12)")
 end)
 
 T.case("Fishing: water where every bite lands, and catches to the next rank", function()

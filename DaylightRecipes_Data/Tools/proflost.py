@@ -546,6 +546,41 @@ def itemtree_key(k):
 	return isinstance(k, str) and (k.startswith('i') or k.startswith('t'))
 
 
+# Zone levels corrected (2026-12-25): uiMapID -> (lo, hi), written instead of the source's, which counts
+# neighbors' creatures into a zone (Felwood 18-51, Darkshore 11-49, Mount Hyjal 1-60). From the client's
+# export 1.60.1.71542: the subzones of Felwood (47-54) and Deadwind Pass (50-60), and groupfinderactivity.csv
+# (Felwood 46-60, Darkshore 8-24, Mount Hyjal 55-60, Zephras Isle 1-14), which each range lies inside. The
+# last three are also G.ZONE_LEVELS in Gathering.lua. Only the row written changes: assign_zones sorts the
+# spawns by the source's levels, as before.
+ZONE_LEVELS = {
+	1430: (50, 57),      # Deadwind Pass
+	1439: (11, 19),      # Darkshore
+	1448: (47, 54),      # Felwood
+	1450: (50, 60),      # Moonglade
+	2482: (55, 60),      # Mount Hyjal
+	2521: (1, 12),       # Zephras Isle
+}
+
+# Second IDs of nodes the source has under another (2026-12-25): ID -> the known node, whose skill, loot
+# and name it gets (no spawns of its own). Same name in EG Link's object_details and same skill in the
+# client's Lock table (export 1.60.1.71542). Left out, as no source gives their loot: Indurium (19903),
+# Icecap (619105) and the Wilting herbs (677486, 677487).
+NODE_ALIASES = {
+	1667: 1610,                                                     # Incendicite Mineral Vein
+	2055: 1731, 3763: 1731, 103713: 1731,                           # Copper Vein
+	2054: 1732, 3764: 1732, 103711: 1732,                           # Tin Vein
+	105569: 1733,                                                   # Silver Vein
+	150080: 1734,                                                   # Gold Vein
+	150079: 2040, 176645: 2040,                                     # Mithril Deposit
+	150081: 2047, 181108: 2047,                                     # Truesilver Deposit
+	150082: 324, 176643: 324,                                       # Small Thorium Vein
+	3724: 1618, 3725: 1617, 3726: 1619,                             # Peacebloom, Silverleaf, Earthroot
+	3727: 1620, 3729: 1621, 3730: 1622,                             # Mageroyal, Briarthorn, Bruiseweed
+	176642: 142141, 176636: 142142, 176637: 142145,                 # Arthas' Tears, Sungrass, Gromsblood
+	176638: 176583, 176639: 176584, 176640: 176586, 176641: 176587, # Golden Sansam, Dreamfoil, Mountain Silversage, Plaguebloom
+}
+
+
 def gather():
 	src = read(os.path.join(DATA, 'Gather.lua'))
 	notices = header(src)
@@ -583,7 +618,8 @@ def gather():
 	out_zones, points_dropped = {}, 0
 	used = set()
 	for zid, z in zones.items():
-		row = {'map': z['map'], 'w': z['w'], 'h': z['h'], 'lo': z['lvl'][0], 'hi': z['lvl'][1]}
+		lo, hi = ZONE_LEVELS.get(zid) or (z['lvl'][0], z['lvl'][1])
+		row = {'map': z['map'], 'w': z['w'], 'h': z['h'], 'lo': lo, 'hi': hi}
 		if 'inst' in z:
 			row['inst'] = z['inst']
 		if zid in GATHERLITE_ZONES:
@@ -654,6 +690,13 @@ def gather():
 				used.add(out_nodes[entry][1])
 			if 'fish' in z:
 				used.add(z['fish'][1])
+	# (After the supplement, so a known node's own row with bonus materials is the one shared.)
+	aliased = 0
+	for entry, known in sorted(NODE_ALIASES.items()):
+		if entry not in out_nodes and known in out_nodes:
+			out_nodes[entry] = list(out_nodes[known])
+			aliased += 1
+	say('  second IDs of known nodes added: %d of %d' % (aliased, len(NODE_ALIASES)))
 	say('  zones whose ItemTree fishing (t<zone>) went back to the classic table: %d' % kept_fish)
 	out_loot = {}
 	for key, rows in loot.items():

@@ -590,7 +590,7 @@ function D:Line(text, size, ink, indent)
 	end)
 	fs:SetPoint("TOPLEFT", child, "TOPLEFT", self.pad + indent, -self.y)
 	fs:SetWidth(self.width - self.pad * 2 - indent)
-	fs:SetText(text)
+	fs:SetText(Doc.Whole(fs, text, self.width - self.pad * 2 - indent))
 	fs:SetTextColor(Color(ink))
 	self.y = self.y + math.ceil(fs:GetStringHeight()) + 4
 	self.marks[#self.marks + 1] = self.y
@@ -658,10 +658,13 @@ function D:Fold(o)
 	return open
 end
 
--- A row's sub line, text, for a width of w. The game may end a line at any space, also inside an amount: its gold on one line, its
--- silver on the next. Where it would, a line break takes the place of the space before the amount, so it stays whole. Any other text
--- comes back unchanged. (Modules/Cards.lua does the same for Card Look's own pieces, Broken; it is local to that file.)
-local function Whole(fs, text, w)
+-- A wrapped text (D:Line, a row's left and right texts and sub line, a slot of the Blizzard Layout, the pinned list) for a width of w. The game
+-- may end a line at any space, also inside an amount: its gold on one line, its silver on the next. Where it would, a line break takes
+-- the place of the space before the amount, so it stays whole. Any other text comes back unchanged. The text is set on fs to measure
+-- it: set the answer after. (Modules/Cards.lua does the same for Card Look's own pieces, Broken; it is local to that file.)
+local COIN = 2   -- (How far a coin's picture may draw past the width the client gives: Modules/Cards.lua, COIN.)
+function Doc.Whole(fs, text, w)
+	if type(text) ~= "string" then return text end
 	-- (\1: a space inside an amount, between two coins, as pictures or letters, or in "1 234".)
 	local tied, n = text
 	repeat tied, n = tied:gsub("(%d[|%a\128-\255]*) (%d+[|%a\1\128-\255])", "%1\1%2") until n == 0
@@ -669,12 +672,15 @@ local function Whole(fs, text, w)
 	local _, last = tied:find("^.*\1[^ ]*")
 	if not last then return text end
 	local function Fits(from, to)
-		fs:SetText(text:sub(from, to))
-		return (fs:GetUnboundedStringWidth() or 0) <= w
+		local part = text:sub(from, to)
+		local _, coins = part:gsub("|T", "")
+		fs:SetText(part)
+		return (fs:GetUnboundedStringWidth() or 0) + coins * COIN <= w
 	end
 	if Fits(1, last) then return text end
-	-- (Chinese or Korean: every line up to there is ended here. Whether the game ends one between two of their letters is in no file.)
-	local every, from = text:find("[\227-\237]") ~= nil, 1
+	-- (Chinese or Korean: every line up to there is ended here. Whether the game ends one between two of their letters is in no file.
+	-- Coin pictures too: the game may end a line a little before or after where Fits says.)
+	local every, from = text:find("[\227-\237]") ~= nil or text:find("|T", 1, true) ~= nil, 1
 	for at, word, past in tied:sub(1, last):gmatch("()([^ ]+)()") do
 		if at > from and not Fits(from, past - 1) then
 			local tie = word:find("\1", 1, true)
@@ -757,10 +763,12 @@ function D:Row(o)
 	r.right:SetTextColor(Color(o.rightInk or "VALUE"))
 	local rw = (o.right and o.right ~= "") and math.ceil(r.right:GetStringWidth()) or 0
 	local half = math.floor(inner / 2)
-	local wrapped = false
+	local wrapped, rightText = false, o.right or ""
 	if rw > half then
 		r.right:SetWidth(half)
 		r.right:SetWordWrap(true)
+		rightText = Doc.Whole(r.right, rightText, half)
+		r.right:SetText(rightText)
 		rw = half
 		wrapped = true
 	end
@@ -769,17 +777,17 @@ function D:Row(o)
 	local room = math.max(rw, alt)
 	r.left:SetWidth(math.max(20, inner - (room > 0 and room + 8 or 0)))
 	-- (Kept for the words that take the right text's place and give it back: RowFace.)
-	r.rightText, r.rightInk = o.right or "", o.rightInk
+	r.rightText, r.rightInk = rightText, o.rightInk
 	r.rightW, r.rightWrap = wrapped and half or 0, wrapped
 	r.face = nil
-	r.left:SetText(o.left or "")
+	r.left:SetText(Doc.Whole(r.left, o.left or "", math.max(20, inner - (room > 0 and room + 8 or 0))))
 	r.left:SetTextColor(Color(o.leftInk or "VALUE"))
 	local top = 3 + math.max(math.ceil(r.left:GetStringHeight()), rw > 0 and math.ceil(r.right:GetStringHeight()) or 0)
 	local h
 	if o.sub then
 		r.sub:SetPoint("TOPLEFT", r, "TOPLEFT", x, -(top + 3))
 		r.sub:SetWidth(math.max(20, inner))
-		r.sub:SetText(Whole(r.sub, o.sub, math.max(20, inner)))
+		r.sub:SetText(Doc.Whole(r.sub, o.sub, math.max(20, inner)))
 		r.sub:SetTextColor(Color(o.subInk or "TEXT"))
 		r.sub:Show()
 		h = math.max(34, top + 3 + math.ceil(r.sub:GetStringHeight()) + 4)

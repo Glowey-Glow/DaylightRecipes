@@ -8,7 +8,7 @@
 -- welcome's Start Tour, on the note and on its page in Daylight UI's setup guide). The tour isn't
 -- lost to either and never runs twice, whatever they do. And a window of ours that is up (Guide.Hold):
 -- nothing of the guide comes over it, and no other of ours in the moment before a tour.
--- luacheck: globals GAME ERRORS DaylightUI DaylightRecipesDB NS DaylightGuides DaylightUIInstaller StaticPopup_Visible
+-- luacheck: globals GAME ERRORS CHAT DaylightUI DaylightRecipesDB NS DaylightGuides DaylightUIInstaller StaticPopup_Visible
 -- luacheck: read globals T Fire NewObj ADDON_ROOT ALL
 local ns = NS
 
@@ -167,9 +167,16 @@ T.case("never over another plugin's guide", function()
 	T.run(6)
 	T.ok(NoteUp(), "then shows")
 	DaylightGuides.Other = true
+	CHAT = {}
 	Note().main:Click()
-	T.ok(not Guide.Running(), "Start Tour refused while another guide is up")
+	T.run(30)
+	T.ok(not Guide.Running(), "Start Tour: not over another guide")
+	T.eq(table.concat(CHAT, "\n"), "Test: The tour starts when this guide closes.", "the player is told, once")
 	DaylightGuides.Other = nil
+	Fire("GLOBAL_MOUSE_UP")
+	T.run(0.1)
+	T.ok(Guide.Running(), "and it starts once that guide is gone")
+	Guide.Close()
 end)
 
 -- Daylight UI's options as its real code behaves (Options/Panel.lua Show/Toggle/IsShown, Motion.lua's

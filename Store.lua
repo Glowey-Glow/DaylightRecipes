@@ -546,18 +546,23 @@ function Store.SaveGathering()
 	local c = Store.Char()
 	if not c or type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return end
 	local list = { GetProfessions() }
-	local now = {}
+	local now, any = {}, false
 	for i = 1, 7 do
 		local index = list[i]
 		if index then
 			local ok, _, _, rank, max, _, _, line = pcall(GetProfessionInfo, index)
-			if ok and type(line) == "number" and GATHER_LINES[line] then
-				-- (at: when it was read, for the alts' view: "As of 3 days ago".)
-				now[line] = { skill = tonumber(rank) or 0, max = tonumber(max) or 0, at = time() }
+			if ok and type(line) == "number" then
+				any = true
+				if GATHER_LINES[line] then
+					-- (at: when it was read, for the alts' view: "As of 3 days ago".)
+					now[line] = { skill = tonumber(rank) or 0, max = tonumber(max) or 0, at = time() }
+				end
 			end
 		end
 	end
-	c.gather = now
+	-- (An empty list may be one the game hasn't filled yet: what was saved stays. The only one unlearned:
+	-- Store.ForgetProfession.)
+	if any then c.gather = now end
 end
 
 -- A profession this character unlearned: its skill and known recipes are forgotten (its alts' view
@@ -570,6 +575,7 @@ function Store.ForgetProfession(line)
 	if not c or not line then return end
 	if type(c.prof) == "table" then c.prof[line] = nil end
 	if type(c.known) == "table" then c.known[line] = nil end
+	if type(c.gather) == "table" then c.gather[line] = nil end
 	Store.version = Store.version + 1
 end
 

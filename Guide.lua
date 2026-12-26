@@ -438,7 +438,7 @@ end
 -- DaylightUI's own setup guide or tour, or another Daylight plugin's welcome or tour, is up: ours
 -- waits.
 local function DaylightBusy()
-	for _, name in ipairs({ "DaylightUIInstaller", "DaylightUITour", "DaylightUITourAsk" }) do
+	for _, name in ipairs({ "DaylightUIInstaller", "DaylightUITour", "DaylightUITourAsk", "DaylightUIAsk" }) do
 		if Up(name) then return true end
 	end
 	for name, on in pairs(Busy) do
@@ -454,8 +454,8 @@ end
 -- moment, as the old retry loops gave up). The moments:
 --   PLAYER_REGEN_ENABLED                 a fight is over (UnitDocumentation.lua:3893)
 --   our own busy flag clearing (Mark)    a note hidden, a tour over, a Guide.Hold let go
---   OnHide of Daylight UI's setup guide and tour windows (DaylightUIInstaller: DaylightUI
---     InstallerUI.lua:319; DaylightUITour / DaylightUITourAsk: Tour.lua:42-43),
+--   OnHide of Daylight UI's setup guide, tour and question windows (DaylightUIInstaller: DaylightUI
+--     InstallerUI.lua:319; DaylightUITour / DaylightUITourAsk: Tour.lua:42-43; DaylightUIAsk: Options/Widgets.lua),
 --     hooked once each, out of a fight, pcall'd
 --   another plugin's guide freeing its flag: GloweyLib's Guide MINOR 7 or newer wakes its own waits
 --     (impl.Freed), and one of them wakes ours (Bridge)
@@ -467,7 +467,7 @@ end
 -- is cancelled (impl.Cancel, GloweyLib 1.6.0), so the library lets its events go too; a library
 -- without impl.Cancel drops it at its next wake, as before.
 -- ---------------------------------------------------------------------------------------------
-local DUI_WINDOWS = { "DaylightUIInstaller", "DaylightUITour", "DaylightUITourAsk" }
+local DUI_WINDOWS = { "DaylightUIInstaller", "DaylightUITour", "DaylightUITourAsk", "DaylightUIAsk" }
 local waits, waiter, wakeQueued, waking = {}, nil, false, false
 local hookedWindows = {}
 local bridgeTill, bridging   -- (until when the library's waits wake ours; inside that wake)
@@ -1260,13 +1260,18 @@ function Guide.Running() return S ~= nil end
 -- (For the tests: the tour's card, once built.)
 function Guide._Card() return card end
 
+local AfterSetup   -- (fn() once nothing of a guide is up any more: below, with Daylight UI's setup guide)
+
 -- Runs a tour from its first step. quiet: a first-time tour (not run in a fight, behind
--- DaylightUI's own guide, or twice).
+-- DaylightUI's own guide, or twice). One the player asked for in a fight comes after it, as the line says.
 function Guide.Run(id, quiet)
 	local def = tours[id]
 	if not def or S or #def.steps == 0 then return false end
 	if InCombatLockdown() then
-		if not quiet then DEFAULT_CHAT_FRAME:AddMessage((spec and spec.name or "") .. ": " .. L["The tour waits until the fight ends."]) end
+		if not quiet then
+			DEFAULT_CHAT_FRAME:AddMessage((spec and spec.name or "") .. ": " .. L["The tour waits until the fight ends."])
+			AfterSetup(function() Guide.Run(id, false) end, 600)
+		end
 		return false
 	end
 	if quiet and (G().tours[id] or DaylightBusy() or (note and note:IsShown())) then return false end
@@ -1645,8 +1650,6 @@ local function Decline()
 	if spec.decline then pcall(spec.decline.fn) end
 end
 
-local AfterSetup   -- (fn() once nothing of a guide is up any more: below, with Daylight UI's setup guide)
-
 -- What shows before a tour is given o.after: run() once, however often it is called, when nothing of a guide and no window
 -- of ours is up any more. No time limit: the player may take as long as they like over what shows first.
 -- o.done: it was called (or the tour ran without it).
@@ -1899,7 +1902,12 @@ function Guide.News(all)
 	G().newsSeen = latest
 	-- (A tour of what the listed versions add: Start Tour first, then Okay.)
 	local tour = NewsTour(shown)
-	local function Take() Guide.Run(tour, false) end
+	-- (Never over another guide: it comes as that one closes, and the player is told. In a fight Guide.Run says so itself.)
+	local function Take()
+		if InCombatLockdown() or not DaylightBusy() then return Guide.Run(tour, false) end
+		DEFAULT_CHAT_FRAME:AddMessage(spec.name .. ": " .. L["The tour starts when this guide closes."])
+		AfterSetup(function() Guide.Run(tour, false) end, 600)
+	end
 	-- (Something of theirs to open comes before the tour, which it is handed to follow, an error in it included.)
 	local offer = NewsOffer(shown)
 	if offer then
@@ -1928,10 +1936,13 @@ Greet = function()
 	-- (The page first: what the player did with it counts, whichever wait is asked before the other. Nor over a window of
 	-- ours: Guide.Hold.)
 	if not PageOver() or InCombatLockdown() or DaylightBusy() or next(holds) ~= nil then return false end
-	-- (From here on Guide.Busy answers by what is up: a note shown below counts until it is closed.)
-	greeted = true
 	local g = G()
 	local latest = spec.news and spec.news[1] and spec.news[1].version
+	-- (Something to show: not over our own running tour, whose end asks again. One still waiting isn't looked at: it
+	-- waits for the note (AfterSetup), so whichever is up first goes first and neither waits for a wait.)
+	if S and (not g.welcomed or (latest and g.newsSeen ~= latest)) then return false end
+	-- (From here on Guide.Busy answers by what is up: a note shown below counts until it is closed.)
+	greeted = true
 	if not g.welcomed then
 		-- (Someone who had the plugin before the guide came: what changed, not the welcome. Asked
 		-- when the saved variables loaded, before anything of this session wrote to them.)

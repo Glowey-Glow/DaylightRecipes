@@ -6,19 +6,15 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.8.0
-- **Pick a Look:** a sample of each look for the window and the popped-out list, picked with a click. In What's New and the options; nothing changes until Finish, which saves the picks for all characters.
-- **Card Look (Preview):** the window's pages as cards, with a Materials tab and the chance of a skill point as a graph to drag along. Two styles: Standard (lists and details) or Bold (more color, pictures and bars, the route as a road). Off until turned on in the options or with Pick a Look.
-- **New Layout (Preview):** a picked route step shows its crafts, chance, materials, costs and where to get its pattern, and the recipe list says more about each recipe. Off until turned on.
-- **Pop Out List:** the queue's materials in a small window, under Farm, Vendor and AH, in three looks. It stays up in a fight and with Recipes closed.
-- **Queue Costs:** each material still to buy shows its price, with a total under the list.
-- **Still to Make and Where to Farm:** with Gather It Yourself on, the route makes its own parts and names the best zone for each material it gathers.
-- **Multiple Sellers:** a pattern paid in items offers its cheapest or its nearest seller.
-- **Use Disenchants (off by default):** Enchanting's route counts what planned crafts and gear in the bags should disenchant into.
-- **Estimate:** every cost with an Auction House price in it now says Estimate, just-read prices included.
-- **Closes in Combat:** the Recipes Window closes when a fight starts and doesn't open until it ends.
-- **More Switches:** Show Profession Icons, Show Missing Tab, Show Skill-Up Chance and Show Vendor Strip.
-- **Settings Pages:** all listed again on Daylight UI 3.0.1 or later with another of Glowey's addons on.
+## New in 5.8.1
+- **Zone Levels:** corrected for Felwood, Darkshore, Mount Hyjal, Deadwind Pass, Zephras Isle and Moonglade, for the gathering guide and Where to Farm.
+- **Herb and Ore Tooltips:** nodes that showed no gathering lines, such as some Mithril Deposits and Peacebloom, now show them.
+- **Tours:** Start Tour in What's New waits for a fight or another guide to end, then starts.
+- **Amounts:** gold, silver and copper stay together on one line in more places.
+- **Since 5.8.0, New Looks:** **Card Look (Preview)** and **New Layout (Preview)**, both off until turned on. **Pick a Look** shows a sample of each.
+- **Since 5.8.0, Queue:** **Pop Out List** puts the materials in a small window, and each material still to buy shows its price.
+- **Since 5.8.0, Route:** **Still to Make**, **Where to Farm** and a choice of sellers for patterns paid in items. **Use Disenchants** (off by default) counts what gear and planned crafts should disenchant into.
+- **Since 5.8.0, Combat:** the window closes when a fight starts and doesn't open until it ends.
 
 ## The window
 Open any profession and Glowey's Recipes' window takes the place of the game's (and Daylight UI's or Mogul's): one compact column at the left of the screen, out of the way of your character. It opens the way you left it.
