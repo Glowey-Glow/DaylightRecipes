@@ -252,6 +252,8 @@ local function MakeRow(child)
 		if button == "LeftButton" and self.onDouble then self.onDouble(self) end
 	end)
 	r:SetScript("OnClick", function(self, button)
+		-- (A row of a pool of its own (o.pool), not drawn this time or its page out of sight: nothing, as D:Buttons' are.)
+		if self.owned and not self:IsVisible() then return end
 		-- (A Shift-click on a row with a Shift action is that action and nothing else: it never
 		-- reaches the row's own press, with either mouse button. Such rows carry no link, so the
 		-- chat-link Shift-click below has nothing to do on them.)
@@ -697,10 +699,12 @@ end
 -- shift = { text, tip, run } (a Shift action: above MakeRow), hover = { text, ink } (a hint in the
 -- right text's place while the mouse is on the row: RowFace), drag(row) (a left-button drag: puts
 -- something on the cursor, such as a spell for the action bars), secure, after (a secure action's
--- stand-in, as D:Buttons' are: SecureOver.Arm).
+-- stand-in, as D:Buttons' are: SecureOver.Arm), pool (frames of its own, as D:Buttons' `pool`: never
+-- a button's name; a press on one no longer drawn does nothing).
 function D:Row(o)
 	local child = self.child
-	local r = self:Take("row", function() return MakeRow(child) end)
+	local r = self:Take(o.pool or "row", function() return MakeRow(child) end)
+	r.owned = o.pool ~= nil
 	local indent = o.indent or 0
 	-- (o.trail: room kept free right of the row, for a control of the caller's beside it: the
 	-- Professions page's Unlearn X.)

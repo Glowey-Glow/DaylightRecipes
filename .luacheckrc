@@ -68,6 +68,7 @@ read_globals = {
 	"C_Container",
 	"C_MerchantFrame",
 	"GetInboxHeaderInfo",
+	"GetInboxInvoiceInfo",
 	"GetInboxItem",
 	"TakeInboxItem",
 	"GetNumLootItems",

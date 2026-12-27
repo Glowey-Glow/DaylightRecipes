@@ -13,7 +13,10 @@
 --   S35-S37  what Finish keeps for the account, and its number
 --   S38-S45  what a login takes of it: every profile against a table made by hand, once each; what it leaves alone
 --   S46      no line in chat when a tour is asked for while the picker is up
+--   S47-S50  a player who never picked a look (5.9.0's start look, Card Look: Standard): the picker, Finish and a login
 --   S31      only the seven settings and the mark: the last one, as it looks back on all the others
+-- "Look already picked" is the rule of every case but S47 to S50: a setting never saved is off, so nothing saved is the old window. Who gets the
+-- start look, by the real Core.lua, and that it lasts over logouts: test_lookdefault.lua.
 -- Real: Modules/Styles.lua, WindowPreview.lua (SetCards, LayoutOff), Core.lua in S29. The test's own: the settings, a fight, Daylight UI's
 -- setup guides and its start profile, whether the Recipes window and the pinned list are on the screen, and ns.StyleCards, which only notes what it
 -- is told (the real cards and window: test_stylecards.lua).
@@ -271,13 +274,16 @@ end
 
 -- ---- a world ---------------------------------------------------------------------------------------------------
 local DEFAULTS = { window = "recipes", blizzardLayout = false, newLayout = false, cardLook = false, cardStyle = "standard",
-	cardMaterials = "lanes", cardChance = "graph", cardLookBefore = false, pinnedLook = "slim", lookTaken = 0 }
+	cardMaterials = "lanes", cardChance = "graph", cardLookBefore = false, pinnedLook = "slim", lookTaken = 0, lookPicked = false }
+-- (With o.startLook: what a first write to one of these keeps, as Core.lua's ns.Set.)
+local KEEPS = { newLayout = true, cardLook = true, cardStyle = true, blizzardLayout = true, lookTaken = true, cardMaterials = true, cardChance = true }
 local OURS = { newLayout = true, cardLook = true, cardStyle = true, cardLookBefore = true, cardMaterials = true, cardChance = true, pinnedLook = true }
 local WRONG = {}     -- any other setting written, in any case (S31)
 local PAGE = { old = 1, new = 1, standard = 1, bold = 1, lanes = 2, wall = 2, graph = 2, blocks = 2, full = 3, slim = 3, grid = 3 }
 
 -- o: saved (the settings), db (our own saved file, DaylightRecipesDB), mark (lookTaken in the profile; nil: none saved), start (Daylight UI runs on
 -- its unsaved start profile), refuse(key, value) (true: that setting isn't written), alone (no Daylight UI), welcoming (the welcome not answered),
+-- startLook (ns.Get and ns.Set by the start look's rule, CARD_DEFAULT_PLAN.md 1 and 4a, not by "look already picked"),
 -- noShown (no API.IsSetupShown), noWindow (our window can't be made), bare (neither ns.Window nor ns.PinnedList), wrap(me, w) (Daylight UI's calls
 -- changed), setup(w). w.Next, Back, X, Escape, Click act as the player does, in whichever window is up. w.up: what is on the screen ({ window =
 -- true, list = true }: the Recipes window, the pinned list); w.texts: the keys asked of ns.L.
@@ -302,11 +308,20 @@ local function World(o)
 
 	-- The settings. (While the files load the saved ones aren't there yet: the defaults.)
 	local loading = true
-	ns.Get = function(key)
+	local function Raw(key)
 		local v
 		if not loading and key == "lookTaken" then v = w.mark elseif not loading then v = w.saved[key] end
 		if v == nil then v = DEFAULTS[key] end
 		return v
+	end
+	local function Never()
+		return o.startLook == true and not (Raw("lookPicked") == true or Raw("newLayout") == true or Raw("blizzardLayout") == true
+			or Raw("cardStyle") == "bold" or Raw("lookTaken") ~= 0
+			or Raw("cardMaterials") ~= DEFAULTS.cardMaterials or Raw("cardChance") ~= DEFAULTS.cardChance)
+	end
+	ns.Get = function(key)
+		if (key == "newLayout" or key == "cardLook") and Never() then return true end
+		return Raw(key)
 	end
 	-- What follows one written: Window.lua:1663-1688 (New Layout off by hand takes Card Look with it), who listens, Daylight UI's pages.
 	local function Changed(key, value)
@@ -317,7 +332,7 @@ local function World(o)
 	local inside = false     -- (in Preview.SetCards)
 	-- (False where nothing was written, as GloweyLib's Settings.lua:136-142 says it. Any write makes a start profile of Daylight UI's a saved one, the
 	-- same value too: its Core.lua:1146-1150, DB.lua:1152-1160.)
-	ns.Set = function(key, value)
+	local function Save(key, value)
 		if w.refuse and w.refuse(key, value) then return false end
 		w.order[#w.order + 1] = key
 		w.start = false
@@ -326,11 +341,24 @@ local function World(o)
 			w.mark = value
 		else
 			w.writes[#w.writes + 1] = { key = key, value = value, inside = inside }
-			if not OURS[key] then WRONG[#WRONG + 1] = tostring(key) end
+			if not (OURS[key] or o.startLook and key == "lookPicked") then WRONG[#WRONG + 1] = tostring(key) end
 			w.saved[key] = value
 		end
 		Changed(key, value)
 		return true
+	end
+	ns.Set = function(key, value)
+		if o.startLook and KEEPS[key] and Raw("lookPicked") ~= true then
+			if Never() then
+				local quiet = ns.Preview.quiet
+				ns.Preview.quiet = true
+				Save("cardLook", true)
+				Save("newLayout", true)
+				ns.Preview.quiet = quiet
+			end
+			Save("lookPicked", true)
+		end
+		return Save(key, value)
 	end
 	-- (By the player, in the options.)
 	function w.Put(key, value)
@@ -610,7 +638,8 @@ end
 -- The next login: our own saved file as the session before (w) left it, and its profile. more: what is another by then ({ saved = ..., mark = 0 }:
 -- a character on another profile).
 local function Login(w, more)
-	local now = World(Plus({ saved = w.saved, mark = w.mark, start = w.start, db = DaylightRecipesDB, alone = w.o.alone }, more))
+	local now = World(Plus({ saved = w.saved, mark = w.mark, start = w.start, db = DaylightRecipesDB, alone = w.o.alone,
+		startLook = w.o.startLook }, more))
 	now.Tell("Login")
 	return now
 end
@@ -1658,7 +1687,7 @@ T.case("S29 the options: Pick a Look right after Profession Window, grayed while
 	for _, page in ipairs(module.options.pages) do
 		for _, g in ipairs(page.groups) do
 			for i, item in ipairs(g.items) do
-				T.ok(item.key ~= "lookTaken", "the hidden mark is no option")
+				T.ok(item.key ~= "lookTaken" and item.key ~= "lookPicked", "neither hidden mark is an option")
 				if item.label == "Pick a Look" then
 					T.ok(row == nil, "one row")
 					row, before, group = item, g.items[i - 1], g
@@ -1694,6 +1723,9 @@ T.case("S29 the options: Pick a Look right after Profession Window, grayed while
 	ns.Set("lookTaken", 1797800000)
 	T.eq(ns.Get("lookTaken"), 1797800000, "the hidden mark written")
 	T.eq(forgot, 1, "and no price worked out again for it")
+	-- (The other one, "a look was picked": the first mark above has set it.)
+	T.eq(ns.DEFAULTS.lookPicked, false, "lookPicked's default")
+	T.eq(ns.Get("lookPicked"), true, "set with the first mark, and no price worked out again for that either")
 end)
 
 -- FAULT: a file left out of the .toc (the button does nothing in the game while every test passes), or loaded before what it uses.
@@ -2326,6 +2358,109 @@ T.case("S46 a tour asked for while the picker is up: no line at Finish; no tour,
 			T.eq(Flat(w.saved), Flat(With(BOLD)), at .. ": saved")
 			T.eq(SaidCount(LINE), 0, at .. ": no such line")
 		end
+	end)
+end)
+
+-- ---- a player who never picked a look -----------------------------------------------------------------------------------------
+-- What is saved for each pick by a player with nothing saved, whose window is Card Look: Standard all the same.
+local FROM_START = {
+	old = { newLayout = false, cardLook = false, lookPicked = true },
+	new = { newLayout = true, cardLook = false, lookPicked = true },
+	standard = { newLayout = true, cardLook = true, lookPicked = true },
+	bold = { newLayout = true, cardLook = true, cardStyle = "bold", lookPicked = true },
+}
+-- FAULT: the picker reads the saved values past ns.Get (Compact is ticked and Current over a window in Card Look); something written to show it.
+T.case("S47 never picked: Standard is picked and Current as it opens, and shutting it again writes nothing", function()
+	Both(function(o, where)
+		o.startLook = true
+		local w = World(o)
+		w.Open()
+		T.eq(w.Picture(), "page 1, picked standard, current standard, nil", where .. ": page 1")
+		w.Pick("old")
+		T.eq(w.Picture(), "page 1, picked old, current standard, picked", where .. ": Compact clicked")
+		w.X()
+		T.eq(#w.order, 0, where .. ": shut, nothing written")
+		T.eq(DaylightRecipesDB, nil, where .. ": nothing kept for the account")
+	end)
+end)
+
+-- FAULT: Finish keeps "old" for a player who clicked nothing (their other characters lose Card Look); Compact clicked and nothing written, as what is
+-- saved says it already; the outcome lost at the next login.
+T.case("S48 never picked: Finish keeps what was clicked, and Standard when nothing was, for this profile and the account", function()
+	Both(function(o, where)
+		o.startLook = true
+		for _, look in ipairs({ "nothing", "old", "new", "standard", "bold" }) do
+			local at, w = where .. ", clicked: " .. look, World(o)
+			local is = look == "nothing" and "standard" or look
+			w.Open()
+			if look ~= "nothing" then w.Pick(look) end
+			w.Finish()
+			T.run(5)
+			T.eq(Flat(w.saved), Flat(With(FROM_START[is])), at .. ": saved")
+			T.eq(DaylightRecipesDB.lookPicks.look, is, at .. ": the account's look")
+			T.eq(w.mark, DaylightRecipesDB.lookPicks.at, at .. ": the mark")
+			T.eq(#SAID, is == "standard" and 0 or 1, at .. ": a line only for a look that changed")
+			for i = 1, 2 do
+				w = Login(w)
+				T.eq(#w.order, 0, at .. ", login " .. i .. " after it: nothing written")
+				w.Open()
+				T.eq(w.Picture(), ("page 1, picked %s, current %s, nil"):format(is, is), at .. ", login " .. i .. " after it")
+				w.X()
+			end
+		end
+	end)
+end)
+
+-- FAULT: Take passed over where nothing is saved, or its "old" taken for what is there already: the player's other character keeps Card Look after
+-- picking the old window; a start profile of Daylight UI's written to.
+T.case("S49 never picked on this profile: a login takes the account's look, the old window too; not on a start profile", function()
+	Both(function(o, where)
+		o.startLook = true
+		for _, look in ipairs(LOOKS) do
+			local at = where .. ", the account's look: " .. look
+			o.db = { lookPicks = Picks(look, "lanes", "graph", "slim") }
+			local w = World(o)
+			w.Tell("Login")
+			T.eq(Flat(w.saved), Flat(With(FROM_START[look])), at .. ": saved")
+			T.eq(w.mark, NOW, at .. ": the mark")
+			w = Login(w)
+			T.eq(#w.order, 0, at .. ": once")
+			w.Open()
+			T.eq(w.Picture(), ("page 1, picked %s, current %s, nil"):format(look, look), at .. ": in use")
+		end
+	end)
+	local w = World({ startLook = true, start = true, db = { lookPicks = Picks("old", "lanes", "graph", "slim") } })
+	w.Tell("Login")
+	T.run(60)
+	T.eq(#w.order, 0, "a start profile: nothing written")
+	T.ok(w.start, "a start profile: still Daylight UI's own")
+end)
+
+-- FAULT: Bold's two choices left out of the start look's rule (Core.lua's Picked and LOOK_KEYS): Finish writes them before the switch to Bold, and
+-- the look's own two switches and the mark have to be saved by then; or a profile where Bold was tried, then turned off, gets Card Look.
+T.case("S50 never picked: Bold with Wall and Blocks at Finish is saved whole; a profile with one of the two changed counts as picked", function()
+	Both(function(o, where)
+		o.startLook = true
+		local w = World(o)
+		w.Open()
+		w.Pick("bold", "wall", "blocks")
+		w.Finish()
+		T.run(5)
+		T.eq(Flat(w.saved), Flat(With(Plus(FROM_START.bold, { cardMaterials = "wall", cardChance = "blocks" }))), where .. ": saved")
+		T.eq(w.mark, DaylightRecipesDB.lookPicks.at, where .. ": the mark")
+		w = Login(w)
+		T.eq(#w.order, 0, where .. ", the login after it: nothing written")
+		w.Open()
+		T.eq(w.Picture(), "page 1, picked bold, current bold, nil", where .. ", the login after it")
+		w.X()
+		for key, value in pairs({ cardMaterials = "wall", cardChance = "blocks" }) do
+			o.saved = With({ [key] = value })
+			w = World(o)
+			w.Open()
+			T.eq(w.Picture(), "page 1, picked old, current old, nil", where .. ", only " .. key .. " saved: the old window")
+			w.X()
+		end
+		o.saved = nil
 	end)
 end)
 

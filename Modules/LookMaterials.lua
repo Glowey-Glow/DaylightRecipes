@@ -203,7 +203,7 @@ local function Lanes(d, view, from, filter)
 	end
 	if lanes[1] then ns.Cards.Row(d, lanes, #lanes == 4 and 2 or #lanes) end
 	if filter.lane then return end
-	-- (In no lane: made on the way, from disenchanting, taken off the list; then what is all held.)
+	-- (In no lane: made on the way, from disenchanting, taken off the list, an alt's to gather; then what is all held.)
 	local rest, done = {}, {}
 	for i, m in ipairs(view.rest) do rest[i] = { m } end
 	Tiles(d, rest, from)
@@ -272,6 +272,15 @@ local function Totals(d, view, from, plan, ctx, said)
 			Row({ left = lane.title, leftInk = "LABEL", right = tostring(f.shared), sub = f.names, subInk = "TEXT" })
 		end
 	end
+	-- (What an alt gathers. The queue doesn't buy it; the route's cost stays as it is, with this beside it.)
+	if view.waiting[1] then
+		local items, names, units = {}, {}, 0
+		for i, r in ipairs(view.waiting) do
+			items[r.m.itemID], names[i], units = true, (ns.Doc.ItemName(r.m.itemID, d)), units + r.units
+		end
+		local word = ns.Pages.WaitWord(items)
+		if word then Row({ left = word, leftInk = "LABEL", right = tostring(units), sub = table.concat(names, ", "), subInk = "TEXT" }) end
+	end
 	if (t.tools or 0) > 0 then Row({ left = L["Total Tool Cost"], leftInk = "LABEL", right = Money(t.tools) }) end
 	d:Gap(6)
 	-- (What the amounts rest on; Check Prices reads every material bought at the Auction House or with no price.)
@@ -337,6 +346,13 @@ function LookMaterials.Draw(left, right, ctx, bold)
 		Totals(right or left, view, from, plan, ctx, said)
 	end
 	if plan then
+		-- (What the route still has to gather or buy at the Auction House: who else can get it. UI/AltLines.lua.)
+		local AL, items = ns.AltLines, {}
+		for _, m in ipairs(AL and AL.Items and view and view.list or {}) do
+			local n = m.gather + m.ahUnits + m.missing - m.promised
+			if n > 0 then items[#items + 1] = { item = m.itemID, want = n } end
+		end
+		if items[1] then AL.Items(left, items) end
 		P.StillToMake(left, plan)
 		P.WhereToFarm(left, plan)
 		P.FromDisenchanting(left, plan)

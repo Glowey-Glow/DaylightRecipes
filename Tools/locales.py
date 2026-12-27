@@ -45,6 +45,8 @@ def read(path):
 def used_keys():
     keys = set()
     paths = glob.glob(os.path.join(ROOT, "*.lua")) + glob.glob(os.path.join(PROFIT, "*.lua"))
+    for folder in ("UI", "Modules", "Data"):
+        paths += glob.glob(os.path.join(ROOT, folder, "**", "*.lua"), recursive=True)
     for path in paths:
         text = read(path)
         keys.update(USED.findall(text))

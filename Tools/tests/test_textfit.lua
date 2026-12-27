@@ -6,8 +6,11 @@
 
 local LANGS = { "deDE", "esES", "frFR", "koKR", "ruRU", "zhCN" }
 local KEYS = { "winPlace", "winReset", "priceBasis", "zoneVendors", "mapDraw", "mapLoop", "mapFinds",
-	"mapGrind", "mapVendors", "mapButton", "followLoop", "profitDays", "loopColor", "routeOwned", "routeDisenchant" }
+	"mapGrind", "mapVendors", "mapButton", "followLoop", "profitDays", "loopColor", "routeOwned", "routeDisenchant",
+	"stageMaterials" }
 local MAX = 70
+-- A row's name: no wider than the widest switch name already shipped (esES, Gathering Loot in Tooltips).
+local NAME_MAX = 41
 
 local function Read(path)
 	local fh = assert(io.open(ADDON_ROOT .. "/" .. path, "rb"))
@@ -62,6 +65,37 @@ T.case("5.3.0 option descriptions fit one line in all six languages", function()
 		end
 	end
 	T.eq(table.concat(long, "; "), "", "none over " .. MAX)
+end)
+
+T.case("the same rows' names are translated and fit in all six languages", function()
+	local core = Read("Core.lua")
+	local names = {}
+	for _, key in ipairs(KEYS) do
+		local at = core:find('key = "' .. key .. '"', 1, true) or core:find('alsoKeys = {[^}]*"' .. key .. '"')
+		T.ok(at ~= nil, key .. ": its row in Core.lua")
+		-- (The name is on the row's first line, before or after the key.)
+		local start = at and core:sub(1, at):match(".*\n()")
+		local line = start and core:match("[^\n]*", start)
+		local name = line and line:match('label = L%["(.-[^\\])"%]')
+		T.ok(name ~= nil, key .. ": its name")
+		if name then names[#names + 1] = { key = key, en = Unescape(name) } end
+	end
+	T.eq(#names, #KEYS, "every row's name found")
+	local long = {}
+	for _, n in ipairs(names) do
+		if Width(n.en) > NAME_MAX then long[#long + 1] = "enUS " .. n.key .. " (" .. Width(n.en) .. ")" end
+	end
+	for _, lang in ipairs(LANGS) do
+		local src = "\n" .. Read("Locales/" .. lang .. ".lua")
+		local vals = {}
+		for k, v in src:gmatch('\nL%["(.-[^\\])"%] = "(.-[^\\])"') do vals[Unescape(k)] = Unescape(v) end
+		for _, n in ipairs(names) do
+			local v = vals[n.en]
+			T.ok(v ~= nil, lang .. " translates the name of " .. n.key)
+			if v and Width(v) > NAME_MAX then long[#long + 1] = lang .. " " .. n.key .. " (" .. Width(v) .. "): " .. v end
+		end
+	end
+	T.eq(table.concat(long, "; "), "", "no name over " .. NAME_MAX)
 end)
 
 return T.done()

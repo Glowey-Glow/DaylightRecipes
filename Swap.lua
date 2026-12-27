@@ -123,11 +123,20 @@ local function TakeFromDaylightUI()
 	Hold()
 end
 
--- Theirs again ("Docked pane" picked): DaylightUI's profession window back as it was.
+-- Theirs again ("Docked pane" picked): DaylightUI's profession window back as it was, a frame later.
+-- (Let go inside the option's own action, Daylight UI 3.2 lists it as the player's change, and its
+-- Undo then saves its window as off: Options/Registry.lua:1031, 1207-1211.)
+local releasing = false
 local function GiveToDaylightUI()
-	local db = DB()
-	db.duiCraftHeld = nil
-	LetGo()
+	DB().duiCraftHeld = nil
+	if releasing or not held then return end
+	releasing = true
+	C_Timer.After(0, function()
+		releasing = false
+		if not held then return end
+		-- (Another window picked before the frame: the hold stays, and its note comes back.)
+		if ns.Get("window") == "pane" then LetGo() else DB().duiCraftHeld = true end
+	end)
 end
 
 -- 4.0.1 and before switched Daylight UI's window off in its saved settings, in whichever Daylight UI

@@ -40,16 +40,21 @@
 --                               pieces drawn on a doc after, and whether any would draw something
 --   Parts(plan, st)             the step's materials, in the recipe's order, then those of its parts and tools:
 --                               { itemID, need, held, left, gather, make, dust, buy (units), done, made (an earlier step
---                               makes all of it: need is nil), each (one craft takes), word (its source, or nil) }
+--                               makes all of it: need is nil), each (one craft takes), word (its source, or nil),
+--                               alt (Plan With Alts: units another character gets, not in buy; nil: none) }
 --   Materials(line, plan, from) from = "queue" (this profession's part of it) or "route". nil: not known yet
 --       { list, lanes, done, rest, removed, ready, count, total }
 --       list    every material: { itemID, need, held (the page's number; the queue's counts what other professions keep),
 --               left (still to get, what is off the list too), queue (true: the queue's), gather, make, dust, vendorUnits, ahUnits, missing, removed,
---               vendor, ah (copper; both nil: no price), done, word, place, parts, buyAt, buyWord (Pages.QueueMaterials') }
+--               vendor, ah (copper; both nil: no price), done, word, place, parts, buyAt, buyWord (Pages.QueueMaterials'),
+--               alt, altWord (Plan With Alts: units another character gets, in no lane, and whose; nil: none) }
 --       lanes   { key ("gather", "vendor", "ah", "none"), title, label, units, copper (nil for gather and none), rows =
 --               { { m (of list), units, copper } } }: only those with rows. A route's item bought at both places has its
 --               units in both and its price once, in the Auction House's (withAH = true on its vendor row)
 --       done    all held; rest: neither done nor in a lane (made on the way, disenchanted, taken off the list)
+--               An item of list also has waiting (the queue's: units an alt's list has promised, part of left, in no lane) and
+--               promised (the route's: the same, a note only; those units are in its lanes and its cost too)
+--       waiting { m, units } an alt gathers, the queue's or the route's
 --       removed { m, units } taken off the queue's list by the player (Shop.PutBack("queue") puts all back)
 --       ready, count: how many of the materials are all held, and how many there are
 --       total   { copper (nil: nothing has a price), ah, missing, tools (copper of tools in it, which have no row),
@@ -539,6 +544,9 @@ local function Words(m, key, own)
 		out[#out + 1] = (NoneLeft(m) and L["%d Short, No More for Sale"] or L["%d with No Price Yet"]):format(m.missing)
 		warn = true
 	end
+	-- (The queue's waiting, or the route's note: the same words.)
+	local owed = (m.waiting or 0) + (m.promised or 0)
+	if owed > 0 and Pages and Pages.WaitWord then out[#out + 1] = Pages.WaitWord(m.itemID, owed) end
 	if m.removed > 0 then out[#out + 1] = L["%d Removed From the List"]:format(m.removed) end
 	local alert = m.left > 0 and have.alts and Pages and Pages.AltAlert and Pages.AltAlert(have)
 	if alert then out[#out + 1] = alert end
@@ -561,8 +569,10 @@ function V.Parts(_plan, st)
 		local src = all.src and all.src[item] or {}
 		local held = math.min(need, all.have and all.have[item] or 0)
 		local gather, make, dust = all.gather and all.gather[item] or 0, all.make and all.make[item] or 0, src.dust or 0
+		-- (Plan With Alts: what another character gets isn't bought. No field without one.)
+		local by = all.alt and all.alt[item]
 		local r = { itemID = item, need = need, held = held, left = need - held, gather = gather, make = make, dust = dust,
-			buy = math.max(0, need - held - gather - make - dust), done = held >= need, each = each }
+			buy = math.max(0, need - held - gather - make - dust - (by and by.n or 0)), done = held >= need, each = each, alt = by and by.n or nil }
 		if r.done then
 			local bags = InBags(item)
 			r.word = bags >= need and Source(item, bags, need) or nil
@@ -592,6 +602,8 @@ function V.Parts(_plan, st)
 				-- (A vendor's stock, and none of it bought there.)
 				r.word = ns.Pages.BuyWord("ah")
 			end
+		elseif by then
+			r.word = ns.RoutePage.AltWord(by)
 		else
 			r.word = L["%d From Disenchanting"]:format(dust)
 		end
@@ -608,17 +620,20 @@ local LANES = { { "gather", L["Farm"], L["Total to Gather"] }, { "vendor", L["Ve
 	{ "ah", L["Auction House"], L["Total AH Estimate"] }, { "none", L["No Price Yet"], nil } }
 
 function V.Materials(line, plan, from)
-	local out = { list = {}, lanes = {}, done = {}, rest = {}, removed = {}, ready = 0, count = 0 }
+	local out = { list = {}, lanes = {}, done = {}, rest = {}, removed = {}, waiting = {}, ready = 0, count = 0 }
 	if from == "route" then
 		if type(plan) ~= "table" or not ns.RoutePage then return nil end
 		local rows, total, about = ns.RoutePage.RouteMaterials(plan)
 		if not rows then return nil end
+		local Promised = ns.Pages and ns.Pages.Promised
 		for i, r in ipairs(rows) do
 			local priced = r.buy > 0
 			out.list[i] = { itemID = r.itemID, need = r.need, held = r.held, left = math.max(0, r.need - r.held), gather = r.gather, make = r.make,
-				dust = r.dust, vendorUnits = r.vendorUnits, ahUnits = r.ahUnits, missing = r.missing, removed = 0, done = r.done,
+				dust = r.dust, vendorUnits = r.vendorUnits, ahUnits = r.ahUnits, missing = r.missing, removed = 0, waiting = 0, done = r.done,
+				promised = Promised and math.min(math.max(0, r.need - r.held - r.make - r.dust), Promised(r.itemID)) or 0,
 				vendor = priced and r.ahUnits <= 0 and r.buy or nil, ah = priced and r.ahUnits > 0 and r.buy or nil,
-				both = r.ahUnits > 0 and r.vendorUnits > 0 or nil }
+				both = r.ahUnits > 0 and r.vendorUnits > 0 or nil,
+				alt = r.alt, altWord = r.altBy and ns.RoutePage.AltWord(r.altBy) or nil }
 			out.any = out.any or priced or r.missing > 0
 		end
 		out.any = out.any or about.tools > 0
@@ -628,8 +643,9 @@ function V.Materials(line, plan, from)
 		if not q then return nil end
 		for i, r in ipairs(q.rows) do
 			-- (held counts what other professions' entries keep, as the Queue tab's number does; left is what is still to get.)
-			out.list[i] = { itemID = r.itemID, need = r.need, held = math.min(r.held, r.need), left = r.gather + r.buy + r.removed, queue = true, gather = r.gather,
-				make = 0, dust = 0, vendorUnits = r.vendorUnits, ahUnits = r.ahUnits, missing = r.missing, removed = r.removed, done = r.done,
+			out.list[i] = { itemID = r.itemID, need = r.need, held = math.min(r.held, r.need), left = r.gather + r.buy + r.removed + r.waiting, queue = true, gather = r.gather,
+				make = 0, dust = 0, vendorUnits = r.vendorUnits, ahUnits = r.ahUnits, missing = r.missing, removed = r.removed, waiting = r.waiting,
+				promised = 0, done = r.done,
 				vendor = r.vendor, ah = r.ah, word = r.word, place = r.place, parts = r.parts, buyAt = r.buyAt, buyWord = r.buyWord }
 		end
 		out.any = q.costs.buying
@@ -668,6 +684,7 @@ function V.Materials(line, plan, from)
 			if not placed then out.rest[#out.rest + 1] = m end
 		end
 		if m.removed > 0 then out.removed[#out.removed + 1] = { m = m, units = m.removed } end
+		if m.waiting + m.promised > 0 then out.waiting[#out.waiting + 1] = { m = m, units = m.waiting + m.promised } end
 	end
 	-- (All of its rows sold out: so is the lane. One of them not: each such row says it.)
 	local none = lane.none.rows[1] ~= nil
@@ -721,7 +738,7 @@ function V.Card(m, key, units, copper, withAH)
 	elseif m.gather > 0 and buy == 0 then
 		o.word = L["Gather"]
 	elseif buy > 0 then
-		if m.gather > 0 or m.make > 0 or m.dust > 0 then
+		if m.gather > 0 or m.make > 0 or m.dust > 0 or m.alt then
 			-- (More to get than what is bought: the phrases go with the others, below.)
 			o.word = not m.both and ns.Pages.PlaceWord(Source(m.itemID, nil, nil, sold)) or nil
 		else
@@ -732,8 +749,8 @@ function V.Card(m, key, units, copper, withAH)
 	elseif m.dust > 0 then
 		o.word = L["%d From Disenchanting"]:format(m.dust)
 	else
-		-- (All of it off the list: the words under it say so.)
-		o.word = m.word
+		-- (All of it off the list, or an alt's to gather: the words under it say so. Planned with one: whose it is.)
+		o.word = m.word or m.altWord
 	end
 	local ah = key == "ah" or (not key and m.ah ~= nil)
 	if not key then copper = (m.vendor or m.ah) and (m.vendor or 0) + (m.ah or 0) or nil end
@@ -758,6 +775,7 @@ function V.Card(m, key, units, copper, withAH)
 			if m.gather > 0 then own[#own + 1] = L["To Gather %d"]:format(m.gather) end
 			if m.make > 0 then own[#own + 1] = L["To Make"] end
 			if m.dust > 0 then own[#own + 1] = L["%d From Disenchanting"]:format(m.dust) end
+			if m.altWord then own[#own + 1] = m.altWord end
 			-- (Bought alone: the card's word says it.)
 			if own[1] then
 				for _, text in ipairs(ns.Pages.BuyWords(m.vendorUnits, m.ahUnits, m.missing, sold)) do own[#own + 1] = text end

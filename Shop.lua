@@ -211,6 +211,44 @@ local function Removed(c, kind, make)
 	return t
 end
 
+-- What each alt still has to bring this character of an item: { [its GUID] = units }, only those above 0. What its open
+-- lists promise (WorkLists.Promised's own rule), less what lies in its own letters in the mailbox (Store.InLetters), never
+-- in another's: the lists wait for those until they are taken, but Store.Count has them as held already. Never more than
+-- an arrival could count now (WorkLists.Gained's rule: gathered or marked as sent, and not arrived): the rest of a letter is
+-- from before the list, and the list still brings all of its own.
+function Shop.PromisedBy(itemID)
+	local W, S = ns.WorkLists, ns.Store
+	local by, due = {}, {}
+	if not (W and W.From and W.Status) then return by end
+	for _, l in ipairs(W.From()) do
+		if not l.closed and not l.newer then
+			local gone
+			for _, i in ipairs(l.items) do
+				if i.item == itemID then
+					if gone == nil then gone = W.Status(l.id) == "gone" end
+					by[l.to] = (by[l.to] or 0) + math.max((gone and math.min(i.sent, i.want) or i.want) - i.got, 0)
+					due[l.to] = (due[l.to] or 0) + math.max(math.max(i.done, i.sent) - i.got, 0)
+				end
+			end
+		end
+	end
+	for guid, n in pairs(by) do
+		n = n - math.min(S and S.InLetters and S.InLetters(itemID, guid) or 0, due[guid])
+		by[guid] = n > 0 and n or nil
+	end
+	return by
+end
+
+-- How many of an item that is in all. Whoever takes a promise off a need less Store.Count's `mine` asks here, never
+-- WorkLists. 0 without the lists.
+function Shop.Promised(itemID)
+	local W = ns.WorkLists
+	if not (W and W.From and W.Status) then return W and W.Promised and W.Promised(itemID) or 0 end
+	local n = 0
+	for _, units in pairs(Shop.PromisedBy(itemID)) do n = n + units end
+	return n
+end
+
 -- Every material this character still has to buy for the crafting queue:
 -- { { itemID, need, have (Have), buy, lines = { queue = n }, by = { [line] = n } } }
 -- most needed first.
@@ -222,11 +260,16 @@ end
 -- Second answer: the rows the player removed from that list (the same shape, not in the first).
 -- Third: what the kept routes gather or catch for the queue's route entries ({ itemID, need, have, gather }):
 -- to get, never to buy (Route.Gathers).
+-- Fourth: with withShares, each queued entry's own part (Shop.EntryShare), else nil.
+-- Fifth: what your alts have a list to gather for this character and hasn't arrived (Shop.Promised): the same shape,
+-- buy = 0, waiting = units, never more than is short. Taken off first, so nothing promised is bought, gathered or removed.
+-- Of an item with something promised, what is held and then what is promised go to the entries in the queue's order
+-- (Queue.Shares, as EntryShare has it), each unit once: the tags' rows add up to the untagged ones.
 -- What your alts hold is only mentioned (row.alert), never taken off.
 function Shop.List(_, tag, withShares)
 	local c = ns.Store and ns.Store.Char()
-	local out, gone, gathering = {}, {}, {}
-	if not c then return out, gone, gathering end
+	local out, gone, gathering, waits = {}, {}, {}, {}
+	if not c then return out, gone, gathering, nil, waits end
 	-- (One list: the queue's. Every name asks for it.)
 	local kind = "queue"
 	local need, lines, by = {}, {}, {}
@@ -248,8 +291,10 @@ function Shop.List(_, tag, withShares)
 	end
 	-- (A Make X First tool the queue doesn't make (its maker not learned for that step): got, so listed, one.
 	-- Route.ToolsToGet; DDS-01 ruling, 2026-12-20.)
+	local toolLine = {}
 	if ns.Route and ns.Route.ToolsToGet then
 		local tools, lineOf = ns.Route.ToolsToGet()
+		toolLine = lineOf or toolLine
 		for itemID, n in pairs(tools) do
 			need[itemID] = (need[itemID] or 0) + n
 			lines[itemID] = { queue = need[itemID] }
@@ -288,11 +333,12 @@ function Shop.List(_, tag, withShares)
 			end
 		end
 	end
-	-- (An item's gathered share: each profession's plan up to its own entries' use; under a tag, that one's.)
-	local function Gathered(itemID, byLine)
+	-- (An item's gathered share: each profession's plan up to its own entries' use; under a tag, that one's, or with
+	-- `every` still each one's.)
+	local function Gathered(itemID, byLine, every)
 		local n = 0
 		for line, use in pairs(routeUse) do
-			if (tag == nil or line == tag) and use[itemID] then
+			if (every or tag == nil or line == tag) and use[itemID] then
 				local g = math.min(use[itemID], gathersByLine[line][itemID] or 0)
 				n = n + g
 				if byLine then byLine[line] = g end
@@ -303,8 +349,29 @@ function Shop.List(_, tag, withShares)
 	local entryGather = ns.Preview ~= nil and ns.Preview.On() == true and ns.Queue ~= nil
 		and type(ns.Queue.GatherShort) == "function"
 	local shares = (withShares and tag == nil and entryGather and type(ns.Queue.Shares) == "function") and {} or nil
+	-- An item with something promised, of which `whole` is short and `rest` still is without the promise: what is waited
+	-- for, gathered and bought of it (under the tag: its entries' part), and each entry's own rest (EntryShare's).
+	local function Allot(itemID, whole, rest)
+		local Q, routeBy = ns.Queue, {}
+		Gathered(itemID, routeBy, true)
+		local function Of(units, covered) return Q and Q.Shares and Q.Shares(itemID, units, covered) or {} end
+		local before, after, own = Of(whole), Of(rest), Of(rest, routeBy)
+		local waiting, gather, buy = 0, 0, 0
+		for i, t in ipairs(before) do
+			local e, short, left = t[1], after[i][2], own[i][2]
+			whole, rest = whole - t[2], rest - short
+			if tag == nil or Q.LineOf(e) == tag then
+				if entryGather and Q.Gathers(e, itemID) then left = 0 end
+				waiting, gather, buy = waiting + t[2] - short, gather + short - left, buy + left
+			end
+		end
+		-- (Taken by no entry: a tool the route has the player get.)
+		if tag == nil or toolLine[itemID] == tag then waiting, buy = waiting + whole - rest, buy + rest end
+		return waiting, gather, buy, own
+	end
 	for itemID, n in pairs(need) do
 		local have = Have(itemID)
+		local rowBy = by[itemID]
 		-- (What this character lacks: an alt's are only mentioned. Just bought, not in the bag
 		-- snapshot yet: taken off already.)
 		local buy = math.max(0, n - have.mine - Shop.Bought(itemID, have))
@@ -313,23 +380,42 @@ function Shop.List(_, tag, withShares)
 			local share = by[itemID] and by[itemID][tag]
 			buy = share and math.min(buy, share) or 0
 		end
-		local routeBy = entryGather and {} or nil
-		local gather = math.min(buy, Gathered(itemID, routeBy))
-		-- (Asked for (Shop.EntryShare, untagged): each queued entry's own shortfall of the item, the same allocation.)
-		if shares and entryGather then shares[itemID] = ns.Queue.Shares(itemID, whole, routeBy) end
-		-- (New Layout (Preview): what the player marked Gather on one queued recipe, that entry's shortfall
-		-- (Queue.GatherShort), to get, never bought, as the route's; under a tag, that profession's entries'.
-		-- Preview off: not read, the list as before. Director decision 4, 2026-12-20.)
-		if entryGather and buy > gather then
-			gather = gather + math.min(buy - gather, ns.Queue.GatherShort(itemID, whole, tag, routeBy))
+		local promised = whole > 0 and Shop.Promised(itemID) or 0
+		local gather
+		if promised > 0 then
+			local waiting, own
+			waiting, gather, buy, own = Allot(itemID, whole, whole - math.min(whole, promised))
+			if shares then shares[itemID] = own end
+			-- (What the queue makes itself can go to other entries here than in NeedsByLine: never less needed than is short.)
+			local short = waiting + gather + buy
+			if tag ~= nil and short > (rowBy and rowBy[tag] or 0) then
+				rowBy = {}
+				for line, k in pairs(by[itemID] or {}) do rowBy[line] = k end
+				rowBy[tag] = short
+			end
+			if waiting > 0 then
+				waits[#waits + 1] = { itemID = itemID, need = n, have = have, buy = 0, waiting = waiting, lines = lines[itemID],
+					by = rowBy }
+			end
+		else
+			local routeBy = entryGather and {} or nil
+			gather = math.min(buy, Gathered(itemID, routeBy))
+			-- (Asked for (Shop.EntryShare, untagged): each queued entry's own shortfall of the item, the same allocation.)
+			if shares then shares[itemID] = ns.Queue.Shares(itemID, whole, routeBy) end
+			-- (New Layout (Preview): what the player marked Gather on one queued recipe, that entry's shortfall
+			-- (Queue.GatherShort), to get, never bought, as the route's; under a tag, that profession's entries'.
+			-- Preview off: not read, the list as before. Director decision 4, 2026-12-20.)
+			if entryGather and buy > gather then
+				gather = gather + math.min(buy - gather, ns.Queue.GatherShort(itemID, whole, tag, routeBy))
+			end
+			buy = buy - gather
 		end
 		if gather > 0 then
-			buy = buy - gather
 			gathering[#gathering + 1] = { itemID = itemID, need = n, have = have, buy = 0, gather = gather, lines = lines[itemID],
-				by = by[itemID] }
+				by = rowBy }
 		end
 		if buy > 0 then
-			local row = { itemID = itemID, need = n, have = have, buy = buy, lines = lines[itemID], by = by[itemID],
+			local row = { itemID = itemID, need = n, have = have, buy = buy, lines = lines[itemID], by = rowBy,
 				alert = ns.Pages and ns.Pages.AltAlert(have) }
 			if removed and removed[itemID] then gone[#gone + 1] = row else out[#out + 1] = row end
 		end
@@ -341,7 +427,8 @@ function Shop.List(_, tag, withShares)
 	table.sort(out, most)
 	table.sort(gone, most)
 	table.sort(gathering, function(a, b) return a.itemID < b.itemID end)
-	return out, gone, gathering, shares
+	table.sort(waits, function(a, b) return a.itemID < b.itemID end)
+	return out, gone, gathering, shares, waits
 end
 
 -- What buying n of an item costs, at the prices and by the split of the two strips (Calc.Split with its price
@@ -387,21 +474,22 @@ end
 -- price and not in the sum, while the strips still list it to buy. What he answered Buy Instead for on the route is
 -- bought and priced. With it off, or that answer, only what the list itself gathers (a recipe's material marked
 -- Gather, a kept route's) has no price: that share alone, the rest of the item is bought.
---   { rows = { [itemID] = { need, buy, gather, removed, and of `buy` Shop.BuyPrice's vendor, ah, missing, vendorUnits,
+--   { rows = { [itemID] = { need, buy, gather, removed, waiting, and of `buy` Shop.BuyPrice's vendor, ah, missing, vendorUnits,
 --     ahUnits } },
 --     cost (the sum of the rows' prices), vendorCost, ahCost (its two parts: ahCost is an estimate), ah (an Auction
 --     House price is in it), missing (some have none), buying (something is still to buy) }
 -- An item with no row is held, or on its way to the bags. removed: taken off the list by the player (still
--- needed, not bought, in no price, as on the strips; one the player can gather too). nil before this
--- character's holdings are known.
+-- needed, not bought, in no price, as on the strips; one the player can gather too). waiting: promised by an alt's
+-- list, not here yet, in no price. The four add up to what the character is short of. nil before this character's
+-- holdings are known.
 function Shop.QueueCosts(tag)
 	if not (ns.Store and ns.Store.Char and ns.Store.Char()) or not (Calc.Split and Calc.Unit) then return nil end
 	local out = { rows = {}, cost = 0, vendorCost = 0, ahCost = 0, ah = false, missing = false, buying = false }
-	local list, gone, gathering = Shop.List(nil, tag)
+	local list, gone, gathering, _, waits = Shop.List(nil, tag)
 	local function RowOf(r)
 		local row = out.rows[r.itemID]
 		if not row then
-			row = { need = tag ~= nil and r.by and r.by[tag] or r.need, buy = 0, gather = 0, removed = 0, missing = 0,
+			row = { need = tag ~= nil and r.by and r.by[tag] or r.need, buy = 0, gather = 0, removed = 0, waiting = 0, missing = 0,
 				vendorUnits = 0, ahUnits = 0 }
 			out.rows[r.itemID] = row
 		end
@@ -410,6 +498,7 @@ function Shop.QueueCosts(tag)
 	local Gatherable = ns.Pages and ns.Pages.Gatherable
 	for _, r in ipairs(gathering) do RowOf(r).gather = r.gather end
 	for _, r in ipairs(gone) do RowOf(r).removed = r.buy end
+	for _, r in ipairs(waits) do RowOf(r).waiting = r.waiting end
 	for _, r in ipairs(list) do
 		local row = RowOf(r)
 		if Gatherable and Gatherable(r.itemID) then
@@ -1167,6 +1256,7 @@ local function Seam(host, kind)
 	if type(scale) ~= "number" or scale <= 0 then return 0 end
 	return px * 768 / height / scale
 end
+Shop.Seam = Seam   -- (UI/StageStrip.lua's too)
 
 -- ---------------------------------------------------------------------------------------------
 -- A strip: a lead ("3 Needed Here"), a cost, a note that drops first, List, one main button
@@ -2089,10 +2179,10 @@ end
 -- what the source filter lists, hidden (cheaper on the Auction House) and look (no price, not sold
 -- here: to look for on the Auction House).
 local function AtVendor(kind, shelf, tag)
-	local list, gone, gathering = Shop.List(kind, tag)
+	local list, gone, gathering, _, waits = Shop.List(kind, tag)
 	local shown, hidden, look = Shop.Sift(list, "vendor", shelf)
 	local here, away, cost = Shop.Offer(shown, shelf)
-	return { list = list, gone = gone, gathering = gathering, here = here, away = away, cost = cost, hidden = hidden, look = look }
+	return { list = list, gone = gone, gathering = gathering, waits = waits, here = here, away = away, cost = cost, hidden = hidden, look = look }
 end
 
 -- The strips drawn again after the player changed what they show (a tag, an item removed or put
@@ -2141,6 +2231,19 @@ local function GatherRow(d, rows)
 	d:Row({ left = label, leftInk = "OFF", right = tostring(#rows), rightInk = "OFF", tip = function(tip)
 		tip:SetText(label)
 		for _, r in ipairs(rows) do tip:AddDoubleLine(Name(r.itemID), r.gather, 1, 1, 1, 1, 1, 1) end
+	end })
+end
+
+-- What an alt gathers for this character (Shop.List's fifth answer): the same quiet line, "Waiting on Thrall".
+local function WaitRow(d, rows)
+	if not (rows and rows[1] and ns.Pages and ns.Pages.WaitWord) then return end
+	local items = {}
+	for _, r in ipairs(rows) do items[r.itemID] = true end
+	local label = ns.Pages.WaitWord(items)
+	if not label then return end
+	d:Row({ left = label, leftInk = "OFF", right = tostring(#rows), rightInk = "OFF", tip = function(tip)
+		tip:SetText(label)
+		for _, r in ipairs(rows) do tip:AddDoubleLine(Name(r.itemID), r.waiting, 1, 1, 1, 1, 1, 1) end
 	end })
 end
 
@@ -2346,6 +2449,7 @@ function Shop.Vendor()
 			end
 			-- What the player removed from this list: the last line; a press puts them back.
 			GatherRow(d, a.gathering)
+			WaitRow(d, a.waits)
 			RemovedRow(d, kind, #gone)
 		end,
 	})
@@ -2500,9 +2604,9 @@ function Shop.Auction()
 	-- The list, whole (no tag), as the Auction House lists it (Shop.Sift: without what is cheapest
 	-- at a vendor): for whether there is anything to say.
 	local function At(k, tag)
-		local list, gone, gathering = Shop.List(k, tag)
+		local list, gone, gathering, _, waits = Shop.List(k, tag)
 		local shown, left = Shop.Sift(list, "auction")
-		return { list = list, gone = gone, gathering = gathering, shown = shown, hidden = left }
+		return { list = list, gone = gone, gathering = gathering, waits = waits, shown = shown, hidden = left }
 	end
 	local pick = KIND
 	local whole = At(pick)
@@ -2754,6 +2858,7 @@ function Shop.Auction()
 			end
 			-- What the player removed from this list: the last line; a press puts them back.
 			GatherRow(d, a.gathering)
+			WaitRow(d, a.waits)
 			RemovedRow(d, pick, #gone)
 		end,
 	})

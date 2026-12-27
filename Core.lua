@@ -41,7 +41,8 @@ local DEFAULTS = {
 	blizzardLayout = false,
 	-- The new recipe book and Route ledger, drawn in place of either layout while on (WindowPreview.lua).
 	newLayout = false,
-	-- Card Look (Preview): New Layout's pages drawn as cards, "standard" or "bold" (WindowPreview.lua).
+	-- Card Look: New Layout's pages drawn as cards, "standard" or "bold" (WindowPreview.lua). The look a profile
+	-- starts with, though false here: ns.Get, below.
 	cardLook = false,
 	cardStyle = "standard",
 	-- (Bold's own two: its materials as "lanes" or a "wall", its skill-up chances as a "graph" or "blocks".)
@@ -58,6 +59,8 @@ local DEFAULTS = {
 	showMissing = true,
 	skillChance = true,
 	vendorStrip = true,
+	-- The Stage Materials button at the character bank (Modules/Stage.lua, UI/StageStrip.lua).
+	stageMaterials = true,
 	paneWidth = 300,
 	useAH = true,
 	priceSource = "market",
@@ -108,8 +111,10 @@ local DEFAULTS = {
 	-- Enchanting needs. routeOwned (Plan From Bags, BETA, off by default: owner decision 2026-12-16):
 	-- owned materials steer the route's pick (RouteSolver's opts.owned). routeDisenchant (Use Disenchants,
 	-- off by default, 2026-12-19): Enchanting's route counts what planned crafts and bag gear disenchant
-	-- into (RouteExtras.DustSupply), off Still to Buy only, never the pick.
+	-- into (RouteExtras.DustSupply), off Still to Buy only, never the pick. routeAlts (Plan With Alts, off
+	-- by default, 2026-12-25): with routeGather on, the plan also counts what alts can gather or make.
 	routeGather = false,
+	routeAlts = false,
 	routeFish = true,
 	routeEnchant = true,
 	routeOwned = false,
@@ -143,6 +148,8 @@ local DEFAULTS = {
 	mapSwitches = 0,
 	-- The account record (DaylightRecipesDB.lookPicks, Modules/Styles.lua) this profile last took; no row.
 	lookTaken = 0,
+	-- A look was picked in this profile, so the start look no longer stands in (ns.Set, below); no row.
+	lookPicked = false,
 	-- Saved window spots (Host.Spot: Window.lua's "window"), in the player's Daylight UI profile.
 	spots = {},
 }
@@ -161,8 +168,47 @@ for _, k in ipairs(ns.Sources and ns.Sources.KINDS or {}) do DEFAULTS[k.key] = k
 -- shows it, and SettingChanged follows. Every write of a setting of ours goes through
 -- DaylightUI:Set (or the stand-in's Set), each followed by SettingChanged, which drops what was kept.
 local Settings = ns.Settings.New(ADDON, DEFAULTS)
-ns.Get = Settings.Get
-ns.Set = Settings.Set
+
+-- THE START LOOK is Card Look: Standard, for a profile where no look was ever picked. The defaults of newLayout and
+-- cardLook stay false: a value equal to its default isn't saved, so a changed default would turn an older profile's
+-- New Layout alone into Card Look. Nothing is written for it at login either; ns.Get answers for the two instead.
+-- A look counts as picked by any of these; a saved cardLook alone draws nothing without New Layout, so it doesn't.
+-- (Bold's own two can only be changed in Bold, so either one changed means Bold was picked once.)
+local function Picked()
+	local G = Settings.Get
+	return G("lookPicked") == true or G("newLayout") == true or G("blizzardLayout") == true
+		or G("cardStyle") == "bold" or G("lookTaken") ~= 0
+		or G("cardMaterials") ~= DEFAULTS.cardMaterials or G("cardChance") ~= DEFAULTS.cardChance
+end
+
+function ns.Get(key)
+	if (key == "newLayout" or key == "cardLook") and not Picked() then return true end
+	return Settings.Get(key)
+end
+
+-- The look in use, saved as picked, before the first change to one of LOOK_KEYS: what that change leaves alone stays
+-- as it was. From the start look its two switches first, in this order (ns.Get answers the same after each write),
+-- quietly, as nothing on screen changes. A look picked before lookPicked was there needs only the mark: with its last
+-- sign switched off (New Layout alone, off) it would read as never picked.
+-- (Bold's own two: Styles.lua's Finish writes them before the switch to Bold.)
+local LOOK_KEYS = { newLayout = true, cardLook = true, cardStyle = true, blizzardLayout = true, lookTaken = true,
+	cardMaterials = true, cardChance = true }
+local function KeepLook()
+	if not Picked() then
+		local Preview = ns.Preview
+		local quiet = Preview and Preview.quiet
+		if Preview then Preview.quiet = true end
+		Settings.Set("cardLook", true)
+		Settings.Set("newLayout", true)
+		if Preview then Preview.quiet = quiet end
+	end
+	Settings.Set("lookPicked", true)
+end
+
+function ns.Set(key, value)
+	if LOOK_KEYS[key] and Settings.Get("lookPicked") ~= true then KeepLook() end
+	return Settings.Set(key, value)
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- Window opacity
@@ -431,9 +477,10 @@ function ns.Shown()
 	return (ns.Pane and ns.Pane.Shown()) or (ns.Window and ns.Window.Shown()) or false
 end
 
--- A page showing your materials or prices is up (bags, bank, mail and prices redraw it).
+-- A page showing your materials or prices is up (bags, bank, mail and prices redraw it): the window's,
+-- or the pane's Route tab while it has lists on it.
 function ns.ShowingPlan()
-	return (ns.Window and ns.Window.ShowingPlan()) or false
+	return (ns.Window and ns.Window.ShowingPlan()) or (ns.Pane and ns.Pane.ShowingPlan and ns.Pane.ShowingPlan()) or false
 end
 
 function ns.ShowingMissing()
@@ -667,7 +714,13 @@ local function FindsSet(v)
 	ns.Set("mapFinds", v)
 end
 
--- Card Look (Preview): on turns New Layout on too, off puts New Layout back as it was before
+-- The look's rows read and write through ns.Get and ns.Set: the options' own get gives the saved value, which for the
+-- start look is false.
+local function LayoutGet() return ns.Get("newLayout") == true end
+local function LayoutSet(v) return ns.Set("newLayout", v and true or false) end
+local function StyleGet() return ns.Get("cardStyle") end
+local function StyleSet(v) return ns.Set("cardStyle", v) end
+-- Card Look: on turns New Layout on too, off puts New Layout back as it was before
 -- (WindowPreview.lua's SetCards, loaded after this file: looked up at the press).
 local function CardsGet() return ns.Get("cardLook") == true end
 local function CardsSet(v)
@@ -675,10 +728,24 @@ local function CardsSet(v)
 	local Preview = ns.Preview
 	if Preview and Preview.SetCards then Preview.SetCards(v) else ns.Set("cardLook", v) end
 end
+-- Blizzard Layout: on turns Card Look and New Layout off, which are drawn in its place. Off: the compact window. (It is
+-- written first, so the window goes straight to it; cardLookBefore cleared, so SetCards takes New Layout off too.)
+local function BlizzardGet() return ns.Get("blizzardLayout") == true end
+local function BlizzardSet(v)
+	v = v and true or false
+	local ok = ns.Set("blizzardLayout", v)
+	if ok == false or not v then return ok end
+	if ns.Get("cardLookBefore") == true then ns.Set("cardLookBefore", false) end
+	if CardsGet() then CardsSet(false) end
+	if LayoutGet() then LayoutSet(false) end
+	return ok
+end
 local CARD_STYLES = { standard = L["Standard"], bold = L["Bold"] }
 local CARD_MATERIALS = { lanes = L["Lanes"], wall = L["Wall"] }
 local CARD_CHANCES = { graph = L["Graph"], blocks = L["Blocks"] }
-local function CardsOff(get) return WindowOff(get) or get("cardLook") ~= true end
+local function CardsOff(get) return WindowOff(get) or not CardsGet() end
+-- (The Blizzard Layout is what is drawn: New Layout isn't on over it.)
+local function BlizzardDrawn(get) return get("blizzardLayout") == true and not LayoutGet() end
 local function BoldOff(get) return CardsOff(get) or get("cardStyle") ~= "bold" end
 
 -- Show the Pinned List: the switch reads and sets the list itself, so it is right whichever way the list
@@ -758,21 +825,24 @@ local pages = {
 			{ type = "button", label = L["Window Position"], text = L["Reset"], alsoKeys = { "winReset" },
 			  desc = L["Back to its default spot and height."], disabled = WindowOff,
 			  func = function() if ns.Window then ns.Window.ResetPlace() end end },
-			{ type = "toggle", key = "blizzardLayout", label = L["Blizzard Layout"],
+			{ type = "toggle", key = "blizzardLayout", label = L["Blizzard Layout"], saves = { ADDON, "blizzardLayout" },
+			  get = BlizzardGet, set = BlizzardSet, default = function() return DEFAULTS.blizzardLayout end,
 			  desc = L["Laid out like the game's window, profession tabs on the left."], disabled = WindowOff },
-			{ type = "toggle", key = "newLayout", label = L["New Layout (Preview)"],
+			-- (No default: Reset Page goes by Card Look's row, which turns this on itself.)
+			{ type = "toggle", key = "newLayout", label = L["New Layout"], saves = { ADDON, "newLayout" },
+			  get = LayoutGet, set = LayoutSet,
 			  desc = L["New recipe book and Route ledger. Off: back to the layout above."], disabled = WindowOff },
 			{ type = "toggle", key = "detailsDefault", label = L["Open Details by Default"],
 			  desc = L["Recipe details start open on every tab until closed there."],
-			  -- (The Blizzard Layout's details are always open; New Layout drawn instead honors this.)
-			  disabled = function(get) return WindowOff(get) or (get("blizzardLayout") == true and get("newLayout") ~= true) end },
+			  -- (The Blizzard Layout's details are always open, and Card Look has its own; New Layout alone honors this.)
+			  disabled = function(get) return WindowOff(get) or BlizzardDrawn(get) or (LayoutGet() and CardsGet()) end },
 			{ type = "toggle", key = "altProfs", label = L["Show Alts' Professions"],
 			  desc = L["Other characters' professions, in the Professions page's %s picker."]:format(ns.Gold(L["Character"])), disabled = WindowOff },
 			{ type = "toggle", key = "profChips", label = L["Show Profession Icons"],
 			  desc = L["Title bar icons that switch professions. Off: the name opens a list."],
 			  -- (The Blizzard Layout keeps its professions as side tabs: no icons in its title bar.
 			  -- New Layout, drawn in its place while on, honors this.)
-			  disabled = function(get) return WindowOff(get) or (get("blizzardLayout") == true and get("newLayout") ~= true) end },
+			  disabled = function(get) return WindowOff(get) or BlizzardDrawn(get) end },
 			{ type = "toggle", key = "showMissing", label = L["Show Missing Tab"],
 			  desc = L["Recipes not known yet and where to get them, on a tab of their own."] },
 			{ type = "toggle", key = "skillChance", label = L["Show Skill-Up Chance"],
@@ -784,11 +854,13 @@ local pages = {
 			  desc = L["Beside Daylight UI's window, the pane leaves materials total and Auction House profit to it."] },
 		} },
 		-- (Every choice of how Card Look looks is here and nowhere else: the window has no buttons for them.)
-		{ label = L["Card Look (Preview)"], items = {
-			{ type = "toggle", key = "cardLook", label = L["Card Look (Preview)"], saves = { ADDON, "cardLook" },
-			  get = CardsGet, set = CardsSet, default = function() return DEFAULTS.cardLook end,
-			  desc = L["Pages as cards; turns on New Layout. Off: back to the look before."], disabled = WindowOff },
+		{ label = L["Card Look"], items = {
+			-- (default: the start look, so Reset Page comes back to it.)
+			{ type = "toggle", key = "cardLook", label = L["Card Look"], saves = { ADDON, "cardLook" },
+			  get = CardsGet, set = CardsSet, default = function() return true end,
+			  desc = L["Pages as cards, on New Layout. Off: Compact or the look before."], disabled = WindowOff },
 			{ type = "dropdown", key = "cardStyle", label = L["Card Style"], values = CARD_STYLES, order = { "standard", "bold" },
+			  saves = { ADDON, "cardStyle" }, get = StyleGet, set = StyleSet, default = function() return DEFAULTS.cardStyle end,
 			  desc = L["Standard: lists and details. Bold: more color, pictures and bars."], disabled = CardsOff },
 			{ type = "dropdown", key = "cardMaterials", label = L["Materials View"], values = CARD_MATERIALS, order = { "lanes", "wall" },
 			  desc = L["Bold only. Lanes: grouped by source. Wall: one grid of large icons."], disabled = BoldOff },
@@ -829,6 +901,8 @@ local pages = {
 			  desc = L["What uses a material, and who knows or can learn a recipe item."] },
 			{ type = "toggle", key = "vendorMarks", label = L["Mark Recipes at Vendors"],
 			  desc = L["A small square on vendor recipes you or an alt can learn: bright if learnable now."] },
+			{ type = "toggle", key = "stageMaterials", label = L["Stage Materials Button"],
+			  desc = L["Character bank: withdraws needed materials, deposits unneeded ones."] },
 			{ type = "toggle", key = "vendorStrip", label = L["Show Vendor Strip"],
 			  desc = L["At vendors: what the queue needs there, and %s."]:format(ns.Gold(L["Buy All Needed"])) },
 			{ type = "toggle", key = "askBuyAll", label = L["Ask Before Buying All"],
@@ -864,6 +938,9 @@ local pages = {
 		{ label = L["Route"], items = {
 			{ type = "toggle", key = "routeGather", label = L["Gather It Yourself"],
 			  desc = L["Routes plan with gathered materials; gold only for what's bought."] },
+			{ type = "toggle", key = "routeAlts", label = L["Plan With Alts"],
+			  disabled = function(get) return get("routeGather") ~= true end,
+			  desc = L["Gather It Yourself also plans with what alts can gather or make."] },
 			{ type = "toggle", key = "routeEnchant", label = L["Plan for Enchanting"],
 			  desc = L["Other routes favor crafts that disenchant into what Enchanting needs."] },
 			{ type = "toggle", key = "routeOwned", label = L["Plan From Bags"],
@@ -1016,7 +1093,7 @@ end)
 
 -- The route's own switches: the next route asked for is planned again (RoutePlan.lua's Forget only
 -- flags; nothing is solved here).
-local ROUTE_KEYS = { routeGather = true, routeEnchant = true, routeOwned = true, ignoreCamping = true }
+local ROUTE_KEYS = { routeGather = true, routeAlts = true, routeEnchant = true, routeOwned = true, ignoreCamping = true }
 
 me.On("SettingChanged", function(scope, path)
 	-- DaylightUI's main button glow style is the list's lit step's too.
@@ -1051,6 +1128,11 @@ me.On("SettingChanged", function(scope, path)
 	end
 	if path == "vendorStrip" then
 		if ns.Shop then ns.Shop.Refresh() end
+		return
+	end
+	-- (The bank's Stage Materials strip comes or goes at once, while the bank is open.)
+	if path == "stageMaterials" then
+		if ns.Stage and ns.Stage.Changed then ns.Stage.Changed() end
 		return
 	end
 	-- Professionally Lost's gathering extras: each follows its own switch at once.
@@ -1102,7 +1184,7 @@ me.On("SettingChanged", function(scope, path)
 	-- (Read where they're used: no price or plan rests on these. The window's own are drawn by Window.lua.)
 	if path == "askBuyAll" or path == "winHeight" or path == "detailsDefault" or path == "blizzardLayout"
 		or path == "newLayout" or path == "cardLook" or path == "cardStyle" or path == "cardLookBefore"
-		or path == "cardMaterials" or path == "cardChance"
+		or path == "cardMaterials" or path == "cardChance" or path == "lookPicked"
 		or path == "duiCraftChecked" or path == "pinnedLook" then return end
 	if ns.Calc then ns.Calc.Forget() end
 	RefreshPinned()

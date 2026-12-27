@@ -291,9 +291,10 @@ end
 -- (Since 2026-12-16 Can.lua's answer, when loaded: the skill and its rank count, and no vendor
 -- shortcut comes before them for a herb, ore, skin or fish (routes research B2/B9). The body below
 -- is the old rule, for a load without Can.lua.)
-function RS.CanGet(guide, item, skills, fishing)
+-- alts: what other characters get (Plan With Alts, Can.Get's), or nil.
+function RS.CanGet(guide, item, skills, fishing, alts)
 	local Can = rawget(ns, "Can")
-	if Can and Can.Get then return Can.Get(guide, item, skills, fishing, true).ok end
+	if Can and Can.Get then return Can.Get(guide, item, skills, fishing, true, alts).ok end
 	local info = guide.items and guide.items[item]
 	if info and info.unlimited then return true end
 	local RD = ns.RouteData
@@ -314,7 +315,7 @@ end
 
 -- The functions a solve takes (RouteSolver's allow, opts.candidate, opts.locked, opts.maker), for a
 -- context: { learned, held (item -> n), skill, soldOut, gather (Gather It Yourself), skills (the
--- player's profession lines -> rank), fishing }.
+-- player's profession lines -> rank), fishing, alts (Plan With Alts: what other characters get, or nil) }.
 function RS.Filter(guide, ctx)
 	local RD = ns.RouteData
 	local actx = { learned = ctx.learned, held = ctx.held, skill = ctx.skill, soldOut = ctx.soldOut,
@@ -326,7 +327,7 @@ function RS.Filter(guide, ctx)
 			local item = pair[1]
 			local can = got[item]
 			if can == nil then
-				can = RS.CanGet(guide, item, ctx.skills or {}, ctx.fishing)
+				can = RS.CanGet(guide, item, ctx.skills or {}, ctx.fishing, ctx.alts)
 				got[item] = can
 			end
 			if not can then return false end

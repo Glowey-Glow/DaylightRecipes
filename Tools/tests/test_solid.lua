@@ -96,6 +96,8 @@ T.case("every frame the plugin dresses is a window (follows the opacity) or a so
 		-- (Pick a Look's own window: dressed as it is made, and again at each page's height. Its sample cards are parts of
 		-- the page they are on, all through its Host("Skin", ...), which isn't one of the calls looked for here.)
 		["UI/StyleCards.lua"] = { 'API.Skin(win, { window = true })', 'API.Skin(win, { window = true })' },
+		-- (Stage Materials at the bank: a strip's bar, as the vendor strip's in Shop.lua.)
+		["UI/StageStrip.lua"] = { 'ns.SkinWindow(s)' },
 		["Core.lua"] = { 'API.Skin(frame, opts)' },
 	}
 	T.ok(read("WindowMenu.lua"):find("local LOOK = { bgAlpha = 1, noBevel = true }", 1, true), "the menu's look is a background of 1")

@@ -86,8 +86,15 @@ T.case("three addons: Recipes' .toc lists no data file; the two data addons load
 	local own = tocFiles("DaylightRecipes.toc")
 	T.eq(own[1], "Libs/GloweyLib/ErrorTag.lua", "GloweyLib's ErrorTag.lua first")
 	T.eq(own[2], "DataLink.lua", "DataLink.lua right after it")
+	-- (Data/WorkLists.lua is Recipes' own code, the saved lists. The data addons' files are matched as
+	-- their .toc lists them: Recipes has a Disenchant.lua and a Shelves.lua of its own beside theirs in Data/.)
+	local listed = {}
+	for _, toc in ipairs({ DATA_TOC, GATHER_TOC }) do
+		for _, f in ipairs(tocFiles(toc)) do listed[f] = true end
+	end
 	for _, f in ipairs(own) do
-		T.ok(not f:find("Data/", 1, true) and not f:find("DaylightRecipes_Data", 1, true), "not a data file: " .. f)
+		T.ok(not f:find("DaylightRecipes_Data", 1, true) and not f:find("DaylightRecipes_GatherData", 1, true)
+			and not listed[f] and (f == "Data/WorkLists.lua" or not f:find("Data/", 1, true)), "not a data file: " .. f)
 	end
 	-- (OptionalDeps only orders addons that load anyway: it doesn't load a load-on-demand one, and
 	-- one listed that loaded by itself would undo the point of it. DataLink.lua loads them.)

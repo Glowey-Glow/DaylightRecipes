@@ -13,7 +13,7 @@ local W, ns, on
 -- prof: the active Daylight UI profile's own Recipes settings (where Daylight UI keeps a plugin's
 -- settings: one table per profile); a fresh one unless given.
 local function world(saved, window, db, prof)
-	W = { saved = saved, live = saved, overrides = 0, offs = 0, sets = {}, module = true }
+	W = { saved = saved, live = saved, overrides = 0, offs = 0, sets = {}, module = true, window = window }
 	on = {}
 	DaylightRecipesDB = db or {}
 	DaylightUI = {
@@ -29,7 +29,7 @@ local function world(saved, window, db, prof)
 	ns.DUI = DaylightUI
 	ns.standalone = false
 	W.prof = prof or {}
-	ns.Get = function(k) if k == "window" then return window end return W.prof[k] end
+	ns.Get = function(k) if k == "window" then return W.window end return W.prof[k] end
 	ns.Set = function(k, v) W.prof[k] = v return true end
 	ns.API = setmetatable({
 		GetSetting = function(scope, path)
@@ -55,6 +55,8 @@ local function world(saved, window, db, prof)
 	assert(loadstring(src, "@Swap.lua"))("DaylightRecipes", ns)
 end
 local function login() on.Login() end
+-- The choice changed in the options: the new value is in place as Swap.Picked hears of it (Core.lua).
+local function pick(value) W.window = value ns.Swap.Picked(value) end
 
 -- 1. 4.0.1 wrote it off and kept duiCraftWas: given back once (saved true), held live.
 world(false, "recipes", { duiCraftWas = true })
@@ -72,15 +74,46 @@ world(W.saved, "recipes", DaylightRecipesDB, PROF1)
 login()
 T.eq(#W.sets, 0, "no saved write at a later login")
 T.eq(W.live, false, "held again")
--- 3. Docked pane picked: let go, note dropped
-ns.Swap.Picked("pane")
-T.eq(W.live, true, "given back live")
+-- 3. Docked pane picked: note dropped at once, let go a frame later, never inside the option's own
+-- action (Daylight UI 3.2 lists that as the player's change, and its Undo saves its window as off)
+pick("pane")
 T.eq(DaylightRecipesDB.duiCraftHeld, nil, "note dropped")
+T.eq(W.offs, 0, "not let go inside the option's own action")
+T.eq(W.live, false, "still held off until the next frame")
+T.run(0)
+T.eq(W.offs, 1, "let go a frame later")
+T.eq(W.live, true, "given back live")
 T.eq(ns.Swap.Holding(), false, "not holding")
 -- 4. Recipes picked: held at once, no reload popup
-ns.Swap.Picked("recipes")
+pick("recipes")
 T.eq(W.live, false, "held at once")
 T.eq(W.saved, true, "saved value untouched")
+-- 4a. Docked pane picked, then Recipes again before the frame: never let go, the note back
+pick("pane")
+pick("recipes")
+T.run(0)
+T.eq(W.offs, 1, "picked back: not let go")
+T.eq(W.live, false, "picked back: still held off")
+T.eq(ns.Swap.Holding(), true, "picked back: still holding")
+T.eq(DaylightRecipesDB.duiCraftHeld, true, "picked back: held at the next login too")
+-- 4b. there, back and there again within the frame: let go once
+pick("pane")
+pick("recipes")
+pick("pane")
+T.run(0)
+T.eq(W.offs, 2, "let go once, by the last pick")
+T.eq(W.live, true, "given back")
+T.eq(DaylightRecipesDB.duiCraftHeld, nil, "no note")
+-- 4c. the player switches Daylight UI's window on while the let-go waits: nothing left to let go
+pick("recipes")
+pick("pane")
+W.live = true
+on.SettingChanged("Professions", "enabled", true)
+T.run(0)
+T.eq(W.offs, 2, "the player's own switch: not let go again")
+T.eq(ns.Swap.Holding(), false, "the player's own switch: not holding")
+T.eq(DaylightRecipesDB.duiCraftHeld, nil, "the player's own switch: no note")
+pick("recipes")
 -- 5. the player switches it on themself: hold dropped; note dropped a frame later
 on.SettingChanged("Professions", "enabled", true)
 T.eq(ns.Swap.Holding(), false, "hold dropped")

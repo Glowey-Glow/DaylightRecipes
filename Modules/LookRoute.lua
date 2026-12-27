@@ -84,6 +84,7 @@ local function Left(d, plan, wait, ctx, line, road)
 		P.Fallback(d, plan, ctx, line)
 	end
 	Path(d, plan, line, ctx, road)
+	if ns.AltLines and ns.AltLines.Assist then ns.AltLines.Assist(d, plan, line) end
 	if V.Current(plan) then P.Bags(d, plan, ctx, line) end
 	-- (Switch's slot is held on screen after its press: the page's own order. RoutePage's DrawRoute.)
 	d:Room("switch")

@@ -108,12 +108,12 @@ local function read(file)
 	return src
 end
 
--- The plugin's own files (the .toc's, those in Modules\ too), without the one the tours are written in and without
+-- The plugin's own files (the .toc's, those in Modules\ and UI\ too), without the one the tours are written in and without
 -- the languages (Locales\): each of those has every key, on screen or not.
 local sources = {}
 for line in read("DaylightRecipes.toc"):gmatch("[^\r\n]+") do
 	local path = line:gsub("\\", "/")
-	local file = path:match("^([%w_]+%.lua)$") or path:match("^(Modules/[%w_]+%.lua)$")
+	local file = path:match("^([%w_]+%.lua)$") or path:match("^(Modules/[%w_]+%.lua)$") or path:match("^(UI/[%w_]+%.lua)$")
 	-- (Guide.lua has the Help card's own buttons, which the tours name: Retake Tour.)
 	if file and file ~= "RecipesGuide.lua" then sources[#sources + 1] = read(file) end
 end
@@ -241,6 +241,46 @@ T.eq(titles["Materials"], nil, "nor about its Materials tab")
 T.eq(titles["Professionally Lost"], nil, "no step about Professionally Lost: it is part of Glowey's Recipes now")
 T.ok(words(titles["Queue"]):find("strips at vendors", 1, true), "the queue's step says its materials are on the strips")
 T.ok(keyOf(titles["To Learn"]):find("pin it on the map", 1, true), "the To Learn step's key point says how to find a source")
+-- The Crafting card: Max fills in the count; in the Blizzard Layout the button is Create All and crafts at once.
+-- FAULT: the card with Max's words in both layouts.
+do
+	local wasWin, layout = rawget(ns, "Win"), false
+	local function said() return (words(titles["Crafting"]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+	local MAX = "Max fills in all you can make; Queue queues it instead. Queue materials show on the strips at vendors and the Auction House."
+	rawset(ns, "Win", { Lay = { Active = function() return layout end } })
+	local ok, err = pcall(function()
+		T.eq(said(), MAX, "Crafting, the compact window: Max fills in the count")
+		layout = true
+		T.eq(said(), "Create All (Enchant All for enchants) makes all you can at once; Shift-click only fills in the count. Queue queues it instead. "
+			.. "Queue materials show on the strips at vendors and the Auction House.", "Crafting, the Blizzard Layout: Create All crafts at once")
+		sound("window (Blizzard Layout)", titles["Crafting"], 0)
+		layout = false
+		T.eq(said(), MAX, "asked each time the card is drawn")
+	end)
+	rawset(ns, "Win", wasWin)
+	if not ok then error(err, 0) end
+end
+-- The Blizzard Layout card: in every look but its own, Card Look (the start look) too, since turning it on turns that off
+-- (Core.lua's BlizzardSet).
+-- FAULT: the card left out while New Layout or Card Look draws.
+do
+	local wasPreview, card = rawget(ns, "Preview"), titles["Blizzard Layout"]
+	local wasLayout, wasWindow = GAME.settings.blizzardLayout, GAME.settings.window
+	local ok, err = pcall(function()
+		GAME.settings.window = "recipes"
+		T.eq(card.when(), true, "Blizzard Layout: told in the compact window")
+		rawset(ns, "Preview", { On = function() return true end, Cards = function() return "standard" end })
+		T.eq(card.when(), true, "and in Card Look")
+		GAME.settings.blizzardLayout = true
+		T.eq(card.when(), false, "not while it is on")
+		GAME.settings.blizzardLayout = nil
+		GAME.settings.window = "pane"
+		T.eq(card.when(), false, "nor with another window in use")
+	end)
+	rawset(ns, "Preview", wasPreview)
+	GAME.settings.blizzardLayout, GAME.settings.window = wasLayout, wasWindow
+	if not ok then error(err, 0) end
+end
 -- A missing part is no error: the card stands alone (a part of a window that is not open).
 parts.roll, parts.summary, parts.details = nil, nil, nil
 for i, step in ipairs(window.steps) do

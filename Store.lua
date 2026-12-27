@@ -562,7 +562,21 @@ function Store.SaveGathering()
 	end
 	-- (An empty list may be one the game hasn't filled yet: what was saved stays. The only one unlearned:
 	-- Store.ForgetProfession.)
-	if any then c.gather = now end
+	-- (Nothing saved and an empty list: no gathering skill until the game says one, so the alts' view doesn't ask
+	-- for a login that has been. SKILL_LINES_CHANGED reads a list that came late.)
+	if any or type(c.gather) ~= "table" then c.gather = now end
+end
+
+-- This character's level, for its alts' view (a zone's levels against it: Gathering's G.ZoneFor): c.level. At login,
+-- and PLAYER_LEVEL_UP's own payload (below). Anything but a level (secret, 0) changes nothing; nor does the same one.
+function Store.SaveLevel(level)
+	local secret = rawget(_G, "issecretvalue")
+	if secret and secret(level) then return end
+	if type(level) ~= "number" or level < 1 then return end
+	local c = Store.Char()
+	if not c or c.level == level then return end
+	c.level = level
+	Store.version = Store.version + 1
 end
 
 -- A profession this character unlearned: its skill and known recipes are forgotten (its alts' view
@@ -672,6 +686,118 @@ local function Same(a, b)
 	return true
 end
 
+local bankOpen = false
+
+-- TAKEN FROM THE MAIL (for the lists between characters: Origins.lua tells them). From MAIL_SHOW until MAIL_AFTER seconds
+-- after MAIL_CLOSED, each reading of the inbox and of the bags is compared with the one before it. What letters lost and
+-- the bags gained was taken: the smaller of the two, whichever was read first (no file says which event comes first).
+-- Only letters of a character an open list of this one was sent to count (Senders). All the others are summed apart, and
+-- the bags' gain is theirs first: rather too few than too many. The bank or a vendor opening ends it at once. With no open
+-- list nothing of this runs.
+Store.MAIL_AFTER = 2
+local visit              -- { who (Senders, as the mailbox opened), letters (GUID -> item -> units), others, unread (item ->
+                         -- units; all three the last reading), fell, gone (what each lost), rose (the bags' gain) }
+local visitClose = 0     -- the last close: an earlier one's timer does nothing
+local taken = {}         -- GUID -> item -> units, until Origins asks
+
+-- Who this character's open lists were sent to: { [name as a letter gives it] = GUID, or false when two characters have that
+-- name }. nil with no open list.
+-- (A letter's sender is the full name, "First Last", no realm: Daylight UI's ledger saved GetInboxHeaderInfo's third value
+-- so, and Blizzard's Reply writes to that text as it is, MailFrame.lua:778, 1093. FullName saves the same form. Compared
+-- whole: a first name alone, or with a realm, may be somebody else's and is no match.)
+local function Senders()
+	local W = ns.WorkLists
+	if not (W and W.From) then return nil end
+	local who
+	for _, l in ipairs(W.From()) do
+		if not l.closed and not l.newer then
+			who = who or {}
+			local c = DB().chars[l.to]
+			local name = type(c) == "table" and c.name or l.toName
+			if type(name) == "string" and name ~= "" then
+				if who[name] == nil then who[name] = l.to elseif who[name] ~= l.to then who[name] = false end
+			end
+		end
+	end
+	if who then
+		for guid, c in pairs(Store.Alts()) do
+			if c.name and who[c.name] and who[c.name] ~= guid then who[c.name] = false end
+		end
+	end
+	return who
+end
+
+-- Adds to `sum` what `now` has over `was`.
+local function AddOver(sum, now, was)
+	for item, n in pairs(now) do
+		local more = n - (was[item] or 0)
+		if more > 0 then sum[item] = (sum[item] or 0) + more end
+	end
+end
+
+local function VisitEnd()
+	local v = visit
+	visit = nil
+	if not v then return end
+	-- (Too few in the bags for all of them: by GUID, so it comes out the same each time.)
+	local guids = {}
+	for guid in pairs(v.fell) do guids[#guids + 1] = guid end
+	table.sort(guids)
+	for _, guid in ipairs(guids) do
+		for item, n in pairs(v.fell[guid]) do
+			local k = math.min(n, (v.rose[item] or 0) - (v.gone[item] or 0))
+			if k > 0 then
+				v.rose[item] = v.rose[item] - k
+				taken[guid] = taken[guid] or {}
+				taken[guid][item] = (taken[guid][item] or 0) + k
+			end
+		end
+	end
+	if next(taken) and ns.Origins then ns.Origins.SettleSoon() end
+end
+
+local function VisitClosed()
+	if not visit then return end
+	visitClose = visitClose + 1
+	local mine = visitClose
+	C_Timer.After(Store.MAIL_AFTER, function() if visitClose == mine then VisitEnd() end end)
+end
+
+local function VisitOpen()
+	visitClose = visitClose + 1
+	if visit then return end
+	local who = Senders()
+	if who then visit = { who = who, fell = {}, gone = {}, rose = {} } end
+end
+
+-- unread: the units in letters whose sender can't be read yet. Named later, they show up in letters or others: no loss.
+-- Only what left them and shows up in neither was taken unnamed: it counts for nobody, and the bags' gain is its first.
+local function VisitLetters(letters, others, unread)
+	local v = visit
+	if not v then return end
+	if v.letters then
+		for guid, was in pairs(v.letters) do
+			v.fell[guid] = v.fell[guid] or {}
+			AddOver(v.fell[guid], was, letters[guid] or {})
+		end
+		AddOver(v.gone, v.others, others)
+		local left, named = {}, {}
+		AddOver(left, v.unread, unread)
+		for guid, now in pairs(letters) do AddOver(named, now, v.letters[guid] or {}) end
+		AddOver(named, others, v.others)
+		AddOver(v.gone, left, named)
+	end
+	v.letters, v.others, v.unread = letters, others, unread
+end
+
+-- The units taken from letters since the last ask: { [GUID of who sent them] = { [item] = units } }. Asked by Origins'
+-- settle, once each.
+function Store.TakenMail()
+	local out = taken
+	taken = {}
+	return out
+end
+
 -- Each read says whether anything changed: only then are the pages counting it drawn again.
 local function ReadBags()
 	local c = Store.Char()
@@ -681,11 +807,10 @@ local function ReadBags()
 	for bag = 0, math.max(NUM_BAG_SLOTS or 4, last) do ReadBag(bag, bags) end
 	c.bagsAt = time()
 	if Same(c.bags, bags) then return false end
+	if visit and not bankOpen then AddOver(visit.rose, bags, c.bags) end
 	c.bags = bags
 	return true
 end
-
-local bankOpen = false
 
 -- The bank: Forever's tabs (this character's, and the account's shared ones), or the old bank and
 -- its bag slots on a client without tabs.
@@ -698,7 +823,8 @@ local function TabsReady(tabs)
 	return true
 end
 
-local bankTries = 0
+local bankTries = 0      -- this visit's retries since its last read
+local bankVisit = 0      -- the last opening: an earlier one's retry does nothing
 local ReadBank
 function ReadBank()
 	if not bankOpen then return false end
@@ -722,11 +848,16 @@ function ReadBank()
 		if (tabs and not TabsReady(tabs)) or (acct and not TabsReady(acct)) then
 			if bankTries < 5 then
 				bankTries = bankTries + 1
+				local opening = bankVisit
 				C_Timer.After(0.5, function()
-					if bankOpen and ReadBank() then
+					if not bankOpen or bankVisit ~= opening then return end
+					if ReadBank() then
 						Store.version = Store.version + 1
 						if ns.ShowingPlan() then ns.ChangedSoon() end
 					end
+					-- (Read now, bankTries is 0 again: Stage Materials plans anew, also with the counts as last saved. A run under
+					-- way goes on: Stage.Changed ends one only for its setting, the routes, the queue or the alts' lists.)
+					if bankTries == 0 and ns.Stage and ns.Stage.Changed then ns.Stage.Changed() end
 				end)
 			end
 			return false
@@ -896,23 +1027,90 @@ local function CommoditySucceeded()
 	end
 end
 
+-- Whether a subject is one of the Auction House's letters with goods in it: won, expired, canceled (the client's own
+-- strings, so every language).
+local HOUSE_SUBJECTS = { "AUCTION_WON_MAIL_SUBJECT", "AUCTION_EXPIRED_MAIL_SUBJECT", "AUCTION_REMOVED_MAIL_SUBJECT" }
+local function HouseSubject(subject)
+	for _, name in ipairs(HOUSE_SUBJECTS) do
+		local text = _G[name]
+		local from, to
+		if type(text) == "string" then from, to = text:find("%%[%d%$]*s") end
+		if from then
+			local head, tail = text:sub(1, from - 1), text:sub(to + 1)
+			if #subject >= #head + #tail and subject:sub(1, #head) == head
+				and (tail == "" or subject:sub(-#tail) == tail) then return true end
+		end
+	end
+	return false
+end
+
+-- The GUID of who sent letter i, when that is one of `who` (Senders); else nil. Never for the Auction House's (its invoice,
+-- or its subject: whether the invoice is there before the letter is opened, no file says), a returned one, cash on delivery
+-- or a game master's. Second answer: true while that can't be told, with no sender to read, or one of `who` and no subject.
+-- (GetInboxHeaderInfo's values: Blizzard_MailFrame/MailFrame.lua:340, 766; no sender is nil there, :351.)
+local function SentBy(i, who)
+	if not GetInboxHeaderInfo then return nil, true end
+	local _, _, sender, subject, _, cod, _, _, _, returned, _, _, gm = GetInboxHeaderInfo(i)
+	local secret = rawget(_G, "issecretvalue")
+	if secret and (secret(sender) or secret(subject) or secret(cod) or secret(returned) or secret(gm)) then return nil, true end
+	if type(sender) ~= "string" or sender == "" then return nil, true end
+	if not who[sender] or (cod and cod ~= 0) or returned or gm then return nil end
+	if type(subject) ~= "string" then return nil, true end
+	if GetInboxInvoiceInfo and GetInboxInvoiceInfo(i) then return nil end
+	if HouseSubject(subject) then return nil end
+	return who[sender]
+end
+
+-- The inbox now: every item waiting except cash on delivery; then, for what is taken from it (above), the items in the
+-- letters of `who` (Senders), by GUID, those in letters whose sender can't be read yet (unread), and those in all the others
+-- (the three empty without `who`); then GetInboxNumItems' two numbers.
+local function Inbox(who)
+	local mail, letters, others, unread = {}, {}, {}, {}
+	local n, total = GetInboxNumItems()
+	n = n or 0
+	for i = 1, n do
+		local cod = GetInboxHeaderInfo and select(6, GetInboxHeaderInfo(i))
+		local mine = not cod or cod == 0
+		local kind
+		if who then
+			local from, unnamed = SentBy(i, who)
+			if from then letters[from] = letters[from] or {} end
+			kind = from and letters[from] or (unnamed and unread or others)
+		end
+		if mine or kind then
+			for j = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
+				local _, itemID, _, count = GetInboxItem(i, j)
+				if itemID then
+					if mine then mail[itemID] = (mail[itemID] or 0) + (count or 1) end
+					if kind then kind[itemID] = (kind[itemID] or 0) + (count or 1) end
+				end
+			end
+		end
+	end
+	return mail, letters, others, unread, n, total
+end
+
+-- The visit's first list, read as it comes: a letter emptied before ReadMail's first reading would be missed.
+local function FirstLetters()
+	if not visit or visit.letters or not GetInboxNumItems or not GetInboxItem then return end
+	local _, letters, others, unread = Inbox(visit.who)
+	VisitLetters(letters, others, unread)
+end
+
+-- Same for two tables of counts by GUID. (One saved by item alone, with no sender, is never the same as one read now.)
+local function SameLetters(a, b)
+	for guid, items in pairs(a) do if not Same(items, b[guid]) then return false end end
+	for guid in pairs(b) do if a[guid] == nil then return false end end
+	return true
+end
+
 -- The mailbox: every item waiting, except cash-on-delivery ones (not yours until you pay).
 local inboxListed = false     -- MAIL_INBOX_UPDATE came since the mailbox opened: its list is in
 local function ReadMail()
 	local c = Store.Char()
 	if not c or not GetInboxNumItems or not GetInboxItem then return false end
-	local mail = {}
-	local n, total = GetInboxNumItems()
-	n = n or 0
-	for i = 1, n do
-		local cod = GetInboxHeaderInfo and select(6, GetInboxHeaderInfo(i))
-		if not cod or cod == 0 then
-			for j = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
-				local _, itemID, _, count = GetInboxItem(i, j)
-				if itemID then mail[itemID] = (mail[itemID] or 0) + (count or 1) end
-			end
-		end
-	end
+	local mail, letters, others, unread, n, total = Inbox(visit and visit.who or Senders())
+	VisitLetters(letters, others, unread)
 	c.mailAt = time()
 	-- (What was bought at the Auction House is in this reading now: counted here from now on. Not
 	-- while the inbox is not all listed: GetInboxNumItems' second number, the letters there are
@@ -922,9 +1120,23 @@ local function ReadMail()
 		c.won = nil
 		settled = true
 	end
+	-- (The part of c.mail that lies in letters of the characters its open lists were sent to, { [GUID] = { [item] = units } }:
+	-- Store.InLetters. Saved with it, as c.mail counts after a relog too; not there while there is none.)
+	if not SameLetters(type(c.letters) == "table" and c.letters or {}, letters) then settled = true end
+	c.letters = next(letters) and letters or nil
 	if Same(c.mail, mail) then return settled end
 	c.mail = mail
 	return true
+end
+
+-- How many of the units Store.Count has as this character's mail lie in letters from the character `from` (its GUID), as
+-- last read (Shop.Promised's). Only of one an open list was sent to by then. A reading saved by item alone, with no sender:
+-- 0 until the mailbox is read again.
+function Store.InLetters(itemID, from)
+	local c = Store.Char()
+	local letters = c and type(c.letters) == "table" and c.letters[from]
+	local n = type(letters) == "table" and tonumber(letters[itemID]) or 0
+	return n > 0 and math.min(n, c.mail and c.mail[itemID] or 0) or 0
 end
 
 -- Everything this character owns by the counts Store.Count calls its own (bags, bank with the
@@ -955,8 +1167,8 @@ end
 
 -- How many of an item you have: here (bags), bank (this character's and the account's), mail, and
 -- each alt on this realm and faction ({ { name, count, at (when what they hold was last read:
--- Seen) } }, most first). Totals.
-function Store.Count(itemID)
+-- Seen) } }, most first). Totals. own: true leaves the alts unread (alts {}, altTotal and altHeld 0).
+function Store.Count(itemID, own)
 	local c = Store.Char()
 	-- (altHeld: the alts' bags and bank only, without their mail: what DaylightUI's bag tooltip counts.)
 	local out = { bags = 0, bank = 0, mail = 0, alts = {}, altTotal = 0, altHeld = 0 }
@@ -969,16 +1181,18 @@ function Store.Count(itemID)
 	local won = Won(c)
 	out.won = won and won[itemID] and won[itemID].n or 0
 	out.mail = ((c.mail and c.mail[itemID]) or 0) + out.won
-	for _, alt in pairs(Store.Alts()) do
-		local held = ((alt.bags and alt.bags[itemID]) or 0) + ((alt.bank and alt.bank[itemID]) or 0)
-		local n = held + ((alt.mail and alt.mail[itemID]) or 0)
-		if n > 0 then
-			out.alts[#out.alts + 1] = { name = alt.name or "?", count = n, at = Seen(alt) }
-			out.altTotal = out.altTotal + n
-			out.altHeld = out.altHeld + held
+	if not own then
+		for _, alt in pairs(Store.Alts()) do
+			local held = ((alt.bags and alt.bags[itemID]) or 0) + ((alt.bank and alt.bank[itemID]) or 0)
+			local n = held + ((alt.mail and alt.mail[itemID]) or 0)
+			if n > 0 then
+				out.alts[#out.alts + 1] = { name = alt.name or "?", count = n, at = Seen(alt) }
+				out.altTotal = out.altTotal + n
+				out.altHeld = out.altHeld + held
+			end
 		end
+		table.sort(out.alts, function(a, b) return a.count > b.count end)
 	end
-	table.sort(out.alts, function(a, b) return a.count > b.count end)
 	out.mine = out.bags + out.bank + out.mail
 	return out
 end
@@ -1076,6 +1290,7 @@ local function Soon(what, fn, delay)
 		if ns.ChangedSoon and ns.ShowingPlan() then ns.ChangedSoon() end
 		-- (The buy lists at a vendor or the Auction House count from this read, window or not.)
 		if ns.Shop then ns.Shop.Refresh() end
+		if ns.Stage then ns.Stage.Changed() end
 	end)
 end
 
@@ -1093,13 +1308,14 @@ function Store.Busy() return bankOpen or mailOpen end
 function Store.BankOpen() return bankOpen end
 function Store.MailOpen() return mailOpen end
 
--- The bank tabs (bag indexes): the character's, then the account's (Store.Count counts both).
-local function BankBags()
+-- The bank tabs (bag indexes): the character's, then the account's (Store.Count counts both). only: an Enum.BankType,
+-- that bank's alone.
+local function BankBags(only)
 	local fetch = C_Bank and C_Bank.FetchPurchasedBankTabIDs
 	local types = Enum and Enum.BankType
 	if not (fetch and types) then return {} end
 	local out = {}
-	for _, kind in ipairs({ types.Character, types.Account }) do
+	for _, kind in ipairs(only ~= nil and { only } or { types.Character, types.Account }) do
 		local ok, list = pcall(fetch, kind)
 		if ok and type(list) == "table" then
 			for _, bag in ipairs(list) do out[#out + 1] = bag end
@@ -1107,6 +1323,7 @@ local function BankBags()
 	end
 	return out
 end
+Store.BankBags = BankBags
 
 -- Takes one stack of `item` from the bank (open) or the mailbox (open): "bank", "mail" or nil.
 function Store.Fetch(item)
@@ -1135,7 +1352,7 @@ function Store.Fetch(item)
 end
 
 local f = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GAME_RULES_CHANGED", "NEUTRAL_FACTION_SELECT_RESULT", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD", "GAME_RULES_CHANGED", "NEUTRAL_FACTION_SELECT_RESULT", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
 	"PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "MERCHANT_SHOW",
 	"COMMODITY_PURCHASED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "ITEM_PURCHASED" }) do
 	pcall(f.RegisterEvent, f, e)
@@ -1158,6 +1375,11 @@ f:SetScript("OnEvent", function(_, event, a, b)
 		Store.NoteWon(a, 1, true)
 		return
 	end
+	if event == "PLAYER_LEVEL_UP" then
+		-- (Its payload is the new level: UnitDocumentation.lua's PlayerLevelUp.)
+		Store.SaveLevel(a)
+		return
+	end
 	if event == "NEUTRAL_FACTION_SELECT_RESULT" then
 		-- (A side picked: the old books' key has it.)
 		filled, oldKey = nil, nil
@@ -1175,6 +1397,7 @@ f:SetScript("OnEvent", function(_, event, a, b)
 			if ns.Calc then ns.Calc.Forget() end
 		end
 		if event == "PLAYER_LOGIN" then
+			if type(UnitLevel) == "function" then Store.SaveLevel(UnitLevel("player")) end
 			Soon("bags", ReadBags, 2)
 			-- (Origins.lua's first record of what this character holds, before any new loot.)
 			if ns.Origins then ns.Origins.SettleSoon() end
@@ -1183,7 +1406,9 @@ f:SetScript("OnEvent", function(_, event, a, b)
 		Soon("bags", ReadBags)
 		if bankOpen then Soon("bank", ReadBank) end
 	elseif event == "BANKFRAME_OPENED" then
+		VisitEnd()
 		bankOpen = true
+		bankVisit, bankTries = bankVisit + 1, 0
 		Soon("bank", ReadBank, 0.2)
 	elseif event == "BANKFRAME_CLOSED" then
 		bankOpen = false
@@ -1193,13 +1418,17 @@ f:SetScript("OnEvent", function(_, event, a, b)
 		if bankOpen then Soon("bank", ReadBank) end
 	elseif event == "MAIL_CLOSED" then
 		mailOpen = false
+		VisitClosed()
 		if ns.Origins then ns.Origins.SettleSoon() end
 		if ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 	elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
-		mailOpen = true
+		-- (Only MAIL_SHOW opens it: an update can come after MAIL_CLOSED.)
+		if event == "MAIL_SHOW" then mailOpen = true end
 		inboxListed = event == "MAIL_INBOX_UPDATE"
 		Soon("mail", ReadMail)
+		if inboxListed then FirstLetters() else VisitOpen() end
 	elseif event == "MERCHANT_SHOW" then
+		VisitEnd()
 		-- (Forever can show the merchant's window a moment after the event.)
 		Soon("merchant", ReadMerchant, 0.3)
 	end

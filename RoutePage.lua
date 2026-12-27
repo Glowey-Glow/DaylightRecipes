@@ -753,6 +753,16 @@ local function FarmZones(item, most)
 	return out[1] and out or nil
 end
 
+-- Plan With Alts: whose a material is, by the plan's word (st.all.alt's { guid, name, kind }): "Thrall Gathers It".
+function RoutePage.AltWord(a)
+	local name = a.name
+	if not name then
+		local alt = ns.Store and ns.Store.Alts and ns.Store.Alts()[a.guid]
+		name = type(alt) == "table" and alt.name or "?"
+	end
+	return (a.kind == "make" and L["%s Makes It"] or L["%s Gathers It"]):format(name)
+end
+
 -- The materials of a step in all: have/need on the right, the count a craft takes under it.
 -- (gather: Gather It Yourself; a material it gathers, short in the bags, says its best zone: Farm in.)
 local function MaterialRows(d, st, fishing, fishKnown, gather)
@@ -770,6 +780,7 @@ local function MaterialRows(d, st, fishing, fishKnown, gather)
 			if zones then sub = sub .. " · " .. L["Farm in %s"]:format(zones[1].name) end
 		end
 		if all.make and all.make[item] then sub = sub .. " · " .. L["To Make"] end
+		if all.alt and all.alt[item] then sub = sub .. " · " .. RoutePage.AltWord(all.alt[item]) end
 		-- (A material the character can't get under Gather It Yourself: its reason, Can.lua.)
 		for _, e in ipairs(st.needs and st.needs.items or {}) do
 			if e.item == item and e.text then sub = sub .. " · " .. e.text break end
@@ -793,10 +804,24 @@ local function MaterialRows(d, st, fishing, fishKnown, gather)
 		if bank > 0 then sub = sub .. " · " .. L["In Bank %d"]:format(bank) end
 		local dust = all.src and all.src[item] and all.src[item].dust
 		if dust then sub = sub .. " · " .. L["%d From Disenchanting"]:format(dust) end
+		-- (An alt gathers it: said, with no number, as a list isn't for one step. The step's costs stay.)
+		local owed = need and need - (all.have and all.have[item] or 0) - (all.make and all.make[item] or 0) - (dust or 0) or 0
+		if owed > 0 and ns.Pages and ns.Pages.WaitWord then
+			local wait = ns.Pages.WaitWord(item)
+			if wait then sub = sub .. " · " .. wait end
+		end
 		-- (The item after the row, which D:Row doesn't read: Card Look's bars go by it. LookRoute.lua's WithBars.)
 		d:Row({ icon = icon, left = name, right = right, rightInk = "VALUE", sub = sub, subInk = "OFF",
 			tip = Doc.ItemTip(item) }, item)
 		StockRows(d, item, all.src and all.src[item])
+		-- (Who else can get what is still short, not made here, disenchanted or a vendor's: UI/AltLines.lua, which draws
+		-- nothing without such an alt. As AltSources' Wanted.)
+		local AL = ns.AltLines
+		if AL and AL.Item and need then
+			local src = all.src and all.src[item] or {}
+			local short = need - (all.have and all.have[item] or 0) - (all.make and all.make[item] or 0) - (src.dust or 0) - (src.vendor or 0)
+			if short > 0 then AL.Item(d, item, 8) end
+		end
 	end
 end
 
@@ -1904,6 +1929,23 @@ local function OtherWords(e)
 end
 RoutePage.OtherWords = OtherWords
 
+-- What an alt gathers of the route's materials, under the total: how many units and which. The total above keeps its cost, as
+-- the route is planned without the lists. (Nothing is worked out while no list owes anything.)
+local function WaitingRow(d, plan)
+	local P = ns.Pages
+	if not (P and P.WaitWord and P.Promised) or not ns.WorkLists or #ns.WorkLists.From() == 0 then return end
+	local items, names, units = {}, {}, 0
+	for _, r in ipairs(RoutePage.RouteMaterials(plan) or {}) do
+		local n = math.min(math.max(0, r.need - r.held - r.make - r.dust), P.Promised(r.itemID))
+		if n > 0 then
+			items[r.itemID], units = true, units + n
+			names[#names + 1] = (Doc.ItemName(r.itemID, d))
+		end
+	end
+	local word = units > 0 and P.WaitWord(items)
+	if word then d:Row({ left = word, leftInk = "LABEL", right = tostring(units), sub = table.concat(names, ", "), subInk = "TEXT" }) end
+end
+
 local function Totals(d, plan, ctx, line, said, wait)
 	local total = plan.total or {}
 	local target = total.toSkill or plan.target or plan.skill
@@ -1969,6 +2011,7 @@ local function Totals(d, plan, ctx, line, said, wait)
 	CostRow(d, (anyAH and L["Known Purchase Estimate to %d"] or L["Known Purchase Cost to %d"]):format(target),
 		(anyAH and L["Total Purchase Estimate to %d"] or L["Total Purchase Cost to %d"]):format(target),
 		(missing and materials <= 0) and 0 or (materials + training + patterns), missing or #noPrice > 0)
+	WaitingRow(d, plan)
 	-- (Preview: each cost not in gold its own total, beside the gold one, never added to it. R2)
 	if #others > 0 then
 		d:Heading(L["Other Costs to %d"]:format(target))
@@ -2214,6 +2257,11 @@ local function SetFishing(on) if Route() and Route().SetFishingRoute then Route(
 local function FishingKnown() return Route() ~= nil and Route().FishingRank ~= nil and Route().FishingRank() ~= nil end
 local SWITCHES = {
 	{ key = "routeGather", label = "Gather It Yourself" },
+	-- (Plan With Alts: a part of Gather It Yourself, and only with another character to plan with.)
+	{ key = "routeAlts", label = "Plan With Alts", show = function()
+		local alts = ns.Get("routeGather") == true and ns.Store and ns.Store.Alts and ns.Store.Alts()
+		return type(alts) == "table" and next(alts) ~= nil
+	end },
 	{ text = L["Fishing Route"], get = FishingOn, set = SetFishing,
 	  show = function(line) return line == COOKING and FishingKnown() end },
 	{ key = "routeEnchant", label = "Plan for Enchanting" },
@@ -2668,6 +2716,7 @@ local function DrawRoute(d, ctx, line)
 	-- (Above the steps, only with a step to do: without one, the card lists the same recipes.)
 	if CurrentStep(plan) then BagRows(d, plan, ctx, line) end
 	StepList(d, plan, ctx, line, true)
+	if ns.AltLines and ns.AltLines.Assist then ns.AltLines.Assist(d, plan, line) end
 	StillToMake(d, plan)
 	WhereToFarm(d, plan)
 	FromDisenchanting(d, plan)
@@ -2687,6 +2736,8 @@ function RoutePage.Draw(d, ctx, line)
 	-- depends on where it sits, so one more pass is enough.)
 	if Held(d, "Redo") then
 		d:Begin()
+		-- (What the caller drew above the route went with Begin: Pane.lua's lists.)
+		if ctx and ctx.again then ctx.again(d) end
 		DrawRoute(d, ctx, line)
 	end
 end
@@ -2760,7 +2811,8 @@ end
 -- What the steps the skill hasn't passed take in all, in the order the steps need it: rows, total, about.
 --   rows = { { itemID, need, held, gather, make, dust (units: to gather, to make, expected from disenchanting), vendorUnits,
 --     ahUnits (units to buy at each), buy (copper of those, both places together), ah (an Auction House price is in `buy`:
---     an estimate), missing (units with no usable price: not in `buy`), done (all of it held) }, ... }
+--     an estimate), missing (units with no usable price: not in `buy`), done (all of it held),
+--     alt, altBy (Plan With Alts: units another character gets, in none of the others, and st.all.alt's entry; nil: none) }, ... }
 --   total = copper: every row's `buy` and the tools the steps buy (the plan's own Still to Buy, passed steps left out)
 --   about = { ah (total is an estimate), missing (some units have no price: total is a known part), tools (copper of the
 --     tools in total; they have no row) }
@@ -2804,7 +2856,9 @@ function RoutePage.RouteMaterials(plan)
 			local held, gather, make = all.have and all.have[item] or 0, all.gather and all.gather[item] or 0, all.make and all.make[item] or 0
 			local dust, vendor, auction, none = src.dust or 0, src.vendor or 0, src.ah or 0, src.none or 0
 			-- (The materials of a tool made first: in need, on no src. From disenchanting, else where one is bought.)
-			local rest = need - held - gather - make - dust - vendor - auction - none
+			local by = all.alt and all.alt[item]
+			local rest = need - held - gather - make - dust - vendor - auction - none - (by and by.n or 0)
+			if by then row.alt, row.altBy = (row.alt or 0) + by.n, by end
 			if rest > 0 and (dusted[item] or 0) > 0 then
 				local take = math.min(rest, dusted[item])
 				dusted[item], dust, rest = dusted[item] - take, dust + take, rest - take

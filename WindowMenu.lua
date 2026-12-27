@@ -1050,8 +1050,9 @@ local function ReadEntries()
 			end }
 	end
 	-- Every gathering profession of yours together (GatherPage.lua), placed as Camping is.
+	-- (With none, for a list another character sent: the professions book's icon, as PartTitle has it.)
 	local GP = ns.GatherPage
-	local icon = GP and GP.Has() and GP.Icon()
+	local icon = GP and GP.Has() and (GP.Icon() or Menu.BOOK_ICON)
 	if icon then
 		out[#out + 1] = { key = W.GATHERING, gathering = true, icon = icon,
 			name = L["Gathering"], sub = L["All Gathering Professions"],
@@ -1935,11 +1936,17 @@ function Menu.ProfessionsPage(d)
 			end } })
 		d:Gap(4)
 	end
+	-- (The Gathering Lists, sent and received, under the cards; with an alt picked, those with it. UI/WorkListPage.lua.)
+	local function Lists(guid)
+		if ns.WorkListPage and ns.WorkListPage.Professions then ns.WorkListPage.Professions(d, guid) end
+	end
 	if Menu.profsWho then
 		AltCards(d, Menu.profsWho, alts[Menu.profsWho])
+		Lists(Menu.profsWho)
 		return
 	end
 	MyCards(d)
+	Lists()
 	-- (Owner, 2026-12-10: no Alts, Tracking, Camping or Gathering buttons here: the alts are in the
 	-- Character picker, tracking spells on their cards, Camping and Gathering chips on the title bar.
 	-- Cooldowns and Disenchant have no other way in, so they stay.)

@@ -112,6 +112,39 @@ function Pages.AltAlert(have)
 	return text
 end
 
+-- How many of an item this character's lists still have an alt to gather, not arrived yet: Shop.Promised, 0 without it.
+function Pages.Promised(itemID)
+	local Shop = ns.Shop
+	return Shop and Shop.Promised and Shop.Promised(itemID) or 0
+end
+
+-- "Waiting on Thrall": the alts whose open lists still owe this character an item, by the lists' order, each once; nil when
+-- none does. items: an item, or a set of them ({ [itemID] = true }). n: how many, after it ("Waiting on Thrall 20", as
+-- "In Bank 40"). Who and how much: Shop.PromisedBy, so an alt whose whole share lies in the mailbox isn't named.
+function Pages.WaitWord(items, n)
+	local W, Store, Shop = ns.WorkLists, ns.Store, ns.Shop
+	if not (W and W.From and Shop and Shop.PromisedBy) then return nil end
+	local alts, names, seen, by = nil, {}, {}, {}
+	for _, l in ipairs(W.From()) do
+		if not l.closed and not l.newer and not seen[l.to] then
+			for _, i in ipairs(l.items or {}) do
+				if i.item == items or (type(items) == "table" and items[i.item]) then
+					by[i.item] = by[i.item] or Shop.PromisedBy(i.item)
+					if by[i.item][l.to] then
+						alts = alts or (Store and Store.Alts and Store.Alts()) or {}
+						seen[l.to] = true
+						names[#names + 1] = alts[l.to] and alts[l.to].name or l.toName
+						break
+					end
+				end
+			end
+		end
+	end
+	if not names[1] then return nil end
+	local word = L["Waiting on %s"]:format(table.concat(names, ", "))
+	return n and L["%s %d"]:format(word, n) or word
+end
+
 -- "Stale (3 Days Old)": an Auction House price older than Calc.STALE, a day (age in seconds; whole days
 -- passed, never under 1).
 function Pages.StaleText(age)
@@ -796,7 +829,7 @@ end
 -- not known: the number alone) and at what age of price; madeBefore:
 -- a prep step right before makes the rest (said in place of buying them); gathered: the row's word is
 -- Gather, so the rest is needed, not bought, whatever sells it. Returns the words, whether all are held, and
--- whether they say where to buy it (the row's name then doesn't: Pages.PlaceWord).
+-- whether they say where to buy it (the row's name then doesn't: Pages.PlaceWord); "alt": an alt gathers all that is short.
 local function MaterialParts(itemID, need, have, madeBefore, gathered)
 	local done = have.mine >= need
 	local parts, placed = {}, false
@@ -805,8 +838,16 @@ local function MaterialParts(itemID, need, have, madeBefore, gathered)
 	if not done then
 		-- (Bought only where a vendor or the Auction House has it: a fish, an ore, a dust is "more".)
 		local short = need - have.mine
+		-- (An alt gathers some: not to buy or gather here.)
+		local waiting = not madeBefore and math.min(short, Pages.Promised(itemID)) or 0
+		if waiting > 0 then
+			parts[#parts + 1] = Pages.WaitWord(itemID, waiting)
+			short = short - waiting
+		end
 		if madeBefore then
 			parts[#parts + 1] = L["Made in the Step Before"]
+		elseif short <= 0 then
+			placed = "alt"
 		else
 			-- (The price now on purpose, not Price Basis: whether it can be bought at all now.)
 			-- (Its listings read a moment ago count too, none left among them: Buy On AH, Sold Out, as the Queue tab says.
@@ -850,7 +891,8 @@ end
 -- number (for a card whose large number is the same one).
 local function QueueParts(itemID, need, have, cost, one)
 	local parts = {}
-	local left = cost.gather + cost.buy + cost.removed
+	local waiting = cost.waiting or 0
+	local left = cost.gather + cost.buy + cost.removed + waiting
 	local mine = math.min(have.mine, need)
 	local kept = mine - (need - left)
 	local buyAt, buyWord
@@ -863,7 +905,7 @@ local function QueueParts(itemID, need, have, cost, one)
 		local read = cost.missing > 0 and Calc.Steps and Calc.Steps(itemID)
 		local vendorUnits, ahUnits = cost.vendorUnits or 0, cost.ahUnits or 0
 		for _, words in ipairs(Pages.BuyWords(vendorUnits, ahUnits, cost.missing, read)) do parts[#parts + 1] = words end
-		if cost.gather == 0 and cost.removed == 0 then
+		if cost.gather == 0 and cost.removed == 0 and waiting == 0 then
 			local kind
 			if vendorUnits == cost.buy then kind = "vendor"
 			elseif ahUnits == cost.buy or (read and cost.missing >= cost.buy) then kind = "ah" end
@@ -877,6 +919,7 @@ local function QueueParts(itemID, need, have, cost, one)
 		end
 		parts[#parts + 1] = MissingWord(cost.missing, cost.buy, read)
 	end
+	if waiting > 0 then parts[#parts + 1] = Pages.WaitWord(itemID, waiting) end
 	if cost.removed > 0 then parts[#parts + 1] = L["%d Removed From the List"]:format(cost.removed) end
 	local alert = left > 0 and Pages.AltAlert(have)
 	if alert then parts[#parts + 1] = alert end
@@ -884,7 +927,7 @@ local function QueueParts(itemID, need, have, cost, one)
 end
 
 -- (A material Shop.QueueCosts has no row for: nothing left to get.)
-local HELD_COST = { buy = 0, gather = 0, removed = 0, missing = 0 }
+local HELD_COST = { buy = 0, gather = 0, removed = 0, waiting = 0, missing = 0 }
 
 -- What the queue's entries (tag: one profession's; nil: all) take, most first: { { itemID, n }, ... }, and
 -- Shop.QueueCosts' answer for them (nil: holdings not known yet).
@@ -917,8 +960,8 @@ end
 -- The Queue tab's materials, read only (the tab draws from it): nil before this character's holdings are known, else
 --   { rows = { { itemID, need, held (what the tab's count says), bank (how many are in the bank), gather, buy (units
 --     still to gather, to buy), vendor (copper), ah (copper: always an estimate; both nil: no such part), vendorUnits,
---     ahUnits, missing (units of `buy` with no price, or not for sale), removed (units taken off the list), word (the
---     source word), place (the word said beside the name; nil: the parts say where to buy it), parts (the words under
+--     ahUnits, missing (units of `buy` with no price, or not for sale), removed (units taken off the list), waiting (units
+--     an alt's list has promised), word (the source word), place (the word said beside the name; nil: the parts say where to buy it), parts (the words under
 --     it, a list), buyAt, buyWord (the part that is the one buy phrase, and it without its number; nil: none, or more
 --     than that to get), done (nothing left to get) }, ... } most needed first,
 --     costs = Shop.QueueCosts' answer (its cost is an estimate when costs.ah) }
@@ -943,9 +986,14 @@ function Pages.QueueMaterials(tag)
 		end
 		rows[i] = { itemID = itemID, need = need, held = held, bank = have.bank or 0, gather = cost.gather, buy = cost.buy,
 			vendor = cost.vendor, ah = cost.ah, vendorUnits = cost.vendorUnits or 0, ahUnits = cost.ahUnits or 0,
-			missing = cost.missing, removed = cost.removed, word = word, parts = parts, done = done,
+			missing = cost.missing, removed = cost.removed, waiting = cost.waiting or 0, word = word, parts = parts, done = done,
 			buyAt = buyAt, buyWord = buyWord }
-		if cost.buy > 0 then rows[i].place = Pages.PlaceWord(word) else rows[i].place = word end
+		-- (All an alt's to gather: no place of its own, its words say who.)
+		if cost.buy > 0 then
+			rows[i].place = Pages.PlaceWord(word)
+		elseif rows[i].waiting == 0 or cost.gather + cost.removed > 0 then
+			rows[i].place = word
+		end
 	end
 	return { rows = rows, costs = costs }
 end
@@ -969,7 +1017,7 @@ local function MaterialRow(d, itemID, need, indent, word)
 		word = Pages.SourceWord(itemID, kind, nil, old, have.bags, need)
 	end
 	local parts, done, placed = MaterialParts(itemID, need, have, nil, word == L["Gather"])
-	if word and placed then word = Pages.PlaceWord(word) end
+	if word and placed then word = placed ~= "alt" and Pages.PlaceWord(word) or nil end
 	if word then name = name .. " · " .. word end
 	d:Row({ icon = icon, indent = indent, left = name, right = ("%d / %d"):format(math.min(have.mine, need), need),
 		rightInk = done and "GOOD" or "WARN", sub = #parts > 0 and table.concat(parts, " · ") or nil,

@@ -3,9 +3,9 @@
 -- own settings, read here and only here. On, with the Recipes window in use (setting "window" is
 -- "recipes"), the window's own layout draws with the preview's parts (the route's step ledger on any
 -- step clicked, RoutePage.lua; the recipe book's coverage and materials, WindowList.lua and Pages.lua)
--- and the Blizzard Layout is not drawn (WindowLayout.lua's Lay.On), its own setting never written: off
--- again, the window is laid out as the player had it. Off (absent or false), or the docked pane in use,
--- every page draws as before.
+-- and the Blizzard Layout is not drawn (WindowLayout.lua's Lay.On), its own setting not written here: off
+-- again, the window is laid out by it. (Blizzard Layout turned on turns this off: Core.lua's BlizzardSet.)
+-- With no look ever picked, it is on: the start look (Core.lua's ns.Get). Off, or another window in use, the pages draw without it.
 -- In a fight a switch's new layout waits for the fight's end (Window.lua's SettingChanged, through
 -- Host.AfterFight), and so does this read: Preview.Hold keeps the value last applied (every paint in the fight,
 -- WindowList's rows, WindowLayout's Lay.On, the route's ledger, reads the layout on screen), Preview.Release at

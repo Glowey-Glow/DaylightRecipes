@@ -86,7 +86,7 @@ local function Columns(n) return floor(Between(n, 6, 10, 6)) end
 -- The figures
 -- ---------------------------------------------------------------------------------------------
 
--- Where one with nothing to get now (all held, or taken off the list) usually comes from.
+-- Where one with nothing to get now (all held, taken off the list, or an alt's to gather: its card says who) usually comes from.
 local function Usual(itemID)
 	if ns.Pages.Gatherable(itemID) then return "farm" end
 	local _, kind = ns.Calc.Unit(itemID)

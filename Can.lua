@@ -9,15 +9,18 @@
 --                                       whose catch it is asks no more than the skill
 --   Can.Make(item, skills, line)        another profession of the character's makes it: the recipe
 --                                       known, or its learn skill reached (the route's own line: known)
---   Can.Get(guide, item, skills, fishing, gather)
---                                       Gather It Yourself's whole answer (below); Buy mode: yes
+--   Can.Get(guide, item, skills, fishing, gather, alts)
+--                                       Gather It Yourself's whole answer (below); Buy mode: yes. alts (or nil):
+--                                       what another character gets, how "alt" with its guid, name, kind, spell
+--   Can.Need(item, line)                the lowest skill gathering it asks of that line; nil: unknown. For Fishing also
+--                                       the skill that is enough for sure (for the alts)
 --   Can.BuyInstead(item)                the character's answer for a material it can't gather: true
 --                                       (Buy Instead), false (Keep) or nil (not asked yet)
 --   Can.PartBuy(item)                   the character's answer for a Still to Make part: true (Buy
 --                                       Instead), false (Make) or nil (not asked yet); SetPartBuy,
 --                                       PartBuyCount, ResetPartBuy beside it
 --
--- An answer: { ok, how = "gather"|"fish"|"make"|"vendor"|"buy"|"loot", why = "setting"|"noskill"|
+-- An answer: { ok, how = "gather"|"fish"|"make"|"vendor"|"buy"|"loot"|"alt", why = "setting"|"noskill"|
 -- "rank"|"blocked"|"camp"|"none", line, need }. `skills`: line -> rank (the solve's ctx.skills, the game's
 -- list now: Character.lua); nil reads Character.lua.
 --
@@ -78,6 +81,33 @@ local function Needs(item)
 	end
 	needs[item] = n
 	return n
+end
+
+-- The lowest skill gathering `item` asks of `line` (Herbalism, Mining, Skinning, Fishing), or nil: not known (no
+-- gathering data, no source of it by that line, or none whose skill the data says). For the alts (AltSources.lua),
+-- where an unknown skill is neither yes nor no. (Needs, above, takes one without a number as 1.)
+-- Second, for Fishing: the skill that is enough whatever the game asks (G.FishSure), or nil. A fish a pool gives has no
+-- first answer: what Forever asks of a pool isn't known.
+local FISHING = 356
+local lowest = {}     -- [item] = { [line] = skill, sure = the second answer } (the gathering data's; it never changes)
+function Can.Need(item, line)
+	local n = lowest[item]
+	if not n then
+		local G = ns.Gathering
+		local list = G and G.Sources and G.Sources(item)
+		if not list then return nil end
+		n = {}
+		for _, src in ipairs(list) do
+			local l, need = G.Need(src)
+			need = tonumber(need)
+			if l and need and (not n[l] or need < n[l]) then n[l] = need end
+		end
+		local pool
+		if G.FishSure then n.sure, pool = G.FishSure(item) end
+		if pool then n[FISHING] = nil end
+		lowest[item] = n
+	end
+	return n[line], line == FISHING and n.sure or nil
 end
 
 -- Gathering or fishing `item` by skill, without the setting. The player's blacklist (G.Blocked, its own cache, forgotten
@@ -271,7 +301,7 @@ end
 --    else loot anyone gets (cloth, meat, drops); never what only a camp station makes while camping
 --    crafts are ignored, nor what the player blacklisted.
 -- Buy mode (`gather` false): yes, the Auction House's.
-function Can.Get(guide, item, skills, fishing, gather)
+local function Own(guide, item, skills, fishing, gather)
 	if gather == false then return { ok = true, how = "ah" } end
 	local info = guide and guide.items and guide.items[item]
 	local kind, line = Kind(item)
@@ -299,6 +329,16 @@ function Can.Get(guide, item, skills, fishing, gather)
 	if info and info.campOnly then return { ok = false, why = "camp" } end
 	if G and G.Blocked and G.Blocked(item) then return { ok = false, why = "blocked" } end
 	return m or { ok = true, how = "loot" }
+end
+
+-- `alts` (Plan With Alts: AltSources.Route's { [item] = entry }, or nil): asked only after this character's own no,
+-- so what it gets itself, or answered Buy Instead for, stays its own. Never for what the player blacklisted, nor
+-- what only a camp station makes.
+function Can.Get(guide, item, skills, fishing, gather, alts)
+	local a = Own(guide, item, skills, fishing, gather)
+	local e = not a.ok and alts and alts[item]
+	if not e or a.why == "blocked" or a.why == "camp" then return a end
+	return { ok = true, how = "alt", guid = e.guid, name = e.name, kind = e.kind, line = e.line, spell = e.spell }
 end
 
 -- The page's words for a no: "Needs Herbalism 70" (nil for a no the page doesn't explain).

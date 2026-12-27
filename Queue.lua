@@ -24,14 +24,19 @@
 -- on an entry takes that entry's shortfall of the item off the buy list (Queue.GatherShort, read by Shop.List
 -- while the preview is on); Buy Instead clears it. Entries saved without it read as none. Nothing is bought or
 -- crafted by it; the route's own gathering (Route.Gathers) is apart and unchanged.
+-- What another character's Pre-Craft List asks for (Queue.Add with { list = its id, item = the item }) is an entry of
+-- its own, `e.list` and `e.listItem`: its count is set, never stacked, and follows what is left to make
+-- (WorkLists.Left): lower as that falls, never higher without a press, gone when nothing is left or the list is over.
+-- Its materials are needed as any entry's are; what it makes is the other character's, and covers nothing here (Made).
 local _, ns = ...
 if not ns.ok then return end
 
 local Queue = {}
 ns.Queue = Queue
 
-local Trim
+local Trim, TrimLists
 local dirty = false   -- a skill may have moved: route entries are trimmed before the next read
+local listsAt         -- Store.version the lists' entries were last trimmed at
 
 local function List()
 	local c = ns.Store and ns.Store.Char()
@@ -41,12 +46,22 @@ local function List()
 		dirty = false
 		Trim(c.queue)
 	end
+	-- (Every change to a list and every changed reading of what is held moves the version.)
+	local now = ns.Store.version
+	if now ~= listsAt then
+		listsAt = now
+		TrimLists(c.queue)
+	end
 	return c.queue
 end
 
+Queue.version = 0     -- bumped by every change of the entries (not by a trim): Modules/Stage.lua compares it while it moves
+
 local function Changed()
+	Queue.version = Queue.version + 1
 	if ns.Changed then ns.Changed() end
 	if ns.Shop then ns.Shop.Refresh() end
+	if ns.Stage then ns.Stage.Changed() end
 end
 
 -- { { spell, count, line }, ... } in the order they're made.
@@ -176,13 +191,31 @@ end
 -- to } } for a route step's crafts: those go in an entry of their own (one per step), so trimming
 -- them never takes from what the player queued, and a second add of the same step sets the larger
 -- count instead of adding. A step worked out again with another end replaces its old entry.
+-- `tag` = { list = a Pre-Craft List's id, item = its item }: an entry of its own, its count set to `count`.
 function Queue.Add(spell, count, tag)
 	local q = List()
 	if not q or type(spell) ~= "number" then return end
 	count = math.max(1, math.floor(tonumber(count) or 1))
+	if type(tag) == "table" and tag.list ~= nil and tag.item ~= nil then
+		local entry
+		for _, e in ipairs(q) do
+			if e.spell == spell and e.list == tag.list and e.listItem == tag.item then
+				entry = e
+				break
+			end
+		end
+		if not entry then
+			local data = ns.Recipes and ns.Recipes[spell]
+			entry = { spell = spell, line = data and data[1] or ns.state.line, list = tag.list, listItem = tag.item }
+			q[#q + 1] = entry
+		end
+		entry.count = count
+		Changed()
+		return
+	end
 	local route = type(tag) == "table" and type(tag.route) == "table" and tag.route or nil
 	for _, e in ipairs(q) do
-		local same = (route and type(e.route) == "table" and SameStep(e.route, route)) or (not route and not e.route)
+		local same = (route and type(e.route) == "table" and SameStep(e.route, route)) or (not route and not e.route and not e.list)
 		if e.spell == spell and same then
 			-- (A route step's count is set, never stacked: Queue to Skill N pressed twice, or after
 			-- Queue This Step, queues the step once. The player's own adds still add up.)
@@ -205,6 +238,16 @@ function Queue.Add(spell, count, tag)
 		route = route and { line = route.line or line, from = route.from, to = route.to,
 			more = route.more and true or nil, till = route.more and route.till or nil } or nil }
 	Changed()
+end
+
+-- How many crafts of a recipe make at least `units` of what it makes, at the least a craft makes (1 when the data
+-- doesn't say). 0 for no units.
+function Queue.CraftsFor(spell, units)
+	units = tonumber(units) or 0
+	if not (units > 0) then return 0 end   -- luacheck: ignore 581 (refuses NaN too)
+	local each
+	if ns.Calc and ns.Calc.Output then each = select(2, ns.Calc.Output(spell)) end
+	return math.ceil(units / math.max(1, math.floor(tonumber(each) or 1)))
 end
 
 -- The parts the steps of `line`'s route are short of (RoutePlan's QueueParts), all of them at once: `sets` =
@@ -281,12 +324,50 @@ function Trim(q)
 	return gone
 end
 
--- Trims the route's entries now (Queue.Trim), and tells the window and strips when one changed.
+-- Whether list `l` asks for `item` by another recipe than `spell` (sent again with another one).
+local function OtherRecipe(l, item, spell)
+	for _, i in ipairs(type(l) == "table" and type(l.items) == "table" and l.items or {}) do
+		if i.item == item then return type(i.spell) == "number" and i.spell ~= spell end
+	end
+	return false
+end
+
+-- The lists' entries trimmed: never more crafts than what is left to make takes; one with nothing left, whose list
+-- is over (or not this character's), or whose list asks for another recipe now, goes. A list a newer version wrote is left alone, as is every entry without
+-- WorkLists to ask.
+function TrimLists(q)
+	local W = ns.WorkLists
+	if not (W and W.Left) then return false end
+	local gone = false
+	for i = #q, 1, -1 do
+		local e = q[i]
+		if e.list then
+			local left = W.Left(e.list, e.listItem)
+			local l = W.Get and W.Get(e.list)
+			if not (l and l.newer) then
+				local crafts = OtherRecipe(l, e.listItem, e.spell) and 0 or Queue.CraftsFor(e.spell, left)
+				if crafts <= 0 then
+					table.remove(q, i)
+					gone = true
+				elseif crafts < e.count then
+					e.count = crafts
+					gone = true
+				end
+			end
+		end
+	end
+	if gone and ns.Changed then ns.Changed() end
+	return gone
+end
+
+-- Trims the route's and the lists' entries now (Queue.Trim), and tells the window and strips when one changed.
 function Queue.Trim()
 	local c = ns.Store and ns.Store.Char()
 	if not c or type(c.queue) ~= "table" then return false end
 	dirty = false
+	listsAt = ns.Store.version
 	local gone = Trim(c.queue)
+	gone = TrimLists(c.queue) or gone
 	if gone and ns.Shop then ns.Shop.Refresh() end
 	return gone
 end
@@ -379,9 +460,9 @@ function Queue.Remove(entry)
 end
 
 -- Sets how many crafts one of the player's own entries has: true when it changed. False for an entry no longer
--- queued, a route's (the route owns its count), and anything under 1 (Queue.Remove takes an entry out).
+-- queued, a route's or a list's (they own its count), and anything under 1 (Queue.Remove takes an entry out).
 function Queue.SetCount(entry, n)
-	if type(entry) ~= "table" or type(entry.route) == "table" or not Queue.Place(entry) then return false end
+	if type(entry) ~= "table" or type(entry.route) == "table" or entry.list or not Queue.Place(entry) then return false end
 	n = tonumber(n)
 	if not n or not (n >= 1) or n == math.huge then return false end   -- luacheck: ignore 581 (refuses NaN too)
 	n = math.floor(n)
@@ -503,10 +584,13 @@ function Queue.Clear(line)
 end
 
 -- One of a queued recipe made: one off its entry (the one the craft was started for, else the
--- recipe's first), gone at none.
+-- recipe's first), gone at none. Origins hears whose work it was: an entry of the character's own (the player's, a
+-- route's or its parts') counts for no list; a list's entry does, and so does a cast no entry has the recipe of.
 function Queue.Made(spell, entry)
 	local q = List()
 	local e = q and Queue.Entry(spell, entry)
+	local O = ns.Origins
+	if O and O.CastFor then O.CastFor(spell, e and not e.list) end
 	if not e then return end
 	e.count = e.count - 1
 	if e.count <= 0 then table.remove(q, Queue.Place(e)) end
@@ -522,16 +606,24 @@ function Queue.NextHere()
 	end
 end
 
+-- Whether an entry's materials are in Route.Needs already: a route queued it, and that route is kept and still has its
+-- step (Route.HasStep). Any other route entry counts as the player's own.
+local function InRoute(e)
+	local r, R = type(e.route) == "table" and e.route or nil, ns.Route
+	return r ~= nil and R ~= nil and R.HasStep ~= nil and R.HasStep(r.line or e.line, e.spell, r)
+end
+
 -- What the queue's own crafts make and the queue takes (itemID -> count, at the least a craft makes): a bolt
 -- queued before the shirt that uses it covers the shirt's bolts, so they aren't to buy as well (Profit's
 -- plan queues what it makes on the way first). A route's entries are crafted in their order, so what one makes
 -- covers only the route entries after it, never one before. An entry with no route, the player's or Profit's,
--- gives to every entry and takes from every one, wherever it stands.
-local function Made()
+-- gives to every entry and takes from every one, wherever it stands. What a list's entry makes is mailed away: it
+-- gives to none. (unrouted: only the entries Route.Needs doesn't have give and take, Queue.Needs.)
+local function Made(unrouted)
 	local left, byHand, covered, short, hand = {}, {}, {}, {}, {}
 	local function Plus(t, item, n) t[item] = (t[item] or 0) + n end
 	for _, e in ipairs(Queue.List()) do
-		if Kept(e) then
+		if Kept(e) and not (unrouted and InRoute(e)) then
 			local route = type(e.route) == "table"
 			for _, m in ipairs(ns.Calc.Materials(e.spell)) do
 				local n = m[2] * e.count
@@ -545,7 +637,7 @@ local function Made()
 				end
 			end
 			local itemID, each
-			if ns.Calc.Output then itemID, each = ns.Calc.Output(e.spell) end
+			if ns.Calc.Output and not e.list then itemID, each = ns.Calc.Output(e.spell) end
 			if itemID then Plus(route and left or byHand, itemID, math.max(1, math.floor(each or 1)) * e.count) end
 		end
 	end
@@ -591,15 +683,17 @@ function Queue.NeedsByLine()
 end
 
 -- What the whole queue takes: itemID -> count (less what it makes itself). Never an unlearned
--- profession's entries (they are crafted by no one: nothing is bought for them).
-function Queue.Needs()
+-- profession's entries (they are crafted by no one: nothing is bought for them). unrouted: without the entries
+-- whose materials Route.Needs has already (InRoute; Modules/Stage.lua).
+function Queue.Needs(unrouted)
 	local out = {}
 	for _, e in ipairs(Queue.List()) do
-		for _, m in ipairs(Kept(e) and ns.Calc.Materials(e.spell) or {}) do
+		local counts = Kept(e) and not (unrouted and InRoute(e))
+		for _, m in ipairs(counts and ns.Calc.Materials(e.spell) or {}) do
 			out[m[1]] = (out[m[1]] or 0) + m[2] * e.count
 		end
 	end
-	for itemID, n in pairs(Made()) do
+	for itemID, n in pairs(Made(unrouted)) do
 		local need = out[itemID]
 		if need then out[itemID] = need - n > 0 and need - n or nil end
 	end

@@ -3,13 +3,14 @@
 -- (and Glowey's settings window without it); each step's when() leaves it out where it doesn't
 -- apply; a step whose target isn't up is left out of a run by the engine; every L key of the
 -- entry has a line in all six language files, with the same blanks. Then
--- 5.8.0's Pick a Look (Modules/Styles.lua, a stand-in here): the note's main button and a new
+-- 5.9.0's and 5.8.0's Pick a Look (Modules/Styles.lua, a stand-in here): the note's main button and a new
 -- player's Start Tour open it, the tour follows; and the window tour's cards about the list and the
 -- recipe, in each layout. Loads Guide.lua and RecipesGuide.lua itself, as test_tours.lua does.
 -- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB NS GloweyOptions
 -- luacheck: read globals T Fire NewObj ADDON_ROOT ALL
 local ns = NS
-local LATEST = "5.8.0"   -- the newest entry (RecipesGuide.lua's first)
+local LATEST = "5.9.0"   -- the newest entry (RecipesGuide.lua's first)
+local BEFORE = "5.8.0"   -- the one after it
 
 ns.API.Fade = function(region, alpha) region.fadedTo = alpha end
 ns.API.MainButton = function() return true end
@@ -94,7 +95,7 @@ local function value(v) if type(v) == "function" then return v() end return v en
 
 -- ---- the note ---------------------------------------------------------------------------------------
 local tour
-T.case("after the update: " .. LATEST .. "'s, 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
+T.case("after the update: " .. LATEST .. "'s, " .. BEFORE .. "'s, 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
 	Guide.News(false)
 	local n = Note()
 	T.ok(n and n:IsShown(), "the What's New note shows")
@@ -102,31 +103,45 @@ T.case("after the update: " .. LATEST .. "'s, 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's
 	T.ok(text:find("5.3.0", 1, true) and text:find("5.2.0", 1, true) and text:find("5.1.0", 1, true) and text:find("5.0.0", 1, true),
 		"it names 5.3.0, 5.2.0, 5.1.0 and 5.0.0")
 	T.ok(text:find("5.4.0", 1, true) < text:find("5.3.0", 1, true) and text:find("5.3.0", 1, true) < text:find("5.2.0", 1, true), "5.4.0 first, then 5.3.0")
-	-- The newest entry: a line a part, each begun by its name in the accent, the names as the screen has them.
-	local at, after = text:find(LATEST, 1, true), text:find("5.7.0", 1, true)
-	T.ok(at and after and at < after, LATEST .. " first")
-	local newest = text:sub(at or 1, (after or 1) - 1)
-	local named, inked = 0, 0
-	for line in newest:gmatch("•[^\n]*") do
-		named = named + 1
-		-- (After the dot's own "|r".)
-		if line:find("^•|r  |c%x%x%x%x%x%x%x%x") then inked = inked + 1 end
+	-- The two newest entries: a line a part, each begun by its name in the accent, the names as the screen has them.
+	local function Entry(version, following, lines)
+		local at, after = text:find(version, 1, true), text:find(following, 1, true)
+		T.ok(at and after and at < after, version .. " before " .. following)
+		local part = text:sub(at or 1, (after or 1) - 1)
+		local named, inked = 0, 0
+		for line in part:gmatch("•[^\n]*") do
+			named = named + 1
+			-- (After the dot's own "|r".)
+			if line:find("^•|r  |c%x%x%x%x%x%x%x%x") then inked = inked + 1 end
+		end
+		T.eq(named, #lines, version .. ": its " .. #lines .. " lines")
+		T.eq(inked, named, version .. ": each begins with a name in the accent")
+		local words = part:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		for _, line in ipairs(lines) do
+			T.ok(words:find("•  " .. line .. "\n", 1, true), version .. ": " .. line)
+		end
 	end
-	T.eq(named, 9, LATEST .. ": its nine lines")
-	T.eq(inked, named, LATEST .. ": each begins with a name in the accent")
-	local words = newest:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-	for _, line in ipairs({
+	Entry(LATEST, BEFORE, {
+		"Card Look: now the look Recipes starts with. A look picked in Pick a Look stays.",
+		"Pick a Look: the window from before is there too, as Compact Layout.",
+		"Alts on the Route tab: which alt can assist, and through which step, based on skill.",
+		"Send Gathering List: what an alt can gather for the route, on that alt's Gathering page. Each zone says if the alt's level is high enough.",
+		"Send Pre-Craft List: what an alt can make for the route, on that alt's Professions page.",
+		"Plan With Alts, under Gather It Yourself: the route counts what alts can gather or make. Off by default.",
+		"Queue tab: what an alt is still getting or making is left out of what to buy.",
+		"Mark as Received: for items the list didn't count. Mail from the alt counts by itself when taken.",
+		"Stage Materials at the character bank: withdraws needed crafting materials and deposits unneeded ones. Checks space first." })
+	Entry(BEFORE, "5.7.0", {
 		"Pick a Look: a sample of each look, picked with a click.",
-		"Card Look (Preview): the window's pages as cards, Standard or Bold; off until turned on in " .. ns.SettingsPath() .. ".",
+		"Card Look: the window's pages as cards, Standard or Bold.",
 		"Recipes Window: closes when combat starts and can't be opened until it ends.",
 		"Pop Out List on the Queue tab: what the queue needs in a small window, under Farm, Vendor and AH.",
 		"Queue tab: what each material still to buy costs, with the total below.",
 		"Buy From Vendor and Buy On AH: where to get what is still to buy.",
 		"Estimate: on every cost with an Auction House price in it, even after Check Prices.",
 		"Multiple Sellers on the Route tab: Cheapest or Nearest (5 More), for a pattern paid in items.",
-		"Map: clicks on a pin now reach the map under it." }) do
-		T.ok(words:find("•  " .. line .. "\n", 1, true), LATEST .. ": " .. line)
-	end
+		"Map: clicks on a pin now reach the map under it." })
+	T.ok(not text:find("(Preview)", 1, true), "Card Look is no preview any more")
 	T.ok(text:find("5.7.0", 1, true) < text:find("5.6.0", 1, true), "5.7.0 next")
 	T.ok(text:find("Craft From Bags|r: known recipes that owned materials make now, for skill points.", 1, true), "5.7.0: Craft From Bags")
 	T.ok(text:find("Fishing Route|r: with Fishing known, the Cooking route asks |c%x+Gather all with Fishing%?|r."), "5.7.0: the owner's question, accented")
@@ -168,7 +183,7 @@ T.case("after the update: " .. LATEST .. "'s, 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 9 + 11 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "nine lines, eleven, five, four, two, nine, eight, six and eight")
+	T.eq(bullets, 9 + 9 + 11 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "nine lines, nine, eleven, five, four, two, nine, eight, six and eight")
 	T.ok(text:find("farm loop, minimap pin", 1, true), "5.2.0: the gathering extras, one line")
 	T.ok(text:find("patterns from bank or mail", 1, true), "5.2.0: the route extras, one line")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
@@ -394,12 +409,18 @@ T.case("every L key of the entry has a line in all six languages", function()
 	local from = src:find("-- ---- What's New in 5.0.0", 1, true)
 	local to = src:find('{ version = "3.2.0"', 1, true)
 	T.ok(from and to and from < to, "the entry's part of RecipesGuide.lua")
-	local part = src:sub(from, to)
+	local newAt = src:find('{ version = "' .. LATEST .. '"', 1, true)
+	local newTo = src:find('{ version = "' .. BEFORE .. '"', 1, true)
+	T.ok(newAt and newTo and from < newAt and newAt < newTo and newTo < to, "the newest entry, then " .. BEFORE .. "'s")
 	local keys, n = {}, 0
-	for key in part:gmatch('L%["(.-)"%]') do
+	for key in src:sub(from, to):gmatch('L%["(.-)"%]') do
 		if not keys[key] then keys[key] = true n = n + 1 end
 	end
-	T.ok(n >= 30, "its keys (" .. n .. ")")
+	for _, key in ipairs({ "Card Look", "%s: the window's pages as cards, %s or %s." }) do
+		T.ok(keys[key], "still said: " .. key)
+	end
+	-- (30 without the newest entry's own keys, which are counted too: at most 30 of them.)
+	T.ok(n >= 60, "its keys (" .. n .. ")")
 	local function holes(s) return select(2, s:gsub("%%s", "")) end
 	for _, lang in ipairs({ "deDE", "frFR", "esES", "ruRU", "koKR", "zhCN" }) do
 		local file = read("Locales/" .. lang .. ".lua")
@@ -452,16 +473,28 @@ T.case("What's New: Pick a Look is the main button, a tour in the note follows i
 		Note().main:Click()
 		T.eq(#opened, 2, "pressed: opened")
 		T.eq(opened[2].after, nil, "nothing to follow")
+		-- (5.8.1 has no entry of its own: its players read up to 5.8.0's, so only the newest is listed.)
+		-- FAULT: 5.9.0 without its own offer: the players whose look just changed are not shown the way back.
+		T.eq(Buttons(BEFORE), "Pick a Look / Okay", "from 5.8.0 or 5.8.1: offered again, by " .. LATEST .. "'s own entry")
+		local text = Note().body:GetText()
+		T.ok(text:find(LATEST, 1, true) and not text:find(BEFORE, 1, true), "and only " .. LATEST .. "'s lines")
+		OPT.open = true
+		Note().main:Click()
+		T.eq(#opened, 3, "pressed: opened")
+		T.eq(opened[3].options, false, "the options closed first")
+		T.eq(opened[3].after, nil, "nothing to follow")
 	end)
 end)
 
 T.case("What's New without it: another window in use, or no Modules/Styles.lua", function()
 	T.eq(Buttons("5.7.0"), "Okay / Retake Tour", "not loaded")
+	T.eq(Buttons(BEFORE), "Okay / Retake Tour", "not loaded, from " .. BEFORE)
 	T.eq(Buttons("3.2.0"), "Start Tour / Okay", "not loaded, with a tour")
 	WithPicker(function(opened)
 		for _, window in ipairs({ "game", "pane" }) do
 			GAME.settings.window = window
 			T.eq(Buttons("5.7.0"), "Okay / Retake Tour", window)
+			T.eq(Buttons(BEFORE), "Okay / Retake Tour", window .. ", from " .. BEFORE)
 			T.eq(Buttons("3.2.0"), "Start Tour / Okay", window .. ", with a tour")
 		end
 		T.eq(#opened, 0, "never opened")

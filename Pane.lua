@@ -635,6 +635,40 @@ function Pane.Showing(key)
 	return Pane.Shown() and tab == key and not Folded()
 end
 
+-- The lists between this account's characters, over the route: the pane has no Gathering or Professions page
+-- (UI/WorkListPage.lua's Pane). In a pcall of their own: a fault here never takes the route along.
+local listed, listHigh = false, 0   -- whether the last draw of the Route tab had any, and how tall they were
+local listPresses, holdLists = 0, nil   -- the doc's presses at that draw, and what keeps the lists' end where it was (D:Keep)
+local function Lists(d)
+	listed = false
+	local P = ns.WorkListPage
+	-- (The Default Window too: the pane hangs on DaylightMogul's window then, Core.lua's TRADE_SKILL_SHOW.)
+	if ns.Get("window") == "recipes" or not (P and P.Pane) then return end
+	local top = d.y
+	local ok, drew = pcall(P.Pane, d)
+	if not ok then
+		geterrorhandler()(drew)
+		d:Line(L["Something went wrong drawing this page."], "small", "BAD")
+	end
+	listed = ok and drew == true
+	-- (Taller or shorter than last time: Switch's held slot is let go (Doc's D:Pin), or the page would scroll by the
+	-- difference under a press on a list's button.)
+	local high = d.y - top
+	if high ~= listHigh then
+		d:Unpin()
+		-- (By the player's own press, with the lists scrolled out of sight above: the route stays where it is on screen.
+		-- A row that keeps its own place (d.keep) does that already.)
+		if holdLists and not d.keep and d:Presses() ~= listPresses and (d.scroll:GetVerticalScroll() or 0) >= top + listHigh then holdLists() end
+	end
+	listHigh, listPresses = high, d:Presses()
+	holdLists = d:Keep("lists")
+end
+
+-- Whether the Route tab is on show with lists on it: what is on hand changes them (Core.lua's ns.ShowingPlan).
+function Pane.ShowingPlan()
+	return listed and Pane.Showing("route")
+end
+
 function Pane.Render()
 	if not InUse() then return end
 	local host = Host()
@@ -694,6 +728,9 @@ function Pane.Render()
 		ok, err = pcall(Pages.Missing, doc, ctx)
 	elseif tab == "route" and ns.RoutePage then
 		-- (The route of the profession open beside: RoutePage.lua, the window's Route tab's page.)
+		-- (again: RoutePage.Draw can start the page over, and the lists are drawn again with it.)
+		Lists(doc)
+		ctx.again = Lists
 		ok, err = pcall(ns.RoutePage.Draw, doc, ctx)
 	else
 		-- (Beside Daylight UI's window, which shows cost and profit itself: without ours, by

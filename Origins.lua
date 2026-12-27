@@ -36,7 +36,7 @@ ns.Origins = Origins
 Origins.WAIT = 120      -- seconds an event's note waits for its count to grow
 Origins.SETTLE = 0.3    -- seconds after a change before a settle (one timer a burst)
 
-local floor, min, max = math.floor, math.min, math.max
+local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
 local wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end end
 local function Now() return (GetTime and GetTime()) or 0 end
 
@@ -97,8 +97,16 @@ end
 local notes = {}      -- item -> { { origin, count, paid each, at }, ... } in order
 local crafts = {}     -- product item -> at (a craft of it landed; kept WAIT, as notes: the bags are read
                       -- after the cast's own settle, Store.lua's BAG_UPDATE_DELAYED)
+local crafted = {}    -- product item -> { { units, at, spell =, own =, heard =, held = }, ... }: how many the casts made, one
+                      -- entry each, for the lists between characters. No file says whether the cast or the bags' change
+                      -- is heard first, and the bags are read after the cast's own settle: a cast's units wait WAIT, as
+                      -- notes. own: for the character's own queue entry (CastFor), told to no list; heard: CastFor said
+                      -- which; held: the bank or the mailbox kept it from settling, so it waits past WAIT until one runs.
+local words = {}      -- spell -> { at =, own or not, ... }: CastFor's words on casts NoteCraft hasn't heard of yet
+local SAME = 0.1      -- seconds within which the two words on a cast (both on its one event) are about the same cast
+local settledAt       -- GetTime() of the last settle that ran
 local shopOpen = false
-local shop = {}       -- item -> copper each: what the open vendor sells (no gold price: false)
+local shop = {}      -- item -> copper each: what the open vendor sells (no gold price: false)
 local shopUntil       -- GetTime() its window closed at, plus SHOP_AFTER; nil while open or none
 Origins.SHOP_AFTER = 5   -- seconds after a vendor closes that a late count still counts as bought there
 
@@ -116,7 +124,71 @@ function Origins.NoteCraft(spell)
 	local made = type(data) == "table" and type(data[4]) == "table" and data[4][1]
 	if type(made) ~= "number" or not Tracked()[made] then return end
 	crafts[made] = Now()
+	local each
+	if ns.Calc and ns.Calc.Output then each = select(2, ns.Calc.Output(spell)) end
+	each = tonumber(each) or tonumber(data[4][2]) or 1
+	local note = { max(1, ceil(each)), Now(), spell = spell, held = ns.Store and ns.Store.Busy and ns.Store.Busy() or nil }
+	local w = words[spell]
+	if w and note[2] - w.at <= SAME and w[1] ~= nil then note.own, note.heard = table.remove(w, 1), true end
+	crafted[made] = crafted[made] or {}
+	table.insert(crafted[made], note)
 	Origins.SettleSoon()
+end
+
+-- Whose work the cast of `spell` just finished was, from where the queue counts it (Queue.Made, once a cast): own = it
+-- took down an entry of the character's own. Not own: a list's entry, or no entry has the recipe. Heard before or after
+-- NoteCraft on the same event: the two are matched one to one. A cast nothing is said of counts for the lists.
+function Origins.CastFor(spell, own)
+	own = own and true or false
+	local now = Now()
+	local data = ns.Recipes and ns.Recipes[spell]
+	local made = type(data) == "table" and type(data[4]) == "table" and data[4][1]
+	for _, e in ipairs(made and crafted[made] or {}) do
+		if e.spell == spell and not e.heard and now - e[2] <= SAME then
+			e.own, e.heard = own, true
+			return
+		end
+	end
+	local w = words[spell]
+	if not w or now - w.at > SAME then
+		w = {}
+		words[spell] = w
+	end
+	w.at = now
+	w[#w + 1] = own
+end
+
+local function Waits(e, now) return e.held or now - e[2] <= Origins.WAIT end
+
+-- Of `more` new units of an item, how many the casts still waiting made, and how many of those are for the lists; those
+-- casts are used up. The lists' first: what an own cast's note has over (a craft made fewer than noted) takes none of theirs.
+local function FromCasts(item, more, now)
+	local list, n, forLists = crafted[item], 0, 0
+	for pass = 1, 2 do
+		local i = 1
+		while list and list[i] and n < more do
+			local e = list[i]
+			if (e.own == true) ~= (pass == 2) then
+				i = i + 1
+			else
+				local k = Waits(e, now) and min(e[1], more - n) or 0
+				n, e[1] = n + k, e[1] - k
+				if pass == 1 then forLists = forLists + k end
+				if k == 0 or e[1] <= 0 then table.remove(list, i) end
+			end
+		end
+	end
+	if list and not list[1] then crafted[item] = nil end
+	return n, forLists
+end
+
+-- A settle put off by the bank or the mailbox: the casts no settle has seen yet wait for the first one after it closes.
+local function Hold()
+	for _, list in pairs(crafted) do
+		for _, e in ipairs(list) do
+			if settledAt == nil or e[2] >= settledAt then e.held = true end
+		end
+	end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -144,10 +216,25 @@ local function FromPool(pool, n, into)
 	Push(into, "u", n - ng - nb)
 end
 
+-- What a settle saw come in, told to the lists between this account's characters (Data/WorkLists.lua): { [item] = units },
+-- how: "g" gathered, "c" crafted by this character, "u" taken from the letters of a list's receiver (Store.TakenMail),
+-- from: that character's GUID. Its trouble never undoes a settle.
+local function Tell(rises, how, from)
+	local W = ns.WorkLists
+	if not (W and W.Gained) then return end
+	for item, n in pairs(rises) do
+		local ok, err = pcall(W.Gained, item, how, n, from)
+		if not ok and geterrorhandler then geterrorhandler()(err) end
+	end
+end
+
 function Origins.Settle()
 	local Store = ns.Store
 	if not (Store and Store.Mine) then return false end
-	if Store.Busy and Store.Busy() then return false end
+	if Store.Busy and Store.Busy() then
+		Hold()
+		return false
+	end
 	local mine = Store.Mine()
 	if type(mine) ~= "table" then return false end
 	local ledger, c = Ledger(true)
@@ -162,9 +249,11 @@ function Origins.Settle()
 		end
 		wipe(notes)
 		wipe(crafts)
+		wipe(crafted)
 		return true
 	end
 	local now = Now()
+	settledAt = now
 	-- Falls first: the oldest go. What crafts used is kept for their products.
 	local pool = {}
 	local crafting = next(crafts) ~= nil
@@ -178,23 +267,33 @@ function Origins.Settle()
 		if #list == 0 then ledger[item] = nil end
 	end
 	-- Rises: a craft's product from the pool, then the events' notes in order, then unknown.
+	-- (For the lists between characters: gathered is only what the notes say was, crafted only what this character's
+	-- casts made, but for its own queue entries. No unit is both: the casts' come first, and the notes explain only units
+	-- past those.)
+	local gathered, made = {}, {}
 	for item, has in pairs(mine) do
 		if want[item] then
 			local list = ledger[item] or {}
 			local more = has - Total(list)
 			if more > 0 then
-				if crafts[item] and pool[1] then
-					FromPool(pool, more, list)
-					more = 0
-				end
 				local waiting = notes[item]
+				local own, forLists = FromCasts(item, more, now)
+				if forLists > 0 then made[item] = forLists end
+				if crafts[item] and pool[1] then
+					local noted = min(more - own, Total(waiting))
+					FromPool(pool, more - noted, list)
+					more, own = noted, 0
+				end
+				more = more - own
 				while more > 0 and waiting and waiting[1] do
 					local e = waiting[1]
 					local k = min(e[2], more)
 					Push(list, e[1], k, e[3])
+					if e[1] == "g" then gathered[item] = (gathered[item] or 0) + k end
 					e[2], more = e[2] - k, more - k
 					if e[2] <= 0 then table.remove(waiting, 1) end
 				end
+				more = more + own
 				if more > 0 and shop[item] ~= nil and (shopUntil == nil or now <= shopUntil) then
 					Push(list, "b", more, shop[item] or nil)
 					more = 0
@@ -215,11 +314,26 @@ function Origins.Settle()
 	for item, at in pairs(crafts) do
 		if now - at > Origins.WAIT then crafts[item] = nil end
 	end
+	for item, list in pairs(crafted) do
+		-- (This is the settle a held one waited for: from here on its own time counts.)
+		for i = #list, 1, -1 do
+			list[i].held = nil
+			if not Waits(list[i], now) then table.remove(list, i) end
+		end
+		if not list[1] then crafted[item] = nil end
+	end
 	if shopUntil and now > shopUntil then
 		wipe(shop)
 		shopUntil = nil
 	end
 	if changed then Store.version = (Store.version or 0) + 1 end
+	Tell(gathered, "g")
+	Tell(made, "c")
+	-- (Not the unknown rises above: a letter's goods are in the count from the mail's first reading, taken or not, and the
+	-- bank, a trade or anything else unseen is no arrival. Only what was taken from letters.)
+	if Store.TakenMail then
+		for from, items in pairs(Store.TakenMail()) do Tell(items, "u", from) end
+	end
 	return changed
 end
 

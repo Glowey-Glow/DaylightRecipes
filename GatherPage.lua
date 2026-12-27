@@ -470,7 +470,7 @@ local function MaterialRow(d, zone, r, indent)
 	return row
 end
 
--- What your crafting queue still needs, less what you hold: { [item] = count }.
+-- What your crafting queue still needs, less what you hold and what an alt has a list to gather: { [item] = count }.
 function GP.Needs()
 	local need = {}
 	local function Add(item, n)
@@ -482,6 +482,8 @@ function GP.Needs()
 	for item, n in pairs(need) do
 		local have = ns.Store and ns.Store.Count and ns.Store.Count(item)
 		local left = n - (type(have) == "table" and have.mine or 0)
+		local promised = left > 0 and ns.Shop and ns.Shop.Promised and ns.Shop.Promised(item)
+		if type(promised) == "number" then left = left - promised end
 		need[item] = left > 0 and left or nil
 	end
 	return need
@@ -845,6 +847,8 @@ local function RouteRow(doc, r, indent)
 	for line in pairs(r.lines) do order[#order + 1] = line end
 	table.sort(order)
 	for _, line in ipairs(order) do parts[#parts + 1] = L["%s %d"]:format(LineName(line), r.lines[line]) end
+	-- (An alt has a list with it: said, the count stays the route's.)
+	parts[#parts + 1] = ns.Pages and ns.Pages.WaitWord and ns.Pages.WaitWord(r.item) or nil
 	local sub = table.concat(parts, " · ")
 	local best = (G.Farm(r.item) or {})[1]
 	doc:Row({ icon = icon, left = name, right = ("%d / %d"):format(r.have, r.need), rightInk = "WARN",
@@ -997,10 +1001,27 @@ end
 
 -- Whether the Gathering page has something to show: a gathering profession of yours, and the
 -- gathering data (there, or installed and on: it loads when the page first draws, G.Has, so building
--- the professions menu never loads it).
+-- the professions menu never loads it); or a list another character sent this one, whatever it can gather.
+-- (The lists UI/WorkListPage.lua draws there: not closed, and of a finished one, some not marked as sent yet.)
+local function Listed()
+	local W = ns.WorkLists
+	if not (W and W.For and W.Status) then return false end
+	for _, l in ipairs(W.For()) do
+		if l.kind == "gather" and not l.closed then
+			if W.Status(l.id) ~= "done" then return true end
+			for _, i in ipairs(l.items) do
+				if i.done > math.max(i.sent, i.got) then return true end
+			end
+		end
+	end
+	return false
+end
 function GP.Has()
 	local G = ns.Gathering
-	return G ~= nil and #GP.Mine() > 0 and G.Available()
+	if (G ~= nil and #GP.Mine() > 0 and G.Available()) or Listed() then return true end
+	-- (All of it marked as sent, and that press can still be taken back: its Undo is on this page.)
+	local P = ns.WorkListPage
+	return P ~= nil and P.CanUndo ~= nil and P.CanUndo() == true
 end
 -- Its icon: your first gathering profession's.
 function GP.Icon()
@@ -1033,8 +1054,12 @@ end
 -- camping items, then its zones and Route Needs.
 local focused       -- the profession the page last opened on (its section opened once for it)
 function GP.PartPage(d, focus)
+	-- (First what other characters sent this one to gather: UI/WorkListPage.lua, which draws nothing with no list.)
+	local listed = ns.WorkListPage and ns.WorkListPage.Gathering and ns.WorkListPage.Gathering(d) == true
 	local G = ns.Gathering
 	local mine = GP.Mine()
+	-- (No gathering profession: the lists are the whole page.)
+	if listed and #mine == 0 then return end
 	if not (G and G.Has()) then
 		-- (The gathering tables are their own addon, loaded on the first need, never in a fight:
 		-- DataLink.lua. Asked in one, they load as it ends and this page is drawn again.)

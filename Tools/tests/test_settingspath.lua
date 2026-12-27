@@ -10,7 +10,7 @@ local ns = NS
 
 ns.API.MainButton = function() return true end
 DaylightUI = { API = ns.API, Set = function() end, Get = function() return true end }
-DaylightRecipesDB = { guide = { welcomed = true, reset = "2026-11-16", newsSeen = "5.8.0", tours = {} }, chars = {} }
+DaylightRecipesDB = { guide = { welcomed = true, reset = "2026-11-16", newsSeen = "5.9.0", tours = {} }, chars = {} }
 for _, file in ipairs({ "Guide.lua", "RecipesGuide.lua" }) do
 	local chunk = assert(loadfile(ADDON_ROOT .. "/" .. file))
 	chunk("DaylightRecipes", ns)

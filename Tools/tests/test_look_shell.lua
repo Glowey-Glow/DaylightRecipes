@@ -1,4 +1,4 @@
--- Card Look (Preview), slice 1: the switch's frame (CLAUDE_TEAM/REVAMP_BUILD_PLAN.md, part 1 and "DDS-01"), over the real
+-- Card Look, slice 1: the switch's frame (CLAUDE_TEAM/REVAMP_BUILD_PLAN.md, part 1 and "DDS-01"), over the real
 -- Modules/Look.lua, Window.lua, WindowState.lua, WindowPreview.lua and WindowLayout.lua.
 --   S1 a saved tab of the look's own       S2 on, off, on: every frame, width and place back
 --   S3 switched while hidden               S4 switched from an alt's page
@@ -10,6 +10,11 @@
 --   S15 columns, styles, the bar's place
 --   R1 to R11: the repairs S1 to S11 of the plan's part "DDS-01", by its own numbers. (S5's are S5.1 to S5.3 here. S4 is the
 --   dock's, left alone by S1's ruling: R1 has what the window hands it. S9 is RouteMaterials': test_look_routeview.)
+--   S16 more professions than the title bar was made for
+--   B1 to B5: ruling B of CLAUDE_TEAM/CARD_DEFAULT_PLAN.md, the window rolled up by itself at the Auction House. Written from the ruling.
+--   B6 the same on a page with nothing to craft: ruling 9 of CLAUDE_TEAM/ALTS_STAGE34.md, 5b
+-- This file's ns.Get has no start look: a setting never saved is off here, so "nothing saved" is the old window. The start look, for a
+-- player who never picked one, is Core.lua's: test_lookdefault.lua.
 -- Not here: Core.lua's option rows (its reset is played in its order: S5), the pages and pieces themselves (Cards.lua,
 -- LookViews.lua and the Look pages aren't loaded: a case puts its own in), and how any of it looks.
 -- The window's world is test_preview_toggle.lua's (a test file can't load another), with these changes: SetPoint on a point
@@ -788,8 +793,9 @@ local function OwnTabs()
 end
 -- How the look looks is picked in the plugin's options alone (owner, 2026-12-23): nothing in the window, a button or a text,
 -- is one of its choices. In the tab row there is nothing but tabs.
-local CHOICES = { ["Card Look (Preview)"] = true, Standard = true, Bold = true, Lanes = true, Wall = true, Graph = true, Blocks = true,
-	["New Layout (Preview)"] = true }
+-- (Core.lua's labels and choices. Neither look is a preview any more: no text may say so either, whatever stands before it.)
+local CHOICES = { ["Card Look"] = true, Standard = true, Bold = true, Lanes = true, Wall = true, Graph = true, Blocks = true,
+	["New Layout"] = true, ["Blizzard Layout"] = true, ["Card Style"] = true, ["Materials View"] = true, ["Chance View"] = true }
 local function NoChoices(what)
 	local seen = 0
 	for _, o in ipairs(ALL) do
@@ -797,6 +803,7 @@ local function NoChoices(what)
 			seen = seen + 1
 			local text = strip(rawget(o, "textValue"))
 			ok(not CHOICES[text], what .. ": a choice of the options in the window: " .. text)
+			ok(not text:find("(Preview)", 1, true), what .. ": a look called a preview: " .. text)
 		end
 	end
 	ok(seen > 0, what .. ": (words were looked at)")
@@ -1450,7 +1457,7 @@ Case("S15.2 the style picked in the options: Bold, Standard, and the look off", 
 	NoChoices("the look off")
 end)
 
--- FAULT: a switch of the look left or put back in the window, whichever page or header has it; New Layout (Preview)'s row
+-- FAULT: a switch of the look left or put back in the window, whichever page or header has it; New Layout's row
 -- back on the Professions page.
 for _, dui in ipairs({ true, false }) do
 	Case("S15.6 none of the look's choices is in the window, on any tab or page, in both styles, "
@@ -1865,6 +1872,284 @@ Case("R11 on from an alt's page in the Blizzard Layout, that layout off, then th
 	Window.ShowAlt("Player-1", 171)
 	Flush()
 	eq(Picture()["page widths"], before["page widths"], "the same widths once a tab was pressed")
+end)
+
+-- ---- the title bar, 760 wide -----------------------------------------------------------------------
+-- FAULT: the chips' room taken from another width than the column's; a chip cut or laid over the next one; the open
+-- profession behind "+N"; Camping dropped for want of room.
+Case("S16 ten professions in the look's title bar: whole chips side by side, short of its buttons, the open one always there", function()
+	-- (The game's GetProfessions answers seven at most, and the plugin reads seven; the three after them must do no harm.)
+	local TEN = { { "Alchemy", 171 }, { "Herbalism", 182 }, { "Cooking", 185 }, { "First Aid", 129 }, { "Fishing", 356 }, { "Mining", 186 },
+		{ "Tailoring", 197 }, { "Skinning", 393 }, { "Blacksmithing", 164 }, { "Leatherworking", 165 } }
+	local was, info, icons = GetProfessions, GetProfessionInfo, true
+	GetProfessions = function() return 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 end
+	GetProfessionInfo = function(i)
+		if icons then return TEN[i][1], 100 + i, 225, 300, 0, 0, TEN[i][2] end
+		return TEN[i][1] .. " of the Northern Isles", nil, 225, 300, 0, 0, TEN[i][2]
+	end
+	local good, err = pcall(function()
+		Cards(true)
+		InLook("the look")
+		local Chips = W.Chips
+		local room = State.HeaderRoom(760, win.swapButton and 4 or 3) + 38 + 14 - Chips.LEFT
+		-- The row as it is drawn: which professions, and each chip clear of the one before it and of the buttons.
+		local function Row(what)
+			Window.Render()
+			Flush()
+			local lines, open, stop, more = {}, nil, 0, false
+			for i, c in ipairs(Chips.Shown()) do
+				ok(c:IsVisible() and c.w > 0, what .. ": chip " .. i .. " shows")
+				local x = c.points[1][4]
+				ok(x >= stop, what .. ": chip " .. i .. " clear of the one before it")
+				stop = x + c.w
+				if c == W.chipMore then
+					more = true
+				elseif c.entry and c ~= W.chipPlus then
+					lines[c.entry.key] = true
+					ok(c.w >= c.want, what .. ": chip " .. i .. " as wide as it needs")
+					if c.lit then open = c.entry.key end
+				end
+			end
+			ok(stop <= room, what .. ": the row ends before the window's buttons (" .. stop .. " of " .. room .. ")")
+			eq(open, 197, what .. ": the open profession is there and lit")
+			ok(more, what .. ": the Professions page's chip too")
+			return lines
+		end
+		local lines = Row("with icons")
+		for i = 1, 7 do ok(lines[TEN[i][2]], "with icons: " .. TEN[i][1]) end
+		ok(lines[W.CAMP], "with icons: Camping")
+		ok(Chips.left == 0 and not W.chipPlus:IsShown(), "none behind +N")
+		-- (No icon known: whole names, too long for one row.)
+		icons = false
+		Row("names alone")
+		ok(Chips.left > 0 and W.chipPlus:IsVisible(), "names alone: the rest behind +N")
+		eq(#W.chipPlus.left, Chips.left, "names alone: each of them listed there")
+	end)
+	GetProfessions, GetProfessionInfo = was, info
+	if not good then error(err, 0) end
+end)
+
+-- ---- ruling B: rolled up by itself at the Auction House ----------------------------------------------------
+-- The game's Auction House, 800 wide from 16, on a screen `width` wide, while fn(house) runs: house.Opens() and
+-- house.Closes(), each with all that waits for it. The Recipes window stands at its own spot, over it.
+local function AuctionHouse(width, fn)
+	UIParent.w, UIParent.h = width, 768
+	AtAuction(16, 816, function()
+		local D, up = ns.Dock, false
+		local hostOf, rectOf, hits = D.HostOf, D.RectOf, D.Hits
+		D.HostOf = function(key) if up then return hostOf(key) end end
+		D.RectOf = function(f)
+			if f == win then return { l = 16, r = 16 + win.w * win:GetScale(), t = 900, b = 900 - win.h * win:GetScale() } end
+			return rectOf(f)
+		end
+		D.Hits = function(a, b) return a.l < b.r - 0.5 and b.l < a.r - 0.5 and a.b < b.t - 0.5 and b.b < a.t - 0.5 end
+		local house = {}
+		function house.Opens()
+			up = true
+			Fire("AUCTION_HOUSE_SHOW")
+			Flush()
+		end
+		function house.Closes()
+			up = false
+			Fire("AUCTION_HOUSE_CLOSED")
+			Flush()
+		end
+		local good, err = pcall(fn, house)
+		if up then house.Closes() end
+		D.Hits = hits
+		if not good then error(err, 0) end
+	end)
+end
+local function Rolled(what)
+	eq(Window.Mode(), "rolled", what .. ": rolled up to its bar")
+	ok(win:IsShown() and W.craftBar:IsVisible(), what .. ": the bar on the screen")
+end
+local function RollButton()
+	W.rollButton:Click()
+	Flush()
+end
+
+-- FAULT: nothing hears the Auction House; or it hears it open and not close; or the roll-up is saved as the player's own choice.
+Case("B1 1,365 wide: rolled up as the Auction House opens, unrolled as it closes, at every visit", function()
+	Cards(true)
+	AuctionHouse(1365, function(house)
+		for visit = 1, 2 do
+			local at = "visit " .. visit
+			InLook(at .. ", before")
+			house.Opens()
+			Rolled(at)
+			house.Closes()
+			InLook(at .. ", after")
+			ok(DB().rolled ~= true, at .. ": no roll-up of the player's own left behind")
+		end
+	end)
+end)
+
+-- FAULT: the close unrolls whatever is rolled up; a press of the button there not taken for the player's.
+Case("B2 touched by the player: it stays as they left it when the Auction House closes", function()
+	Cards(true)
+	AuctionHouse(1365, function(house)
+		house.Opens()
+		Rolled("by itself")
+		RollButton()
+		InLook("unrolled there by the player")
+		Fire("AUCTION_HOUSE_SHOW")
+		Flush()
+		InLook("the event once more, still at the same Auction House")
+		RollButton()
+		Rolled("rolled up again by the player")
+		house.Closes()
+		Rolled("the Auction House closed: the player's own choice")
+		RollButton()
+		InLook("unrolled by the player")
+		RollButton()
+		Rolled("rolled up before the visit")
+		house.Opens()
+		Rolled("there")
+		house.Closes()
+		Rolled("and after it, as it was before")
+	end)
+end)
+
+-- FAULT: the room looked at whenever the window opens, not only as the Auction House does; the roll-up kept over a close.
+Case("B3 opened at the Auction House: it stays as it was opened", function()
+	Cards(true)
+	AuctionHouse(1365, function(house)
+		win:Hide()
+		house.Opens()
+		ok(not win:IsShown(), "closed as the Auction House opens: it stays closed")
+		Window.SessionStarted()
+		Flush()
+		InLook("opened there")
+		house.Closes()
+		InLook("the Auction House closed")
+		house.Opens()
+		Rolled("open as the next visit starts")
+		win:Hide()
+		Window.SessionStarted()
+		Flush()
+		InLook("closed and opened again there")
+	end)
+end)
+
+-- FAULT: rolled up at every Auction House, the room not asked; the room asked without the window's scale.
+Case("B4 with room beside the Auction House nothing happens", function()
+	Cards(true)
+	AuctionHouse(1600, function(house)
+		house.Opens()
+		InLook("1,600 wide: there")
+		house.Closes()
+		InLook("1,600 wide: after")
+	end)
+	SETTINGS.winScale = 0.7
+	Window.Rescale()
+	AuctionHouse(1365, function(house)
+		house.Opens()
+		InLook("1,365 wide, Window Size at 70%")
+		house.Closes()
+		InLook("after")
+	end)
+end)
+
+-- FAULT: `Hw.Cards()` out of the condition (the old window rolls up too).
+Case("B5 the old window and New Layout never roll up by themselves, however narrow the screen", function()
+	for _, layout in ipairs({ false, true }) do
+		SETTINGS.newLayout = layout
+		Tell("newLayout")
+		Flush()
+		local what = layout and "New Layout" or "the old window"
+		local mode = Window.Mode()
+		ok(mode ~= "rolled" and mode ~= "cards", "(" .. what .. " is up)")
+		for _, width in ipairs({ 1365, 1100 }) do
+			AuctionHouse(width, function(house)
+				house.Opens()
+				eq(Window.Mode(), mode, what .. ", " .. width .. " wide: there")
+				house.Closes()
+				eq(Window.Mode(), mode, what .. ", " .. width .. " wide: after")
+			end)
+		end
+	end
+end)
+
+-- The pages with nothing to craft, so without a craft bar: { name, how it is opened }.
+local function Barless(fn)
+	local mode = S.mode
+	local good, err = pcall(function()
+		for _, page in ipairs({
+			{ "the Gathering page", function() Window.ShowGather(W.GATHERING) end },
+			{ "the Professions page", function() Window.ShowGather(W.PROFS) end },
+			{ "no profession open", function()
+				Window.SetTab("recipes")
+				S.mode = nil
+				Window.Render()
+			end },
+		}) do
+			S.mode = mode
+			page[2]()
+			Flush()
+			fn(page[1])
+		end
+	end)
+	S.mode = mode
+	if not good then error(err, 0) end
+end
+-- Rolled up with no craft bar: the header, and nothing under it.
+local function HeaderAlone(what)
+	eq(Window.Mode(), "rolled", what .. ": rolled up")
+	ok(win:IsShown(), what .. ": the window is on the screen")
+	ok(not W.craftBar:IsVisible(), what .. ": no craft bar")
+	eq(win.h, State.HEADER, what .. ": as tall as its header")
+	for name, o in pairs({ ["the recipes"] = W.list, ["the page"] = parts.pageDoc.scroll, ["the other page"] = parts.altDoc.scroll }) do
+		ok(not o:IsVisible(), what .. ": " .. name .. " out of sight")
+	end
+end
+
+-- FAULT: List.CanRoll asked before it rolls up by itself (these pages stay over the Auction House), or in W.Rolled; the craft bar's height kept under
+-- the header; no Roll button on the header alone, so no way to unroll it; or the button there on these pages at any time.
+Case("B6 a page with nothing to craft: the header alone at the Auction House, unrolled by its button or as that closes", function()
+	Cards(true)
+	Barless(function(page)
+		AuctionHouse(1365, function(house)
+			InLook(page .. ", before")
+			ok(not W.rollButton:IsShown(), page .. ", before: no Roll button, as today")
+			house.Opens()
+			HeaderAlone(page .. ", there")
+			house.Closes()
+			InLook(page .. ", after")
+			ok(not W.rollButton:IsShown(), page .. ", after: no Roll button")
+			ok(DB().rolled ~= true, page .. ", after: no roll-up of the player's own left behind")
+			house.Opens()
+			HeaderAlone(page .. ", the next visit")
+			ok(W.rollButton:IsVisible(), page .. ", the next visit: a button to unroll it")
+			RollButton()
+			InLook(page .. ", unrolled there by the player")
+			ok(not W.rollButton:IsShown(), page .. ", unrolled: no Roll button, as today")
+			house.Closes()
+			InLook(page .. ", unrolled, the Auction House closed")
+			ok(DB().rolled ~= true, page .. ", unrolled: nothing saved")
+		end)
+	end)
+end)
+
+-- FAULT: CanRoll taken out for the player's own roll-up too: a window rolled up on Recipes opens these pages as a header.
+Case("B6b the player's own roll-up as today: not on a page with nothing to craft, kept, and back on Recipes", function()
+	Cards(true)
+	Barless(function(page)
+		Window.SetRolled(true)
+		Flush()
+		InLook(page .. ", rolled up by the player")
+		ok(not W.rollButton:IsShown(), page .. ": no Roll button")
+		eq(DB().rolled, true, page .. ": the choice is kept")
+		S.mode = "win"
+		Window.SetTab("recipes")
+		Window.Render()
+		Flush()
+		Rolled(page .. ", then Recipes")
+		ok(W.rollButton:IsVisible(), page .. ", then Recipes: its button")
+		RollButton()
+		InLook(page .. ", then Recipes, unrolled")
+		ok(W.rollButton:IsVisible(), page .. ", then Recipes, unrolled: its button still")
+	end)
 end)
 
 -- (Last: Host answers as in Blizzard Style, as test_window_smoke.lua's own case; WindowBlizzard.lua then adds its art to the

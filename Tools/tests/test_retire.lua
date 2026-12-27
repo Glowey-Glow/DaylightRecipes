@@ -482,6 +482,8 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 	T.ok(module ~= nil, "Core.lua registered its options")
 	local want = {
 		routeGather = { "Route", "Gather It Yourself", false },
+		-- (5.9.0: a part of Gather It Yourself, off.)
+		routeAlts = { "Route", "Plan With Alts", false },
 		routeEnchant = { "Route", "Plan for Enchanting", true },
 		-- (2026-12-16: Plan From Bags, the owner's BETA switch, off.)
 		routeOwned = { "Route", "Plan From Bags", false },
@@ -536,6 +538,102 @@ T.case("the options: Route and Profit Floors as the player sees them; Profession
 	-- A floor picked from the options is what Recipes reads.
 	DUI:Set(ADDON, "profitCraft", 10000)
 	T.eq(ns.Get("profitCraft"), 10000, "Least per Craft: 1g, once picked")
+end)
+
+local function Row(key)
+	for _, r in ipairs(Rows()) do
+		if r.item.key == key then return r.item end
+	end
+end
+-- The options' own get: the saved value, else the default, never the start look's.
+local function Raw(key)
+	local v = saved[ADDON .. "." .. key]
+	if v == nil then return module.defaults[key] end
+	return v
+end
+
+-- FAULT: the row never grayed, or routeAlts left out of Core.lua's ROUTE_KEYS (the old plan stays on the page).
+T.case("Plan With Alts: grayed without Gather It Yourself; switched, the route is planned again", function()
+	Fresh()
+	Load()
+	local row = Row("routeAlts")
+	T.ok(row ~= nil, "on the page")
+	T.eq(row.desc, "Gather It Yourself also plans with what alts can gather or make.", "its description")
+	T.eq(row.disabled(Raw), true, "Gather It Yourself off: grayed")
+	DUI:Set(ADDON, "routeGather", true)
+	T.eq(row.disabled(Raw), false, "on: free")
+	local forgot = {}
+	ns.Route = { Forget = function(why) forgot[#forgot + 1] = tostring(why) end }
+	DUI:Set(ADDON, "routeAlts", true)
+	T.eq(table.concat(forgot, ","), "settings", "switched on: the plan forgotten, once")
+	DUI:Set(ADDON, "routeAlts", false)
+	T.eq(table.concat(forgot, ","), "settings,settings", "switched off: again")
+	DUI:Set(ADDON, "winHeight", 600)
+	T.eq(#forgot, 2, "a setting that isn't the route's: kept")
+	DUI:Set(ADDON, "routeAlts", true)
+	DUI:Set(ADDON, "routeGather", false)
+	T.eq(row.disabled(Raw), true, "Gather It Yourself off again: grayed")
+	T.eq(ns.Get("routeAlts"), true, "its own value kept")
+end)
+
+-- The look's four rows (Core.lua): what they show comes from ns.Get, so the start look shows as on while nothing is saved.
+-- (Modules and WindowPreview.lua aren't loaded here: test_lookdefault.lua has the switches with them.)
+-- FAULT: a row without its get (the raw false is shown), or a set that skips ns.Set (lookPicked not written).
+T.case("the look's rows: the start look shown, nothing saved by reading, the first change marks it picked", function()
+	local function Start()
+		Fresh()
+		Load()
+		DUI:Set(ADDON, "window", "recipes")
+	end
+	Start()
+	local rows = {}
+	for _, key in ipairs({ "cardLook", "newLayout", "cardStyle", "blizzardLayout" }) do
+		local row = Row(key)
+		T.ok(row ~= nil, key .. ": on the page")
+		T.ok(type(row.get) == "function" and type(row.set) == "function", key .. ": its own get and set")
+		T.ok(type(row.saves) == "table" and row.saves[1] == ADDON and row.saves[2] == key, key .. ": says what it saves")
+		T.ok(not row.label:find("Preview", 1, true), key .. ": no preview any more")
+		T.eq(row.disabled(Raw), false, key .. ": free in the start look")
+		rows[key] = row
+	end
+	T.eq(rows.cardLook.get(), true, "Card Look: on")
+	T.eq(rows.newLayout.get(), true, "New Layout: on")
+	T.eq(rows.cardStyle.get(), "standard", "Card Style: Standard")
+	T.eq(rows.blizzardLayout.get(), false, "Blizzard Layout: off")
+	T.eq(rows.cardLook.default(), true, "Reset Page: Card Look on")
+	T.eq(rows.newLayout.default, nil, "New Layout has no default of its own: it goes with Card Look")
+	T.eq(rows.cardStyle.default(), "standard", "Card Style back to Standard")
+	T.eq(rows.blizzardLayout.default(), false, "Blizzard Layout back off")
+	for _, key in ipairs({ "cardLook", "newLayout", "cardStyle", "blizzardLayout", "lookPicked" }) do
+		T.eq(saved[ADDON .. "." .. key], nil, key .. ": not written by reading")
+	end
+	T.ok(module.defaults.cardLook ~= true and module.defaults.newLayout == false, "the saved defaults stay off (New Layout alone is told from the start look by them)")
+	T.eq(Row("detailsDefault").disabled(Raw), true, "Open Details by Default: grayed, Card Look has its details open")
+	T.eq(Row("cardMaterials").disabled(Raw), true, "Materials View: grayed in Standard")
+
+	rows.cardLook.set(false)
+	T.eq(rows.cardLook.get(), false, "Card Look off: off")
+	T.eq(ns.Get("lookPicked"), true, "and picked, so it stays off")
+	T.eq(rows.cardStyle.disabled(Raw), true, "Card Style: grayed")
+
+	Start()
+	Row("newLayout").set(false)
+	T.eq(Row("newLayout").get(), false, "New Layout off: off")
+	T.eq(ns.Get("lookPicked"), true, "and picked")
+
+	Start()
+	Row("cardStyle").set("bold")
+	T.eq(Row("cardStyle").get(), "bold", "Card Style: Bold")
+	T.ok(Row("cardLook").get() == true and Row("newLayout").get() == true, "Card Look stays on")
+	T.eq(Row("cardMaterials").disabled(Raw), false, "Materials View: free")
+
+	Start()
+	Row("blizzardLayout").set(true)
+	T.eq(Row("blizzardLayout").get(), true, "Blizzard Layout: on")
+	T.ok(Row("cardLook").get() == false and Row("newLayout").get() == false, "Card Look and New Layout off with it")
+	Row("blizzardLayout").set(false)
+	T.ok(Row("blizzardLayout").get() == false and Row("cardLook").get() == false and Row("newLayout").get() == false,
+		"off again: the compact window, not the start look")
 end)
 
 T.case("the credits name Pinno's permission; ForeverDB's line stays word for word", function()

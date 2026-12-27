@@ -31,6 +31,8 @@
 --   G.Sources(item)                where an item comes from: { { kind, entry, line, chance, count }, ... }
 --   G.Farm(item, who)              the zones to farm it, best first (below); who: { level, faction,
 --                                  skills } (yours when left out)
+--   G.ZoneFor(item, who)           the one zone for a character to gather it in, and whether its level suits
+--                                  (the leveling guide's rule: Safe); an alt's too
 --   G.Spot(zone, item, who)        the busiest spot of that item's sources in a zone: x, y (0-1)
 --   G.ZoneName(uiMapID)            the zone's name from the game (C_Map.GetMapInfo), or nil
 --   G.Here()                       the zone you're in (a uiMapID the data has), or nil
@@ -140,6 +142,7 @@ end
 
 -- Kept answers, made again when your skills or level change (events, never a timer).
 local farmed, leveled, listed, blocked = {}, {}, {}, {}
+local zoned = {}         -- G.ZoneFor's answers, by everything they rest on (false: no zone)
 local hereZone, hereRead = nil, false
 local function Forget()
 	skills = nil
@@ -147,6 +150,7 @@ local function Forget()
 	for k in pairs(leveled) do leveled[k] = nil end
 	for k in pairs(listed) do listed[k] = nil end
 	for k in pairs(blocked) do blocked[k] = nil end
+	for k in pairs(zoned) do zoned[k] = nil end
 end
 G.Forget = Forget
 local keptFor            -- your gathering skills and level the kept answers were made for
@@ -962,6 +966,113 @@ local function Safe(zone, level, here, margin)
 	local most = level + (margin or P.SAFE)
 	if zone == here then most = math.max(most, G.Workable(level)) end
 	return lo <= most
+end
+
+-- The Fishing that is enough in a zone, open water or pool, under every rule found: its fishing level + 95, where no fish
+-- gets away (G.CatchRate is 1). What Forever asks of a pool isn't known, and the levels are Classic's. nil: no level in the
+-- data. (DDS-01's ruling, CLAUDE_TEAM/ALTS_FIXES_20261226.md; for the alts only.)
+local SURE_BITE = 95
+local function SureIn(zone)
+	local z = ns.GatherZones[zone]
+	local base = z and z.fish and tonumber(z.fish[1])
+	return base and math.max(1, base + SURE_BITE) or nil
+end
+-- The lowest of those among the zones that have `item` (nil: none has a level), and whether a pool gives it.
+function G.FishSure(item)
+	local sure, pool = nil, false
+	for _, src in ipairs(G.Sources(item) or {}) do
+		if src.line == FISH then
+			if src.kind == "node" then pool = true end
+			for _, zone in ipairs(src.zone and { src.zone } or (spawnsIn[src.kind] and spawnsIn[src.kind][src.entry]) or {}) do
+				local need = SureIn(zone)
+				if need and (not sure or need < sure) then sure = need end
+			end
+		end
+	end
+	return sure, pool
+end
+
+-- The one zone for a character to gather `item` in, by its skill and level (ALTS_DESIGN.md 0b). who = { level (nil:
+-- not known), faction, skills = { [line] = rank }, sure (true, for an alt: fish only where its Fishing is enough for
+-- sure, SureIn; else a pool asks for Fishing only) }. Gives { zone, lo, hi, level, short, state }, not to be written
+-- to, or nil: no zone it can gather it in by skill. Of the zones with the item, less those no guide sends to
+-- (instances, capitals, enemy ground, starting isles, the blacklist):
+--   "fine"     its level suits the zone and the creature, by the guide's own rule (Safe, P.SAFE): the richest such zone
+--   "short"    none does: the one that asks the lowest level, and `short`, how many levels are missing to it
+--   "unknown"  the character's level isn't known (the lowest zone), or no zone with the item has a range (lo, hi nil)
+-- Equals: the richer one, then the lowest id. An item gathered by skill counts by that alone, not by who drops it.
+function G.ZoneFor(item, who)
+	if type(item) ~= "number" or type(who) ~= "table" or not MayFarm(item) or not G.Has() then return nil end
+	local offZones, offItems = G.Off()
+	if offItems and offItems[item] then return nil end
+	local have, side = who.skills or {}, Side(who)
+	local level = type(who.level) == "number" and who.level >= 1 and who.level or nil
+	local key = table.concat({ item, level or "?", side, have[HERB] or "", have[MINE] or "", have[SKIN] or "", have[FISH] or "", who.sure and "sure" or "" }, ":")
+	if zoned[key] ~= nil then return zoned[key] or nil end
+	local sources = Sources(item) or {}
+	local bySkill = false
+	for _, src in ipairs(sources) do if G.Need(src) then bySkill = true end end
+	-- (Worth's own level rule isn't used, only its amount: 60 while the level isn't known.)
+	local worker = { level = level or P.MAX_LEVEL, faction = side, skills = have }
+	local at = {}
+	for _, src in ipairs(sources) do
+		local line, need = G.Need(src)
+		local can
+		local sure = who.sure and line == FISH      -- (each zone's own, below)
+		if sure then
+			can = have[line] ~= nil
+		elseif line then
+			-- (A node with no skill in the data isn't one it is known to gather; a fishing pool asks for Fishing only.)
+			need = need or (line == FISH and 1) or nil
+			can = have[line] ~= nil and need ~= nil and have[line] >= need
+		else
+			can = not bySkill and not GATHER[src.line]
+		end
+		local whose = src.who or (src.kind == "mob" and ns.GatherSides and ns.GatherSides[src.entry]) or nil
+		if can and not (whose and whose ~= side) then
+			-- (The creature's middle level, as the guide's; cloth's own.)
+			local mob = src.kind == "mob" and math.floor(((src.lo or 0) + (src.hi or src.lo or 0)) / 2) or src.kind == "cloth" and src.need or 0
+			for _, zone in ipairs(src.zone and { src.zone } or (spawnsIn[src.kind] and spawnsIn[src.kind][src.entry]) or {}) do
+				local z = ns.GatherZones[zone]
+				if Open(z) and not G.SKIP[zone] and not (offZones and offZones[zone]) and not StartShut(zone) and not G.EnemyGround(zone, side)
+					and (not sure or have[line] >= (SureIn(zone) or math.huge)) then
+					local amount = Worth(src, z, zone, worker)
+					if amount > 0 then
+						amount = amount / math.max(1, (z.w or 1000) * (z.h or 1000) / 1e6)
+						local lo, hi = Levels(zone)
+						local e = at[zone]
+						if not e then
+							e = { zone = zone, lo = lo, hi = hi, all = 0, fine = 0 }
+							at[zone] = e
+						end
+						e.all = e.all + amount
+						e.asks = math.min(e.asks or math.huge, math.max(lo or 0, mob))
+						if level and Safe(zone, level) and mob <= level + P.SAFE then e.fine = e.fine + amount end
+					end
+				end
+			end
+		end
+	end
+	-- (A zone with a range before one without; then fine ones, the richest; else the lowest.)
+	local function Before(a, b)
+		if (a.lo ~= nil) ~= (b.lo ~= nil) then return a.lo ~= nil end
+		if (a.fine > 0) ~= (b.fine > 0) then return a.fine > 0 end
+		if a.fine ~= b.fine then return a.fine > b.fine end
+		if a.fine == 0 and a.asks ~= b.asks then return a.asks < b.asks end
+		if a.all ~= b.all then return a.all > b.all end
+		return a.zone < b.zone
+	end
+	local best
+	for _, e in pairs(at) do if not best or Before(e, best) then best = e end end
+	local out = false
+	if best then
+		out = { zone = best.zone, lo = best.lo, hi = best.hi, level = level, state = "unknown" }
+		if level and best.lo then
+			if best.fine > 0 then out.state = "fine" else out.state, out.short = "short", best.asks - level end
+		end
+	end
+	zoned[key] = out
+	return out or nil
 end
 
 -- Zones for gathering at a skill, best first: { { zone, score, targets = { src... }, best = { src, n },

@@ -1,4 +1,4 @@
--- New Layout (Preview) (WindowPreview.lua, DDS batch 20261220-211615-032550, contract C1-C5): the one
+-- New Layout (WindowPreview.lua, DDS batch 20261220-211615-032550, contract C1-C5): the one
 -- setting "newLayout", read by ns.Preview.On(); the Blizzard Layout not drawn while it is on, its own
 -- setting never written; Window.lua's SettingChanged laying the window out again, held in a fight and
 -- said once; switched through ns.Set, as the options' toggle does (Core.lua), with no row for it on the
@@ -687,7 +687,7 @@ Load("API.lua")
 Load("WindowBlizzard.lua")
 -- (The Blizzard Layout: inert while its setting is off, as it is until its own case below.)
 Load("WindowLayout.lua")
--- (New Layout (Preview): its own file, right after WindowLayout.lua in the .toc.)
+-- (New Layout: its own file, right after WindowLayout.lua in the .toc.)
 Load("WindowPreview.lua")
 
 local Window, W, Menu = ns.Window, ns.Win, ns.WinMenu
@@ -717,7 +717,7 @@ eq(S.recipe, 3839, "the first recipe is picked")
 ok(W.list:IsVisible() and W.summary:IsVisible() and W.craftBar:IsVisible(), "list, summary line and craft bar show")
 ok(not W.side:IsVisible(), "the detail column is shut")
 eq(W.craftBar.max.text.textValue, "Max 12", "Create All is Max, with how many")
--- ---- New Layout (Preview) ------------------------------------------------------------------------
+-- ---- New Layout ------------------------------------------------------------------------
 local P, Lay = ns.Preview, ns.WinLayout
 
 -- A case and its clean-up (run whether it passed or not), counted by the harness's T.case.
@@ -898,7 +898,7 @@ Case("in a fight: the new layout waits for its end, said once; the setting saved
 	eq(P.On(), false, "Preview.On() holds the layout on screen (off) until the fight ends")
 	eq(renders, 0, "no relayout in the fight")
 	eq(#PRINTED, 1, "one line said")
-	eq(PRINTED[1], "New Layout (Preview) switches once the fight ends.", "what it says")
+	eq(PRINTED[1], "New Layout switches once the fight ends.", "what it says")
 	ns.Set("newLayout", false)
 	ns.Set("newLayout", true)
 	eq(#PRINTED, 1, "pressed again in the same fight: no second line")

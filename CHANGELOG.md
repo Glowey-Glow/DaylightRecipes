@@ -1,5 +1,29 @@
 # Glowey's Recipes
 
+## 5.9.0
+
+- Card Look: now the look Recipes starts with, in the Card Style Standard. A look picked with Finish in Pick a Look stays, the window from before included. So does New Layout or the Blizzard Layout where it is on, and the look in use where Bold was picked before. Everyone else gets Card Look, also after only trying Card Look: Standard or New Layout with its switch in an earlier version and turning it off again. Default Window and Docked Pane stay in use.
+- Card Look: the window from before is Compact Layout in Pick a Look, or turn Card Look off in Options > Card Look.
+- Card Look: Open Details by Default is grayed out with it, as its details are always open.
+- Card Look and New Layout: "(Preview)" is gone from their names.
+- Card Look: open as the Auction House opens, with no room beside it, the window rolls up to its bar instead of covering the Auction House, and unrolls when the Auction House closes. Opened or unrolled there, it stays as it is.
+- Blizzard Layout: turning it on now turns Card Look and New Layout off. Before, it changed nothing while New Layout was on.
+- Alts: the Route tab shows which alts can assist with the route and through which step, based on their gathering or crafting skill and known recipes, such as "can assist through step 6 of 12". It also names what the next step needs. An alt whose skill or recipes aren't known yet says to log in on it or open the profession once.
+- Alts: a material still short on the route names an alt who can get it, or says why none can or that it can't tell. For a gathered one, it shows the zone, its levels and whether the alt's level is fine or how many levels short it is.
+- Alts: a fish is offered to an alt only when its Fishing is surely enough. Below that, Recipes says it can't tell, or which skill is needed, and the fish can't be put on a list.
+- Gathering Lists: Send Gathering List, under Alts on the Route tab, sends an alt what it can gather for the route. Pick the alt, the items and the amounts; what stays behind says why. A zone above the alt's level gives a warning, but the list can still be sent.
+- Pre-Craft Lists: Send Pre-Craft List, beside it, sends an alt what it can make for the route with recipes it knows. A recipe with a cooldown says so and starts at one craft. The alt sees the crafts, the materials on hand and needed, and Add to Queue, which queues just what is left to make.
+- Lists: the alt finds a Gathering List at the top of its Gathering page and a Pre-Craft List on its Professions page, with a chat line at login while something is left. What it gathers or crafts for the list counts by itself; crafts it queued as its own don't. Crafts made with the bank or mailbox open count when it closes. Count On Hand adds what it already had, and Decline turns the list down. A declined list goes back to the sender, and its items are to buy again.
+- Lists: both characters see the progress of each item. The sender has it on the Professions page: gathered or made, in the mail and arrived. Buy Instead stops waiting for what isn't gathered or made yet, Wait for puts it back, and Cancel ends the list. A chat line at login says when an alt finished or declined a list.
+- Lists: with the Docked Pane, they are on its Route tab.
+- Lists: what an alt is still getting or making is left out of what the queue has to buy, so it isn't bought twice. Sending a list doesn't change the route's steps or costs; Plan With Alts can.
+- Plan With Alts: a new switch under Gather It Yourself (Options > Route, and the Route tab's switches with Gather It Yourself on), off by default. On, the route also counts what alts can gather or make when this character can't, so its steps and costs can change. Such a material says who gathers or makes it and isn't in Still to Buy. Until its list is sent, the Queue tab still buys it. Zones above the alt's level, recipes with a cooldown, fish and items that can't be mailed don't count. A tool's materials are still bought.
+- Lists: the alt mails the items by hand, as Recipes sends no mail, then presses Mark as Sent, which records how many of each item were mailed. Undo takes the last one back, until some of it arrives or the session ends.
+- Lists: items count as arrived by themselves when taken from mail sent by the alt the list went to, up to what it gathered, made or marked as sent. Items handed over by bank or trade don't count by themselves: Mark as Received, on the sender's list, adds them with an amount.
+- Stage Materials: a new button on a small strip under the character's own bank. One press withdraws the materials the routes and the queue need, and deposits crafting materials that no route, queued recipe or open list for an alt uses. It checks the free space in the bags and the bank first; what doesn't fit stays where it is. Only whole stacks move, so it can take out a few more than needed. It stops when the bank closes or a fight starts, and the next press works out what is left. Materials in the Account Bank are named but not moved. Turn it off with Stage Materials Button in Options > Help Around the Game.
+- Fixed: Tours: in the Blizzard Layout, the Crafting card now describes Create All. Before, it described Max, which that layout doesn't have.
+- Fixed: Profession Window: with Daylight UI 3.2, pressing its Undo button after a change to Docked Pane no longer switches Daylight UI's own profession window off for good.
+
 ## 5.8.1
 
 - Fixed: What's New: Start Tour did nothing while Daylight UI's setup or another guide was open. Now a chat line says the tour starts when that closes, and it does.

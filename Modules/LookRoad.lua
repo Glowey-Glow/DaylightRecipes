@@ -152,6 +152,7 @@ function LookRoad.Draw(d, _, ctx)
 	local road = V.Road(plan, line, d)
 	Road(d, plan, line, ctx, road)
 	Step(d, plan, line, ctx, wait, road)
+	if ns.AltLines and ns.AltLines.Assist then ns.AltLines.Assist(d, plan, line) end
 	if current then P.Bags(d, plan, ctx, line) end
 	-- (Switch's slot is held on screen after its press: the page's own order. RoutePage's DrawRoute.)
 	d:Room("switch")

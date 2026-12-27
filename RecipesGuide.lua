@@ -472,20 +472,36 @@ local TOUR_5_7_0 = {
 }
 ns.WhatsNewTour57 = TOUR_5_7_0   -- (for the tests)
 
+-- Pick a Look (Modules/Styles.lua, looked up at the press) as an entry's offer: the note's main button. The options go
+-- first: the note can be opened from there, and Daylight UI's setup window would come up under them.
+local PICK_A_LOOK = { label = L["Pick a Look"],
+	fn = function(after) Guide.CloseOptions() ns.Styles.Open(after) end,
+	when = function() return Get("window") == "recipes" and ns.Styles ~= nil end }
+
 -- Newest first. An entry is keyed by the release it ships in (CHANGELOG.md's heading), and its
 -- lines are in all six language files. A player updating sees every entry above the one they
 -- read last (Guide.News), so 3.0.0's is what says why the window is suddenly small.
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
 	-- (The newest: its key is the release's number, CHANGELOG.md's heading, written nowhere else in this
-	-- file. No tour: Card Look is off to start, and the rest shows where it is used. Pick a Look shows it, from the
-	-- note's main button: Modules/Styles.lua, looked up at the press. The options go first: the note can be opened from
-	-- there, and Daylight UI's setup window would come up under them.)
-	{ version = "5.8.0", offer = { label = L["Pick a Look"],
-		fn = function(after) Guide.CloseOptions() ns.Styles.Open(after) end,
-		when = function() return Get("window") == "recipes" and ns.Styles ~= nil end }, lines = {
+	-- file. The start look: Core.lua's ns.Get. Alts and their lists: UI/AltLines.lua, UI/WorkListPage.lua. No tour: the
+	-- alts' part needs an alt and a route, and shows where it is used. Its own offer: a player from 5.8.x doesn't see
+	-- 5.8.0's entry, and the look may just have changed for them.)
+	{ version = "5.9.0", offer = PICK_A_LOOK, lines = {
+		function() return L["%s: now the look Recipes starts with. A look picked in %s stays."]:format(Pop(L["Card Look"]), Pop(L["Pick a Look"])) end,
+		function() return L["%s: the window from before is there too, as %s."]:format(Pop(L["Pick a Look"]), Pop(L["Compact Layout"])) end,
+		function() return L["%s on the %s tab: which alt can assist, and through which step, based on skill."]:format(Pop(L["Alts"]), Pop(L["Route"])) end,
+		function() return L["%s: what an alt can gather for the route, on that alt's %s page. Each zone says if the alt's level is high enough."]:format(Pop(L["Send Gathering List"]), Pop(L["Gathering"])) end,
+		function() return L["%s: what an alt can make for the route, on that alt's %s page."]:format(Pop(L["Send Pre-Craft List"]), Pop(L["Professions"])) end,
+		function() return L["%s, under %s: the route counts what alts can gather or make. Off by default."]:format(Pop(L["Plan With Alts"]), Pop(L["Gather It Yourself"])) end,
+		function() return L["%s tab: what an alt is still getting or making is left out of what to buy."]:format(Pop(L["Queue"])) end,
+		function() return L["%s: for items the list didn't count. Mail from the alt counts by itself when taken."]:format(Pop(L["Mark as Received"])) end,
+		function() return L["%s at the character bank: withdraws needed crafting materials and deposits unneeded ones. Checks space first."]:format(Pop(L["Stage Materials"])) end,
+	} },
+	-- (5.8.0. No tour: what it adds shows where it is used, and Pick a Look has a sample of every look.)
+	{ version = "5.8.0", offer = PICK_A_LOOK, lines = {
 		function() return L["%s: a sample of each look, picked with a click."]:format(Pop(L["Pick a Look"])) end,
-		function() return L["%s: the window's pages as cards, %s or %s; off until turned on in %s."]:format(Pop(L["Card Look (Preview)"]), Pop(L["Standard"]), Pop(L["Bold"]), Pop(ns.SettingsPath())) end,
+		function() return L["%s: the window's pages as cards, %s or %s."]:format(Pop(L["Card Look"]), Pop(L["Standard"]), Pop(L["Bold"])) end,
 		function() return L["%s: closes when combat starts and can't be opened until it ends."]:format(Pop(L["Recipes Window"])) end,
 		function() return L["%s on the %s tab: what the queue needs in a small window, under %s, %s and %s."]:format(Pop(L["Pop Out List"]), Pop(L["Queue"]), Pop(L["Farm"]), Pop(L["Vendor"]), Pop(L["AH"])) end,
 		function() return L["%s tab: what each material still to buy costs, with the total below."]:format(Pop(L["Queue"])) end,
@@ -707,7 +723,7 @@ Guide.AddTour("window", {
 				return string.format(L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."],
 					Pop(L["Professions"]), Pop(L["Link to Chat"]), Pop(L["Unlearn"]))
 			end
-			return string.format(L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts."], Pop(L["Link to Chat"]), Pop(L["Unlearn"]), Pop(L["Professions"]), Pop(L["Show Alts' Professions"]))
+			return string.format(L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts there."], Pop(L["Link to Chat"]), Pop(L["Unlearn"]), Pop(L["Professions"]), Pop(L["Show Alts' Professions"]))
 		  end,
 		  key = function()
 			if Layout() then return L["Press a profession's tab to open it."] end
@@ -737,7 +753,13 @@ Guide.AddTour("window", {
 			return { b, p.list }
 		  end },
 		{ title = L["Crafting"],
-		  text = string.format(L["%s fills in all you can make; Queue queues it instead. Queue materials show on the strips at vendors and the Auction House."], Pop(L["Max"])),
+		  text = function()
+			-- (The Blizzard Layout: the same button is Create All, WindowList.lua's cb.max and WindowLayout.lua's Lay.FitBar.)
+			if Layout() then
+				return L["Create All (Enchant All for enchants) makes all you can at once; Shift-click only fills in the count. Queue queues it instead. Queue materials show on the strips at vendors and the Auction House."]
+			end
+			return string.format(L["%s fills in all you can make; Queue queues it instead. Queue materials show on the strips at vendors and the Auction House."], Pop(L["Max"]))
+		  end,
 		  key = L["Set how many, then press Create (X on a controller)."],
 		  enter = OnTab("recipes"),
 		  part = function() return Parts().craft end },
@@ -804,14 +826,13 @@ Guide.AddTour("window", {
 		  when = function()
 			return Get("window") ~= "recipes" and ns.Pane ~= nil and ns.Pane.ProfitCould ~= nil and ns.Pane.ProfitCould() == true
 		  end },
-		-- (The option to lay the window out like the game's, told while it's off. Not while New Layout
-		-- (Preview) is on: Blizzard Layout yields to it (WindowLayout.lua's Lay.On), so turning it on would show
-		-- nothing of what this card says.)
+		-- (The option to lay the window out like the game's, told while it's off. In Card Look and New Layout too: turning
+		-- it on turns those off, Core.lua's BlizzardSet.)
 		{ title = L["Blizzard Layout"],
 		  text = string.format(L["%s in the options lays this window out like the game's: professions as tabs on the left, the recipe always on the right, its pages as tabs under it."], Pop(L["Blizzard Layout"])),
 		  key = L["Turn on Blizzard Layout in the options to try it."],
 		  when = function()
-			return Get("window") == "recipes" and Get("blizzardLayout") ~= true and not (ns.Preview ~= nil and ns.Preview.On() == true)
+			return Get("window") == "recipes" and Get("blizzardLayout") ~= true
 		  end },
 		{ title = L["Settings"], text = Settings, key = L["Retake Tour on the Help card replays this tour."] },
 	},

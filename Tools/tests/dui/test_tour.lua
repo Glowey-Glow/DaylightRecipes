@@ -154,7 +154,7 @@ for _ = 1, 10 do
 	Guide.Next()
 	Advance(1.5)
 end
--- (Since 5.8.0 the newest three are 5.8.0, which has no tour, 5.7.0 and 5.6.0: with the game's window, 5.7.0's
+-- (Since 5.9.0 the newest three are 5.9.0 and 5.8.0, which have no tour, and 5.7.0: with the game's window, 5.7.0's
 -- Plan From Bags is the only step Help reaches; its route, queue and window cards are the Recipes Window's.)
 check("it walked 5.7.0's options step from Help", table.concat(titles, ", ") == L["Plan From Bags"], table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())

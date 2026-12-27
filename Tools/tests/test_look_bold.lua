@@ -354,7 +354,7 @@ local function Fresh(w, tab)
 	w.Tab(tab)
 end
 -- The choices of the options that were buttons in the window: none may be one again, on the tab on show.
-local CHOICES = { "Card Look (Preview)", "Standard", "Bold", "Lanes", "Wall", "Graph", "Blocks" }
+local CHOICES = { "Card Look", "Standard", "Bold", "Lanes", "Wall", "Graph", "Blocks" }
 local function NoChoices(w, what)
 	for _, e in ipairs(Frames(w)) do
 		for _, word in ipairs(CHOICES) do T.ok(not (rawget(e.frame, "FitWidth") and e.texts[1] == word), what .. ": no button " .. word) end

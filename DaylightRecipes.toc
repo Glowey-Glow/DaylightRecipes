@@ -48,6 +48,7 @@ Store.lua
 Character.lua
 Can.lua
 Origins.lua
+Data\WorkLists.lua
 Ignore.lua
 Prices.lua
 Ranks.lua
@@ -57,6 +58,7 @@ Where.lua
 TrainerFacts.lua
 RouteData.lua
 RouteSourcing.lua
+Modules\AltSources.lua
 RouteGuide.lua
 RouteSpecs.lua
 RouteSolver.lua
@@ -108,7 +110,13 @@ Modules\LookBook.lua
 Modules\LookProfit.lua
 Modules\PinnedList.lua
 UI\StyleCards.lua
+UI\AltLines.lua
+UI\WorkListPage.lua
 Modules\Styles.lua
+Modules\StagePlan.lua
+Modules\StageMover.lua
+Modules\Stage.lua
+UI\StageStrip.lua
 Swap.lua
 Key.lua
 API.lua

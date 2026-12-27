@@ -94,8 +94,8 @@ end
 
 local function Other() return W.alt ~= nil or W.gather ~= nil end
 
--- (Rolled up only while there is a craft bar to roll up to and no tour is showing the window:
--- W.Rolled, WindowList.lua.)
+-- (Rolled up by the player only while there is a craft bar to roll up to, and never while a tour is
+-- showing the window: W.Rolled, WindowList.lua, and below for rolled up by itself.)
 -- (The Blizzard Layout, WindowLayout.lua, has its details always open, so no state of its own
 -- here: "layout". Rolled up it is the compact window's rolled-up bar.)
 local function Mode()
@@ -120,13 +120,18 @@ end
 
 -- Host.Window's open, close and toggle test (a close fades out first), else the frame's own.
 function Hw.Open()
+	-- (Opened by the player: no longer rolled up by itself. One still fading out never hid, so it is drawn again.)
+	local folded = Hw.auto ~= nil
+	Hw.EndAuto()
 	local H = ns.Host
-	if H and H.Open and win.__gloweyWin then return H.Open(win) end
-	if not win:IsShown() then
+	if H and H.Open and win.__gloweyWin then
+		H.Open(win)
+	elseif not win:IsShown() then
 		win:SetAlpha(0)
 		win:Show()
 		API.Fade(win, 1, "FAST")
 	end
+	if folded then Window.Render() end
 end
 function Hw.Close()
 	local H = ns.Host
@@ -170,18 +175,51 @@ function Hw.SaveSpot(t)
 end
 -- Whether the dock may stand the window beside the Auction House (its want(), asked at every look): not with Window
 -- Placement on Floating, and not in Card Look when its width (State.LOOK_W) fits on neither side of the Auction House's own window: no
--- pane folds for it then, and it keeps its own spot. (Rolled up too, so rolling up and down never moves it. The Auction
--- House's window alone is measured: what is docked to it moves with this answer.)
+-- pane folds for it then, and it keeps its own spot. (Rolled up by the player too, so rolling up and down never moves it.
+-- Rolled up by itself for want of room, Hw.auto below: the bar's own width, so it stands beside the Auction House.)
 function Hw.Wanted()
 	if Window.Floating() then return false end
+	if not (win and Hw.Cards()) then return true end
+	return Hw.Fits(Hw.auto == true and W.Rolled() and win:GetWidth() or State.LOOK_W) ~= false
+end
+-- Whether the window at this width fits on a side of the Auction House, and the Auction House's own rect; nil when there is
+-- none to measure. (Its window alone is measured: what is docked to it moves with this answer.)
+function Hw.Fits(width)
 	local D = ns.Dock
-	if not (win and Hw.Cards() and D and D.HostOf and D.RectOf and D.SolveNeighbor) then return true end
+	if not (win and D and D.HostOf and D.RectOf and D.SolveNeighbor) then return nil end
 	local host = D.HostOf("ah")
 	local box = host and D.RectOf(host)
 	local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
-	if not (box and sw and sw > 0 and sh and sh > 0) then return true end
+	if not (box and sw and sw > 0 and sh and sh > 0) then return nil end
 	local s = win:GetScale()
-	return D.SolveNeighbor(box, box.t, State.LOOK_W * s, win:GetHeight() * s, { w = sw, h = sh }) ~= nil
+	return D.SolveNeighbor(box, box.t, width * s, win:GetHeight() * s, { w = sw, h = sh }) ~= nil, box
+end
+
+-- ROLLED UP BY ITSELF at the Auction House (CLAUDE_TEAM/CARD_DEFAULT_PLAN.md, ruling B): Card Look, open as the Auction House opens and with no
+-- room beside it, folds to its bar, and unfolds as the Auction House closes. Only in memory, never in the saved
+-- DB().rolled, so a /reload there leaves the player's own choice. The events: by Window.SetRolled.
+--   Hw.auto   true: folded by itself; "kept": the player moved it since, so it stays folded until it is unrolled or
+--             closed; nil: as the player has it
+--   Hw.armed  the Auction House just opened over the open window: a look at the room is still due
+Hw.Kept = W.Rolled    -- (the player's own choice: WindowList.lua)
+-- (Folded by itself it needs no craft bar: on a page without one the header alone is left, with Unroll on it.)
+function W.Rolled()
+	if Hw.auto == nil then return Hw.Kept() end
+	return not Window.tourRaised and Hw.Cards()
+end
+-- The player's again (opened, closed, rolled or unrolled by hand). The dock lets the bar go first, as it stands beside the
+-- Auction House only while folded by itself.
+function Hw.EndAuto()
+	Hw.armed = nil
+	if Hw.auto == nil then return end
+	Hw.auto = nil
+	local D = ns.Dock
+	if Hw.neighbor and D and D.Unsnap and Window.Snapped() then pcall(D.Unsnap, Hw.neighbor) end
+end
+-- Moved by the player: it stays as it is now, also after the Auction House closes.
+function Hw.KeepAuto()
+	Hw.armed = nil
+	if Hw.auto then Hw.auto = "kept" end
 end
 function Window.Shown() return win ~= nil and win:IsShown() end
 function Window.Mode()
@@ -1045,6 +1083,7 @@ local function Draggable()
 		local g = grab
 		win.dragging, grab = nil, nil
 		Watch(false)
+		Hw.KeepAuto()
 		-- (Where the drag had it, at the scale it has now: a Daylight UI slide or the dock may have moved it since.)
 		local s = win:GetScale()
 		if g and not InCombatLockdown() and type(s) == "number" and s > 0 then Put(g.spotX / s, g.spotY / s) end
@@ -1224,6 +1263,8 @@ local function Build()
 		end
 	end)
 	win:HookScript("OnHide", function()
+		-- (Closed: no longer rolled up by itself. Hidden with the whole screen, Alt+Z, it still says it is shown.)
+		if not win:IsShown() then Hw.EndAuto() end
 		-- (Raised for a tour that is over (TourRaise, TourDone not reached): back to its own layer. W8)
 		if not Window.tourRaised and win:GetFrameStrata() ~= "MEDIUM" then win:SetFrameStrata("MEDIUM") end
 		-- (A page's secure stand-in over one of its buttons goes with it: SecureOver.lua.)
@@ -1343,6 +1384,8 @@ local function PreviewSwitched()
 	local turned = win ~= nil and Hw.Cards() ~= Hw.cards
 	if turned then
 		if Hw.EndDrag then Hw.EndDrag() end
+		-- (Rolled up by itself was for the look that was on. The dock is told below.)
+		Hw.auto, Hw.armed = nil, nil
 		if slider then slider:SetScript("OnUpdate", nil) end
 		slideW = nil
 		if W.Look then W.Look.Settle(Window.Parts()) end
@@ -1395,15 +1438,16 @@ Render = function()
 	-- (Blizzard Style without Daylight UI: the title bar, tabs and buttons, WindowBlizzard.lua.)
 	if W.Blz then W.Blz.Paint(rolled, mode == "expanded") end
 	-- (Nothing to roll up to, someone's linked recipes or no profession open: no Roll Up button.
-	-- Details then sits where it would have.)
-	local canRoll = List.CanRoll()
+	-- Details then sits where it would have. Rolled up by itself there: the button stays, to unroll.)
+	local canRoll = rolled or List.CanRoll()
 	rollButton:SetShown(canRoll)
 	detailsButton:ClearAllPoints()
 	detailsButton:SetPoint("RIGHT", canRoll and rollButton or (win.swapButton or closeButton), "LEFT", -6, 0)
 	win.grip:SetShown(not rolled)
 
 	local foot = List.PaintCraftBar()
-	Size(mode, foot > 0 and foot or State.FOOT)
+	-- (Rolled up by itself with no craft bar: the header's height alone.)
+	Size(mode, (rolled or foot > 0) and foot or State.FOOT)
 	tabRow:SetShown(not rolled and tabsH > 0)
 	tabRow:SetHeight(math.max(1, tabsH))
 	body:ClearAllPoints()
@@ -1576,15 +1620,75 @@ function Window.ToggleDetails()
 	Window.SetDetails(Mode() ~= "expanded")
 end
 
-function Window.SetRolled(rolled)
-	local db = DB()
-	if (db.rolled == true) == (rolled and true or false) then return end
-	State.SetRolled(db, rolled)
+-- The window drawn again, just rolled up or unrolled.
+function Hw.Refold()
 	Menu.Close()
 	if slider then slider:SetScript("OnUpdate", nil) end
 	slideW = nil
 	Window.Render()
 end
+
+function Window.SetRolled(rolled)
+	local db = DB()
+	-- (Rolled up by itself counts as rolled up: unrolled by hand, it stays unrolled.)
+	if (db.rolled == true or Hw.auto ~= nil) == (rolled and true or false) then return end
+	Hw.EndAuto()
+	State.SetRolled(db, rolled)
+	Hw.Refold()
+end
+
+-- The room beside the Auction House, looked at once it is on screen: no side has Card Look's width and the window is over
+-- the Auction House, so it rolls up by itself, on any page. Not with something in hand (a drag, a tour).
+function Hw.LookForRoom()
+	if not Hw.armed then return end
+	if InCombatLockdown() or not Hw.Shown() or not Hw.Cards() or W.Rolled() or Window.tourRaised or win.dragging
+		or (win.grip and win.grip.grab) then
+		Hw.armed = nil
+		return
+	end
+	local D = ns.Dock
+	if not D then return end
+	-- (The dock finds the Auction House's window in its own look; this one may come before it.)
+	if D.Run then pcall(D.Run, "ah") end
+	local fits, box = Hw.Fits(State.LOOK_W)
+	if fits ~= false then return end
+	local at = D.RectOf(win)
+	if at and D.Hits and not D.Hits(at, box) then return end
+	Hw.armed, Hw.auto = nil, true
+	Hw.Refold()
+end
+
+-- AUCTION_HOUSE_SHOW and AUCTION_HOUSE_CLOSED: the events the game's own window opens and closes on (Forever's Blizzard_Game
+-- EventImplementation.lua, HandleAuctionHouseShow and HandleAuctionHouseClosed), and Daylight UI's (DaylightUI_AuctionHouse
+-- AH.lua). Its close button ends in the second one too (AuctionHouseFrameMixin:OnHide, C_AuctionHouse.CloseAuctionHouse).
+local house = CreateFrame("Frame")
+house:RegisterEvent("AUCTION_HOUSE_SHOW")
+house:RegisterEvent("AUCTION_HOUSE_CLOSED")
+house:SetScript("OnEvent", function(_, event)
+	if event == "AUCTION_HOUSE_SHOW" then
+		-- (Sent again while it is open: nothing new, and the player may have unrolled the window since.)
+		if Hw.house then return end
+		Hw.house = true
+		-- (Only a window open now: one opened at the Auction House stays as it was opened.)
+		if not (win and Hw.Shown() and Hw.Cards()) or W.Rolled() then return end
+		local visit = {}
+		Hw.armed = visit
+		local function Look() if Hw.armed == visit then Hw.LookForRoom() end end
+		-- (A frame later the game's window is up. With Daylight UI only the later look counts: its windows slide aside for each
+		-- other first, 0.2 s, as GloweyLib's Dock waits for too.)
+		if ns.standalone then C_Timer.After(0, Look) end
+		C_Timer.After(0.35, function()
+			Look()
+			if Hw.armed == visit then Hw.armed = nil end
+		end)
+		return
+	end
+	Hw.house, Hw.armed = nil, nil
+	if Hw.auto == true then
+		Hw.EndAuto()
+		if Window.Shown() then Hw.Refold() end
+	end
+end)
 
 -- The Window Height setting, from a drag of the bottom edge (the options slider writes it itself).
 function Window.SetHeight(h)
@@ -1627,13 +1731,14 @@ end
 function Window.ResetPlace()
 	Hw.SaveSpot(nil)
 	if win and not Snapped() then
+		Hw.KeepAuto()
 		Place()
 		Hw.Moved()
 	end
 	Window.SetHeight(State.H)
 end
 
-local previewWaits = false   -- a New Layout (Preview) switch waits for a fight's end (said once)
+local previewWaits = false   -- a New Layout switch waits for a fight's end (said once)
 ns.me.On("SettingChanged", function(scope, path)
 	-- (Daylight UI's own scale changed: DaylightUI/DB.lua:43.)
 	if scope == "general" and path == "scale" then
@@ -1667,7 +1772,7 @@ ns.me.On("SettingChanged", function(scope, path)
 		local H = ns.Host
 		if H and H.Fighting and H.AfterFight and H.Fighting() then
 			if not previewWaits then
-				ns.Print(path == "newLayout" and L["New Layout (Preview) switches once the fight ends."]
+				ns.Print(path == "newLayout" and L["New Layout switches once the fight ends."]
 					or L["Card Look switches once the fight ends."])
 			end
 			previewWaits = true
@@ -1798,6 +1903,8 @@ end
 -- tourRaised is up: W.Rolled).
 local tourBefore        -- { want, tab }: the tab asked for and the tab saved when the tour began
 function Window.ShowForTour()
+	-- (Rolled up by itself at the Auction House: asked for here, so it stays unrolled.)
+	Hw.EndAuto()
 	if not Window.tourRaised then tourBefore = { want = want, tab = win and DB().tab or nil, had = win ~= nil } end
 	Window.tourRaised = true
 	if Window.Shown() then Window.TourRaise() else Window.Toggle(true) end
@@ -1964,6 +2071,8 @@ function Window.SessionStarted(again)
 	S.mode = "win"
 	if ns.Where then ns.Where.ForgetKnown() end
 	ns.ReadProfession()
+	-- (Someone's linked recipes have no bar to roll up to: the window opens for them, off the Auction House's side.)
+	if Linked() then Hw.EndAuto() end
 	-- (Kept only when the trade skill is still the one from before the fight: another one opened
 	-- in it shows its recipes, not the page left from before.)
 	if keep and S.line ~= before then
@@ -2166,6 +2275,7 @@ function Window.ShowAlt(guid, line)
 	Ensure()
 	if altDoc then altDoc:Top() end
 	-- (Its page has no place rolled up: it unrolls.)
+	Hw.EndAuto()
 	State.SetRolled(DB(), false)
 	if not Hw.Shown() then Hw.Open() end
 	Window.Render()
@@ -2180,6 +2290,7 @@ function Window.ShowGather(game)
 	if last then last.gather = game end
 	Ensure()
 	if altDoc then altDoc:Top() end
+	Hw.EndAuto()
 	State.SetRolled(DB(), false)
 	if not Hw.Shown() then Hw.Open() end
 	Window.Render()
