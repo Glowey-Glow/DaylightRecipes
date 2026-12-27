@@ -1,5 +1,10 @@
 # Glowey's Recipes: Profit
 
+## 5.9.1 (in the Glowey's Recipes 5.9.1 download)
+
+- Fixed: Plan: Queue the Plan works again after its recipes were taken out of the queue. With only some of the plan's own recipes missing, it adds just those, and crafts already made aren't asked for again. Before, it said Plan Queued and added nothing.
+- Fixed: Plan: Check Prices now goes through every item the plan buys. Before, it stopped after the first.
+
 ## 5.8.0 (in the Glowey's Recipes 5.8.0 download)
 
 - Prices: every amount that uses an Auction House price now says Estimate, as those prices change so often: Profit per Craft (Estimate), Sale Estimate After the 5% Cut, Profit If All Sell (Estimate), and Materials per Craft (Estimate) and Total Crafting Estimate when a material is bought there. The amounts themselves are worked out as before.

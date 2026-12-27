@@ -3016,10 +3016,10 @@ local function QueueParts(line)
 				steps[i], entries[i] = { spell = e.spell, taught = TaughtBy(r.from) }, e
 			else
 				-- (What it makes as Queue.Needs counts it. A spell with no data: no materials, makes nothing.)
-				local makes, each = ns.Calc.Output(e.spell)
+				local makes, each = ns.Calc.Least(e.spell)
 				-- (A Pre-Craft List's entry makes for another character: nothing for the steps after it.)
 				if e.list then makes = nil end
-				steps[i] = { uses = ns.Calc.Materials(e.spell), makes = makes, each = max(1, floor(each or 1)) }
+				steps[i] = { uses = ns.Calc.Materials(e.spell), makes = makes, each = each or 1 }
 			end
 		end
 	end

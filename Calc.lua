@@ -19,7 +19,7 @@ local NONE = {}
 -- profession switch: thrown away when its list updates (below) as well as by Calc.Forget.
 local live = {}    -- spell -> { color, canSkillUp, numSkillUps }, or NONE (not one you know)
 local matsOf = {}  -- spell -> Calc.Materials' list
-local outs = {}    -- spell -> { itemID, count }
+local outs = {}    -- spell -> { itemID, count, the game's least (nil: not said) }
 local shifts = {}  -- spell -> { line, skill, shift }: Calc.RouteThresholds' correction
 
 -- Bumped whenever the answers are thrown away (prices, talents, reputation, a setting): the route
@@ -1154,12 +1154,26 @@ function Calc.Output(spell)
 	if type(s) == "table" and type(s.outputItemID) == "number" and s.outputItemID > 0 then
 		local lo = s.quantityMin or 1
 		local hi = max(lo, s.quantityMax or lo)
-		outs[spell] = { s.outputItemID, (lo + hi) / 2 }
+		outs[spell] = { s.outputItemID, (lo + hi) / 2, s.quantityMin }
 		return s.outputItemID, (lo + hi) / 2
 	end
 	local data = ns.Recipes and ns.Recipes[spell]
 	local out = data and data[4]
 	if type(out) == "table" and out[1] then return out[1], out[2] or 1 end
+end
+
+-- itemID, the fewest one craft makes: for how many crafts a number of units takes, and what queued crafts are sure to
+-- cover. (Calc.Output's count is the average, for costs and sales.) The game's least, else the data's count floored;
+-- never under 1. nil as Output.
+function Calc.Least(spell)
+	local itemID = Calc.Output(spell)
+	if not itemID then return nil end
+	local least = outs[spell] and outs[spell][3]
+	if not least then
+		local data = ns.Recipes and ns.Recipes[spell]
+		least = data and type(data[4]) == "table" and data[4][2]
+	end
+	return itemID, max(1, floor(tonumber(least) or 1))
 end
 
 -- One craft's materials, each costed as Calc.MakeOrBuy has it (the one cost: Calc.Worth's too):

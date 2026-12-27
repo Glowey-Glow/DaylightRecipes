@@ -1279,7 +1279,16 @@ local function Market(o)
 	ns.HasData = function() return true end
 	ns.Where.Required, ns.Where.TrainerRows = Nothing, Nothing
 	ns.Tips = { LineName = function() return "Leatherworking" end }
-	ns.Queue = { Add = Logs("add") }
+	-- (What Profit asks the queue: what was added is in it, nothing is crafted here.)
+	local queued, add = {}, Logs("add")
+	ns.Queue = {
+		Add = function(spell, count, ...)
+			queued[#queued + 1] = { spell = spell, count = count }
+			return add(spell, count, ...)
+		end,
+		List = function() return queued end,
+		Crafted = function() return 0 end,
+	}
 	Sized(ns)
 	PG.Load(ns, "Doc.lua")
 	PG.Load(ns, "Pages.lua")

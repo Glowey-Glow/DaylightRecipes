@@ -6,16 +6,13 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.9.0
-- **Card Look:** now the look Recipes starts with. A look picked with Finish in **Pick a Look** stays, and the window from before is there as **Compact Layout**.
-- **Alts on the Route Tab:** which alt can assist and through which step, based on skill and known recipes. A material to gather shows the zone, its levels and whether the alt's level is high enough.
-- **Send Gathering List** and **Send Pre-Craft List:** ask an alt for what it can gather or make for the route. Both characters see the progress, and the queue doesn't buy it twice.
-- **Mark as Sent:** the alt mails the items by hand, then marks them. Mail from the alt counts as arrived when taken.
-- **Plan With Alts** (off by default, under Gather It Yourself): the route also counts what alts can gather or make.
-- **Stage Materials:** a button at the character's own bank that withdraws what the routes and the queue need and deposits crafting materials they don't. It checks for space first, moves whole stacks, and stops when the bank closes or a fight starts.
-- **Auction House:** with no room beside it, an open Card Look window rolls up to its bar until the Auction House closes.
-- **Blizzard Layout:** turning it on now turns Card Look and New Layout off.
-- **Daylight UI 3.2:** its Undo button no longer switches Daylight UI's own profession window off for good after a change to Docked Pane.
+## New in 5.9.1
+- **Profit:** Queue the Plan works again after its recipes were taken out of the queue, and Check Prices goes through every item the plan buys.
+- **Queue and Pre-Craft Lists:** a recipe that makes a varying number counts with the fewest one craft makes. Before, too few crafts or materials could be planned.
+- **Bank:** materials moved just before the bank closes are counted in the right place. A move the game reports only as it closes, or after, waits for the next visit.
+- **Auction House:** with Daylight UI, the Card Look window opened there for the first time after login no longer covers part of it on smaller screens.
+- **Card Look:** since 5.9.0, the look Recipes starts with. The window from before is **Compact Layout** in **Pick a Look**.
+- **Alts and Bank:** since 5.9.0, the Route tab shows which alts can assist and sends them a Gathering List or Pre-Craft List, and **Stage Materials** at the character's own bank withdraws what the routes and the queue need.
 
 ## The window
 Open any profession and Glowey's Recipes' window takes the place of the game's (and Daylight UI's or Mogul's), at the left of the screen. It opens the way you left it. Drag the bottom edge to make it taller.

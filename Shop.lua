@@ -2615,8 +2615,8 @@ function Shop.Auction()
 	-- the strip stays, counting none, so its list can say so.)
 	if not any then
 		HideStrip(auction)
-		-- (A check of prices has no list left to be for.)
-		if ns.Prices and ns.Prices.StopCheck then ns.Prices.StopCheck() end
+		-- (The strip's own check of prices has no list left to be for. Another page's goes on.)
+		if ns.Prices and ns.Prices.StopCheck then ns.Prices.StopCheck("strip") end
 		return true
 	end
 	local tags = Tags(whole.list)
@@ -2713,8 +2713,9 @@ function Shop.Auction()
 	-- "Check Prices" (Prices.Check, as 2.7.0's FitCheck): asks the Auction House for the price
 	-- steps of every item listed, one after another; Stop while it runs. Only where prices can be
 	-- checked (Prices.CanCheck: not with DaylightMogul's prices, nor with Auction House prices
-	-- off). A check started on another list (the other of the pair, another tag, other items) is
-	-- stopped: sig is what this one is made of.
+	-- off). A check the strip started on another list (another tag, other items) is stopped: sig is
+	-- what this one is made of. One started elsewhere (Profit's, a route's) goes on; the strip shows how far
+	-- it is, and its Stop ends it.
 	local P = ns.Prices
 	local check
 	if P and P.CanCheck and P.CanCheck() then
@@ -2722,7 +2723,7 @@ function Shop.Auction()
 		for _, r in ipairs(a.list) do sig[#sig + 1] = r.itemID end
 		table.sort(sig, function(x, y) return tostring(x) < tostring(y) end)
 		sig = table.concat(sig, ",")
-		if P.Checking() and auction.checkSig ~= sig then P.StopCheck() end
+		if P.Checking() and auction.checkSig ~= sig then P.StopCheck("strip") end
 		local done, total = P.Checking()
 		local ids, seen, oldest = {}, {}, nil
 		for _, r in ipairs(list) do
@@ -2748,10 +2749,11 @@ function Shop.Auction()
 		end
 		check.run = function()
 			if P.Checking() then
-				P.StopCheck()
+				-- (Only when the button said Stop: a check started elsewhere since it was drawn goes on.)
+				if done then P.StopCheck() end
 			elseif #ids > 0 then
 				auction.checkSig = sig
-				P.Check(ids, function() Shop.Refresh() end)
+				P.Check(ids, function() Shop.Refresh() end, "strip")
 			end
 			Shop.Auction()
 			ns.Pad.Settle()

@@ -280,7 +280,7 @@ end
 -- What a craft makes at the least, and the crafts for that many units (Queue's own count, once it is there).
 local function Yield(spell)
 	local each
-	if spell and ns.Calc and ns.Calc.Output then each = select(2, ns.Calc.Output(spell)) end
+	if spell and ns.Calc and ns.Calc.Least then each = select(2, ns.Calc.Least(spell)) end
 	return math.max(1, math.floor(tonumber(each) or 1))
 end
 function AltLines.Crafts(spell, units)

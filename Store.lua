@@ -825,6 +825,7 @@ end
 
 local bankTries = 0      -- this visit's retries since its last read
 local bankVisit = 0      -- the last opening: an earlier one's retry does nothing
+local bankWaits          -- the opening whose retry is pending: a bag event meanwhile starts no second one and uses up no try
 local ReadBank
 function ReadBank()
 	if not bankOpen then return false end
@@ -846,10 +847,12 @@ function ReadBank()
 		end
 		-- Its tabs not filled in yet: asked again shortly (a few times), never saved empty.
 		if (tabs and not TabsReady(tabs)) or (acct and not TabsReady(acct)) then
-			if bankTries < 5 then
+			if bankTries < 5 and bankWaits ~= bankVisit then
 				bankTries = bankTries + 1
 				local opening = bankVisit
+				bankWaits = opening
 				C_Timer.After(0.5, function()
+					if bankWaits == opening then bankWaits = nil end
 					if not bankOpen or bankVisit ~= opening then return end
 					if ReadBank() then
 						Store.version = Store.version + 1
@@ -884,6 +887,17 @@ function ReadBank()
 		db.account.bank = shared
 	end
 	return changed
+end
+
+-- The bags and, while it is open, the bank, in one go: an item moved between them is in one count, not in both or neither.
+-- (An error in one is reported, and doesn't keep the other from being read, saved and announced.)
+local function ReadHeld()
+	local any = false
+	for _, read in ipairs({ ReadBags, ReadBank }) do
+		local ok, changed = pcall(read)
+		if not ok then geterrorhandler()(changed) elseif changed then any = true end
+	end
+	return any
 end
 
 -- BOUGHT AT THE AUCTION HOUSE, NOT SEEN IN THE MAILBOX YET. What is bought there comes by mail
@@ -1351,6 +1365,14 @@ function Store.Fetch(item)
 	return nil
 end
 
+-- Something moved. With the bank open, bags and bank are read on the next frame (several events in one: once), so that a close
+-- a moment later finds both counts right. Nothing of the bank is read at its close: no file proves its slots can still be read
+-- then, and an empty reading must not be saved. So one gap stays: a move whose event comes only with the close or after it is
+-- seen in the bags alone, until the next visit.
+local function HeldSoon()
+	if bankOpen then Soon("held", ReadHeld, 0) else Soon("bags", ReadHeld) end
+end
+
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD", "GAME_RULES_CHANGED", "NEUTRAL_FACTION_SELECT_RESULT", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
 	"PLAYERBANKSLOTS_CHANGED", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "MERCHANT_SHOW",
@@ -1398,24 +1420,23 @@ f:SetScript("OnEvent", function(_, event, a, b)
 		end
 		if event == "PLAYER_LOGIN" then
 			if type(UnitLevel) == "function" then Store.SaveLevel(UnitLevel("player")) end
-			Soon("bags", ReadBags, 2)
+			Soon("bags", ReadHeld, 2)
 			-- (Origins.lua's first record of what this character holds, before any new loot.)
 			if ns.Origins then ns.Origins.SettleSoon() end
 		end
 	elseif event == "BAG_UPDATE_DELAYED" then
-		Soon("bags", ReadBags)
-		if bankOpen then Soon("bank", ReadBank) end
+		HeldSoon()
 	elseif event == "BANKFRAME_OPENED" then
 		VisitEnd()
 		bankOpen = true
 		bankVisit, bankTries = bankVisit + 1, 0
-		Soon("bank", ReadBank, 0.2)
+		Soon("bank", ReadHeld, 0.2)
 	elseif event == "BANKFRAME_CLOSED" then
 		bankOpen = false
 		if ns.Origins then ns.Origins.SettleSoon() end
 		if ns.ShowingPlan and ns.ShowingPlan() then ns.ChangedSoon() end
 	elseif event == "PLAYERBANKSLOTS_CHANGED" then
-		if bankOpen then Soon("bank", ReadBank) end
+		if bankOpen then HeldSoon() end
 	elseif event == "MAIL_CLOSED" then
 		mailOpen = false
 		VisitClosed()

@@ -179,6 +179,11 @@ local R = {
 		end
 		queue[#queue + 1] = { spell = spell, count = count }
 	end,
+	Queued = function(spell)
+		for _, e in ipairs(queue) do if e.spell == spell then return e.count end end
+		return 0
+	end,
+	Crafted = function() return 0 end,
 	RegisterTab = function(key, label, draw) tabs[key] = { label = label, draw = draw } return true end,
 	SetTab = function() end,
 	Redraw = function() end,

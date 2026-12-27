@@ -46,6 +46,10 @@
 --   Version()                 a number that changes whenever prices or a setting changed (what's
 --                             worked out from them is out of date)
 --   Queue(spell, count)       adds crafts to the crafting queue
+--   Queued(spell)             how many crafts of a recipe are in it that Queue or the player added (0: none; a
+--                             route's and an alt's list's are not counted). (Newer than 5.9.0: check it's there first.)
+--   Crafted(spell)            how many crafts of a recipe left those same entries by being made, this session (it
+--                             only goes up; removed ones are not in it). (Newer than 5.9.0: check it's there first.)
 --   RegisterTab(key, label, draw, view)   a tab of the plugin's own after ours (false: the key is taken, as ours
 --                             are, "materials" and "spec" too: Card Look's own tabs);
 --                             view (optional): view(d) hands out what that page shows, read only, for a page
@@ -215,6 +219,14 @@ end
 function API.HouseKey() return ns.Store.RealmKey() end
 
 function API.Queue(spell, count) if ns.Queue then ns.Queue.Add(spell, count) end end
+function API.Queued(spell)
+	local n = 0
+	for _, e in ipairs(ns.Queue and ns.Queue.List() or {}) do
+		if e.spell == spell and not e.route and not e.list then n = n + (tonumber(e.count) or 0) end
+	end
+	return n
+end
+function API.Crafted(spell) return ns.Queue and ns.Queue.Crafted(spell) or 0 end
 
 -- A plugin's tab: kept in ns.ExtraTabs, its key after ours (WindowState.lua's AddTab).
 -- (view: ns.ExtraTabs[key].view, nil when the plugin gives none: its own page is drawn then.)

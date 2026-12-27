@@ -62,6 +62,9 @@ local function TS(name, ...)
 	return pcall(fn, ...)
 end
 
+-- How far a saved list's once-only steps have come (a missing or broken mark: none of them).
+local function Mark(v) return type(v) == "number" and v or 0 end
+
 -- Recipes seen with a cooldown on any character (spell -> true).
 local function Seen()
 	local db = ns.Store and ns.Store.DB()
@@ -70,7 +73,7 @@ local function Seen()
 	db.account.cooldownRecipes = type(db.account.cooldownRecipes) == "table" and db.account.cooldownRecipes or {}
 	-- (Once: the list made before Cooldowns.MIN held every recipe read right after a craft. It starts
 	-- again; a real cooldown is found again the next time it runs, and the named ones never leave.)
-	if db.account.cooldownRecipesV ~= 2 then
+	if Mark(db.account.cooldownRecipesV) < 2 then
 		wipe(db.account.cooldownRecipes)
 		db.account.cooldownRecipesV = 2
 	end
@@ -84,7 +87,7 @@ local function Mine()
 	c.cooldowns = type(c.cooldowns) == "table" and c.cooldowns or {}
 	-- (Once per character, as the account's list above: what was saved from that list goes, but a
 	-- cooldown still running for longer than Cooldowns.MIN is a real one and is kept, and seen again.)
-	if c.cooldownsV ~= 2 then
+	if Mark(c.cooldownsV) < 2 then
 		c.cooldownsV = 2
 		local now, seen = time(), Seen()
 		for spell, e in pairs(c.cooldowns) do
@@ -98,7 +101,7 @@ local function Mine()
 	end
 	-- (Once more: a time saved from the wrapped clock (more than days away), and one saved for a
 	-- recipe this character doesn't know (another addon asked about it), go; the game is asked again.)
-	if c.cooldownsV ~= 3 then
+	if Mark(c.cooldownsV) < 3 then
 		c.cooldownsV = 3
 		local now, seen = time(), Seen()
 		local known = type(c.known) == "table" and c.known or {}

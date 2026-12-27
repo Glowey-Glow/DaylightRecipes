@@ -147,6 +147,27 @@ function Hw.Moved()
 	local H = ns.Host
 	if win and H and H.Moved then H.Moved(win) end
 end
+-- Drawn at another width than before (a look picked, rolled up or unrolled, the details): Daylight UI's window room is
+-- told, so the other windows make room for it. Only a change is told, and being told never changes the width.
+-- Hw.width: the width last drawn (or built).
+function Hw.Resized(width)
+	if width == Hw.width then return end
+	Hw.width = width
+	-- (Closed, the room measures it as it opens. In hand, the drag's end tells. In a fight nothing is moved.)
+	if not Window.Shown() or win.dragging or InCombatLockdown() then return end
+	-- (Rolled up by itself at the Auction House: the dock moves the bar beside that, and tells.)
+	if Hw.auto == true then return end
+	-- (Grown over the Auction House it stands beside, with room for it there: the dock moves it clear, and tells. Told here
+	-- first, the room would slide the Auction House away.)
+	if Window.Snapped() then
+		local D = ns.Dock
+		local fits, box = Hw.Fits(width)
+		local at = fits and D.RectOf(win)
+		if at and D.Hits and D.Hits(at, box) then return end
+	end
+	Hw.told = true   -- (for PreviewSwitched, which tells only what wasn't told here)
+	Hw.Moved()
+end
 
 -- Its spot: Host.Spot("window"), in the plugin's settings (with Daylight UI, the player's profile),
 -- moved in once from the old DaylightRecipesDB.win.spot; that old one only without Host. Asked
@@ -343,6 +364,8 @@ local function Size(mode, foot, w, h)
 		ns.SkinWindow(win)
 	end
 	col:SetWidth(W.col)
+	-- (The details' slide: told once, by the draw at its end.)
+	if not slideW then Hw.Resized(w) end
 end
 
 -- The detail column sliding out of the right edge (or back), at DaylightUI's NORMAL speed, the
@@ -1204,7 +1227,16 @@ W.LEVEL_ROOM = LEVEL_ROOM
 local function Build()
 	win = CreateFrame("Frame", "DaylightRecipesWindow", UIParent)
 	W.win = win
-	win:SetSize(State.Size(Mode(), W.col, Height(), State.FOOT))
+	-- (As wide as the look in use draws it: Daylight UI's room measures it as it opens, before its first draw.)
+	local mode = Mode()
+	local w, h
+	if mode == "layout" then
+		w, h = W.Lay.Size(Height(), nil, W.Lay.Width(W.Lay.detailW))
+	else
+		w, h = State.Size(mode, mode == "cards" and State.LOOK_W or W.col, Height(), State.FOOT)
+	end
+	win:SetSize(w, h)
+	Hw.width = w
 	win:SetFrameStrata("MEDIUM")
 	win:SetToplevel(true)
 	win:SetClampedToScreen(true)
@@ -1398,10 +1430,12 @@ local function PreviewSwitched()
 	if not Window.Shown() then return end
 	if S.recipe and List.ShowInList then List.ShowInList(S.recipe) end
 	stuckTo = nil
+	Hw.told = nil
 	Window.Render()
 	if turned then
-		-- (The room and the dock beside the Auction House learn the new width.)
-		Hw.Moved()
+		-- (The room and the dock beside the Auction House learn the new width. The room only if the draw didn't tell it
+		-- (Hw.Resized): the same width at another scale, or left to the dock.)
+		if not Hw.told then Hw.Moved() end
 		if ns.Dock and ns.Dock.Look then pcall(ns.Dock.Look, "ah") end
 	end
 end

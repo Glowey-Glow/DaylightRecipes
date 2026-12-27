@@ -23,7 +23,7 @@ do
 		if spell == OTHER then return { { LEATHER, 1 } } end
 		return {}
 	end
-	N.Calc.Output = nil
+	N.Calc.Output, N.Calc.Least = nil, nil   -- (Queue.lua asks Least, which calls Output: both out, so one a craft.)
 	local CHARS = { queue = {}, prof = {}, known = {} }
 	N.Store.Char = function() return CHARS end
 	local function LoadQueue() assert(loadfile(ADDON_ROOT .. "/Queue.lua"))("DaylightRecipes", N) end

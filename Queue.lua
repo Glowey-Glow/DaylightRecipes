@@ -246,8 +246,8 @@ function Queue.CraftsFor(spell, units)
 	units = tonumber(units) or 0
 	if not (units > 0) then return 0 end   -- luacheck: ignore 581 (refuses NaN too)
 	local each
-	if ns.Calc and ns.Calc.Output then each = select(2, ns.Calc.Output(spell)) end
-	return math.ceil(units / math.max(1, math.floor(tonumber(each) or 1)))
+	if ns.Calc and ns.Calc.Least then each = select(2, ns.Calc.Least(spell)) end
+	return math.ceil(units / (each or 1))
 end
 
 -- The parts the steps of `line`'s route are short of (RoutePlan's QueueParts), all of them at once: `sets` =
@@ -586,16 +586,21 @@ end
 -- One of a queued recipe made: one off its entry (the one the craft was started for, else the
 -- recipe's first), gone at none. Origins hears whose work it was: an entry of the character's own (the player's, a
 -- route's or its parts') counts for no list; a list's entry does, and so does a cast no entry has the recipe of.
+local crafted = {}        -- spell -> crafts taken off entries with no route and no list, this session
 function Queue.Made(spell, entry)
 	local q = List()
 	local e = q and Queue.Entry(spell, entry)
 	local O = ns.Origins
 	if O and O.CastFor then O.CastFor(spell, e and not e.list) end
 	if not e then return end
+	if not e.route and not e.list then crafted[spell] = (crafted[spell] or 0) + 1 end
 	e.count = e.count - 1
 	if e.count <= 0 then table.remove(q, Queue.Place(e)) end
 	Changed()
 end
+
+-- How many crafts of a recipe came off its entry with no route and no list by being made, this session (API.Crafted).
+function Queue.Crafted(spell) return crafted[spell] or 0 end
 
 -- The first entry of the open profession (your own): the entry and its place, or nil.
 function Queue.NextHere()
@@ -637,8 +642,8 @@ local function Made(unrouted)
 				end
 			end
 			local itemID, each
-			if ns.Calc.Output and not e.list then itemID, each = ns.Calc.Output(e.spell) end
-			if itemID then Plus(route and left or byHand, itemID, math.max(1, math.floor(each or 1)) * e.count) end
+			if ns.Calc.Least and not e.list then itemID, each = ns.Calc.Least(e.spell) end
+			if itemID then Plus(route and left or byHand, itemID, each * e.count) end
 		end
 	end
 	local made = {}

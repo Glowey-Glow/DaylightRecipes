@@ -872,7 +872,8 @@ end
 -- DaylightMogul owning the Auction House, and it ends when the window closes.
 local GAP = 0.7            -- seconds between two searches of ours (the game's limit is 100 a minute)
 local ANSWER = 8           -- seconds an answer is waited for before the next item is asked
-local run                  -- { ids, at, total, token, onChange }
+local run                  -- { ids, at, total, token, onChange, owner }
+local tokens = 0           -- the last token given out: never one twice, so a stopped run's wait can't move the next run on
 local ahOpen = false       -- (also the full scan's, below)
 
 -- Daylight UI's Auction House module (GloweyLib's AH.Module), not while DaylightMogul owns the house.
@@ -908,12 +909,15 @@ function Prices.Checking()
 	return run.at - 1, run.total
 end
 
+-- (The Auction House strip says how far any check is, whoever started it: drawn again too.)
 local function Told()
+	if run and ns.Shop then ns.Shop.Refresh() end
 	if run and run.onChange then pcall(run.onChange) end
 end
 
-function Prices.StopCheck()
-	if not run then return end
+-- Ends the check. owner (optional): only one started under that name (Prices.Check), anyone else's goes on.
+function Prices.StopCheck(owner)
+	if not run or (owner ~= nil and run.owner ~= owner) then return end
 	local was = run
 	run = nil
 	Hold("check", false)
@@ -923,14 +927,23 @@ end
 
 local Next
 
+-- Next, a moment later, for this run and item only: a stopped check's wait does nothing in the one after it.
+local function NextIn(wait)
+	local token = run.token
+	C_Timer.After(wait, function()
+		if run and run.token == token then Next() end
+	end)
+end
+
 -- One item answered (or given up on): on to the next, a moment later.
 local function Advance(token, wait)
 	if not run or run.token ~= token then return end
 	run.at = run.at + 1
-	run.token = run.token + 1
+	tokens = tokens + 1
+	run.token = tokens
 	run.waiting, run.tries = nil, 0
+	NextIn(wait or 0)
 	Told()
-	C_Timer.After(wait or 0, Next)
 end
 
 -- What Daylight UI's search answered, as steps.
@@ -950,7 +963,7 @@ function Next()
 	local itemID = run.ids[run.at]
 	if not itemID then return Prices.StopCheck() end
 	if Buying() then
-		C_Timer.After(0.5, Next)
+		NextIn(0.5)
 		return
 	end
 	local token = run.token
@@ -974,6 +987,8 @@ function Next()
 		local ok, started = pcall(P.Request, itemID, function(_, price)
 			Advance(token, price ~= nil and GAP or 0)
 		end)
+		-- (Answered at once, inside that call: the check has moved on, or ended, already.)
+		if not run or run.token ~= token then return end
 		if ok and started then
 			run.waiting = itemID
 			C_Timer.After(ANSWER, function() Advance(token, 0) end)
@@ -984,13 +999,13 @@ function Next()
 	if m and type(m.AH) == "table" and type(m.AH.Busy) == "function" then
 		local ok, busy = pcall(m.AH.Busy)
 		if ok and busy then
-			C_Timer.After(0.5, Next)
+			NextIn(0.5)
 			return
 		end
 	end
 	local ready = C_AuctionHouse.IsThrottledMessageSystemReady
 	if type(ready) == "function" and not ready() then
-		C_Timer.After(0.3, Next)
+		NextIn(0.3)
 		return
 	end
 	if type(C_AuctionHouse.MakeItemKey) ~= "function" or type(C_AuctionHouse.SendSearchQuery) ~= "function" then
@@ -1004,7 +1019,7 @@ function Next()
 			-- (Asked for by that call: looked at again shortly, a few times, then passed over.)
 			run.tries = (run.tries or 0) + 1
 			if run.tries > 10 then return Advance(token, 0) end
-			C_Timer.After(0.3, Next)
+			NextIn(0.3)
 			return
 		end
 	end
@@ -1017,14 +1032,16 @@ end
 
 -- Reads the steps of every item in ids ({ itemID, ... }), in order. onChange() after each one and
 -- when it ends (for the panel's "Checking prices: 3 of 12"). False when it can't start.
-function Prices.Check(ids, onChange)
+-- owner (optional): the name it is started under, for Prices.StopCheck(owner).
+function Prices.Check(ids, onChange, owner)
 	if run or not Prices.CanCheck() or type(ids) ~= "table" or #ids == 0 then return false end
 	local list = {}
 	for _, itemID in ipairs(ids) do
 		if type(itemID) == "number" then list[#list + 1] = itemID end
 	end
 	if #list == 0 then return false end
-	run = { ids = list, at = 1, total = #list, token = 1, tries = 0, onChange = onChange }
+	tokens = tokens + 1
+	run = { ids = list, at = 1, total = #list, token = tokens, tries = 0, onChange = onChange, owner = owner }
 	Hold("check", true)
 	Told()
 	Next()

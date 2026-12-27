@@ -1346,14 +1346,16 @@ T.case("S25 the account bank: not read on other bags' events or a lock's, read a
 	end
 	T.eq(There(), n - 1, "what lies there")
 	T.ok((w.looks[15] or 0) > 0, "(it was read)")
-	-- (Asked in the same moment: Store.lua reads every bank for its own counts, half a second after.)
+	-- (Store.lua reads the bags and every bank for its own counts on the next frame after these two, ruling 1 of 2026-12-26: its one
+	-- look at each slot, and two at the tab's size. The plan's own look is none, as before.)
+	local STORES = { BAG_UPDATE_DELAYED = 2 + w.size[15], PLAYERBANKSLOTS_CHANGED = 2 + w.size[15] }
 	for _, e in ipairs({ { "ITEM_LOCK_CHANGED", 0, 1 }, { "ITEM_LOCK_CHANGED", 6, 1 }, { "BAG_UPDATE", 0 }, { "BAG_UPDATE", 6 }, { "BAG_UPDATE_DELAYED" }, { "PLAYERBANKSLOTS_CHANGED", 1 } }) do
 		local plans = w.work["StagePlan.Plan"]
 		w.looks = {}
 		w.Fire(e[1], e[2], e[3])
 		T.run(0)
 		T.eq(There(), n - 1, e[1] .. " " .. tostring(e[2]) .. ": still named")
-		T.eq(w.looks[15] or 0, 0, e[1] .. " " .. tostring(e[2]) .. ": not read")
+		T.eq(w.looks[15] or 0, STORES[e[1]] or 0, e[1] .. " " .. tostring(e[2]) .. ": not read for the plan")
 		if e[1] ~= "BAG_UPDATE" then T.ok(w.work["StagePlan.Plan"] > plans, "(" .. e[1] .. ": a fresh plan all the same)") end
 	end
 	Put(15, item, 1)
@@ -1447,8 +1449,9 @@ T.case("S27 stopped by the closing bank, opened again, the tabs ready after 0.5 
 	local BY_HAND = 3755   -- (a Tailoring recipe that takes bolts)
 	local w, S, bolts, drawn
 	local function Counted() return w.ns.Store.Count(BOLT, true).mine end
-	-- The bolts come to the bags, and the bank closes before Store.lua has read it again: they are in both of its counts. Then
-	-- it opens, with no slots told for 0.5 s and no event when they are.
+	-- The bolts come to the bags, and the bank closes before Store.lua has read it again: they are in both of its counts. (It reads
+	-- on the next frame, ruling 1 of 2026-12-26, so the close is in the frame of the bolts' own events, no longer up to 0.05 s
+	-- after.) Then it opens, with no slots told for 0.5 s and no event when they are.
 	local function Again()
 		w = World()
 		S, bolts, drawn = w.Stage, nil, nil
@@ -1459,12 +1462,22 @@ T.case("S27 stopped by the closing bank, opened again, the tabs ready after 0.5 
 		for i = 1, 5 do Put(0, w.junk[i], 5) end
 		Visit()
 		T.eq(S.Plan().moves[1].item .. " of " .. #S.Plan().moves, BOLT .. " of 6", "(the bolts first, then five deposits)")
+		local world, fire = w, w.Fire
+		world.Fire = function(event, ...)
+			fire(event, ...)
+			if event == "BAG_UPDATE_DELAYED" and world.open and Held(true, BOLT) > 0 then
+				world.open = false
+				fire("BANKFRAME_CLOSED")
+			end
+		end
 		S.Press()
 		for _ = 1, 40 do
-			if Held(true, BOLT) > 0 then break end
+			if not world.open then break end
 			T.run(0.05)
 		end
-		CloseBank()
+		world.Fire = fire
+		T.eq(world.open, false, "(closed as the bolts came)")
+		Settle()
 		T.eq(S.Last() and S.Last().why, "bankClosed", "(the closing bank stopped it)")
 		T.eq(Held(true, BOLT) .. " " .. Counted(), bolts .. " " .. 2 * bolts, "(the bolts are in the bags, and counted twice)")
 		-- (What the strip does: it asks when it is told, and never else.)

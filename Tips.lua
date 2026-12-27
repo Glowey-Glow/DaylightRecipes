@@ -185,8 +185,9 @@ local function Room(kind)
 end
 
 -- A text's width in Daylight UI's body text (API.Text), else estimated per character (5.8 px
--- Latin, 7 other alphabets, 12 Chinese and Korean). Kept per text.
-local measurer, measured = nil, {}
+-- Latin, 7 other alphabets, 12 Chinese and Korean). Kept per text, emptied past MOST of them.
+local MOST = 500
+local measurer, measured, kept = nil, {}, 0
 local function Estimate(text)
 	local w = 0
 	for i = 1, #text do
@@ -217,7 +218,8 @@ function Tips.Width(text)
 		if ok and type(got) == "number" and got > 0 then w = got end
 	end
 	w = w or Estimate(text)
-	measured[text] = w
+	if kept >= MOST then measured, kept = {}, 0 end
+	measured[text], kept = w, kept + 1
 	return w
 end
 

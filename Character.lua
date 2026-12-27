@@ -16,7 +16,7 @@
 --   Character.version          +1 whenever the list read differs from the last one
 --   Character.Reconcile(event) the saved tables (chars[guid].prof/known/route: the alts' snapshot,
 --                              Store.lua) brought to the list read now (below)
---   Character.Prune(line)      a line's saved skill, known recipes and route forgotten
+--   Character.Prune(line)      a line's saved skill, known recipes, route and craft cooldowns forgotten
 --
 -- The saved tables are the alts' view only: nothing that plans or draws for this character reads
 -- them for "has / had" any more (Route.SkillOf, Skills, Route.All, Plan for Enchanting: RoutePlan.lua).
@@ -131,6 +131,10 @@ function C.Prune(line)
 	if type(c.route) == "table" then c.route[line] = nil end
 	-- (Its only one: the game's list is empty then, and Store.SaveGathering drops nothing for an empty list.)
 	if type(c.gather) == "table" then c.gather[line] = nil end
+	-- (Its craft cooldowns, Cooldowns.lua's. One saved without its profession stays: nothing says whose it is.)
+	for spell, e in pairs(type(c.cooldowns) == "table" and c.cooldowns or {}) do
+		if type(e) == "table" and e.line == line then c.cooldowns[spell] = nil end
+	end
 	local St = ns.Store
 	if St and type(St.version) == "number" then St.version = St.version + 1 end
 end

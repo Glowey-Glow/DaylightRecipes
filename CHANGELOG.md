@@ -1,5 +1,17 @@
 # Glowey's Recipes
 
+## 5.9.1
+
+- Fixed: Bank: materials moved just before the bank closes are now counted in the right place. Before, a withdrawal in the last half second counted twice and a deposit not at all, until the next visit. A move the game reports only as the bank closes, or after, still waits for the next visit.
+- Fixed: Queue and Pre-Craft Lists: a recipe that makes a varying number now counts with the fewest one craft makes. Before, the average counted, so too few crafts or materials could be planned. Costs still use the average.
+- Fixed: Cooldowns: unlearning a profession now takes its cooldowns off the list too.
+- Fixed: Check Prices: started again within seconds of being cut short, it no longer skips an item.
+- Fixed: Profit: Queue the Plan works again after its recipes were taken out of the queue. With only some of the plan's own recipes missing, it adds just those, and crafts already made aren't asked for again. Before, it said Plan Queued and added nothing.
+- Fixed: Profit: Check Prices now goes through every item the plan buys. Before, it stopped after the first.
+- Fixed: Card Look: with Daylight UI, the window opened at the Auction House for the first time after login no longer covers part of it on smaller screens.
+- Fixed: Settings: without Daylight UI, Open Settings on Recipes' page in the game's options no longer gives "action blocked" in a fight (shared code: GloweyLib 1.7.2).
+- Tooltips: the text widths Recipes remembers are now limited to 500. Before, they grew all session.
+
 ## 5.9.0
 
 - Card Look: now the look Recipes starts with, in the Card Style Standard. A look picked with Finish in Pick a Look stays, the window from before included. So does New Layout or the Blizzard Layout where it is on, and the look in use where Bold was picked before. Everyone else gets Card Look, also after only trying Card Look: Standard or New Layout with its switch in an earlier version and turning it off again. Default Window and Docked Pane stay in use.

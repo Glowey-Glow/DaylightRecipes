@@ -574,22 +574,79 @@ local function Picks(plan)
 	for _, p in ipairs(plan.picks) do parts[#parts + 1] = p.row.spell .. "x" .. p.n end
 	return table.concat(parts, ",")
 end
-local queuedPicks         -- the last plan queued (this session)
+-- The last plan queued (this session): { picks (Picks' text), order = { spell, ... }, want (spell -> crafts, a recipe that
+-- is a pick and made on the way to another: together), at (spell -> R.Crafted when it was queued), of (each pick's spell ->
+-- { spell -> crafts }: its share of want, its own crafts and its parts') }.
+local last
 
+-- Whether Recipes says what is in the queue and what was crafted off it (an older one: the picks alone are compared).
+local function Counted() return R.Queued ~= nil and R.Crafted ~= nil end
+-- The crafts of the last plan's recipe made since it was queued.
+local function Done(spell) return R.Crafted(spell) - last.at[spell] end
+-- Whether all of a pick's crafts are made.
+local function Made(pick) return Done(pick) >= last.want[pick] end
+-- A recipe's crafts neither made nor in the queue, for the picks not all made yet: a pick all made needs its parts no more,
+-- and what was made of them went into it first.
+local function Missing(spell)
+	local open, spent = 0, 0
+	for pick, crafts in pairs(last.of) do
+		local n = crafts[spell] or 0
+		if Made(pick) then spent = spent + n else open = open + n end
+	end
+	return open - max(0, Done(spell) - spent) - R.Queued(spell)
+end
+
+-- The same picks as the last plan queued, and not all of them made yet (then it is a new plan, offered in full).
+local function Again(plan)
+	if not (last and plan and #plan.picks > 0 and Picks(plan) == last.picks) then return false end
+	if not Counted() then return true end
+	for _, p in ipairs(plan.picks) do
+		if not Made(p.row.spell) then return true end
+	end
+	return false
+end
+
+-- Whether this plan is queued: the same picks, and each pick's crafts still in the queue or made since. (What is made on
+-- the way isn't asked for.)
 function Profit.Queued(plan)
-	return plan ~= nil and #plan.picks > 0 and Picks(plan) == queuedPicks
+	if not Again(plan) then return false end
+	for _, p in ipairs(Counted() and plan.picks or {}) do
+		if Missing(p.row.spell) > 0 then return false end
+	end
+	return true
 end
 
 -- The plan into the crafting queue: what's made on the way first, then each pick. True when
--- anything was queued; false, "queued" when this plan was queued already.
+-- anything was queued; false, "queued" when this plan was queued already. The same picks again with
+-- some out of the queue: only what is missing of each recipe is added, up to the plan's count less what was made, and no
+-- parts for a pick already made in full.
+-- (Added at the queue's end: a part whose entry is gone comes after the pick that takes it.)
 function Profit.QueuePlan(plan)
 	if not (plan and #plan.picks > 0) then return false end
 	if Profit.Queued(plan) then return false, "queued" end
-	for _, p in ipairs(plan.picks) do
-		for _, m in ipairs(p.make or {}) do R.Queue(m.spell, m.crafts) end
-		R.Queue(p.row.spell, p.n)
+	if Again(plan) then
+		for _, spell in ipairs(last.order) do
+			local missing = Missing(spell)
+			if missing > 0 then R.Queue(spell, missing) end
+		end
+		return true
 	end
-	queuedPicks = Picks(plan)
+	last = { picks = Picks(plan), order = {}, want = {}, at = {}, of = {} }
+	local function Add(spell, crafts, pick)
+		local of = last.of[pick] or {}
+		last.of[pick] = of
+		of[spell] = (of[spell] or 0) + crafts
+		if not last.want[spell] then
+			last.order[#last.order + 1] = spell
+			last.at[spell] = R.Crafted and R.Crafted(spell) or 0
+		end
+		last.want[spell] = (last.want[spell] or 0) + crafts
+		R.Queue(spell, crafts)
+	end
+	for _, p in ipairs(plan.picks) do
+		for _, m in ipairs(p.make or {}) do Add(m.spell, m.crafts, p.row.spell) end
+		Add(p.row.spell, p.n, p.row.spell)
+	end
 	return true
 end
 
