@@ -81,6 +81,10 @@ local function Drawn(what, key, fn)
 	return v
 end
 function Menu.Fresh() drawn = {} end
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return drawn, drawnAt end, function(a, b) drawn, drawnAt = a, b end, function() return {} end)
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- Your professions
@@ -111,6 +115,7 @@ local function OpenSpell(offset)
 end
 
 function W.MyProfessions()
+	if ns.Sim and ns.Sim.In() then return ns.Sim.Professions() end   -- (a tour's sample)
 	local out = {}
 	if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return out end
 	local all = { GetProfessions() }
@@ -617,6 +622,7 @@ end
 -- frame it may be scrolled half out of: the menu's list).
 Menu.PlaceCaster = function(r) PlaceCaster(r) end
 PlaceCaster = function(r)
+	if ns.Sim and ns.Sim.On() then return end   -- (nothing to cast in a tour's sample)
 	-- (The mouse came onto a chip or side tab of a window raised to the level cap since it last
 	-- looked (a raise by code): the window goes back under the cap first, so the control takes the
 	-- press over its window, and the secure button can be one over it. Window.lua's Headroom; also in
@@ -995,8 +1001,8 @@ end
 -- The menu
 -- ---------------------------------------------------------------------------------------------
 
--- Your professions, Camping and Gathering as the title bar's chips and the menu's rows show them,
--- in one order (those with recipes first, by name, then Camping, then Gathering): { key (the
+-- Your professions, Gathering and Camping as the title bar's chips and the menu's rows show them,
+-- in one order (those with recipes first, by name, then Gathering, then Camping): { key (the
 -- game's skill line, W.CAMP for Camping, W.GATHERING for Gathering), prof (nil for those two),
 -- icon, name, sub, value, picked (it is the page on show), cast (the spell that opens it:
 -- PlaceCaster), onClick, onRight (its More menu) }.
@@ -1039,17 +1045,7 @@ local function ReadEntries()
 			-- professions book: a right-click, a controller's Y, a row's "more" button.)
 			onRight = more and function(owner) MoreMenu(owner, p) end or nil }
 	end
-	-- Every profession's camping items (Camp.lua).
-	if ns.Camp and ns.Camping and #ns.Camping > 0 then
-		out[#out + 1] = { key = W.CAMP, camp = true,
-			icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(CAMP_ICON) or nil,
-			name = L["Camping"], sub = L["All Professions"],
-			picked = not alt and gather == W.CAMP, onClick = function()
-				Menu.Close()
-				ns.Window.ShowGather(W.CAMP)
-			end }
-	end
-	-- Every gathering profession of yours together (GatherPage.lua), placed as Camping is.
+	-- Every gathering profession of yours together (GatherPage.lua), before Camping, which is last.
 	-- (With none, for a list another character sent: the professions book's icon, as PartTitle has it.)
 	local GP = ns.GatherPage
 	local icon = GP and GP.Has() and (GP.Icon() or Menu.BOOK_ICON)
@@ -1059,6 +1055,16 @@ local function ReadEntries()
 			picked = not alt and gather == W.GATHERING, onClick = function()
 				Menu.Close()
 				ns.Window.ShowGather(W.GATHERING)
+			end }
+	end
+	-- Every profession's camping items (Camp.lua).
+	if ns.Camp and ns.Camping and #ns.Camping > 0 then
+		out[#out + 1] = { key = W.CAMP, camp = true,
+			icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(CAMP_ICON) or nil,
+			name = L["Camping"], sub = L["All Professions"],
+			picked = not alt and gather == W.CAMP, onClick = function()
+				Menu.Close()
+				ns.Window.ShowGather(W.CAMP)
 			end }
 	end
 	return out
@@ -1159,6 +1165,7 @@ Paint = function()
 	if menuPad and not stickMoving then menuPad.Sync() end
 	Menu.Recast()
 end
+if ns.Sim then Paint = ns.Sim.Scoped(Paint) end   -- (a tour's sample: Modules/TourSample.lua)
 Menu.Paint = function() Paint() end
 
 -- A press that isn't the menu's: not on the menu, not on what opened it (its own click toggles it),
@@ -1663,6 +1670,7 @@ end
 -- Whether this character has Poisons: a rogue (UnitClass, UnitDocumentation.lua:911) who knows its
 -- spell (C_SpellBook.IsSpellKnown, SpellBookDocumentation.lua:738-752).
 function Menu.HasPoisons()
+	if ns.Sim and ns.Sim.In() then return false end   -- (a tour's sample)
 	local _, class = UnitClass("player")
 	if class ~= "ROGUE" then return false end
 	local SB = C_SpellBook

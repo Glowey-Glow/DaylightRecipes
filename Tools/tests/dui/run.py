@@ -74,9 +74,14 @@ def run(test_path):
             call(comp(text(os.path.join(folder, rel)), "@" + name + "/" + rel), name, ns, name + "/" + rel)
         L.execute("FireAddonLoaded('%s')" % name)
 
-    addon(os.path.join(ADDONS, "DaylightUI"), "DaylightUI")
+    # (A "-- daylightui: none" line: this addon alone, on GloweyLib's own look.)
+    if not re.search(r"^--\s*daylightui:\s*none", src, re.M):
+        addon(os.path.join(ADDONS, "DaylightUI"), "DaylightUI")
     for mod in mods:
         addon(os.path.join(ADDONS, "DaylightUI_" + mod), "DaylightUI_" + mod)
+    # (A "-- data: real" line: Glowey's Recipes: Data first, as the client loads it: its Export.lua's global.)
+    if re.search(r"^--\s*data:\s*real", src, re.M):
+        addon(os.path.join(ROOT, "DaylightRecipes_Data"), "DaylightRecipes_Data")
     addon(ROOT, ADDON)
     loaderr = list(g.LOADERR.values())
     if loaderr:

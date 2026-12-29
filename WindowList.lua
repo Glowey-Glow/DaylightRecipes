@@ -202,6 +202,13 @@ local settle
 local Anchor             -- (below ClampOffset)
 local hintsFor           -- a window whose controller hints are asked again once the list is drawn
 
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return entries, listDirty, offset, filterText, seek, hold, settle, hintsFor end,
+		function(a, b, c, d, e, f, g, h) entries, listDirty, offset, filterText, seek, hold, settle, hintsFor = a, b, c, d, e, f, g, h end,
+		function() return {}, true, 0, "" end)
+end
+
 -- The list worked out again: the open profession's learned recipes, searched and filtered, on
 -- their shelves (Shelves.lua: Favorites, then the categories in the game's order, armor by type
 -- and slot, weapons together), folded ones without their recipes.
@@ -724,6 +731,7 @@ PaintList = function()
 	end
 end
 List.Paint = function() PaintList() end
+if ns.Sim then List.Paint = ns.Sim.Scoped(List.Paint) end
 
 -- The words under a recipe's name in the preview's list (DDS-09 2a): "Skill 125 · Trainer · Can Make 3":
 -- the skill it is learned at (Where.Required), how it is had (Where.Summary of Where.Sources) and how many
@@ -899,6 +907,7 @@ end
 function List.Build(body)
 	local search = API.Input(body, { search = true, hint = L["Search Recipes"],
 		onChange = function(text)
+			if ns.Sim and ns.Sim.On() then return end   -- (a tour's sample: Window.ShowForTour empties the box)
 			text = ns.Fold(text)
 			if text == filterText then return end
 			filterText = text
@@ -948,7 +957,7 @@ function List.Build(body)
 		offset = offset - delta * 3
 		PaintList()
 	end)
-	listFrame:SetScript("OnSizeChanged", function() PaintList() end)
+	listFrame:SetScript("OnSizeChanged", function() List.Paint() end)
 	listThumb = listFrame:CreateTexture(nil, "OVERLAY")
 	listThumb:SetWidth(3)
 	listThumb:Hide()
@@ -1669,6 +1678,7 @@ function List.BuildCraftBar(parent)
 	-- (A number typed, or +, - and Max: Create says so when a press makes another number than that.
 	-- Laid out again only when its words change, for its width.)
 	countBox:HookScript("OnTextChanged", function()
+		if ns.Sim and ns.Sim.On() then return end
 		if not (cb.verb and countBox:IsShown() and cb.make:IsShown()) then return end
 		if cb.make.text:GetText() ~= Craft.Words(cb.verb, S.recipe, CountWanted(), amount.Entry()) then ns.Window.Relayout() end
 	end)

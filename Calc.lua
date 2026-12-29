@@ -12,6 +12,7 @@ ns.Calc = Calc
 local floor, max, min = math.floor, math.max, math.min
 
 local cache = {}   -- "kind:id" -> answer
+local cacheAt = 0  -- Calc.version they were made at
 local NONE = {}
 
 -- The game's word on recipes you know (Live), and a recipe's schematic (Materials, Output): asked
@@ -36,6 +37,13 @@ local function ForgetLive()
 	Calc.liveVersion = Calc.liveVersion + 1
 end
 
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return live, shifts, liveLine, liveSkill, liveLinked end,
+		function(a, b, c, d, e) live, shifts, liveLine, liveSkill, liveLinked = a, b, c, d, e end,
+		function() return {}, {} end)
+end
+
 -- The earliest time a fresh price step read into the kept answers stops being fresh (Prices.Steps
 -- answers only FRESH seconds after a read): past it, every kept answer goes (Calc.Expire), so an
 -- "Exact" cost or a "Sure" never outlives the 15 minutes after Check Prices. Checked on read, no
@@ -43,12 +51,21 @@ end
 local stepsUntil
 local function Clock() return _G.GetServerTime and _G.GetServerTime() or time() end
 
+-- (A tour's sample has its own: what is made rather than bought goes by the recipes known, so its
+-- costs are never the player's. Either's go once Calc.version moved while the other was in: Kept.)
+if ns.Sim then
+	ns.Sim.Keep(function() return cache, stepsUntil, cacheAt end,
+		function(a, b, c) cache, stepsUntil, cacheAt = a, b, c end,
+		function() return {}, nil, Calc.version end)
+end
+
 function Calc.Forget()
 	cache = {}
 	stepsUntil = nil
 	matsOf, outs = {}, {}
 	ForgetLive()
 	Calc.version = Calc.version + 1
+	cacheAt = Calc.version
 end
 
 -- (The list updates on a skill-up, a recipe learned, another profession opened, and on every bag
@@ -74,6 +91,7 @@ function Calc.Expire()
 end
 
 local function Kept(key, fn)
+	if cacheAt ~= Calc.version then cache, stepsUntil, cacheAt = {}, nil, Calc.version end
 	if stepsUntil and Clock() > stepsUntil then Calc.Forget() end
 	local v = cache[key]
 	if v == nil then

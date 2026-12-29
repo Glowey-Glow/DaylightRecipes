@@ -1006,8 +1006,15 @@ local function ShowOptions(page)
 	local P = Panel()
 	if P then
 		pcall(P.Show, page)
-	elseif not OptionsOpen() and ns.Host then
-		ns.Host.ToggleOptions()
+	elseif ns.Host then
+		-- (Glowey's settings window: on the page, "<addon>.<page>", also when a step left it open on another; without
+		-- one it opens on the plugin's first page.)
+		local H = ns.standalone and _G.GloweyHost and _G.GloweyHost.impl
+		local addon, id = string.match(page or "", "^([^.]+)%.(.+)$")
+		if addon and type(H) == "table" and type(H.OpenOptions) == "function" then
+			if pcall(H.OpenOptions, addon, id) then return end
+		end
+		if not OptionsOpen() then ns.Host.ToggleOptions() end
 	end
 end
 
@@ -1200,7 +1207,12 @@ end
 
 -- Daylight UI's options page now (its OptionsPanel, outside its API: checked and wrapped).
 local function OptionsPage()
-	if ns.standalone then return nil end
+	if ns.standalone then
+		-- (Glowey's settings window's: Host.lua's S.page.)
+		local st = _G.GloweyHost and _G.GloweyHost.state
+		local page = type(st) == "table" and st.page
+		return type(page) == "string" and page or nil
+	end
 	local P = _G.DaylightUI and _G.DaylightUI.OptionsPanel
 	if type(P) ~= "table" or type(P.Current) ~= "function" then return nil end
 	local ok, id = pcall(P.Current)
@@ -1221,8 +1233,8 @@ function Finish(how)
 	-- The options as they were before the tour, whatever the steps did with them: shown or hidden
 	-- outright, never toggled (a step's close() may have just started their fade out).
 	if def.reopenOptions then
-		-- (Open again, on the page they were on: a What's New tour's steps may have gone to others.)
-		local page = def.restoreOptions and def.optionsPage or nil
+		-- (Open again, on the page they were on: a tour's steps may have gone to others.)
+		local page = def.optionsPage
 		C_Timer.After(0.2, function() ShowOptions(page) end)
 	elseif def.restoreOptions then
 		-- (Opened by a step and left open: closed. Asked again a moment later, for a step that

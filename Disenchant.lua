@@ -208,6 +208,7 @@ end
 -- Its Enchanting skill and cap, whatever profession is open: { skill, max } or nil.
 function DE.Skill()
 	if S.line == DE.LINE and not S.linked and S.skill then return S.skill, S.max or 0 end
+	if ns.Sim and ns.Sim.In() then return nil end   -- (a tour's sample has no Enchanting)
 	if not (GetProfessions and GetProfessionInfo) then return nil end
 	-- (Its 7 slots, nil where none: ipairs stopped at the first hole, routes research B16.)
 	local list = { GetProfessions() }

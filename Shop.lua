@@ -1517,7 +1517,9 @@ local Level                     -- (below: "The layers of a strip")
 
 -- The list: drawn by s.fill(head, rows): its head, and under it six one-line rows and a part at most.
 local function DrawList(s)
-	local open = Saved()[s.key] == true and s.fill ~= nil
+	-- (The tour's sample says itself whether its list is open: nothing of it is saved, or read.)
+	local open = s.fill ~= nil
+	if s.sample then open = open and s.sampleOpen == true else open = Saved()[s.key] == true and open end
 	s.listButton.SetActive(open)
 	if not open then
 		s.list:Hide()
@@ -1755,9 +1757,11 @@ if ns.me and ns.me.On then
 	end)
 end
 
-local function NewStrip(name, key)
+-- sample: one of the tour's (below, "The tour's sample"): no toast, no controller, nothing saved.
+local function NewStrip(name, key, sample)
 	local s = CreateFrame("Frame", name, UIParent)
 	s.key = key
+	s.sample = sample == true or nil
 	s:SetSize(LIST_W, STRIP_H)
 	s:SetClampedToScreen(true)
 	s:EnableMouse(true)
@@ -1816,7 +1820,12 @@ local function NewStrip(name, key)
 
 	-- (The first time a strip shows, on this account: one line saying where its tour is. Guide.lua)
 	-- (Not the crafting queue's strip: the shop tour is about buying.)
-	s:HookScript("OnShow", function() if ns.Guide and key ~= "craftqueue" then ns.Guide.Offer("shop") end end)
+	if not sample then
+		s:HookScript("OnShow", function() if ns.Guide and key ~= "craftqueue" then ns.Guide.Offer("shop") end end)
+		-- (A real strip came or went while the tour's sample is up: the sample makes way, or comes back.)
+		s:HookScript("OnShow", function() Shop.SampleAgain() end)
+		s:HookScript("OnHide", function() Shop.SampleAgain() end)
+	end
 	-- Gone with the window it hangs from; drawn in that window's layer, tucked under it. A strip as
 	-- wide as its host follows the host's width (Daylight UI's NPC window changes size between its
 	-- pages). Looked at when something says the host changed (WatchHost, below: its own calls and
@@ -1904,6 +1913,11 @@ local function NewStrip(name, key)
 			end)
 		end
 	end)
+
+	if sample then
+		strips[#strips + 1] = s
+		return s
+	end
 
 	-- A controller (Guide.lua's Pad): the cursor reaches the strip with the triggers (LT / RT) from
 	-- the window it hangs on (it never takes the cursor as it shows); X is the main action, Y opens
@@ -2028,10 +2042,10 @@ local function HideStrip(s)
 	if s then s:Hide() end
 end
 
--- The strip on show, for the tour (RecipesGuide.lua).
+-- The real strip on show, for the tour (RecipesGuide.lua); never the tour's own sample.
 function Shop.TourPart()
 	for _, s in ipairs(strips) do
-		if s:IsShown() and s.key ~= "craftqueue" then return s end
+		if s:IsShown() and s.key ~= "craftqueue" and not s.sample then return s end
 	end
 end
 
@@ -3281,6 +3295,285 @@ function Shop.Trainer()
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- The tour's sample
+-- ---------------------------------------------------------------------------------------------
+-- The Shop Strip Tour (RecipesGuide.lua) with something to show for everyone, anywhere: strips made
+-- by the code above (NewStrip, Show, Layout, DrawList) under a plain window of ours, filled from the
+-- lists here. Every one is marked "Sample".
+--   * It can do nothing. Its buttons and rows have no click, no Shift action, no tooltip and no
+--     mouse (Dead, after every draw), and it is no window of a controller's (NewStrip).
+--   * It is kept nowhere: whether its list is open is on the strip itself, never in Saved().
+--   * A real strip that shows what the card says is lit instead. For what it doesn't show, the
+--     sample stands clear of it, its list and its window; where there is no room for that, no sample.
+-- Goods, prices of a vendor's and the rank's fee are the game's (itemsparse BuyPrice; Ranks.lua);
+-- the counts and the Auction House's prices are made up.
+do
+	local TAILOR, SMITH = 197, 164
+	local HOST_H, TOP_AT, MARGIN = 64, 90, 16
+	local WIDE = { vendor = 360, trainer = 360, auction = 440 }
+	local TITLE = { vendor = L["Sample Vendor"], trainer = L["Sample Trainer"], auction = L["Sample Auction House"] }
+	local RANK_FEE = 500
+	-- (item, how many, copper for one, whose)
+	local VENDOR = {
+		{ 2320, 8, 10, TAILOR },     -- Coarse Thread
+		{ 2604, 2, 50, TAILOR },     -- Red Dye
+		{ 2880, 4, 100, SMITH },     -- Weak Flux
+	}
+	-- (and at the Auction House: not checked yet; or how many are for sale, fewer than needed)
+	local AUCTION = {
+		{ 2589, 40, 90, TAILOR },                   -- Linen Cloth
+		{ 2840, 20, 150, SMITH, lowest = true },    -- Copper Bar
+		{ 2592, 12, 300, TAILOR, only = 7 },        -- Wool Cloth
+	}
+	-- What each card shows. face: what the first row's right side reads, as under the mouse ("hover")
+	-- or with Shift held ("shift"); without: a row left out; light: what is lit.
+	local CARDS = {
+		strip = { "vendor", light = "host" },
+		buying = { "vendor", "trainer", light = "strip" },
+		list = { "vendor", "auction", open = true, face = "hover", light = "list" },
+		tags = { "vendor", open = true, light = "head" },
+		cheapest = { "vendor", "auction", open = true, light = "list" },
+		remove = { "vendor", open = true, face = "shift", without = 2, removed = 1, light = "list" },
+		prices = { "auction", open = true, light = "list" },
+		bought = { "vendor", "auction", open = true, without = 1, light = "list" },
+	}
+	-- The real strips that show what a card says (cheapest and remove: only the sample surely does).
+	local function RealShows(card, s)
+		if card == "strip" then return true end
+		if card == "buying" then return s.key ~= "auction" end
+		if card == "prices" then return s.key == "auction" end
+		if not s.list:IsShown() then return false end
+		if card == "list" then return true end
+		if card == "tags" then return s.key ~= "trainer" and (s.listHead or 0) > 0 end
+		return card == "bought" and s.key ~= "trainer"
+	end
+
+	local made = {}      -- kind -> its strip (.sampleHost: the window it hangs on)
+	local now            -- the card on show, or nil: no tour
+	local function Nothing() end
+
+	local function Dead(f, top)
+		for _, child in ipairs({ f:GetChildren() }) do Dead(child) end
+		f.onClick, f.onDouble, f.shift, f.hover, f.tip, f.tipFn = nil, nil, nil, nil, nil, nil
+		if f:IsObjectType("Button") then f:SetScript("OnClick", nil) end
+		-- (The window, the strip and the list take the mouse, so a press on them goes nowhere.)
+		f:EnableMouse(top == true)
+		f:EnableMouseWheel(false)
+	end
+
+	local function Host(kind)
+		local h = CreateFrame("Frame", nil, UIParent)
+		h:SetSize(WIDE[kind], HOST_H)
+		h:SetFrameStrata("HIGH")
+		h:Hide()
+		ns.SkinWindow(h)
+		h.title = Doc.Text(h, "head")
+		h.title:SetPoint("TOPLEFT", h, "TOPLEFT", EDGE, -12)
+		h.title:SetText(TITLE[kind])
+		h.title:SetTextColor(Color("VALUE"))
+		h.sub = Doc.Text(h, "small")
+		h.sub:SetPoint("TOPLEFT", h.title, "BOTTOMLEFT", 0, -6)
+		h.sub:SetText(L["For the tour only: nothing here is real."])
+		h.sub:SetTextColor(Color("LABEL"))
+		h:EnableMouse(true)
+		return h
+	end
+
+	local function Rows(kind, card)
+		local out = {}
+		for i, r in ipairs(kind == "vendor" and VENDOR or AUCTION) do
+			if i ~= card.without then out[#out + 1] = r end
+		end
+		return out
+	end
+
+	local function Draw(kind, card)
+		local s = made[kind]
+		if not s then
+			s = NewStrip(nil, kind, true)
+			s.sampleHost = Host(kind)
+			made[kind] = s
+		end
+		local host = s.sampleHost
+		host:Show()
+		s.sampleOpen = card.open == true
+		local o = {}
+		local function Lead(words) return Hex("LABEL") .. L["Sample"] .. "|r · " .. words end
+		local function Count(n) return Hex("ACCENT") .. n .. "|r" end
+		if kind == "trainer" then
+			o.lead = Lead(L["%s Recommended"]:format(Count(1)))
+			o.cost = Calc.Money(RANK_FEE)
+			o.main = L["Learn All Recommended"]
+		else
+			local vend = kind == "vendor"
+			local rows, total, byLine = Rows(kind, card), 0, {}
+			for i, r in ipairs(rows) do
+				total = total + (r.only or r[2]) * r[3]
+				byLine[i] = { by = { [r[4]] = true } }
+			end
+			o.lead = Lead((vend and L["%s Needed Here"] or L["%s To Buy"]):format(Count(#rows)))
+			o.cost = (vend and L["Total: %s"] or L["Total AH Estimate: %s"]):format(Calc.Money(total))
+			o.main = vend and L["Buy All Needed"] or L["Check Prices"]
+			o.full = not vend
+			o.fill = function(head, d)
+				TagRow(head, Tags(byLine), nil, Nothing)
+				for i, r in ipairs(rows) do
+					local name, icon = Doc.ItemName(r[1], d)
+					local n = r.only or r[2]
+					local right, ink = Calc.Money(n * r[3]), vend and "VALUE" or "GOOD"
+					local sub, subInk
+					if vend then
+						sub = n == 2 and L["Buys Both"] or Plural(n, "Buys %d", "Buys All %d"):format(n)
+					elseif r.only then
+						sub, ink, subInk = L["AH Estimate, for %d of the %d · No More for Sale"]:format(r.only, r[2]), "WARN", "WARN"
+					else
+						sub = L["%s, for All %d"]:format(L["AH Estimate"], n)
+						if r.lowest then sub = L["%s · From the Lowest Price"]:format(sub) end
+					end
+					-- (The hover word is the Auction House's alone: a vendor's row has none.)
+					local face = i == 1 and card.face or nil
+					if face == "hover" and vend then face = nil end
+					if face == "hover" then right, ink = L["Search"], "ACCENT" end
+					if face == "shift" then right, ink = L["Remove"], "WARN" end
+					local row = d:Row({ icon = icon, left = name .. " x " .. r[2], right = right, rightInk = ink, sub = sub, subInk = subInk })
+					row.wash:SetShown(face ~= nil)
+				end
+				local more = 2
+				QuietRow(d, (vend and Plural(more, "%d More Is Cheaper on the Auction House", "%d More Are Cheaper on the Auction House")
+					or Plural(more, "%d More Is Cheaper at a Vendor", "%d More Are Cheaper at a Vendor")):format(more), false, Nothing)
+				if card.removed then
+					QuietRow(d, Plural(card.removed, "%d Removed From This List: Put It Back",
+						"%d Removed From This List: Put Them Back"):format(card.removed), nil, Nothing)
+				end
+			end
+		end
+		Show(s, host, "daylight", kind == "auction" and "corner" or "below", o)
+		Dead(s, true)
+		s.list:EnableMouse(true)
+		return s
+	end
+
+	-- A frame's box in the screen's units, or nil.
+	local function Rect(f)
+		if not Visible(f) then return nil end
+		local l, b, w, h = f:GetLeft(), f:GetBottom(), f:GetWidth(), f:GetHeight()
+		if not (l and b and w and h) then return nil end
+		local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		return { l = l * k, b = b * k, r = (l + w) * k, t = (b + h) * k }
+	end
+
+	-- What the sample stands clear of: the real strips, their lists, and the vendor's, trainer's and
+	-- Auction House's windows.
+	local function InTheWay()
+		local out = {}
+		local function add(f) out[#out + 1] = f and Rect(f) or nil end
+		for _, s in ipairs(strips) do
+			if not s.sample and s:IsShown() then
+				add(s)
+				add(s.list)
+			end
+		end
+		if merchantOpen then add((VendorHost())) end
+		if trainerOpen then add((TrainerHost())) end
+		if ahOpen then add((AHHost())) end
+		return out
+	end
+
+	local function Put(card)
+		local wide, tall = -MARGIN, 0
+		for _, kind in ipairs(card) do wide = wide + WIDE[kind] + MARGIN end
+		local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+		local function At(x)
+			for _, kind in ipairs(card) do
+				local h = made[kind] and made[kind].sampleHost
+				if h then
+					h:ClearAllPoints()
+					h:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -TOP_AT)
+				end
+				x = x + WIDE[kind] + MARGIN
+			end
+		end
+		local middle = (sw - wide) / 2
+		for _, kind in ipairs(card) do if not made[kind] then Draw(kind, card) end end
+		At(middle)
+		for _, kind in ipairs(card) do
+			local s = Draw(kind, card)
+			tall = math.max(tall, HOST_H + s:GetHeight() + (s.list:IsShown() and s.list:GetHeight() or 0))
+		end
+		local way = InTheWay()
+		for _, x in ipairs({ middle, sw - wide - MARGIN, MARGIN }) do
+			local clear = x >= 0 and x + wide <= sw
+			for _, r in ipairs(way) do
+				if r.l < x + wide and r.r > x and r.b < sh - TOP_AT and r.t > sh - TOP_AT - tall then clear = false end
+			end
+			if clear then
+				At(x)
+				return true
+			end
+		end
+		return false
+	end
+
+	local function Away(keep)
+		for kind, s in pairs(made) do
+			local stay = false
+			for _, k in ipairs(keep or {}) do if k == kind then stay = true end end
+			if not stay then
+				s:Hide()
+				s.sampleHost:Hide()
+			end
+		end
+	end
+
+	-- A card of the tour comes up: its sample, unless a real strip shows the same.
+	function Shop.SampleShow(id)
+		local card = CARDS[id]
+		if not card then return end
+		now = id
+		local real = Shop.TourPart()
+		if real and RealShows(id, real) then return Away() end
+		Away(card)
+		if not Put(card) then Away() end
+	end
+
+	-- The tour is over, however it ended.
+	function Shop.SampleHide()
+		now = nil
+		Away()
+	end
+
+	-- What the card lights of the sample; nil: no sample up.
+	function Shop.SampleParts()
+		local card = now and CARDS[now]
+		if not card then return nil end
+		local out = {}
+		for _, kind in ipairs(card) do
+			local s = made[kind]
+			if not (s and s:IsShown()) then return nil end
+			out[#out + 1] = s
+			if card.light == "host" then out[#out + 1] = s.sampleHost end
+			if card.light == "head" then out[#out + 1] = s.head.scroll end
+			if card.light == "list" then out[#out + 1] = s.list end
+		end
+		return out
+	end
+
+	-- Something it depends on changed (a real strip or window came or went, an item's name arrived):
+	-- looked at again a moment later, once for all of it.
+	local again = false
+	function Shop.SampleAgain()
+		if not now or again then return end
+		again = true
+		C_Timer.After(0, function()
+			again = false
+			if not now then return end
+			Shop.SampleShow(now)
+			if ns.Guide and ns.Guide.Running() then ns.Guide.Paint(true) end
+		end)
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- Events
 -- ---------------------------------------------------------------------------------------------
 
@@ -3358,10 +3651,19 @@ end
 -- Items.lua hears the item event only while something waits).
 function Shop.ItemArrived(itemID)
 	for _, s in ipairs(strips) do
-		if s:IsShown() and s.list:IsShown() and s.doc:Waiting(itemID) then Shop.Refresh() return end
+		if s.sample and s:IsShown() and s.doc:Waiting(itemID) then Shop.SampleAgain() end
+	end
+	for _, s in ipairs(strips) do
+		if not s.sample and s:IsShown() and s.list:IsShown() and s.doc:Waiting(itemID) then Shop.Refresh() return end
 	end
 end
+-- (The tour's sample stands clear of these windows, which show, and move, a moment after their event.)
+local WINDOWS = { MERCHANT_SHOW = true, MERCHANT_CLOSED = true, TRAINER_SHOW = true, TRAINER_CLOSED = true,
+	AUCTION_HOUSE_SHOW = true, AUCTION_HOUSE_CLOSED = true }
 events:SetScript("OnEvent", function(_, event)
+	if WINDOWS[event] then
+		for _, t in ipairs({ 0, 0.3, 1 }) do C_Timer.After(t, Shop.SampleAgain) end
+	end
 	if event == "MERCHANT_SHOW" then
 		-- (Another visit, rule 3: also when it comes with no MERCHANT_CLOSED before it.)
 		NewSession(true)

@@ -32,6 +32,11 @@ local function Route() return ns.Route end
 -- New Layout (Preview) (WindowPreview.lua): every R1-R3 part below draws only while it is on (C3, C6).
 local function Preview() return ns.Preview ~= nil and ns.Preview.On() == true end
 local pickedFrom = {}  -- line -> the picked step's first skill (preview: a recipe in two steps is two picks)
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return picked, pickedFrom, confirm end, function(a, b, c) picked, pickedFrom, confirm = a, b, c end,
+		function() return {}, {} end)
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- Small helpers

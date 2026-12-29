@@ -1159,6 +1159,7 @@ local function BuildBody()
 	pageSearch = API.Input(body, { search = true, hint = L["Search Missing Recipes"],
 		onChange = function(text)
 			text = ns.Fold(text)
+			if ns.Sim and ns.Sim.On() then return end   -- (a tour's sample: Window.ShowForTour empties the boxes)
 			if text == (pageSearch.filter or "") then return end
 			pageSearch.filter = text
 			W.Debounce(function()
@@ -1176,6 +1177,7 @@ local function BuildBody()
 	altDoc.search = API.Input(body, { search = true, hint = L["Search Their Recipes"],
 		onChange = function(text)
 			text = ns.Fold(text)
+			if ns.Sim and ns.Sim.On() then return end
 			if text == Menu.altFilter then return end
 			Menu.altFilter = text
 			W.Debounce(function() Window.Render() end)
@@ -1315,7 +1317,7 @@ local function Build()
 		-- and on its Recipes tab. Window.ShowForTour)
 		if Window.tourRaised then Window.TourRaise() end
 		-- (The first time, on this account: the window's tour. RecipesGuide.lua)
-		if ns.Guide then ns.Guide.Offer("window") end
+		if ns.Guide and not (ns.Sim and ns.Sim.On()) then ns.Guide.Offer("window") end
 	end)
 	BuildHeader()
 	BuildBody()
@@ -1446,7 +1448,10 @@ function Window.Relayout()
 	if Window.Shown() then Render() end
 end
 
-Render = function()
+-- (While a tour shows the sample profession, every draw here is of it: Modules/TourSample.lua.)
+local function Scoped(fn) return ns.Sim and ns.Sim.Scoped(fn) or fn end
+
+Render = Scoped(function()
 	-- (What the menu's entries and parts said is read anew for each draw: WindowMenu.lua's Drawn.)
 	Menu.Fresh()
 	-- (A profession just opened with the window rolled up or on another tab: its first recipe is
@@ -1608,7 +1613,7 @@ Render = function()
 		end
 		Draw(pageDoc, Pages.Missing, pageCtx)
 	end
-end
+end)
 
 -- The window's parts for the Blizzard Layout (WindowLayout.lua), which lays the same frames out
 -- its own way: one table, made once the window is built (its frames never change after).
@@ -1834,6 +1839,9 @@ end)
 -- What the rest of the plugin calls
 -- ---------------------------------------------------------------------------------------------
 
+local closing = 0       -- counts closings: one put off a frame is dropped if a session started
+local Ensure, TourSession   -- (below)
+
 function Window.Dirty()
 	List.Dirty()
 	ns.Changed()
@@ -1851,9 +1859,10 @@ function Window.SetTab(key)
 	if win then DB().tab = key end
 	if pageDoc then pageDoc:Top() end
 	Window.Render()
-	-- (A tab's own short tour, the first time it opens: RecipesGuide.lua.)
-	if ns.Guide then ns.Guide.Offer("tab-" .. key) end
+	-- (A tab's own short tour, the first time it opens: RecipesGuide.lua. Not the sample's tabs.)
+	if ns.Guide and not (ns.Sim and ns.Sim.On()) then ns.Guide.Offer("tab-" .. key) end
 end
+Window.SetTab = Scoped(Window.SetTab)
 
 -- Your open profession's link (C_TradeSkillUI.GetTradeSkillListLink, as the game's own link
 -- button) into the open chat box. Only for your own profession: not a linked one, not an alt's.
@@ -1920,28 +1929,49 @@ function Window.TourParts()
 	local bar = (not W.named and W.chipBar and W.chipBar:IsShown()) and W.chipBar or nameButton
 	if lay then bar = W.Lay.Bar() or bar end
 	return { win = win, side = bar, menu = bar, tabs = tabs, tabOf = byKey, list = W.list,
-		craft = W.craftBar, body = body, swap = win and win.swapButton, tab = W.tab, learn = W.learn,
+		craft = W.craftBar, body = body, search = W.search, swap = win and win.swapButton, tab = W.tab, learn = W.learn,
 
 		details = detailsButton, roll = rollButton, summary = W.summary,
 		detail = (lay or look) and side or nil, link = lay and W.Lay.Link() or nil,
 		-- (The Route tab and its page, for the route's tour: RecipesGuide.lua.)
 		routeTab = byKey.route, routePage = pageDoc and pageDoc.scroll }
 end
+Window.TourParts = Scoped(Window.TourParts)
 
--- Opens the window for a tour (on the open profession, else the last one, else your professions).
--- Until the tour ends (Window.TourDone) the window sits above DaylightUI's options (Retake Tour is
--- clicked there) on its Recipes tab, unrolled, whenever it shows: opening a profession shows it a
--- moment later, once the game says the trade skill is open.
--- Nothing the player left is overwritten by it: the tab and the rolled-up choice they had are back
--- when the tour ends (the tab is put back by TourDone; rolled up is only set aside while
--- tourRaised is up: W.Rolled).
-local tourBefore        -- { want, tab }: the tab asked for and the tab saved when the tour began
+-- Opens the window for a tour, on a sample profession (Modules/TourSample.lua), the same for every player: whatever is
+-- known, open or saved, there is something in it to show. Until the tour ends (Window.TourDone) the window sits above
+-- DaylightUI's options (Retake Tour is clicked there), unrolled, on its Recipes tab whenever it shows.
+-- Nothing of the player's is written: the tour's tab, pages and picks go to the sample's own settings in memory, and what
+-- only this file keeps (below) is put back at the end.
+-- Another profession window in use (the game's, the Docked Pane), or ours not up: it closes with the tour.
+local tourBefore        -- what the player had as the tour began (TourDone)
+local docs = function() return { detail = detail, page = pageDoc, alt = altDoc } end
 function Window.ShowForTour()
 	-- (Rolled up by itself at the Auction House: asked for here, so it stays unrolled.)
 	Hw.EndAuto()
-	if not Window.tourRaised then tourBefore = { want = want, tab = win and DB().tab or nil, had = win ~= nil } end
+	if not Window.tourRaised then
+		local up = Hw.Shown()
+		if not up and Window.Blocked() then return end
+		Ensure()
+		tourBefore = { want = want, alt = W.alt, gather = W.gather, missing = missingPick, pin = pageCtx.pinSpell, up = up, at = {},
+			altFilter = Menu.altFilter, search = W.search:GetText(), page = pageSearch:GetText(),
+			filter = pageSearch.filter, altSearch = altDoc.search:GetText() }
+		for key, d in pairs(docs()) do tourBefore.at[key] = d.scroll:GetVerticalScroll() or 0 end
+		if ns.Sim and ns.Sim.Start("win") then
+			tourBefore.boxes = Craft.TourBoxes()
+			for _, box in ipairs({ W.search, pageSearch, altDoc.search }) do box:SetText("") end
+			Menu.altFilter, pageSearch.filter = "", nil
+			missingPick, pageCtx.pinSpell = ns.Sim.Do(ns.Sim.ToLearn), nil
+			-- (A secure button left over a control goes too.)
+			Menu.Close()
+			Menu.HideCaster()
+			if ns.SecureOver then ns.SecureOver.Hide() end
+			ns.Sim.Shield(win)
+		end
+	end
 	Window.tourRaised = true
-	if Window.Shown() then Window.TourRaise() else Window.Toggle(true) end
+	if Window.Shown() then Window.TourRaise() end
+	if not Hw.Shown() and not Window.Blocked() then Hw.Open() end
 end
 
 function Window.TourRaise()
@@ -1955,13 +1985,48 @@ function Window.TourDone()
 	local was = tourBefore
 	tourBefore = nil
 	Window.tourRaised = nil
+	if win and was then
+		want, W.alt, W.gather, missingPick, pageCtx.pinSpell = was.want, was.alt, was.gather, was.missing, was.pin
+		if was.boxes then
+			-- (Before the sample goes: a box's change is not taken for a search of the player's meanwhile.)
+			was.boxes()
+			W.search:SetText(was.search or "")
+			pageSearch:SetText(was.page or "")
+			altDoc.search:SetText(was.altSearch or "")
+			Menu.altFilter, pageSearch.filter = was.altFilter, was.filter
+		end
+	end
+	if ns.Sim then ns.Sim.Stop() end
 	if not win then return end
 	win:SetFrameStrata("MEDIUM")
-	if was then
-		want = was.want
-		if was.had then DB().tab = was.tab end
-	end
 	Window.Render()
+	if not was then return end
+	for key, d in pairs(docs()) do d.scroll:SetVerticalScroll(math.min(was.at[key], d.scroll:GetVerticalScrollRange() or 0)) end
+	-- (A profession opened meanwhile keeps the window up; one closed takes it along, as without a tour.)
+	if S.mode ~= "win" and (was.ended or not was.up) and Hw.Shown() then Hw.Close() end
+end
+
+-- A trade skill of the player's opened (started) or closed while a tour shows the sample: true when that is all of it.
+function TourSession(started)
+	if not (tourBefore and ns.Sim and ns.Sim.Mode() == "win") then return false end
+	closing = closing + 1
+	tourBefore.ended = not started
+	if not started then return true end
+	S.mode = "win"
+	if ns.Where then ns.Where.ForgetKnown() end
+	ns.ReadProfession()
+	tourBefore.alt, tourBefore.gather = nil, nil
+	if S.line and not Linked() then
+		local last = Window.Last()
+		if last then last.line, last.gather = S.line, nil end
+		if not S.recipe then
+			S.recipe = Window.LastRecipe(S.line)
+			S.recipeRestored = S.recipe ~= nil or nil
+		end
+	end
+	List.Reset(S.recipe)
+	ns.Changed()
+	return true
 end
 
 -- The recipe last picked in each of this character's professions (Store's character table,
@@ -2002,7 +2067,8 @@ end
 -- What the page now drawn is waiting on (an item's data).
 function Window.Waiting(itemID)
 	if not Window.Shown() then return false end
-	return (detail and detail:Waiting(itemID)) or (pageDoc and pageDoc:Waiting(itemID)) or false
+	-- (altDoc: Camping's, the gathering professions' and an alt's pages.)
+	return (detail and detail:Waiting(itemID)) or (pageDoc and pageDoc:Waiting(itemID)) or (altDoc and altDoc:Waiting(itemID)) or false
 end
 
 -- Whether a page showing prices or your materials is up.
@@ -2042,8 +2108,8 @@ function Window.PaintCooldowns()
 	if W.Lay then W.Lay.PaintReady() end
 	if Menu.Shown() then Menu.Paint() end
 end
+Window.PaintCooldowns = Scoped(Window.PaintCooldowns)
 
-local closing = 0       -- counts closings: one put off a frame is dropped if a session started
 
 -- The page /recipes opens on next: this character's own (an account-wide one sent each alt to a
 -- profession it doesn't have, and the window fell back to Cooking or Fishing). line: the data's
@@ -2092,6 +2158,9 @@ end
 -- again: a session the game's window showed through a fight, taken over at its end (Take.lua): a
 -- page left up here (a profession's, an alt's) stays. (It was dropped for the recipes: W11.)
 function Window.SessionStarted(again)
+	-- (A tour is showing the sample: the player's own profession is read and kept, as below, and is what shows once the
+	-- tour ends. The window stays on the tour's page.)
+	if TourSession(true) then return end
 	local keep = again == true and S.mode == "win" and Other()
 	local before = S.line
 	local first = not win
@@ -2136,6 +2205,7 @@ end
 -- one at once, and the window stays up through it.)
 function Window.SessionEnded()
 	if S.mode == "win" then S.mode = nil end
+	if TourSession(false) then return end
 	if not (win and win:IsShown()) then return end
 	closing = closing + 1
 	local serial = closing
@@ -2157,7 +2227,7 @@ listEvents:SetScript("OnEvent", function()
 	end
 end)
 
-local function Ensure()
+function Ensure()
 	if win then return end
 	local saved = DB().tab
 	if type(saved) == "string" and Window.TabWord(saved) then want = saved end
@@ -2314,6 +2384,7 @@ function Window.ShowAlt(guid, line)
 	if not Hw.Shown() then Hw.Open() end
 	Window.Render()
 end
+Window.ShowAlt = Scoped(Window.ShowAlt)
 
 -- A gathering profession of yours (by the game's skill line): its page, in place of the tabs.
 function Window.ShowGather(game)
@@ -2329,6 +2400,7 @@ function Window.ShowGather(game)
 	if not Hw.Shown() then Hw.Open() end
 	Window.Render()
 end
+Window.ShowGather = Scoped(Window.ShowGather)
 
 -- What /recipes and the Professions key open next: the profession p (W.MyProfessions' entry) last
 -- open, else this character's first primary with recipes, then any with recipes (never a

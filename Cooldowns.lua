@@ -57,7 +57,8 @@ function Cooldowns.Sane(left)
 end
 
 local function TS(name, ...)
-	local fn = C_TradeSkillUI and C_TradeSkillUI[name]
+	-- (While a tour's sample is in: its answer. Modules/TourSample.lua)
+	local fn = ns.Sim and ns.Sim.Game(name) or C_TradeSkillUI and C_TradeSkillUI[name]
 	if type(fn) ~= "function" then return false end
 	return pcall(fn, ...)
 end

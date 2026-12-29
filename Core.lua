@@ -384,7 +384,8 @@ local function TS() return type(C_TradeSkillUI) == "table" and C_TradeSkillUI or
 
 local function Ask(name, ...)
 	local ts = TS()
-	local fn = ts and ts[name]
+	-- (While a tour's sample is in: its answer. Modules/TourSample.lua)
+	local fn = ns.Sim and ns.Sim.Game(name) or ts and ts[name]
 	if type(fn) ~= "function" then return nil end
 	local ok, a, b = pcall(fn, ...)
 	if ok then return a, b end

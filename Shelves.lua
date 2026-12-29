@@ -22,7 +22,8 @@ local Sh = {}
 ns.Shelves = Sh
 
 local function TS(name, ...)
-	local fn = type(C_TradeSkillUI) == "table" and C_TradeSkillUI[name]
+	-- (While a tour's sample is in: its answer. Modules/TourSample.lua)
+	local fn = ns.Sim and ns.Sim.Game(name) or type(C_TradeSkillUI) == "table" and C_TradeSkillUI[name]
 	if type(fn) ~= "function" then return nil end
 	local ok, a = pcall(fn, ...)
 	if ok then return a end
@@ -168,6 +169,11 @@ local function CategoryInfo(id)
 	if not c.order and type(ns.ShelfOrder) == "table" then c.order = ns.ShelfOrder[id] end
 	if c.name then catInfo[id] = c end
 	return c
+end
+
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return catInfo end, function(a) catInfo = a end, function() return {} end)
 end
 
 local function CategoryName(id)

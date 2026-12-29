@@ -621,6 +621,11 @@ end
 -- isn't known: the ones saved on its realm, as before; a character whose rules nothing says is
 -- nobody's alt.
 local alts, altsAt, altsKey
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return checkedIn, adoptedIn, filled, alts, altsAt, altsKey end,
+		function(a, b, c, d, e, f) checkedIn, adoptedIn, filled, alts, altsAt, altsKey = a, b, c, d, e, f end)
+end
 function Store.Alts()
 	local rules = Store.RulesKey()
 	if alts and altsAt == Store.version and altsKey == rules then return alts end

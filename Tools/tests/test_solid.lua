@@ -76,16 +76,20 @@ end)
 T.case("every frame the plugin dresses is a window (follows the opacity) or a solid popup", function()
 	local SOLID = {
 		["Shop.lua"] = { 'ns.SkinWindow(list, { solid = true })', 'ns.Host.Skin(f, { bgAlpha = 1 })' },
+		-- (The tag that says a tour's profession is a sample.)
+		["Modules/TourSample.lua"] = { 'ns.Host.Skin(tag, { bgAlpha = 1 })' },
 		["ProfLost.lua"] = { 'ns.SkinWindow(f, { solid = true })', 'ns.SkinWindow(f, { solid = true })' },
 		["PriceSources.lua"] = { 'ns.SkinWindow(f, { solid = true })', 'ns.SkinWindow(f, { solid = true })' },
 		-- (And the Unlearn box, 5.3.0: solid, as Shop.lua's "Are you sure?".)
 		["WindowMenu.lua"] = { 'API.Skin(menu, LOOK)', 'API.Skin(menu, LOOK)', 'ns.Host.Skin(f, { bgAlpha = 1 })' },
 	}
 	local FOLLOWS = {
-		["Shop.lua"] = { 'ns.SkinWindow(s)' },
+		-- (And the tour's sample window: Shop.lua, "The tour's sample".)
+		["Shop.lua"] = { 'ns.SkinWindow(s)', 'ns.SkinWindow(h)' },
 		["Window.lua"] = { 'ns.SkinWindow(win)', 'ns.SkinWindow(win)' },
 		["Pane.lua"] = { 'ns.SkinWindow(mogulPane)', 'ns.SkinWindow(mogulPane)' },
-		["EnchantRow.lua"] = { 'ns.Host.Skin(slot, { noBevel = true })' },
+		-- (And the tour's sample run.)
+		["EnchantRow.lua"] = { 'ns.Host.Skin(slot, { noBevel = true })', 'ns.SkinWindow(f)' },
 		-- (Card Look's cards, lanes and tiles: parts of the window as that slot is, all through Cards.Box.)
 		["Modules/Cards.lua"] = { 'ns.Host.Skin(f, { noBevel = true })' },
 		-- (The list popped out of the Queue tab: a window of its own, not a popup.)

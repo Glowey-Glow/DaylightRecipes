@@ -37,6 +37,10 @@ ns.Queue = Queue
 local Trim, TrimLists
 local dirty = false   -- a skill may have moved: route entries are trimmed before the next read
 local listsAt         -- Store.version the lists' entries were last trimmed at
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return dirty, listsAt end, function(a, b) dirty, listsAt = a, b end, function() return false end)
+end
 
 local function List()
 	local c = ns.Store and ns.Store.Char()
@@ -146,6 +150,9 @@ end
 -- unless another was picked on the tab (until the open profession changes) or All Professions was
 -- (until something else is picked). With none open: all.
 local view, viewAt
+if ns.Sim then
+	ns.Sim.Keep(function() return view, viewAt end, function(a, b) view, viewAt = a, b end)
+end
 function Queue.View()
 	if view == "all" then return nil end
 	local open = OpenLine()

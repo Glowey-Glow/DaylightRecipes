@@ -1,5 +1,13 @@
 # Glowey's Recipes
 
+## 5.10.0
+- Tours: every character now sees a sample profession in the Recipes tour and the Route Tour, whether or not a profession is known or open. Before, a tour could show an empty window. The sample is marked, can't craft, buy or learn anything, and is never saved.
+- Tours: the Shop Strip Tour and the Enchanting Runs Tour show marked samples too, so they work anywhere, not just at a vendor or in the middle of a run.
+- Tours: each card opens the window and tab it talks about, whatever the settings: another Profession Window, the Docked Pane, Show Profession Icons off or the window rolled up. The window goes back to how it was afterward.
+- Tours: after any tour, the options open again on the page they were on.
+- Title bar: Camping is now the last profession icon, after Gathering.
+- Fixed: Camping, Gathering and alt pages: a name the game loads late now fills in by itself. Before, it could stay as a number, such as Item 279979, until the page was opened again.
+
 ## 5.9.1
 
 - Fixed: Bank: materials moved just before the bank closes are now counted in the right place. Before, a withdrawal in the last half second counted twice and a deposit not at all, until the next visit. A move the game reports only as the bank closes, or after, still waits for the next visit.

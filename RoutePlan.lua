@@ -290,6 +290,7 @@ end
 
 local function Level()
 	local level = UnitLevel and Plain(UnitLevel("player"))
+	if ns.Sim and ns.Sim.In() then return ns.Sim.Level(level) end   -- (a tour's sample)
 	return type(level) == "number" and level or nil
 end
 
@@ -2199,14 +2200,19 @@ end
 
 -- (passive: started for the list, Route.Warm, not for a page that asks.)
 local function Start(line, ctx, passive)
-	if job and job.line == line and job.key == ctx.key then return end
+	local Sim = ns.Sim
+	if job and job.line == line and job.key == ctx.key then
+		-- (A tour's sample: a solve a fight stopped goes on at the next ask, not at the fight's end.)
+		if Sim and Sim.In() then driver:SetScript("OnUpdate", Sim.Bind(Step)) end
+		return
+	end
 	-- (A page's ask takes the place of the list's solve: that line goes on after it.)
 	if job and job.passive and job.line ~= line and not wanted then wanted = job.line end
 	if wanted == line then wanted = nil end
 	job = { line = line, key = ctx.key, passive = passive, stamp = { Stamp(line) },
 		co = coroutine.create(function() Run(line, ctx, coroutine.yield) end) }
 	if not driver then driver = CreateFrame("Frame") end
-	driver:SetScript("OnUpdate", Step)
+	driver:SetScript("OnUpdate", Sim and Sim.Bind(Step) or Step)
 end
 
 -- Starts `line`'s solve, Enchanting's first while Plan for Enchanting waits on it. Enchanting's left alone
@@ -3219,6 +3225,20 @@ function Route.Forget(why)
 			return
 		end
 	end
+end
+
+-- (A tour's sample has its own, kept for the next one: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function()
+		return kept, forgets, retries, job, wanted, failed, visit, moved, heldMemo, driver, told, warming,
+			needsAt, needsKept, gathersAt, gathersKept, gathersByLine, checked
+	end, function(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r)
+		kept, forgets, retries, job, wanted, failed, visit, moved, heldMemo, driver, told, warming = a, b, c, d, e, f, g, h, i, j, k, l
+		needsAt, needsKept, gathersAt, gathersKept, gathersByLine, checked = m, n, o, p, q, r
+	end, function(was)
+		was = was or {}
+		return was[1] or {}, 0, 0, nil, nil, {}, nil, was[8] or 0, was[9] or {}, was[10], nil, nil, nil, nil, nil, nil, nil, {}
+	end)
 end
 
 -- ---------------------------------------------------------------------------------------------

@@ -694,6 +694,7 @@ local function Load(file)
 	local chunk = assert(loadfile(ROOT .. "/" .. file))
 	chunk("DaylightRecipes", ns)
 end
+Load("Modules/TourSample.lua")
 Load("Ranks.lua")
 Load("Queue.lua")
 Load("SecureOver.lua")
@@ -931,6 +932,9 @@ do
 	local entry
 	for _, e in ipairs(Menu.Entries()) do if e.gathering then entry = e end end
 	ok(entry ~= nil, "a Gathering entry beside Camping")
+	-- (The tour's Professions card says "Camping last".)
+	local all = Menu.Entries()
+	ok(all[#all].camp == true and all[#all - 1] == entry, "Camping is last, Gathering right before it")
 	eq(W.Chips.Abbr(entry), nil, "its chip: no abbreviation (its icon)")
 	entry.onClick()
 	Flush()

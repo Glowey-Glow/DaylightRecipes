@@ -3,14 +3,14 @@
 -- (and Glowey's settings window without it); each step's when() leaves it out where it doesn't
 -- apply; a step whose target isn't up is left out of a run by the engine; every L key of the
 -- entry has a line in all six language files, with the same blanks. Then
--- 5.9.0's and 5.8.0's Pick a Look (Modules/Styles.lua, a stand-in here): the note's main button and a new
+-- 5.10.0's two lines; 5.9.0's and 5.8.0's Pick a Look (Modules/Styles.lua, a stand-in here): the note's main button and a new
 -- player's Start Tour open it, the tour follows; and the window tour's cards about the list and the
 -- recipe, in each layout. Loads Guide.lua and RecipesGuide.lua itself, as test_tours.lua does.
 -- luacheck: globals GAME PRINTS ERRORS DaylightUI DaylightRecipesDB NS GloweyOptions
 -- luacheck: read globals T Fire NewObj ADDON_ROOT ALL
 local ns = NS
-local LATEST = "5.9.0"   -- the newest entry (RecipesGuide.lua's first)
-local BEFORE = "5.8.0"   -- the one after it
+local LATEST = "5.10.0"  -- the newest entry (RecipesGuide.lua's first)
+local BEFORE = "5.9.0"   -- the one after it
 
 ns.API.Fade = function(region, alpha) region.fadedTo = alpha end
 ns.API.MainButton = function() return true end
@@ -64,7 +64,7 @@ scanRow:SetSize(360, 30)
 scanRow:CreateFontString():SetText("Scan Auction House Prices")
 local tabbed, raised = {}, 0
 ns.Window = {
-	TourParts = function() return { menu = W.named and nameButton or chipBar, body = body, tabOf = tabOf,
+	TourParts = function() return { menu = W.named and nameButton or chipBar, body = body, tabOf = tabOf, tab = tabbed[#tabbed],
 		routeStep = routeStep, routeTotals = routeTotals } end,
 	SetTab = function(key) tabbed[#tabbed + 1] = key W.alt, W.named = nil, false end,
 	ShowForTour = function() ns.Window.tourRaised = true raised = raised + 1 end,
@@ -95,7 +95,7 @@ local function value(v) if type(v) == "function" then return v() end return v en
 
 -- ---- the note ---------------------------------------------------------------------------------------
 local tour
-T.case("after the update: " .. LATEST .. "'s, " .. BEFORE .. "'s, 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
+T.case("after the update: " .. LATEST .. "'s, " .. BEFORE .. "'s, 5.8.0's, 5.7.0's, 5.6.0's, 5.5.0's, 5.4.0's, 5.3.0's, 5.2.0's, 5.1.0's and 5.0.0's lines, and Start Tour", function()
 	Guide.News(false)
 	local n = Note()
 	T.ok(n and n:IsShown(), "the What's New note shows")
@@ -103,7 +103,7 @@ T.case("after the update: " .. LATEST .. "'s, " .. BEFORE .. "'s, 5.7.0's, 5.6.0
 	T.ok(text:find("5.3.0", 1, true) and text:find("5.2.0", 1, true) and text:find("5.1.0", 1, true) and text:find("5.0.0", 1, true),
 		"it names 5.3.0, 5.2.0, 5.1.0 and 5.0.0")
 	T.ok(text:find("5.4.0", 1, true) < text:find("5.3.0", 1, true) and text:find("5.3.0", 1, true) < text:find("5.2.0", 1, true), "5.4.0 first, then 5.3.0")
-	-- The two newest entries: a line a part, each begun by its name in the accent, the names as the screen has them.
+	-- The three newest entries: a line a part, each begun by its name in the accent, the names as the screen has them.
 	local function Entry(version, following, lines)
 		local at, after = text:find(version, 1, true), text:find(following, 1, true)
 		T.ok(at and after and at < after, version .. " before " .. following)
@@ -122,6 +122,9 @@ T.case("after the update: " .. LATEST .. "'s, " .. BEFORE .. "'s, 5.7.0's, 5.6.0
 		end
 	end
 	Entry(LATEST, BEFORE, {
+		"Retake Tour: shows a marked sample profession, vendor and enchanting run. No profession needed.",
+		"Camping: now the last icon on the title bar, after Gathering." })
+	Entry(BEFORE, "5.8.0", {
 		"Card Look: now the look Recipes starts with. A look picked in Pick a Look stays.",
 		"Pick a Look: the window from before is there too, as Compact Layout.",
 		"Alts on the Route tab: which alt can assist, and through which step, based on skill.",
@@ -131,7 +134,7 @@ T.case("after the update: " .. LATEST .. "'s, " .. BEFORE .. "'s, 5.7.0's, 5.6.0
 		"Queue tab: what an alt is still getting or making is left out of what to buy.",
 		"Mark as Received: for items the list didn't count. Mail from the alt counts by itself when taken.",
 		"Stage Materials at the character bank: withdraws needed crafting materials and deposits unneeded ones. Checks space first." })
-	Entry(BEFORE, "5.7.0", {
+	Entry("5.8.0", "5.7.0", {
 		"Pick a Look: a sample of each look, picked with a click.",
 		"Card Look: the window's pages as cards, Standard or Bold.",
 		"Recipes Window: closes when combat starts and can't be opened until it ends.",
@@ -183,7 +186,7 @@ T.case("after the update: " .. LATEST .. "'s, " .. BEFORE .. "'s, 5.7.0's, 5.6.0
 	T.ok(text:find("Leveling Guide", 1, true) and text:find("removed", 1, true), "it says plainly the Leveling Guide is removed")
 	T.ok(text:find("Trainers", 1, true), "and what 4.2.1 adds: what trainers ask")
 	local bullets = select(2, text:gsub("•", ""))
-	T.eq(bullets, 9 + 9 + 11 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "nine lines, nine, eleven, five, four, two, nine, eight, six and eight")
+	T.eq(bullets, 2 + 9 + 9 + 11 + 5 + 4 + 2 + 9 + 8 + 6 + 8, "two lines, nine, nine, eleven, five, four, two, nine, eight, six and eight")
 	T.ok(text:find("farm loop, minimap pin", 1, true), "5.2.0: the gathering extras, one line")
 	T.ok(text:find("patterns from bank or mail", 1, true), "5.2.0: the route extras, one line")
 	T.ok(text:find("|r tab: the Auction House prices line and |c", 1, true), "keywords in the accent")
@@ -473,11 +476,11 @@ T.case("What's New: Pick a Look is the main button, a tour in the note follows i
 		Note().main:Click()
 		T.eq(#opened, 2, "pressed: opened")
 		T.eq(opened[2].after, nil, "nothing to follow")
-		-- (5.8.1 has no entry of its own: its players read up to 5.8.0's, so only the newest is listed.)
+		-- (5.8.1 has no entry of its own: its players read up to 5.8.0's, so only the two after it are listed.)
 		-- FAULT: 5.9.0 without its own offer: the players whose look just changed are not shown the way back.
-		T.eq(Buttons(BEFORE), "Pick a Look / Okay", "from 5.8.0 or 5.8.1: offered again, by " .. LATEST .. "'s own entry")
+		T.eq(Buttons("5.8.0"), "Pick a Look / Okay", "from 5.8.0 or 5.8.1: offered again, by " .. BEFORE .. "'s own entry")
 		local text = Note().body:GetText()
-		T.ok(text:find(LATEST, 1, true) and not text:find(BEFORE, 1, true), "and only " .. LATEST .. "'s lines")
+		T.ok(text:find(LATEST, 1, true) and text:find(BEFORE, 1, true) and not text:find("5.8.0", 1, true), "and only " .. LATEST .. "'s and " .. BEFORE .. "'s lines")
 		OPT.open = true
 		Note().main:Click()
 		T.eq(#opened, 3, "pressed: opened")
@@ -513,7 +516,7 @@ T.case("a new player's Start Tour: Pick a Look, then the window's tour", functio
 		T.ok(not Guide.Running(), "no tour while it is up")
 		opened[1].after()
 		T.run(2)
-		T.ok(Guide.Running() and Guide._Card().title:GetText() == Guide.Tour("window").steps[1].title, "the window's tour after it")
+		T.ok(Guide.Running() and Guide._Card().title:GetText() == "Professions", "the window's tour after it")
 		Guide.Close()
 		-- (Modules/Styles.lua not loaded: the tour at once.)
 		ns.Styles = nil

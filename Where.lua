@@ -16,6 +16,17 @@ local baseKey, base       -- the open profession's missing recipes (skill-indepe
 local sources = {}        -- recipe -> its source groups (static data: made once per window opening)
 local itemSourcesWipe     -- (Where.ItemSources' cache, wiped with them)
 
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return known, knownCount, stale, baseKey, base end,
+		function(a, b, c, d, e) known, knownCount, stale, baseKey, base = a, b, c, d, e end,
+		function() return nil, 0, false end)
+end
+local function MyLevel()
+	local level = UnitLevel("player") or 0
+	return ns.Sim and ns.Sim.In() and ns.Sim.Level(level) or level
+end
+
 -- A new profession opened (or settings changed): everything is read again.
 function Where.ForgetKnown()
 	known, knownCount, stale = nil, 0, false
@@ -1046,7 +1057,7 @@ function Where.Missing(filter)
 	Where.Refresh()
 	local only = ns.Get("learnableOnly")
 	local soldOnly = ns.Get("soldHere") == true
-	local level = UnitLevel("player") or 0
+	local level = MyLevel()
 	local skill = S.skill or 0
 	for _, e in ipairs(Base()) do
 		if not filter or filter == "" or e.lower:find(filter, 1, true) then
@@ -1068,7 +1079,7 @@ function Where.MissingOne(spell)
 	Where.Refresh()
 	for _, e in ipairs(Base()) do
 		if e.spell == spell then
-			e.reachable = Reachable(e, S.skill or 0, UnitLevel("player") or 0)
+			e.reachable = Reachable(e, S.skill or 0, MyLevel())
 			return e
 		end
 	end

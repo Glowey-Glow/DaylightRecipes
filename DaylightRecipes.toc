@@ -39,6 +39,7 @@ Libs\GloweyLib\Dock.lua
 Libs\GloweyLib\Handover.lua
 Guide.lua
 RecipesGuide.lua
+Modules\TourSample.lua
 PriceSources.lua
 Floors.lua
 Core.lua

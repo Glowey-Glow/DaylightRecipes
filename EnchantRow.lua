@@ -65,9 +65,8 @@ local function Fit(row, width)
 	row:SetHeight(h + (row.stacked and EnchantRow.AUTO or 0))
 end
 
-local function Update(row, spell, width)
-	row.spell = spell
-	local t = spell and Craft.EnchantTarget(spell) or nil
+-- The row drawn for an item (nil: an empty slot) and Auto-replace on or off.
+local function Fill(row, t, auto, width)
 	row.icon:SetTexture(t and t.icon or EMPTY_SLOT)
 	row.icon:SetDesaturated(t == nil)
 	row.name:SetText(t and (t.equipped and L["%s (Equipped)"]:format(t.name) or t.name) or L["Drag an Item Here"])
@@ -77,10 +76,15 @@ local function Update(row, spell, width)
 		or L["Or Click to Pick One From Bags or Worn Gear"]
 	row.hint:SetText(hint)
 	row.hint:SetTextColor(Color("OFF"))
-	row.auto.SetOn(Craft.AutoReplace())
+	row.auto.SetOn(auto)
 	row.target = t
 	Fit(row, width)
 	return t
+end
+
+local function Update(row, spell, width)
+	row.spell = spell
+	return Fill(row, spell and Craft.EnchantTarget(spell) or nil, Craft.AutoReplace(), width)
 end
 
 function EnchantRow.New(parent, opts)
@@ -184,4 +188,88 @@ function EnchantRow.New(parent, opts)
 	row.autoLabel:SetText(L["Auto-Replace"])
 	row.autoLabel:SetTextColor(Color("LABEL"))
 	return row
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The tour's sample
+-- ---------------------------------------------------------------------------------------------
+-- The Enchanting Runs Tour (RecipesGuide.lua) with a run to show for everyone: a small window marked
+-- "Sample" with the same row, the run's count, Done and Next, as the Docked Pane draws a run between
+-- two enchants. It can do nothing: no clicks, no mouse, no controller; it reads and keeps no setting
+-- and no item of the player's.
+local SAMPLE_SPELL, SAMPLE_ITEM = 7457, 1183    -- Enchant Bracer - Minor Stamina; Elastic Wristguards
+local SAMPLE_COUNT, SAMPLE_DONE = 5, 2
+local SAMPLE_W, SAMPLE_BAR, SAMPLE_TOP = 380, 44, 82
+local sample
+
+local function Dead(f)
+	for _, child in ipairs({ f:GetChildren() }) do Dead(child) end
+	if f:IsObjectType("Button") then f:SetScript("OnClick", nil) end
+	f.padMore = nil
+	f:EnableMouse(false)
+end
+
+local function FillSample()
+	local name, icon = ns.Doc.ItemName(SAMPLE_ITEM)
+	Fill(sample.row, { name = name, icon = icon }, false, SAMPLE_W)
+	sample:SetHeight(SAMPLE_TOP + sample.row:GetHeight() + SAMPLE_BAR)
+end
+
+local function BuildSample()
+	local f = CreateFrame("Frame", nil, UIParent)
+	f:Hide()
+	f:SetWidth(SAMPLE_W)
+	f:SetPoint("TOP", UIParent, "TOP", 0, -140)
+	f:SetFrameStrata("DIALOG")
+	ns.SkinWindow(f)
+	f.title = Text(f, "head")
+	f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -12)
+	f.title:SetText(L["Sample Enchanting Run"])
+	f.title:SetTextColor(Color("VALUE"))
+	f.sub = Text(f, "small")
+	f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -6)
+	f.sub:SetText(L["For the tour only: nothing here is real."])
+	f.sub:SetTextColor(Color("LABEL"))
+	f.what = Text(f, "body")
+	f.what:SetPoint("TOPLEFT", f.sub, "BOTTOMLEFT", 0, -8)
+	f.what:SetText(ns.SpellName(SAMPLE_SPELL) or L["Enchant"])
+	f.what:SetTextColor(Color("VALUE"))
+	f.row = EnchantRow.New(f, { pad = 14, stacked = true })
+	f.row:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -SAMPLE_TOP)
+	f.row:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -SAMPLE_TOP)
+	f.row:Show()
+	f.make = API.Button(f, L["Next (%d Left)"]:format(SAMPLE_COUNT - SAMPLE_DONE), 26)
+	f.make:SetPoint("RIGHT", f, "BOTTOMRIGHT", -14, SAMPLE_BAR / 2)
+	f.done = API.Button(f, L["Done"], 26)
+	f.done:SetPoint("RIGHT", f.make, "LEFT", -8, 0)
+	if f.make.FitWidth then f.make.FitWidth(96) end
+	if f.done.FitWidth then f.done.FitWidth(80) end
+	f.status = Text(f, "body", "LEFT")
+	f.status:SetPoint("LEFT", f, "BOTTOMLEFT", 14, SAMPLE_BAR / 2)
+	f.status:SetText(L["%d of %d Done"]:format(SAMPLE_DONE, SAMPLE_COUNT))
+	f.status:SetTextColor(Color("LABEL"))
+	Dead(f)
+	-- (The window itself takes the mouse, so a press on it goes nowhere.)
+	f:EnableMouse(true)
+	return f
+end
+
+function EnchantRow.SampleShow()
+	sample = sample or BuildSample()
+	FillSample()
+	sample:Show()
+	-- (The item's name, once the game has it.)
+	if ns.Items then
+		ns.Items.Want(SAMPLE_ITEM, "enchant-sample", function() if sample:IsShown() then FillSample() end end)
+	end
+end
+
+function EnchantRow.SampleHide()
+	if sample then sample:Hide() end
+	if ns.Items then ns.Items.Drop("enchant-sample") end
+end
+
+-- The sample on show, or nil.
+function EnchantRow.SamplePart()
+	return sample and sample:IsShown() and sample or nil
 end

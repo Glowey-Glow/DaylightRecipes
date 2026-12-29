@@ -165,9 +165,13 @@ end
 parts.tab = "recipes"
 ns.Window = {
 	TourParts = function() return parts end,
-	SetTab = function(key) tabbed[#tabbed + 1] = key end,
+	SetTab = function(key) tabbed[#tabbed + 1] = key parts.tab = key end,
 	ShowForTour = function() end, TourDone = function() end,
 }
+-- (Camping's page is opened for its card: the window's own names for it.)
+ns.Win = ns.Win or {}
+ns.Win.CAMP = "camp"
+ns.Window.ShowGather = function(key) ns.Win.gather = key end
 local isTab = {}
 for _, key in ipairs(TABS) do isTab[key] = true end
 
@@ -304,15 +308,16 @@ GAME.settings.window = "recipes"
 ns.Pane = { ProfitCould = function() return false end }
 local plain = runLength("window")
 -- (Nor, in the compact window, the Blizzard Layout's two (The Recipe, Link to Chat) and Camping's,
--- told only on its page.)
-T.eq(plain, #window.steps - 4, "without the Docked Pane's hand-off: not its step")
+-- told only with camping recipes, nor the card for another window in use.)
+T.eq(plain, #window.steps - 5, "without the Docked Pane's hand-off: not its step")
 ns.Pane.ProfitCould = function() return true end
 T.eq(runLength("window"), plain, "Daylight UI could show profit, but Recipes' own window is in use: no step about the pane")
 GAME.settings.window = "pane"
--- (Its step in, the Blizzard Layout's out: that is about Recipes' own window, not in use here.)
-T.eq(runLength("window"), plain, "the Docked Pane beside a Daylight UI that shows cost and profit: its step, and not the Blizzard Layout's")
+-- (Its step in and the first card saying whose window is shown, the Blizzard Layout's out: that is about Recipes' own
+-- window, not in use here.)
+T.eq(runLength("window"), plain + 1, "the Docked Pane beside a Daylight UI that shows cost and profit: its step, and not the Blizzard Layout's")
 ns.Pane.ProfitCould = function() return false end
-T.eq(runLength("window"), plain - 1, "the pane without that: no step (and no Blizzard Layout step)")
+T.eq(runLength("window"), plain, "the pane without that: no step (and no Blizzard Layout step)")
 GAME.settings.window = "recipes"
 
 -- ---- the strips' tour ------------------------------------------------------------------------------
@@ -336,6 +341,9 @@ T.ok(words(shopTitles["Buying and Learning"]):find("Buy What I Can Afford", 1, t
 T.ok(words(shopTitles["The List"]):find("right end", 1, true) and words(shopTitles["The List"]):find("Search", 1, true)
 	and words(shopTitles["The List"]):find("A on a controller", 1, true),
 	"the list's step says where it opens and what a press does at the Auction House")
+GAME.settings.vendorStrip = false
+T.ok(keyOf(shopTitles["The Strip"]):find("Show Vendor Strip", 1, true), "Show Vendor Strip off: the strip's key point says so")
+GAME.settings.vendorStrip = nil
 T.eq(shopTitles["Two Lists"], nil, "one list: no step about two")
 T.ok(words(shopTitles["Profession Tags"]):find("All", 1, true), "the tags' step names All")
 T.ok(words(shopTitles["Buying and Learning"]):find("next rank", 1, true), "a trainer's strip: the next rank")
@@ -401,6 +409,22 @@ for i, step in ipairs(route.steps) do
 	if step.part then T.ok(resolves(step.part()), ("route step %d (%s): what it points at is there"):format(i, step.title)) end
 end
 T.eq(runLength("route"), #route.steps, "every card shown")
+-- Another tab on show than the one asked for (a profession with only its Recipes tab): nothing is lit, never that page.
+do
+	local set = ns.Window.SetTab
+	ns.Window.SetTab = function() parts.tab = "recipes" end
+	for i, step in ipairs(route.steps) do
+		if step.enter then
+			step.enter()
+			T.eq(step.part(), nil, ("route step %d: the Recipes tab instead, nothing lit"):format(i))
+		end
+	end
+	for _, title in ipairs({ "Queue", "To Learn" }) do
+		titles[title].enter()
+		T.eq(titles[title].part(), nil, title .. ": the Recipes tab instead, nothing lit")
+	end
+	ns.Window.SetTab = set
+end
 ns.ExtraTabs, parts.tabOf.route = nil, nil
 DaylightRecipesDB.guide.offered = nil
 DaylightRecipesDB.guide.tours.route = nil

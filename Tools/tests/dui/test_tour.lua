@@ -126,8 +126,10 @@ local function start()
 	for _, nm in ipairs({ "DaylightUIInstaller", "StaticPopup1" }) do if _G[nm] then _G[nm]:Hide() end end
 	-- (Help's What's New: the newest three releases (Guide.lua NEWS_MAX). From 5.3.0 on that is past
 	-- 5.0.0's Enchant Next step, fix round 1 R5-HELP-TOUR; since 5.6.0 also past 5.3.0's steps.
-	-- 5.0.0's step is checked alone above.)
-	Guide.News(true)
+	-- 5.0.0's step is checked alone above. Since 5.10.0 none of them has a tour: the note after an update
+	-- from 5.6.0, which still lists 5.7.0's.)
+	DaylightRecipesDB.guide.newsSeen = "5.6.0"
+	Guide.News(false)
 	Advance(0.5)
 	local okR = Guide.Run(Guide.NEWS_TOUR, false) == true
 	Advance(1.5)
@@ -154,9 +156,9 @@ for _ = 1, 10 do
 	Guide.Next()
 	Advance(1.5)
 end
--- (Since 5.9.0 the newest three are 5.9.0 and 5.8.0, which have no tour, and 5.7.0: with the game's window, 5.7.0's
--- Plan From Bags is the only step Help reaches; its route, queue and window cards are the Recipes Window's.)
-check("it walked 5.7.0's options step from Help", table.concat(titles, ", ") == L["Plan From Bags"], table.concat(titles, ", "))
+-- (5.10.0, 5.9.0 and 5.8.0 have no tour: with the game's window, 5.7.0's Plan From Bags is the only step the note
+-- reaches; its route, queue and window cards are the Recipes Window's.)
+check("it walked 5.7.0's options step", table.concat(titles, ", ") == L["Plan From Bags"], table.concat(titles, ", "))
 check("Done on the last options step: options closed", not Guide.Running() and not optionsOpen())
 check("skip: it starts again", start())
 check("skip: step 1 on the options", optionsOpen())

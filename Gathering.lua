@@ -144,6 +144,12 @@ end
 local farmed, leveled, listed, blocked = {}, {}, {}, {}
 local zoned = {}         -- G.ZoneFor's answers, by everything they rest on (false: no zone)
 local hereZone, hereRead = nil, false
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return skills, farmed, leveled, listed, blocked, zoned end,
+		function(a, b, c, d, e, f) skills, farmed, leveled, listed, blocked, zoned = a, b, c, d, e, f end,
+		function() return nil, {}, {}, {}, {}, {} end)
+end
 local function Forget()
 	skills = nil
 	for k in pairs(farmed) do farmed[k] = nil end

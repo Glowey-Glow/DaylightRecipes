@@ -117,6 +117,7 @@ ns.Doc = setmetatable({ Color = function() return 1, 1, 1 end, Hex = function() 
 	Ago = function() return "2 days ago" end, AgoLabel = function() return "2 Days Ago" end,
 	RecipeName = function(id) return ns.RecipeNames[id] end }, { __index = function() return Any end })
 ns.PinnedList = false   -- (Modules/PinnedList.lua isn't loaded here: without this the catch-all below says it is.)
+ns.Sim = false   -- (no tour with the sample profession here: Modules/TourSample.lua)
 setmetatable(ns, { __index = function() return Any end })
 load("Pages.lua")
 local Pages = ns.Pages

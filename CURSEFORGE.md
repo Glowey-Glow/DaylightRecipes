@@ -6,13 +6,11 @@ By Glowey. A standalone addon that **integrates with Daylight UI** when it's ins
 
 ---
 
-## New in 5.9.1
-- **Profit:** Queue the Plan works again after its recipes were taken out of the queue, and Check Prices goes through every item the plan buys.
-- **Queue and Pre-Craft Lists:** a recipe that makes a varying number counts with the fewest one craft makes. Before, too few crafts or materials could be planned.
-- **Bank:** materials moved just before the bank closes are counted in the right place. A move the game reports only as it closes, or after, waits for the next visit.
-- **Auction House:** with Daylight UI, the Card Look window opened there for the first time after login no longer covers part of it on smaller screens.
-- **Card Look:** since 5.9.0, the look Recipes starts with. The window from before is **Compact Layout** in **Pick a Look**.
-- **Alts and Bank:** since 5.9.0, the Route tab shows which alts can assist and sends them a Gathering List or Pre-Craft List, and **Stage Materials** at the character's own bank withdraws what the routes and the queue need.
+## New in 5.10.0
+- **Tours for Every Character:** the tours show a marked sample profession, vendor and enchanting run, so there is something to see without a profession, a vendor or a scan. The sample can't craft, buy or learn anything.
+- **Tours and Settings:** each card opens the window and tab it talks about, whatever the settings, and the window goes back to how it was.
+- **Camping:** now the last icon on the title bar, after Gathering.
+- **Item Names:** on the Camping, Gathering and alt pages, a name the game loads late now fills in by itself instead of staying a number.
 
 ## The window
 Open any profession and Glowey's Recipes' window takes the place of the game's (and Daylight UI's or Mogul's), at the left of the screen. It opens the way you left it. Drag the bottom edge to make it taller.
@@ -66,7 +64,7 @@ Glowey's Recipes speaks German, French, Spanish, Russian, Korean and Simplified 
 ---
 
 ## Settings
-With Daylight UI: its options > **Plugins > Glowey's Recipes > Recipes** (**Plugins > Glowey's > Recipes** on a Daylight UI before 3.0.1 with another of Glowey's addons). Without it: the Glowey's Addons window (**/glowey**). Help there has the tours, What's New (with **Pick a Look** and **Start Tour**), Credits and Licenses, and **Revert to** the profession window you had. With Daylight UI, window opacity follows Daylight UI's, or set its own there.
+With Daylight UI: its options > **Plugins > Glowey's Recipes > Recipes** (**Plugins > Glowey's > Recipes** on a Daylight UI before 3.0.1 with another of Glowey's addons). Without it: the Glowey's Addons window (**/glowey**). Help there has the tours, What's New (with **Pick a Look**), Credits and Licenses, and **Revert to** the profession window you had. With Daylight UI, window opacity follows Daylight UI's, or set its own there.
 
 ---
 

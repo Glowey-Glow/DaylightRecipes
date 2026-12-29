@@ -31,7 +31,8 @@ local making      -- { spell, count, done, castStart, castEnd } while casts are 
 local ours = {}
 
 local function TS(name, ...)
-	local fn = C_TradeSkillUI and C_TradeSkillUI[name]
+	-- (While a tour's sample is in: its answer. Modules/TourSample.lua)
+	local fn = ns.Sim and ns.Sim.Game(name) or C_TradeSkillUI and C_TradeSkillUI[name]
 	if type(fn) ~= "function" then return nil end
 	local ok, a, b, c, d = pcall(fn, ...)
 	if ok then return a, b, c, d end
@@ -283,6 +284,7 @@ local function LiveSkill(line)
 	local S = ns.state or {}
 	local skill
 	if S.line == line and not S.linked and type(S.skill) == "number" then skill = S.skill end
+	if ns.Sim and ns.Sim.In() then return skill end   -- (a tour's sample)
 	if GetProfessions and GetProfessionInfo then
 		-- (Its 7 slots, nil where none (Blizzard_Professions/Camelot/Blizzard_ProfessionsFrame.lua:4):
 		-- ipairs stopped at the first hole, routes research B16.)
@@ -458,6 +460,16 @@ function Craft.AmountBox(box)
 		return spell and ns.Queue and ns.Queue.Entry and ns.Queue.Entry(spell, entry) or nil
 	end
 	function o.Hold() filled = nil end
+	-- (A tour with the sample: the box as it is, put aside, and back at its end. Craft.TourBoxes)
+	function o.Aside()
+		local was = { spell, entry, filled, Text() }
+		spell, entry, filled = nil, nil, nil
+		return was
+	end
+	function o.Back(was)
+		spell, entry, filled = was[1], was[2], was[3]
+		if Text() ~= was[4] then box:SetText(was[4]) end
+	end
 	function o.Landed(id)
 		if id ~= spell or Text() == filled then return end
 		local left = (tonumber(Text()) or 1) - 1
@@ -470,6 +482,15 @@ function Craft.AmountBox(box)
 	end
 	boxes[#boxes + 1] = o
 	return o
+end
+
+-- Every count box put aside for a tour with the sample: a function that puts them back.
+function Craft.TourBoxes()
+	local was = {}
+	for i, o in ipairs(boxes) do was[i] = o.Aside() end
+	return function()
+		for i, o in ipairs(boxes) do if was[i] then o.Back(was[i]) end end
+	end
 end
 
 -- A paused enchant run, on with the next cast (a click).

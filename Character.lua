@@ -35,6 +35,11 @@ local SLOTS = 7
 local lines       -- the last non-empty read; nil = read again at the next ask
 local readKey     -- the last read in a few characters (C.version moves when it differs)
 
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return lines, readKey end, function(a, b) lines, readKey = a, b end)
+end
+
 local function Plain(v)
 	local secret = rawget(_G, "issecretvalue")
 	if secret and secret(v) then return nil end
@@ -43,6 +48,7 @@ end
 
 -- The game's list now: { [line] = { rank, max, slot } }, empty when it gives none.
 local function Read()
+	if ns.Sim and ns.Sim.In() then return ns.Sim.Lines() end   -- (a tour's sample)
 	local out = {}
 	if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return out end
 	local list = { GetProfessions() }

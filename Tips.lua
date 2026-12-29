@@ -97,6 +97,7 @@ end
 -- (Poisons are a rogue's class skill, not in the professions list.)
 local learned
 local function Learned()
+	if ns.Sim and ns.Sim.In() then return ns.Sim.Lines() end   -- (a tour's sample)
 	if learned then return learned end
 	learned = {}
 	if GetProfessions and GetProfessionInfo then

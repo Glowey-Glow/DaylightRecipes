@@ -180,6 +180,7 @@ local function BuildEnchant()
 	-- (The amount is the picked enchant's own: Craft.AmountBox.)
 	f.amount = Craft.AmountBox(f.count)
 	f.count:HookScript("OnTextChanged", function()
+		if ns.Sim and ns.Sim.On() then return end
 		if f.verb and f.count:IsShown() and f.make.text:GetText() ~= Craft.Words(f.verb, S.recipe, EnchantCount(), f.amount.Entry()) then PaintEnchant() end
 	end)
 	f.minus = API.Button(f, "-", 26)
@@ -319,6 +320,7 @@ local function Build()
 
 	root.search = API.Input(root, { search = true, hint = L["Search"],
 		onChange = function(text)
+			if ns.Sim and ns.Sim.On() then return end
 			text = ns.Fold(text)
 			if text == filter then return end
 			filter = text
@@ -625,6 +627,38 @@ function Pane.Waiting(itemID)
 	return doc ~= nil and doc:Waiting(itemID)
 end
 
+-- The Route tour while the pane is in use and out (RecipesGuide.lua): one of its tabs shown for the tour, and the tab the
+-- player had back at its end. False while the pane isn't on screen. (It shows the tours' sample profession meanwhile:
+-- Modules/TourSample.lua.)
+local tourTab
+local tourBoxes, tourScroll      -- the count box and how far the page was scrolled, for the tour's end
+function Pane.TourShow(key)
+	if not Pane.Shown() or Folded() then return false end
+	if not tourTab then
+		tourTab, tourScroll = tab, doc.scroll:GetVerticalScroll() or 0
+		if ns.Sim and ns.Sim.Start(S.mode) then
+			tourBoxes = ns.Craft.TourBoxes()
+			ns.Sim.Shield(root)
+		end
+	end
+	tab = key
+	doc:Top()
+	Pane.Render()
+	return true
+end
+function Pane.TourDone()
+	if not tourTab then return end
+	tab, tourTab = tourTab, nil
+	if tourBoxes then tourBoxes() end
+	tourBoxes = nil
+	if ns.Sim then ns.Sim.Stop() end
+	if Pane.Shown() then
+		doc:Top()
+		Pane.Render()
+		doc.scroll:SetVerticalScroll(tourScroll)
+	end
+end
+
 -- Whether the missing list is what's on show.
 function Pane.ShowingMissing()
 	return Pane.Shown() and tab == "missing" and not Folded()
@@ -743,6 +777,15 @@ function Pane.Render()
 		doc:Line(L["Something went wrong drawing this page."], "small", "BAD")
 	end
 	doc:Finish()
+end
+-- (A tour's sample in the pane: drawn with it. While our own window shows it, the pane stays the player's.)
+if ns.Sim then
+	local draw = Pane.Render
+	local scoped = ns.Sim.Scoped(draw)
+	function Pane.Render()
+		if ns.Sim.Mode() == S.mode then return scoped() end
+		return draw()
+	end
 end
 
 -- The pane's width now, on whichever host there is (DaylightUI's through AttachCraftPane, so its

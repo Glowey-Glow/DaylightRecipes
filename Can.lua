@@ -38,6 +38,11 @@ local LINE_NAME = { [182] = "Herbalism", [186] = "Mining", [393] = "Skinning", [
 local needs = {}      -- [item] = { [line] = lowest skill asked } (the gathering data's; it never changes)
 local answers = {}    -- [line][item] = Can.Gather's / Can.Fish's answer, while the character's list is the same
 local answersFor      -- the Character.version they were made for
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return answers, answersFor end, function(a, b) answers, answersFor = a, b end,
+		function() return {} end)
+end
 
 function Can.Forget()
 	for k in pairs(answers) do answers[k] = nil end

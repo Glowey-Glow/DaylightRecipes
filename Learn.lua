@@ -29,6 +29,11 @@ ns.Learn = Learn
 -- This character's professions now: skill line -> skill (cleared when its skills change).
 local live
 local function LiveSkills()
+	if ns.Sim and ns.Sim.In() then   -- (a tour's sample)
+		local out = {}
+		for line, p in pairs(ns.Sim.Lines()) do out[line] = p.rank end
+		return out
+	end
 	if live then return live end
 	live = {}
 	if GetProfessions and GetProfessionInfo then

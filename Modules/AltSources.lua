@@ -438,6 +438,10 @@ local function Sure(item)
 end
 
 local routes = {}     -- [line] = { guide, stamp, loot, nodes, recipes, alts, sources, key }
+-- (A tour's sample has its own: Modules/TourSample.lua.)
+if ns.Sim then
+	ns.Sim.Keep(function() return routes end, function(a) routes = a end, function(was) return was and was[1] or {} end)
+end
 
 function AltSources.Route(guide, stamp)
 	if type(guide) ~= "table" or not Table(guide.items) then return nil, nil end

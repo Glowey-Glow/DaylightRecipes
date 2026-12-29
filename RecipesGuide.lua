@@ -118,6 +118,27 @@ local function OptionTarget(key, label)
 	return row
 end
 
+-- What a step asks and says is asked with the tours' sample profession in while a tour shows it (Modules/TourSample.lua).
+local function WithSample(def)
+	for _, step in ipairs(def.steps) do
+		for _, key in ipairs({ "when", "part", "target", "text", "key" }) do
+			local fn = step[key]
+			if type(fn) == "function" then
+				step[key] = function(...)
+					if ns.Sim then return ns.Sim.Do(fn, ...) end
+					return fn(...)
+				end
+			end
+		end
+	end
+	return def
+end
+-- (The first card about a page with it says so; the window's tag does too.)
+local function Told(text)
+	if not (ns.Sim and ns.Sim.On()) then return text end
+	return L["Sample profession, shown for the tour only."] .. " " .. text
+end
+
 -- An alt with a crafting profession on record (the professions menu's "Alts", WindowMenu.lua's
 -- AltRows): the first by name, so a run shows the same one.
 local function FirstAlt()
@@ -138,7 +159,7 @@ local function FirstAlt()
 	return best
 end
 
-local TOUR_5_0_0 = {
+local TOUR_5_0_0 = WithSample({
 	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
 	finished = Lower,
 	steps = {
@@ -215,7 +236,7 @@ local TOUR_5_0_0 = {
 		  optionsStep = true,
 		  target = function() return OptionTarget("enchantNextKey", L["Enchant Next Key"]) end },
 	},
-}
+})
 
 ns.WhatsNewTour = TOUR_5_0_0   -- (for the tests: Tools/tests/dui/test_tour.lua)
 
@@ -226,10 +247,12 @@ ns.WhatsNewTour = TOUR_5_0_0   -- (for the tests: Tools/tests/dui/test_tour.lua)
 
 local function HasRoute() return OwnWindow() and ns.ExtraTabs ~= nil and ns.ExtraTabs.route ~= nil end
 
--- The Route tab's button, with part (or the page under the tab when the part isn't drawn).
+-- The Route tab's button, with part (or the page under the tab when the part isn't drawn). Another tab on show (a
+-- profession the data has no recipes for has only its Recipes tab): nothing.
 local function RoutePart(name)
 	return function()
 		local p = Parts()
+		if p.tab ~= "route" then return nil end
 		local tab = p.tabOf and p.tabOf.route
 		local part = p[name] or p.body
 		if tab and part then return { tab, part } end
@@ -237,7 +260,7 @@ local function RoutePart(name)
 	end
 end
 
-local TOUR_5_1_0 = {
+local TOUR_5_1_0 = WithSample({
 	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
 	finished = Lower,
 	steps = {
@@ -256,7 +279,7 @@ local TOUR_5_1_0 = {
 		  open = function() Raise("route") end,
 		  target = RoutePart("routeTotals") },
 	},
-}
+})
 ns.WhatsNewTour51 = TOUR_5_1_0   -- (for the tests)
 
 -- ---- What's New in 5.3.0: its new options ------------------------------------------------------
@@ -368,7 +391,7 @@ local function Five(fmt) return Pop(fmt:format(5)) end
 -- The same words anywhere in a text (a step's line joins its notes with " · "): "Make %d More".
 local function Within(fmt) return Starts(fmt):sub(2) end
 
-local TOUR_5_7_0 = {
+local TOUR_5_7_0 = WithSample({
 	start = function() if OwnWindow() then ns.Window.ShowForTour() end end,
 	finished = Lower,
 	steps = {
@@ -444,7 +467,11 @@ local TOUR_5_7_0 = {
 		-- The one Gathering page (GatherPage.lua's PartPage), from the professions menu.
 		{ title = L["Gathering"],
 		  text = L["One page for every gathering profession: each section holds its leveling, its guide, camping items and zones."],
-		  key = L["A gathering profession's chip opens its section."],
+		  -- (No chips with Show Profession Icons off, nor in the Blizzard Layout: no key point.)
+		  key = function()
+			if Layout() or Get("profChips") == false then return nil end
+			return L["A gathering profession's chip opens its section."]
+		  end,
 		  when = function()
 			return OwnWindow() and ns.GatherPage ~= nil and ns.GatherPage.Has ~= nil and ns.GatherPage.Has() == true
 		  end,
@@ -469,7 +496,7 @@ local TOUR_5_7_0 = {
 		  end,
 		  key = L["Off by default."] }),
 	},
-}
+})
 ns.WhatsNewTour57 = TOUR_5_7_0   -- (for the tests)
 
 -- Pick a Look (Modules/Styles.lua, looked up at the press) as an entry's offer: the note's main button. The options go
@@ -484,7 +511,12 @@ local PICK_A_LOOK = { label = L["Pick a Look"],
 local NEWS = {
 	-- (Lines are functions: their keywords in the accent of the moment, Guide.lua's Bullets.)
 	-- (The newest: its key is the release's number, CHANGELOG.md's heading, written nowhere else in this
-	-- file. The start look: Core.lua's ns.Get. Alts and their lists: UI/AltLines.lua, UI/WorkListPage.lua. No tour: the
+	-- file. No tour: it is about the tours. Modules/TourSample.lua; the title bar: WindowMenu.lua.)
+	{ version = "5.10.0", lines = {
+		function() return L["%s: shows a marked sample profession, vendor and enchanting run. No profession needed."]:format(Pop(L["Retake Tour"])) end,
+		function() return L["%s: now the last icon on the title bar, after %s."]:format(Pop(L["Camping"]), Pop(L["Gathering"])) end,
+	} },
+	-- (5.9.0. The start look: Core.lua's ns.Get. Alts and their lists: UI/AltLines.lua, UI/WorkListPage.lua. No tour: the
 	-- alts' part needs an alt and a route, and shows where it is used. Its own offer: a player from 5.8.x doesn't see
 	-- 5.8.0's entry, and the look may just have changed for them.)
 	{ version = "5.9.0", offer = PICK_A_LOOK, lines = {
@@ -694,9 +726,11 @@ end
 local function OnTab(key)
 	return function() if ns.Window and ns.Window.SetTab then ns.Window.SetTab(key) end end
 end
+-- (Another tab on show, as a profession the data has no recipes for has only Recipes: nothing lit, never the wrong page.)
 local function TabPage(key)
 	return function()
 		local p = Parts()
+		if p.tab ~= key then return nil end
 		local b = p.tabOf and p.tabOf[key]
 		if b and p.body then return { b, p.body } end
 		return p.body
@@ -705,8 +739,9 @@ end
 
 -- Every step that has something to do or remember puts that one thing in `key` (Guide.lua draws it
 -- as a "key point" band under the text, in the warning color), and the text doesn't say it again.
-Guide.AddTour("window", {
-	start = function() if Get("window") == "recipes" and ns.Window then ns.Window.ShowForTour() end end,
+Guide.AddTour("window", WithSample({
+	-- (Whichever profession window is in use: with another one, Recipes' own shows for the tour alone, Window.ShowForTour.)
+	start = function() if ns.Window then ns.Window.ShowForTour() end end,
 	-- (The window goes back to the tab and the rolled-up state it was left in: Window.TourDone.)
 	finished = function()
 		if ns.Window and ns.Window.TourDone then ns.Window.TourDone() end
@@ -717,16 +752,26 @@ Guide.AddTour("window", {
 		-- sidebar's place (on an alt's page or someone's recipes: the name there); `summary`
 		-- the picked recipe's line above the craft bar; `details` and `roll` the header's two buttons.
 		-- The window is always unrolled for a tour: Window.ShowForTour.)
+		{ title = L["Recipes Window"],
+		  text = L["Glowey's Recipes' own window, shown for this tour only: another profession window is in use."],
+		  key = function() return L["To use it, set %s to %s in the options."]:format(Pop(L["Profession Window"]), Pop(L["Recipes Window"])) end,
+		  when = function() return Get("window") ~= "recipes" end,
+		  part = function() return Parts().win end },
 		{ title = L["Professions"],
 		  text = function()
 			if Layout() then
-				return string.format(L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."],
-					Pop(L["Professions"]), Pop(L["Link to Chat"]), Pop(L["Unlearn"]))
+				return Told(string.format(L["Professions are tabs down the left: the %s page on top, then each profession, Camping last. The lit one is open. Right-click a profession's tab (Y on a controller): %s, %s."],
+					Pop(L["Professions"]), Pop(L["Link to Chat"]), Pop(L["Unlearn"])))
 			end
-			return string.format(L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts there."], Pop(L["Link to Chat"]), Pop(L["Unlearn"]), Pop(L["Professions"]), Pop(L["Show Alts' Professions"]))
+			-- (Show Profession Icons off: the name in their place, Window.lua's PaintHead.)
+			if Get("profChips") == false then
+				return Told(string.format(L["The title bar names the open profession and its skill. The name opens the %s page: every profession, alts, cooldowns, spells. %s in the options puts icons there instead."], Pop(L["Professions"]), Pop(L["Show Profession Icons"])))
+			end
+			return Told(string.format(L["Professions are icons on the title bar, Camping last; point at one for its name. The lit one is open and shows its skill. Right-click (Y on a controller): %s, %s. The last icon opens the %s page: alts, cooldowns, spells. %s in the options hides alts there."], Pop(L["Link to Chat"]), Pop(L["Unlearn"]), Pop(L["Professions"]), Pop(L["Show Alts' Professions"])))
 		  end,
 		  key = function()
 			if Layout() then return L["Press a profession's tab to open it."] end
+			if Get("profChips") == false then return L["Press the name to switch professions."] end
 			return L["Press a profession's icon to open it."]
 		  end,
 		  part = function()
@@ -749,8 +794,8 @@ Guide.AddTour("window", {
 		  enter = OnTab("recipes"),
 		  part = function()
 			local p = Parts()
-			local b = p.tabOf and p.tabOf.recipes
-			return { b, p.list }
+			-- (Not the tab: the row of tabs is wider than the list, and the light's edge would cut through one.)
+			return { p.search, p.list }
 		  end },
 		{ title = L["Crafting"],
 		  text = function()
@@ -802,17 +847,30 @@ Guide.AddTour("window", {
 		  key = L["Click a place to pin it on the map."],
 		  enter = OnTab("missing"), part = function()
 			local p = Parts()
+			if p.tab ~= "missing" then return nil end
 			if p.learn and p.body then return { p.learn, p.body } end
 			return p.body
 		  end,
 		  -- (Only with the view there: Show Missing Tab, WindowState.MissingOn.)
 		  when = function() return not ns.MissingOn or ns.MissingOn() end },
 
-		-- (Camping's page, told while it shows.)
+		-- (Camping's page, opened for its step: with its entry in the professions, WindowMenu.lua's ReadEntries.)
 		{ title = L["Camping"],
 		  text = L["Camping items of your professions; the rest under Other Professions. Click a profession's name to fold its items."],
 		  key = L["Click an item for its materials, how to learn it and how to make it."],
-		  when = function() return ns.Win ~= nil and ns.Win.gather == ns.Win.CAMP end },
+		  when = function()
+			return ns.Win ~= nil and ns.Win.CAMP ~= nil and ns.Window ~= nil and ns.Window.ShowGather ~= nil
+				and ns.Camp ~= nil and ns.Camping ~= nil and #ns.Camping > 0
+		  end,
+		  enter = function() ns.Window.ShowGather(ns.Win.CAMP) end,
+		  leave = function()
+			if ns.Win.gather and ns.Window.tourRaised then ns.Window.TourRaise() end
+		  end,
+		  part = function()
+			local p = Parts()
+			if ns.Win.gather ~= ns.Win.CAMP then return nil end
+			return { p.menu, p.body }
+		  end },
 		{ title = L["The Swap Button"],
 		  text = L["Opens the game's profession window instead."],
 		  key = L["On the game's window, the same button comes back here."],
@@ -836,88 +894,136 @@ Guide.AddTour("window", {
 		  end },
 		{ title = L["Settings"], text = Settings, key = L["Retake Tour on the Help card replays this tour."] },
 	},
-})
+}))
 
 -- The Route tab (RoutePage.lua; offered the first time it opens, Window.SetTab's "tab-route"). Each
 -- card lights its part of the page (Window.TourParts' route parts), else the card stands alone.
+-- With the Docked Pane in use and out beside the profession window, its own Route tab is the one shown and lit; with
+-- another window in use and no pane there, Recipes' own shows for the tour (Window.ShowForTour).
+local function AnyRoute() return ns.Window ~= nil and ns.ExtraTabs ~= nil and ns.ExtraTabs.route ~= nil end
+local routeInPane = false
 local function RouteTourPart(name)
 	return function()
-		if not HasRoute() then return nil end
+		if routeInPane then return ns.Pane.Root() end
+		if not AnyRoute() then return nil end
 		return RoutePart(name)()
 	end
 end
-Guide.AddTour("route", {
-	start = function() if HasRoute() then ns.Window.ShowForTour() end end,
+local function OnRoute()
+	if not routeInPane then OnTab("route")() end
+end
+Guide.AddTour("route", WithSample({
+	start = function()
+		local P = ns.Pane
+		routeInPane = Get("window") ~= "recipes" and ns.RoutePage ~= nil and P ~= nil and P.TourShow ~= nil and P.TourShow("route") == true
+		if not routeInPane and AnyRoute() then ns.Window.ShowForTour() end
+	end,
 	finished = function()
+		if routeInPane then
+			routeInPane = false
+			ns.Pane.TourDone()
+			return
+		end
 		if ns.Window and ns.Window.TourDone then ns.Window.TourDone() end
 	end,
 	steps = {
 		{ title = L["Route"],
-		  text = L["The cheapest way from the skill now to the next cap: one step per recipe, trainers and ranks on the way."],
+		  text = function() return Told(L["The cheapest way from the skill now to the next cap: one step per recipe, trainers and ranks on the way."]) end,
 		  key = L["Done steps drop off as the skill rises."],
-		  enter = OnTab("route"), part = RouteTourPart("routeStep") },
+		  enter = OnRoute, part = RouteTourPart("routeStep") },
 		{ title = L["The Steps"],
 		  text = L["Each step: the recipe, about how many crafts, and its total cost."],
 		  key = L["Amounts say their scale: per craft or total."],
-		  enter = OnTab("route"), part = RouteTourPart("routeSteps") },
+		  enter = OnRoute, part = RouteTourPart("routeSteps") },
 		{ title = L["Estimates"],
 		  text = L["Any amount with an Auction House price says Estimate. Prices over 3 days old are listed, never added."],
 		  key = L["At the Auction House, Check Prices reads today's listings."],
-		  enter = OnTab("route"), part = RouteTourPart("routeTotals") },
+		  enter = OnRoute, part = RouteTourPart("routeTotals") },
 		{ title = L["Gather It Yourself"],
 		  text = function()
 			return string.format(L["Off: routes price every material. On: counts to gather, gold only for what's bought. In the options under %s."], Pop(L["Route"]))
 		  end,
 		  key = L["Off by default."] },
 	},
-})
+}))
 
 -- The strips at vendors, trainers and the Auction House (Shop.lua, Strip and StripAndList above):
--- the one on show is lit; away from all three the card stands alone (part, not a What's New
--- target: an ordinary tour's step is never left out).
+-- the one on show is lit where it shows what the card says; else Shop.lua's sample, made for that
+-- card (Shop.SampleShow), so there is something to see anywhere. With neither the card stands alone
+-- (part, not a What's New target: an ordinary tour's step is never left out).
+local function Sample(card)
+	return function() if ns.Shop and ns.Shop.SampleShow then ns.Shop.SampleShow(card) end end
+end
+local function OrSample(real)
+	return function()
+		local S = ns.Shop
+		return S and S.SampleParts and S.SampleParts() or real()
+	end
+end
 
-Guide.AddTour("shop", { steps = {
+Guide.AddTour("shop", {
+finished = function() if ns.Shop and ns.Shop.SampleHide then ns.Shop.SampleHide() end end,
+steps = {
 	{ title = L["The Strip"],
 	  text = L["When a vendor, trainer or the Auction House has something for your queue or your next rank, a thin strip docks under its window (Auction House: its bottom right corner) with the item count and cost."],
-	  key = L["No strip: nothing there to buy or learn."],
-	  part = Strip },
+	  key = function()
+		if Get("vendorStrip") == false then return L["%s is off in the options: no strip at vendors."]:format(Pop(L["Show Vendor Strip"])) end
+		return L["No strip: nothing there to buy or learn."]
+	  end,
+	  enter = Sample("strip"), part = OrSample(Strip) },
 	{ title = L["Buying and Learning"],
 	  text = string.format(L["At a vendor, %s buys everything listed there; short of gold, it reads %s and buys what you can afford. At a trainer, %s learns your next rank."], Pop(L["Buy All Needed"]), Pop(L["Buy What I Can Afford"]), Pop(L["Learn All Recommended"])),
 	  key = L["Buy All Needed asks once, with the total, before spending."],
-	  part = Strip },
+	  enter = Sample("buying"), part = OrSample(Strip) },
 	{ title = L["The List"],
 	  text = string.format(L["%s opens the list at the strip's right end. At the Auction House, pressing a row searches for it: the row reads %s under the mouse (A on a controller)."], Pop(L["List"]), Pop(L["Search"])),
 	  key = L["Press a row to buy or learn exactly what you need, at once."],
-	  part = StripAndList },
+	  enter = Sample("list"), part = OrSample(StripAndList) },
 	{ title = L["Profession Tags"],
 	  text = string.format(L["With several professions on the list, tags at its top (%s first) narrow it to one."], Pop(L["All"])),
 	  key = L["Press a tag to show only that profession's items."],
-	  part = StripAndList },
+	  enter = Sample("tags"), part = OrSample(StripAndList) },
 	{ title = L["The Cheapest Place"],
 	  text = string.format(L["A vendor leaves out what the Auction House sells cheaper, and the reverse. The last line counts what was left out; %s brings it back for that visit."], Pop(L["Show"])),
 	  key = L["Each place lists only what's cheapest there."],
-	  part = StripAndList },
+	  enter = Sample("cheapest"), part = OrSample(StripAndList) },
 	{ title = L["Remove"],
 	  text = string.format(L["The row reads %s while Shift is held. The list's last line puts removed items back."], Pop(L["Remove"])),
 	  key = L["Shift-click a row (Menu-left on a controller) to remove it."],
-	  part = StripAndList },
+	  enter = Sample("remove"), part = OrSample(StripAndList) },
 	{ title = L["Check Prices"],
 	  text = string.format(L["At the Auction House, %s reads how many sell at each price. \"From the Lowest Price\" marks a row not checked yet; \"No More for Sale\" means fewer than you need."], Pop(L["Check Prices"])),
 	  key = L["Press Check Prices before buying, so each row shows today's price."],
-	  part = Strip },
+	  enter = Sample("prices"), part = OrSample(Strip) },
 	{ title = L["Purchases"],
 	  text = L["Vendor and Auction House alike: Auction House purchases count before they reach the mailbox."],
 	  key = L["What you buy comes off the lists at once."],
-	  part = StripAndList },
+	  enter = Sample("bought"), part = OrSample(StripAndList) },
 } })
 
-Guide.AddTour("enchant", { steps = {
+-- A run of the player's own under way, on screen: the docked pane's enchant section while the pane is
+-- in use, else the window's craft bar. (Only a run has Next and Done to show.)
+local function RunPart()
+	local pane = ns.Pane and ns.Pane.EnchantPart and ns.Pane.EnchantPart()
+	return pane or Parts().craft
+end
+local function RealRun()
+	if not (ns.Craft and ns.Craft.Making and ns.Craft.Making()) then return nil end
+	local part = RunPart()
+	return part and part.IsVisible and part:IsVisible() and part or nil
+end
+
+Guide.AddTour("enchant", {
+finished = function() if ns.EnchantRow then ns.EnchantRow.SampleHide() end end,
+steps = {
 	{ title = L["Enchanting Runs"],
 	  text = L["The game needs a click per enchant, so a run goes one at a time."],
 	  key = L["Press Next for each enchant, Done to stop."],
-	  -- (The docked pane's enchant section while the pane is in use, else the window's craft bar.)
+	  -- (No run under way: EnchantRow.lua's sample of one.)
+	  enter = function() if ns.EnchantRow and not RealRun() then ns.EnchantRow.SampleShow() end end,
 	  part = function()
-		local pane = ns.Pane and ns.Pane.EnchantPart and ns.Pane.EnchantPart()
-		return pane or Parts().craft
+		local E, run = ns.EnchantRow, RealRun()
+		if run and E then E.SampleHide() end
+		return run or E and E.SamplePart() or RunPart()
 	  end },
 } })
